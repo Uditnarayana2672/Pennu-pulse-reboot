@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "grep -rlE '^import (android|androidx)' android/core/domain/src 2>/dev/null && echo 'BOUNDARY VIOLATION: :core:domain must not import Android' && exit 2 || exit 0"
+          }
+        ]
+      }
+    ]
+  }
+}

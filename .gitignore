@@ -1,0 +1,8 @@
+docs/migrations/db_cluster-*.backup
+*.hprof
+build/
+.gradle/
+local.properties
+.idea/
+*.iml
+.DS_Store

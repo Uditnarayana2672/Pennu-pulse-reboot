@@ -1,0 +1,30 @@
+# Penny Pulse detekt overrides on top of the defaults.
+style:
+  MagicNumber:
+    active: false          # domain rules are numeric by nature; named constants where it matters
+  MaxLineLength:
+    maxLineLength: 140
+  WildcardImport:
+    active: false
+  ReturnCount:
+    active: false
+  ForbiddenComment:
+    active: false
+  UnusedPrivateMember:
+    active: true
+complexity:
+  LongMethod:
+    threshold: 80
+  LongParameterList:
+    functionThreshold: 10
+    constructorThreshold: 16
+  CyclomaticComplexMethod:
+    threshold: 20
+  TooManyFunctions:
+    active: false
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable', 'Test']
+    functionPattern: '[a-zA-Z][a-zA-Z0-9_]*'
+  TopLevelPropertyNaming:
+    constantPattern: '[A-Z][A-Za-z0-9_]*'

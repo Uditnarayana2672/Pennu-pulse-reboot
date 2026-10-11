@@ -1,0 +1,8 @@
+<resources>
+    <!-- Dark from the first frame: no white flash before Compose draws (bg = #0E0E10). -->
+    <style name="Theme.PennyPulse" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/penny_bg</item>
+        <item name="android:statusBarColor">@color/penny_bg</item>
+        <item name="android:navigationBarColor">@color/penny_bg</item>
+    </style>
+</resources>
