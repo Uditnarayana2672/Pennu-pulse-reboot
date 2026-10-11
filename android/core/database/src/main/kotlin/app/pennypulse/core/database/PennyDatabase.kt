@@ -1,0 +1,109 @@
+package app.pennypulse.core.database
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import app.pennypulse.core.database.dao.AccountDao
+import app.pennypulse.core.database.dao.BalanceAnchorDao
+import app.pennypulse.core.database.dao.BudgetLimitDao
+import app.pennypulse.core.database.dao.BudgetPeriodDao
+import app.pennypulse.core.database.dao.CategoryDao
+import app.pennypulse.core.database.dao.HabitLogDao
+import app.pennypulse.core.database.dao.Phase2Daos
+import app.pennypulse.core.database.dao.ProfileDao
+import app.pennypulse.core.database.dao.SeedDao
+import app.pennypulse.core.database.dao.StreakDao
+import app.pennypulse.core.database.dao.TxnDao
+import app.pennypulse.core.database.entity.AccountEntity
+import app.pennypulse.core.database.entity.AnalysisBlockEntity
+import app.pennypulse.core.database.entity.BalanceAnchorEntity
+import app.pennypulse.core.database.entity.BudgetLimitEntity
+import app.pennypulse.core.database.entity.BudgetPeriodEntity
+import app.pennypulse.core.database.entity.CategoryEntity
+import app.pennypulse.core.database.entity.CategoryTemplateEntity
+import app.pennypulse.core.database.entity.ColourSwatchEntity
+import app.pennypulse.core.database.entity.CurrencyEntity
+import app.pennypulse.core.database.entity.HabitLogEntity
+import app.pennypulse.core.database.entity.IconAssetEntity
+import app.pennypulse.core.database.entity.IconAssetKeywordEntity
+import app.pennypulse.core.database.entity.IconPackEntity
+import app.pennypulse.core.database.entity.MerchantRuleEntity
+import app.pennypulse.core.database.entity.NotificationLedgerEntity
+import app.pennypulse.core.database.entity.ProfileEntity
+import app.pennypulse.core.database.entity.RecurringEntity
+import app.pennypulse.core.database.entity.StreakEntity
+import app.pennypulse.core.database.entity.TxnEntity
+import app.pennypulse.core.database.schema.PortedSchema
+
+/**
+ * The Room port of the deployed Postgres schema (architecture Part F').
+ *
+ * Room needs entities to build its identity hash and to validate the opened database, but it cannot emit
+ * CHECK constraints or partial indexes. So [PortedSchemaCallback] replaces the tables Room just created with
+ * the raw DDL from [PortedSchema], and Room's own post-open validation then proves, on every open, that
+ * the raw DDL and the entities still agree on columns, types, nullability, keys and indices.
+ */
+@Database(
+    version = PennyDatabase.VERSION,
+    exportSchema = true,
+    entities = [
+        ProfileEntity::class, CategoryTemplateEntity::class, CategoryEntity::class, AccountEntity::class,
+        BalanceAnchorEntity::class, BudgetPeriodEntity::class, BudgetLimitEntity::class, TxnEntity::class,
+        HabitLogEntity::class, StreakEntity::class, IconPackEntity::class, IconAssetEntity::class,
+        IconAssetKeywordEntity::class, ColourSwatchEntity::class, CurrencyEntity::class, AnalysisBlockEntity::class,
+        NotificationLedgerEntity::class, RecurringEntity::class, MerchantRuleEntity::class,
+    ],
+)
+abstract class PennyDatabase : RoomDatabase() {
+    abstract fun profileDao(): ProfileDao
+    abstract fun categoryDao(): CategoryDao
+    abstract fun accountDao(): AccountDao
+    abstract fun balanceAnchorDao(): BalanceAnchorDao
+    abstract fun budgetPeriodDao(): BudgetPeriodDao
+    abstract fun budgetLimitDao(): BudgetLimitDao
+    abstract fun txnDao(): TxnDao
+    abstract fun habitLogDao(): HabitLogDao
+    abstract fun streakDao(): StreakDao
+    abstract fun seedDao(): SeedDao
+    abstract fun phase2(): Phase2Daos
+
+    companion object {
+        const val VERSION = 1
+        const val FILE_NAME = "penny_pulse.db"
+        const val SEED_ASSET = "penny_seed.sql"
+
+        /**
+         * One entry per version bump, appended and NEVER edited once shipped (CLAUDE.md rule 8). Each needs a
+         * migration test and a committed schemas/<version>.json. Empty while VERSION == 1.
+         */
+        val MIGRATIONS: Array<Migration> = emptyArray()
+
+        fun build(context: Context, name: String = FILE_NAME): PennyDatabase =
+            Room.databaseBuilder(context.applicationContext, PennyDatabase::class.java, name)
+                .addMigrations(*MIGRATIONS)
+                .addCallback(PortedSchemaCallback(context.applicationContext))
+                .build()
+
+        fun inMemory(context: Context): PennyDatabase =
+            Room.inMemoryDatabaseBuilder(context.applicationContext, PennyDatabase::class.java)
+                .allowMainThreadQueries()
+                .addCallback(PortedSchemaCallback(context.applicationContext))
+                .build()
+    }
+}
+
+/** Swaps Room's plain tables for the ported DDL and loads the seed rows, once, at creation. */
+class PortedSchemaCallback(private val context: Context) : RoomDatabase.Callback() {
+    override fun onCreate(db: SupportSQLiteDatabase) {
+        db.execSQL("PRAGMA defer_foreign_keys = ON")
+        PortedSchema.tableNames.reversed().forEach { db.execSQL("DROP TABLE IF EXISTS $it") }
+        PortedSchema.createTables.forEach(db::execSQL)
+        PortedSchema.createIndexes.forEach(db::execSQL)
+        context.assets.open(PennyDatabase.SEED_ASSET).bufferedReader(Charsets.UTF_8).useLines { lines ->
+            lines.filter { it.startsWith("INSERT") }.forEach(db::execSQL)
+        }
+    }
+}
