@@ -19,14 +19,24 @@ class DomainBoundaryTest {
 
     @Test fun noDoubleOrFloatInMoneyAndBudgetCode() {
         val money = files.filter { f -> listOf("/money/", "/budget/", "/period/", "/category/", "/streak/").any { f.path.contains(it) } }
-        val offenders = money.filter { Regex("""\b(Double|Float)\b|\.toDouble\(|\.toFloat\(""").containsMatchIn(it.readText()) }.map { it.name }
+        val offenders =
+            money
+                .filter {
+                    Regex(
+                        """\b(Double|Float)\b|\.toDouble\(|\.toFloat\(""",
+                    ).containsMatchIn(it.readText())
+                }.map { it.name }
         assertTrue(offenders.isEmpty(), "floating point in money code: $offenders")
     }
 
     @Test fun noWallClockReadsInDomain() {
-        val offenders = files.filter {
-            Regex("""LocalDate\.now\(\)|LocalDateTime\.now\(\)|Instant\.now\(\)|System\.currentTimeMillis""").containsMatchIn(it.readText())
-        }.map { it.name }
+        val offenders =
+            files
+                .filter {
+                    Regex(
+                        """LocalDate\.now\(\)|LocalDateTime\.now\(\)|Instant\.now\(\)|System\.currentTimeMillis""",
+                    ).containsMatchIn(it.readText())
+                }.map { it.name }
         assertTrue(offenders.isEmpty(), "time must come from an injected Clock: $offenders")
     }
 }

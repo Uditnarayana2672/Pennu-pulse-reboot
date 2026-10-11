@@ -28,12 +28,17 @@ object SafeToSpend {
      * S-HO-3. [committedMinor] is reserved for goal envelopes (Phase 2, FR-87) and is 0 throughout
      * Phase 1; it is subtracted from the flexible money still to spend.
      */
-    fun compute(inputs: List<FlexInput>, clock: PeriodClock, committedMinor: Money = Money.ZERO): SafeToSpendResult {
+    fun compute(
+        inputs: List<FlexInput>,
+        clock: PeriodClock,
+        committedMinor: Money = Money.ZERO,
+    ): SafeToSpendResult {
         val flex = inputs.filter { !it.committed }
         val flexibleTotal = Money(flex.sumOf { it.effectiveLimit.minor })
-        val flexibleRemaining = Money(
-            (flex.sumOf { maxOf(0L, it.effectiveLimit.minor - it.spent.minor) } - committedMinor.minor).coerceAtLeast(0L),
-        )
+        val flexibleRemaining =
+            Money(
+                (flex.sumOf { maxOf(0L, it.effectiveLimit.minor - it.spent.minor) } - committedMinor.minor).coerceAtLeast(0L),
+            )
         val uncapped = Money(maxOf(0L, flexibleRemaining.minor / clock.remaining))
         val baseline = Money(flexibleTotal.minor / clock.daysInPeriod)
         val cap = Money(baseline.minor * 3 / 2) // floor(1.5 × baseline)

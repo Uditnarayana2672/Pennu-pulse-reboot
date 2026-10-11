@@ -9,12 +9,7 @@ data class AllocationInput(val key: String, val name: String, val bucket: Bucket
 
 data class AllocationRow(val key: String, val name: String, val bucket: Bucket, val limit: Money)
 
-data class AllocationPlan(
-    val percentages: BucketPercentages,
-    val rows: List<AllocationRow>,
-    val allocated: Money,
-    val unallocated: Money,
-)
+data class AllocationPlan(val percentages: BucketPercentages, val rows: List<AllocationRow>, val allocated: Money, val unallocated: Money)
 
 /** Onboarding preview maths (S-ON-4, C-04, C-05). */
 object BucketAllocator {
@@ -23,7 +18,11 @@ object BucketAllocator {
     fun percentagesFor(selected: List<AllocationInput>): BucketPercentages =
         if (selected.any { it.bucket == Bucket.DEBT }) BucketPercentages.WITH_DEBT else BucketPercentages.DEFAULT
 
-    fun allocate(income: Money, selected: List<AllocationInput>, pct: BucketPercentages = percentagesFor(selected)): AllocationPlan {
+    fun allocate(
+        income: Money,
+        selected: List<AllocationInput>,
+        pct: BucketPercentages = percentagesFor(selected),
+    ): AllocationPlan {
         val rows = ArrayList<AllocationRow>()
         for (bucket in order) {
             val target = Math.floorDiv(income.minor * pct[bucket], 100L)
@@ -38,12 +37,17 @@ object BucketAllocator {
     }
 
     // C-04: floor each part, then hand the leftover paise to the largest remainders, so the parts sum exactly.
-    private fun largestRemainder(target: Long, inputs: List<AllocationInput>, shareSum: Int): List<AllocationRow> {
+    private fun largestRemainder(
+        target: Long,
+        inputs: List<AllocationInput>,
+        shareSum: Int,
+    ): List<AllocationRow> {
         class Part(val input: AllocationInput, var value: Long, val remainder: Long)
-        val parts = inputs.map {
-            val scaled = target * it.sharePct
-            Part(it, scaled / shareSum, scaled % shareSum)
-        }
+        val parts =
+            inputs.map {
+                val scaled = target * it.sharePct
+                Part(it, scaled / shareSum, scaled % shareSum)
+            }
         var left = target - parts.sumOf { it.value }
         // sortedByDescending is stable: ties keep catalogue order, as the comp's stable sort does.
         for (p in parts.sortedByDescending { it.remainder }) {

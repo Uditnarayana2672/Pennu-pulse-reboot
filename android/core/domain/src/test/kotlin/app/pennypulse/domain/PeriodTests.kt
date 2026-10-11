@@ -18,6 +18,7 @@ import kotlin.test.assertTrue
 class PeriodPlannerTest {
     private val planner = PeriodPlanner(clockAt("2026-08-11"))
     private var ids = 0
+
     private fun nextId() = "n${++ids}"
 
     @Test fun firstPeriodStartsThisMonthWhenTodayHasReachedTheSalaryDay() {

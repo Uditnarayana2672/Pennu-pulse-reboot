@@ -14,8 +14,17 @@ const val UID = LocalUser.ID
 
 fun newDb(): PennyDatabase = PennyDatabase.inMemory(ApplicationProvider.getApplicationContext<Context>())
 
-fun period(id: String = "p1", start: String = "2026-07-28", end: String = "2026-08-27") = BudgetPeriodEntity(
-    id = id, userId = UID, startsOn = start, endsOn = end, createdAt = NOW, updatedAt = NOW,
+fun period(
+    id: String = "p1",
+    start: String = "2026-07-28",
+    end: String = "2026-08-27",
+) = BudgetPeriodEntity(
+    id = id,
+    userId = UID,
+    startsOn = start,
+    endsOn = end,
+    createdAt = NOW,
+    updatedAt = NOW,
 )
 
 fun category(
@@ -27,36 +36,129 @@ fun category(
     archived: Boolean = false,
     normalized: String = name.lowercase(),
 ) = CategoryEntity(
-    id = id, userId = UID, name = name, nameNormalized = normalized, icon = "tabler:dots", kind = kind,
-    defaultBucket = bucket, flexibility = flex, isArchived = archived, createdAt = NOW, updatedAt = NOW,
+    id = id,
+    userId = UID,
+    name = name,
+    nameNormalized = normalized,
+    icon = "tabler:dots",
+    kind = kind,
+    defaultBucket = bucket,
+    flexibility = flex,
+    isArchived = archived,
+    createdAt = NOW,
+    updatedAt = NOW,
 )
 
-fun account(id: String, name: String = id, type: String = "bank", archived: Boolean = false) = AccountEntity(
-    id = id, userId = UID, name = name, nameNormalized = name.lowercase(), type = type,
-    isArchived = archived, createdAt = NOW, updatedAt = NOW,
+fun account(
+    id: String,
+    name: String = id,
+    type: String = "bank",
+    archived: Boolean = false,
+) = AccountEntity(
+    id = id,
+    userId = UID,
+    name = name,
+    nameNormalized = name.lowercase(),
+    type = type,
+    isArchived = archived,
+    createdAt = NOW,
+    updatedAt = NOW,
 )
 
-fun limit(id: String, periodId: String, categoryId: String, minor: Long = 100_000) = BudgetLimitEntity(
-    id = id, userId = UID, budgetPeriodId = periodId, categoryId = categoryId, limitMinor = minor, createdAt = NOW, updatedAt = NOW,
+fun limit(
+    id: String,
+    periodId: String,
+    categoryId: String,
+    minor: Long = 100_000,
+) = BudgetLimitEntity(
+    id = id,
+    userId = UID,
+    budgetPeriodId = periodId,
+    categoryId = categoryId,
+    limitMinor = minor,
+    createdAt = NOW,
+    updatedAt = NOW,
 )
 
-fun spend(id: String, categoryId: String?, periodId: String?, minor: Long = 26_000, bucket: String? = "WANTS") = TxnEntity(
-    id = id, userId = UID, categoryId = categoryId, budgetPeriodId = periodId, amountMinor = minor, direction = "out", bucket = bucket,
-    occurredAt = NOW, occurredOnLocal = "2026-08-11", createdAt = NOW, createdOnLocal = "2026-08-11", updatedAt = NOW,
+fun spend(
+    id: String,
+    categoryId: String?,
+    periodId: String?,
+    minor: Long = 26_000,
+    bucket: String? = "WANTS",
+) = TxnEntity(
+    id = id,
+    userId = UID,
+    categoryId = categoryId,
+    budgetPeriodId = periodId,
+    amountMinor = minor,
+    direction = "out",
+    bucket = bucket,
+    occurredAt = NOW,
+    occurredOnLocal = "2026-08-11",
+    createdAt = NOW,
+    createdOnLocal = "2026-08-11",
+    updatedAt = NOW,
 )
 
-fun income(id: String, categoryId: String, periodId: String?, minor: Long = 2_625_000) = TxnEntity(
-    id = id, userId = UID, categoryId = categoryId, budgetPeriodId = periodId, amountMinor = minor, direction = "in",
-    occurredAt = NOW, occurredOnLocal = "2026-08-11", createdAt = NOW, createdOnLocal = "2026-08-11", updatedAt = NOW,
+fun income(
+    id: String,
+    categoryId: String,
+    periodId: String?,
+    minor: Long = 2_625_000,
+) = TxnEntity(
+    id = id,
+    userId = UID,
+    categoryId = categoryId,
+    budgetPeriodId = periodId,
+    amountMinor = minor,
+    direction = "in",
+    occurredAt = NOW,
+    occurredOnLocal = "2026-08-11",
+    createdAt = NOW,
+    createdOnLocal = "2026-08-11",
+    updatedAt = NOW,
 )
 
-fun transferLeg(id: String, peer: String, role: String, accountId: String?, periodId: String?, excluded: Boolean = true) = TxnEntity(
-    id = id, userId = UID, categoryId = null, accountId = accountId, budgetPeriodId = periodId, amountMinor = 500_000, direction = "transfer",
-    bucket = null, transferRole = role, transferPeerTxnId = peer, isExcluded = excluded, source = "manual",
-    occurredAt = NOW, occurredOnLocal = "2026-08-11", createdAt = NOW, createdOnLocal = "2026-08-11", updatedAt = NOW,
+fun transferLeg(
+    id: String,
+    peer: String,
+    role: String,
+    accountId: String?,
+    periodId: String?,
+    excluded: Boolean = true,
+) = TxnEntity(
+    id = id,
+    userId = UID,
+    categoryId = null,
+    accountId = accountId,
+    budgetPeriodId = periodId,
+    amountMinor = 500_000,
+    direction = "transfer",
+    bucket = null,
+    transferRole = role,
+    transferPeerTxnId = peer,
+    isExcluded = excluded,
+    source = "manual",
+    occurredAt = NOW,
+    occurredOnLocal = "2026-08-11",
+    createdAt = NOW,
+    createdOnLocal = "2026-08-11",
+    updatedAt = NOW,
 )
 
-fun anchor(id: String, accountId: String, opening: Boolean = true) = BalanceAnchorEntity(
-    id = id, userId = UID, accountId = accountId, amountMinor = 1_240_000, observedAt = NOW, observedOnLocal = "2026-08-11",
-    source = if (opening) "opening" else "manual", isOpening = opening, createdAt = NOW,
+fun anchor(
+    id: String,
+    accountId: String,
+    opening: Boolean = true,
+) = BalanceAnchorEntity(
+    id = id,
+    userId = UID,
+    accountId = accountId,
+    amountMinor = 1_240_000,
+    observedAt = NOW,
+    observedOnLocal = "2026-08-11",
+    source = if (opening) "opening" else "manual",
+    isOpening = opening,
+    createdAt = NOW,
 )

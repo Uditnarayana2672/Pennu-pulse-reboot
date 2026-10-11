@@ -1,0 +1,142 @@
+package app.pennypulse.core.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import app.pennypulse.core.ui.theme.PennyTheme
+import app.pennypulse.core.ui.theme.TablerIcon
+import app.pennypulse.core.ui.theme.colored
+
+/*
+ * One preview per shared component. The same composables back the screenshot tests in src/test, so what the IDE
+ * shows is exactly what is compared against the committed golden images.
+ */
+
+@Composable
+internal fun PreviewFrame(content: @Composable () -> Unit) {
+    PennyTheme {
+        Column(
+            Modifier.background(PennyTheme.colors.bg).padding(16.dp).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) { content() }
+    }
+}
+
+@Preview(widthDp = 390, name = "Chips")
+@Composable
+internal fun ChipsPreview() =
+    PreviewFrame {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PennyChip("No rollover", selected = true, onClick = {})
+            PennyChip("Carry leftovers", selected = false, onClick = {})
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PennyChip("Needs", selected = false, onClick = {})
+            PennyChip("Wants", selected = true, onClick = {})
+            PennyChip("impulse", selected = false, onClick = {})
+        }
+    }
+
+@Preview(widthDp = 390, name = "Tags")
+@Composable
+internal fun TagsPreview() =
+    PreviewFrame {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PennyTag("Over budget", selected = true)
+            PennyTag("On track", selected = false)
+            PennyTag("Pending decision")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RampStatusTag("On pace", 200)
+            RampStatusTag("Over pace", 520)
+            RampStatusTag("Over pace", 800)
+            RampStatusTag("Breached", 1000)
+        }
+    }
+
+@Preview(widthDp = 390, name = "Progress bars")
+@Composable
+internal fun ProgressBarsPreview() =
+    PreviewFrame {
+        BasicText("Ramp with pace marker", style = PennyTheme.type.label)
+        listOf(0, 330, 520, 800, 920, 1000).forEach { PaceProgressBar(it, paceTenths = 452, fill = BarFill.Ramp) }
+        BasicText("Plain ink and breach hatch", style = PennyTheme.type.label)
+        PaceProgressBar(400, paceTenths = 452)
+        PaceProgressBar(1000, paceTenths = 452, breach = true)
+        BasicText("Empty (no limit)", style = PennyTheme.type.label)
+        PaceProgressBar(0, paceTenths = null, fill = BarFill.Ramp)
+    }
+
+@Preview(widthDp = 390, name = "Dividers and icon tiles")
+@Composable
+internal fun DividersAndTilesPreview() =
+    PreviewFrame {
+        PennyCard {
+            Column {
+                Row(Modifier.padding(13.dp), horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                    IconTile("tools-kitchen-2")
+                    BasicText("Food", style = PennyTheme.type.s14)
+                }
+                RowDivider()
+                Row(Modifier.padding(13.dp), horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                    IconTile("basket", size = 28.dp, glyphSize = 15.dp)
+                    BasicText("Groceries", style = PennyTheme.type.s14)
+                }
+                RowDivider(inset = 13.dp)
+                BasicText(
+                    "inset divider above",
+                    style = PennyTheme.type.s11.colored(PennyTheme.colors.mutedDim),
+                    modifier = Modifier.padding(13.dp),
+                )
+            }
+        }
+    }
+
+@Preview(widthDp = 390, name = "Buttons")
+@Composable
+internal fun ButtonsPreview() =
+    PreviewFrame {
+        PennyButton("Save ₹260", onClick = {}, Modifier.fillMaxWidth())
+        PennyButton("Pick a category", onClick = {}, Modifier.fillMaxWidth(), enabled = false)
+        PennyButton("Cancel", onClick = {}, Modifier.fillMaxWidth(), style = ButtonStyle.Secondary)
+    }
+
+@Preview(widthDp = 390, heightDp = 560, name = "Bottom sheet")
+@Composable
+internal fun SheetPreview() {
+    PennyTheme {
+        androidx.compose.foundation.layout.Box(Modifier.background(PennyTheme.colors.bg).height(560.dp).fillMaxWidth()) {
+            PennySheet(onDismiss = {}) {
+                SheetHeader("tools-kitchen-2", "Food", "WANTS bucket")
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BasicText("Limit for this period", style = PennyTheme.type.label)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PennyChip("No rollover", selected = true, onClick = {})
+                        PennyChip("Carry leftovers", selected = false, onClick = {})
+                    }
+                    PennyButton("Save limit", onClick = {}, Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+@Preview(widthDp = 390, name = "Tabler icons")
+@Composable
+internal fun IconsPreview() =
+    PreviewFrame {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            listOf("home", "receipt-2", "target-arrow", "chart-histogram", "flame", "bell", "plus", "unknown-name").forEach {
+                TablerIcon(it, size = 22.dp)
+            }
+        }
+    }

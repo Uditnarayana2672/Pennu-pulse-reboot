@@ -16,7 +16,6 @@ import app.pennypulse.domain.ramp.Rgb
 import app.pennypulse.domain.streak.StreakCalculator
 import app.pennypulse.domain.streak.StreakEvaluation
 import app.pennypulse.domain.streak.StreakSnapshot
-import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -25,13 +24,21 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class StreakCalculatorTest {
-    private fun run(today: String, vararg logged: String, prev: String? = null): StreakEvaluation =
-        StreakCalculator(clockAt(today)).evaluate(logged.map(::d).toSet(), prev?.let(::d), d(today))
+    private fun run(
+        today: String,
+        vararg logged: String,
+        prev: String? = null,
+    ): StreakEvaluation = StreakCalculator(clockAt(today)).evaluate(logged.map(::d).toSet(), prev?.let(::d), d(today))
 
-    private fun snap(today: String, vararg logged: String): StreakSnapshot =
-        assertIs<StreakEvaluation.Evaluated>(run(today, *logged)).snapshot
+    private fun snap(
+        today: String,
+        vararg logged: String,
+    ): StreakSnapshot = assertIs<StreakEvaluation.Evaluated>(run(today, *logged)).snapshot
 
-    private fun days(from: String, count: Int): Array<String> = Array(count) { d(from).plusDays(it.toLong()).toString() }
+    private fun days(
+        from: String,
+        count: Int,
+    ): Array<String> = Array(count) { d(from).plusDays(it.toLong()).toString() }
 
     @Test fun seedScenarioShowsAFourteenDayStreakWithNothingLoggedToday() {
         val s = StreakCalculator(clockAt("2026-08-11")).evaluate(Seed.createdDates(), today = Seed.asOf)
@@ -131,7 +138,18 @@ class StreakCalculatorTest {
     }
 
     @Test fun freezesSpentOnLaterGapsAreRecordedInOrder() {
-        val s = snap("2026-08-11", "2026-08-01", "2026-08-02", "2026-08-03", "2026-08-04", "2026-08-05", "2026-08-06", "2026-08-07", "2026-08-09")
+        val s =
+            snap(
+                "2026-08-11",
+                "2026-08-01",
+                "2026-08-02",
+                "2026-08-03",
+                "2026-08-04",
+                "2026-08-05",
+                "2026-08-06",
+                "2026-08-07",
+                "2026-08-09",
+            )
         assertEquals(listOf(d("2026-08-08"), d("2026-08-10")), s.freezeDays)
         assertEquals(0, s.freezesLeft)
     }
@@ -155,11 +173,20 @@ class StreakCalculatorTest {
 }
 
 class CategoryRulesTest {
-    private fun peer(id: String, name: String, archived: Boolean = false, pinned: Boolean = false, kind: CategoryKind = CategoryKind.EXPENSE) =
-        CategoryPeer(id, name, kind, archived, pinned)
+    private fun peer(
+        id: String,
+        name: String,
+        archived: Boolean = false,
+        pinned: Boolean = false,
+        kind: CategoryKind = CategoryKind.EXPENSE,
+    ) = CategoryPeer(id, name, kind, archived, pinned)
 
-    private fun draft(name: String, pinned: Boolean = false, kind: CategoryKind = CategoryKind.EXPENSE, id: String? = null) =
-        CategoryDraft(id, name, kind, pinned)
+    private fun draft(
+        name: String,
+        pinned: Boolean = false,
+        kind: CategoryKind = CategoryKind.EXPENSE,
+        id: String? = null,
+    ) = CategoryDraft(id, name, kind, pinned)
 
     // C-16
     @Test fun normalisationTrimsLowercasesCollapsesWhitespaceAndFoldsUnicode() {
@@ -228,9 +255,18 @@ class CategoryRulesTest {
 
     @Test fun hardDeleteIsBlockedByAnyTransactionOrAnyLimitInAnyPeriodOrBySystemStatus() {
         assertEquals(CategoryValidation.Ok, CategoryValidator.canHardDelete(0, 0, false))
-        assertEquals(CategoryErrorCode.CATEGORY_NOT_EMPTY, assertIs<CategoryValidation.Error>(CategoryValidator.canHardDelete(3, 0, false)).code)
-        assertEquals(CategoryErrorCode.CATEGORY_NOT_EMPTY, assertIs<CategoryValidation.Error>(CategoryValidator.canHardDelete(0, 1, false)).code)
-        assertEquals(CategoryErrorCode.SYSTEM_CATEGORY, assertIs<CategoryValidation.Error>(CategoryValidator.canHardDelete(0, 0, true)).code)
+        assertEquals(
+            CategoryErrorCode.CATEGORY_NOT_EMPTY,
+            assertIs<CategoryValidation.Error>(CategoryValidator.canHardDelete(3, 0, false)).code,
+        )
+        assertEquals(
+            CategoryErrorCode.CATEGORY_NOT_EMPTY,
+            assertIs<CategoryValidation.Error>(CategoryValidator.canHardDelete(0, 1, false)).code,
+        )
+        assertEquals(
+            CategoryErrorCode.SYSTEM_CATEGORY,
+            assertIs<CategoryValidation.Error>(CategoryValidator.canHardDelete(0, 0, true)).code,
+        )
     }
 
     @Test fun limitsAreRefusedOnIncomeAndExcludedCategories() {

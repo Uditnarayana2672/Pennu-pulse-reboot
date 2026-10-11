@@ -2,11 +2,19 @@ package app.pennypulse.domain.money
 
 /** Why an entered expression was rejected (C-01, C-02, C-03). */
 enum class ExpressionError {
-    Empty, LeadingOperator, DoubledOperator, EmptyTerm, MalformedNumber, TooManyDecimals, AmountTooLarge, NegativeResult,
+    Empty,
+    LeadingOperator,
+    DoubledOperator,
+    EmptyTerm,
+    MalformedNumber,
+    TooManyDecimals,
+    AmountTooLarge,
+    NegativeResult,
 }
 
 sealed interface ExpressionResult {
     data class Ok(val amount: Money) : ExpressionResult
+
     data class Error(val error: ExpressionError) : ExpressionResult
 }
 
@@ -37,11 +45,12 @@ object ExpressionEvaluator {
                 val parsed = parseTerm(term.toString())
                 if (parsed is Parsed.Bad) return ExpressionResult.Error(parsed.error)
                 val v = (parsed as Parsed.Value).minor
-                total = try {
-                    if (op == '+') Math.addExact(total, v) else Math.subtractExact(total, v)
-                } catch (_: ArithmeticException) {
-                    return ExpressionResult.Error(ExpressionError.AmountTooLarge)
-                }
+                total =
+                    try {
+                        if (op == '+') Math.addExact(total, v) else Math.subtractExact(total, v)
+                    } catch (_: ArithmeticException) {
+                        return ExpressionResult.Error(ExpressionError.AmountTooLarge)
+                    }
                 if (total > Money.MAX_ENTRY.minor) return ExpressionResult.Error(ExpressionError.AmountTooLarge)
                 term.clear()
                 if (c != null) {
@@ -62,6 +71,7 @@ object ExpressionEvaluator {
 
     private sealed interface Parsed {
         data class Value(val minor: Long) : Parsed
+
         data class Bad(val error: ExpressionError) : Parsed
     }
 
@@ -78,11 +88,12 @@ object ExpressionEvaluator {
         if (wholeTrim.length > 11) return Parsed.Bad(ExpressionError.AmountTooLarge)
         val rupees = if (wholeTrim.isEmpty()) 0L else wholeTrim.toLong()
         val paise = if (frac.isEmpty()) 0L else frac.padEnd(2, '0').toLong()
-        val minor = try {
-            Math.addExact(Math.multiplyExact(rupees, 100L), paise)
-        } catch (_: ArithmeticException) {
-            return Parsed.Bad(ExpressionError.AmountTooLarge)
-        }
+        val minor =
+            try {
+                Math.addExact(Math.multiplyExact(rupees, 100L), paise)
+            } catch (_: ArithmeticException) {
+                return Parsed.Bad(ExpressionError.AmountTooLarge)
+            }
         if (minor > Money.MAX_ENTRY.minor) return Parsed.Bad(ExpressionError.AmountTooLarge)
         return Parsed.Value(minor)
     }
@@ -91,32 +102,40 @@ object ExpressionEvaluator {
 /** Result of pressing one keypad key. */
 sealed interface KeypadResult {
     data class Updated(val expression: String) : KeypadResult
+
     data class Rejected(val expression: String, val reason: ExpressionError) : KeypadResult
 }
 
 /** The + page keypad state machine: `1-9 0 00 . + − = ⌫` (S-AD-2). */
 object Keypad {
-    fun press(expression: String, key: String): KeypadResult {
+    fun press(
+        expression: String,
+        key: String,
+    ): KeypadResult {
         fun reject(r: ExpressionError) = KeypadResult.Rejected(expression, r)
+
         fun isOpKey(k: String) = k == "+" || k == "-" || k == "−"
         val endsWithOp = expression.isNotEmpty() && (expression.last() == '+' || expression.last() == '-')
         val lastTerm = expression.split('+', '-').last()
         return when {
             key == "del" -> KeypadResult.Updated(expression.dropLast(1))
-            key == "=" -> when (val r = ExpressionEvaluator.evaluate(expression)) {
-                is ExpressionResult.Ok -> KeypadResult.Updated(minorToPlain(r.amount.minor))
-                is ExpressionResult.Error ->
-                    if (r.error == ExpressionError.Empty) KeypadResult.Updated("") else reject(r.error)
-            }
-            isOpKey(key) -> when {
-                expression.isEmpty() -> reject(ExpressionError.LeadingOperator)
-                endsWithOp -> reject(ExpressionError.DoubledOperator)
-                else -> KeypadResult.Updated(expression + (if (key == "+") "+" else "-"))
-            }
-            key == "." -> when {
-                lastTerm.contains('.') -> reject(ExpressionError.MalformedNumber)
-                else -> accept(expression + ".")
-            }
+            key == "=" ->
+                when (val r = ExpressionEvaluator.evaluate(expression)) {
+                    is ExpressionResult.Ok -> KeypadResult.Updated(minorToPlain(r.amount.minor))
+                    is ExpressionResult.Error ->
+                        if (r.error == ExpressionError.Empty) KeypadResult.Updated("") else reject(r.error)
+                }
+            isOpKey(key) ->
+                when {
+                    expression.isEmpty() -> reject(ExpressionError.LeadingOperator)
+                    endsWithOp -> reject(ExpressionError.DoubledOperator)
+                    else -> KeypadResult.Updated(expression + (if (key == "+") "+" else "-"))
+                }
+            key == "." ->
+                when {
+                    lastTerm.contains('.') -> reject(ExpressionError.MalformedNumber)
+                    else -> accept(expression + ".")
+                }
             key.all { it in '0'..'9' } -> {
                 val dot = lastTerm.indexOf('.')
                 if (dot >= 0 && lastTerm.length - dot - 1 >= 2) return reject(ExpressionError.TooManyDecimals)
@@ -148,6 +167,5 @@ object Keypad {
     }
 
     /** Display form: spaced operators, e.g. "120 + 80 − 5" (S-AD-3). */
-    fun display(expression: String): String =
-        if (expression.isEmpty()) "0" else expression.replace("-", " − ").replace("+", " + ")
+    fun display(expression: String): String = if (expression.isEmpty()) "0" else expression.replace("-", " − ").replace("+", " + ")
 }

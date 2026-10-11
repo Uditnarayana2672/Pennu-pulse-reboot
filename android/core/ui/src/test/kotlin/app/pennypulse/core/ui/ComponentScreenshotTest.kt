@@ -1,0 +1,55 @@
+package app.pennypulse.core.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import app.pennypulse.core.ui.components.BarFill
+import app.pennypulse.core.ui.components.ButtonsPreview
+import app.pennypulse.core.ui.components.ChipsPreview
+import app.pennypulse.core.ui.components.DividersAndTilesPreview
+import app.pennypulse.core.ui.components.IconsPreview
+import app.pennypulse.core.ui.components.ProgressBarsPreview
+import app.pennypulse.core.ui.components.SheetPreview
+import app.pennypulse.core.ui.components.TagsPreview
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * One golden image per shared component (Prompt 1 Phase 3). Record with `./gradlew :core:ui:recordRoborazziDebug`,
+ * verify with `./gradlew :core:ui:verifyRoborazziDebug`. 320dpi = 2x, the density of design/reference.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w390dp-h844dp-xhdpi")
+class ComponentScreenshotTest {
+    @get:Rule val rule = createComposeRule()
+
+    private fun shoot(
+        name: String,
+        content: @Composable () -> Unit,
+    ) {
+        rule.setContent(content)
+        rule.onRoot().captureRoboImage("src/test/screenshots/$name.png")
+    }
+
+    @Test fun chips() = shoot("chips") { ChipsPreview() }
+
+    @Test fun tags() = shoot("tags") { TagsPreview() }
+
+    @Test fun progressBarWithPaceMarker() = shoot("progress-bars") { ProgressBarsPreview() }
+
+    @Test fun rowDividerAndIconTile() = shoot("dividers-and-tiles") { DividersAndTilesPreview() }
+
+    @Test fun buttons() = shoot("buttons") { ButtonsPreview() }
+
+    @Test fun bottomSheetScaffold() = shoot("bottom-sheet") { SheetPreview() }
+
+    @Test fun tablerIcons() = shoot("icons") { IconsPreview() }
+
+    @Test fun barFillEnumIsStable() = org.junit.Assert.assertEquals(listOf(BarFill.Plain, BarFill.Ramp), BarFill.entries)
+}

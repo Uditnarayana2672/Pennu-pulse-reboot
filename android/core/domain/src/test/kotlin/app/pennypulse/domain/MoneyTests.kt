@@ -43,6 +43,7 @@ class MoneyFormatterTest {
 
 class ExpressionEvaluatorTest {
     private fun ok(expr: String) = (ExpressionEvaluator.evaluate(expr) as ExpressionResult.Ok).amount.minor
+
     private fun err(expr: String) = (ExpressionEvaluator.evaluate(expr) as ExpressionResult.Error).error
 
     // C-01
@@ -105,7 +106,11 @@ class KeypadTest {
         var e = ""
         for (k in keys) {
             val r = Keypad.press(e, k)
-            e = when (r) { is KeypadResult.Updated -> r.expression; is KeypadResult.Rejected -> r.expression }
+            e =
+                when (r) {
+                    is KeypadResult.Updated -> r.expression
+                    is KeypadResult.Rejected -> r.expression
+                }
         }
         return e
     }

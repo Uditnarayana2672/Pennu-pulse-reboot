@@ -14,10 +14,14 @@ plugins {
 
 // ktlint + detekt run over every module from one place: ./gradlew ktlintCheck detekt
 allprojects {
+    // Feature modules gain tests from Prompt 2 onwards; an empty test task is not a failure.
+    tasks.withType<Test>().configureEach { failOnNoDiscoveredTests = false }
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
     configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {
         android.set(true)
-        filter { exclude { it.file.path.contains("/build/") || it.file.name == "TablerGlyphs.kt" } }
+        filter {
+            exclude { it.file.path.contains("/build/") || it.file.name in setOf("TablerGlyphs.kt", "Entities.kt", "PortedSchema.kt") }
+        }
     }
 }
 
@@ -27,7 +31,7 @@ detekt {
     source.setFrom(
         fileTree(".") {
             include("**/src/**/*.kt")
-            exclude("**/build/**", "**/TablerGlyphs.kt", "**/schemas/**")
+            exclude("**/build/**", "**/TablerGlyphs.kt", "**/entity/Entities.kt", "**/schema/PortedSchema.kt", "**/schemas/**")
         },
     )
     parallel = true

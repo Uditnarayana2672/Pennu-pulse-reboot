@@ -3,10 +3,33 @@ package app.pennypulse.core.database.schema
 
 /** Raw SQLite DDL of the ported schema, including the CHECK constraints Room cannot generate (F'2). */
 object PortedSchema {
-    val tableNames: List<String> = listOf("profile", "category_template", "category", "account", "balance_anchor", "budget_period", "budget_limit", "txn", "habit_log", "streak", "icon_pack", "icon_asset", "colour_swatch", "currency", "analysis_block", "notification_ledger", "recurring", "merchant_rule", "icon_asset_keyword")
+    val tableNames: List<String> =
+        listOf(
+            "profile",
+            "category_template",
+            "category",
+            "account",
+            "balance_anchor",
+            "budget_period",
+            "budget_limit",
+            "txn",
+            "habit_log",
+            "streak",
+            "icon_pack",
+            "icon_asset",
+            "colour_swatch",
+            "currency",
+            "analysis_block",
+            "notification_ledger",
+            "recurring",
+            "merchant_rule",
+            "icon_asset_keyword",
+        )
 
-    val createTables: List<String> = listOf(
-        """CREATE TABLE profile (
+    val createTables: List<String> =
+        listOf(
+            """
+            CREATE TABLE profile (
     user_id TEXT NOT NULL,
     display_name TEXT,
     timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata',
@@ -36,8 +59,10 @@ object PortedSchema {
     CONSTRAINT profile_role_check CHECK ((role IN ('user', 'admin'))),
     CONSTRAINT profile_theme_check CHECK ((theme IN ('system', 'light', 'dark'))),
     CONSTRAINT profile_preferred_currency_code_len CHECK (preferred_currency_code IS NULL OR length(preferred_currency_code) = 3)
-)""".trimIndent(),
-        """CREATE TABLE category_template (
+)
+            """.trimIndent(),
+            """
+            CREATE TABLE category_template (
     template_key TEXT NOT NULL,
     template_version INTEGER NOT NULL DEFAULT 1,
     kind TEXT NOT NULL,
@@ -57,8 +82,10 @@ object PortedSchema {
     CONSTRAINT category_template_kind_check CHECK ((kind IN ('income', 'expense'))),
     CONSTRAINT category_template_suggested_share_pct_check CHECK (((suggested_share_pct >= 0) AND (suggested_share_pct <= 100))),
     CONSTRAINT template_bucket_matches_kind CHECK ((((kind = 'expense') AND (default_bucket IS NOT NULL)) OR ((kind = 'income') AND (default_bucket IS NULL))))
-)""".trimIndent(),
-        """CREATE TABLE category (
+)
+            """.trimIndent(),
+            """
+            CREATE TABLE category (
     id TEXT NOT NULL,
     user_id TEXT NOT NULL,
     household_id TEXT,
@@ -95,8 +122,10 @@ object PortedSchema {
     CONSTRAINT category_kind_check CHECK ((kind IN ('income', 'expense'))),
     CONSTRAINT category_not_merged_into_self CHECK (((merged_into_category_id IS NULL) OR (merged_into_category_id <> id))),
     CONSTRAINT category_not_own_parent CHECK (((parent_id IS NULL) OR (parent_id <> id)))
-)""".trimIndent(),
-        """CREATE TABLE account (
+)
+            """.trimIndent(),
+            """
+            CREATE TABLE account (
     id TEXT NOT NULL,
     user_id TEXT NOT NULL,
     household_id TEXT,
@@ -137,8 +166,10 @@ object PortedSchema {
     CONSTRAINT account_type_check CHECK ((type IN ('cash', 'bank', 'wallet', 'credit_card', 'loan', 'investment'))),
     CONSTRAINT account_currency_code_len CHECK (currency_code IS NULL OR length(currency_code) = 3),
     CONSTRAINT account_last4_len CHECK (last4 IS NULL OR length(last4) = 4)
-)""".trimIndent(),
-        """CREATE TABLE balance_anchor (
+)
+            """.trimIndent(),
+            """
+            CREATE TABLE balance_anchor (
     id TEXT NOT NULL,
     user_id TEXT NOT NULL,
     account_id TEXT NOT NULL,
@@ -156,8 +187,10 @@ object PortedSchema {
     FOREIGN KEY (adjustment_txn_id) REFERENCES txn(id) ON DELETE SET NULL,
     CONSTRAINT anchor_gap_required_unless_opening CHECK ((is_opening OR ((estimated_at_time_minor IS NOT NULL) AND (gap_minor IS NOT NULL)))),
     CONSTRAINT balance_anchor_source_check CHECK ((source IN ('manual', 'statement', 'notification', 'opening')))
-)""".trimIndent(),
-        """CREATE TABLE budget_period (
+)
+            """.trimIndent(),
+            """
+            CREATE TABLE budget_period (
     id TEXT NOT NULL,
     user_id TEXT NOT NULL,
     household_id TEXT,
@@ -187,8 +220,10 @@ object PortedSchema {
     CONSTRAINT period_dates_ordered CHECK ((ends_on >= starts_on)),
     CONSTRAINT period_pct_sums_to_100 CHECK (((((pct_needs + pct_wants) + pct_future) + pct_debt) = 100)),
     CONSTRAINT budget_period_currency_code_len CHECK (currency_code IS NULL OR length(currency_code) = 3)
-)""".trimIndent(),
-        """CREATE TABLE budget_limit (
+)
+            """.trimIndent(),
+            """
+            CREATE TABLE budget_limit (
     id TEXT NOT NULL,
     user_id TEXT NOT NULL,
     household_id TEXT,
@@ -213,8 +248,10 @@ object PortedSchema {
     CONSTRAINT budget_limit_rollover_cap_minor_check CHECK ((rollover_cap_minor >= 0)),
     CONSTRAINT budget_limit_rollover_check CHECK ((rollover IN ('none', 'carry', 'carry_capped'))),
     CONSTRAINT rollover_cap_required CHECK (((rollover <> 'carry_capped') OR (rollover_cap_minor IS NOT NULL)))
-)""".trimIndent(),
-        """CREATE TABLE txn (
+)
+            """.trimIndent(),
+            """
+            CREATE TABLE txn (
     id TEXT NOT NULL,
     user_id TEXT NOT NULL,
     household_id TEXT,
@@ -279,8 +316,10 @@ object PortedSchema {
     CONSTRAINT txn_why_check CHECK ((why IN ('planned', 'impulse', 'social', 'emergency'))),
     CONSTRAINT txn_why_only_on_spend CHECK (((why IS NULL) OR (direction = 'out'))),
     CONSTRAINT txn_currency_code_len CHECK (currency_code IS NULL OR length(currency_code) = 3)
-)""".trimIndent(),
-        """CREATE TABLE habit_log (
+)
+            """.trimIndent(),
+            """
+            CREATE TABLE habit_log (
     id TEXT NOT NULL,
     user_id TEXT NOT NULL,
     local_date TEXT NOT NULL,
@@ -296,8 +335,10 @@ object PortedSchema {
     CONSTRAINT habit_log_txn_count_check CHECK ((txn_count >= 0)),
     CONSTRAINT habit_zero_spend_excludes_txns CHECK (((NOT zero_spend_confirmed) OR (txn_count = 0))),
     CONSTRAINT habit_log_logged_consistent CHECK (logged = (((txn_count > 0) OR zero_spend_confirmed)))
-)""".trimIndent(),
-        """CREATE TABLE streak (
+)
+            """.trimIndent(),
+            """
+            CREATE TABLE streak (
     user_id TEXT NOT NULL,
     current INTEGER NOT NULL DEFAULT 0,
     longest INTEGER NOT NULL DEFAULT 0,
@@ -309,8 +350,10 @@ object PortedSchema {
     CONSTRAINT streak_current_check CHECK ((current >= 0)),
     CONSTRAINT streak_freezes_left_check CHECK ((freezes_left >= 0)),
     CONSTRAINT streak_longest_check CHECK ((longest >= 0))
-)""".trimIndent(),
-        """CREATE TABLE icon_pack (
+)
+            """.trimIndent(),
+            """
+            CREATE TABLE icon_pack (
     pack_key TEXT NOT NULL,
     label TEXT NOT NULL,
     renderer TEXT NOT NULL,
@@ -319,8 +362,10 @@ object PortedSchema {
     sort_order INTEGER NOT NULL,
     PRIMARY KEY (pack_key),
     CONSTRAINT icon_pack_renderer_check CHECK ((renderer IN ('glyph_font', 'unicode', 'image_url')))
-)""".trimIndent(),
-        """CREATE TABLE icon_asset (
+)
+            """.trimIndent(),
+            """
+            CREATE TABLE icon_asset (
     token TEXT NOT NULL,
     pack_key TEXT NOT NULL,
     render_value TEXT NOT NULL,
@@ -331,16 +376,20 @@ object PortedSchema {
     PRIMARY KEY (token),
     FOREIGN KEY (pack_key) REFERENCES icon_pack(pack_key),
     CONSTRAINT icon_asset_kind_hint_check CHECK ((kind_hint IN ('income', 'expense')))
-)""".trimIndent(),
-        """CREATE TABLE colour_swatch (
+)
+            """.trimIndent(),
+            """
+            CREATE TABLE colour_swatch (
     hex TEXT NOT NULL,
     label TEXT NOT NULL,
     is_enabled INTEGER NOT NULL DEFAULT 1,
     sort_order INTEGER NOT NULL,
     PRIMARY KEY (hex),
     CONSTRAINT colour_swatch_hex_check CHECK ((length(hex) = 7 AND hex GLOB '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]'))
-)""".trimIndent(),
-        """CREATE TABLE currency (
+)
+            """.trimIndent(),
+            """
+            CREATE TABLE currency (
     code TEXT NOT NULL,
     name TEXT NOT NULL,
     symbol TEXT NOT NULL,
@@ -349,8 +398,10 @@ object PortedSchema {
     is_enabled INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (code),
     CONSTRAINT currency_code_len CHECK (code IS NULL OR length(code) = 3)
-)""".trimIndent(),
-        """CREATE TABLE analysis_block (
+)
+            """.trimIndent(),
+            """
+            CREATE TABLE analysis_block (
     key TEXT NOT NULL,
     title TEXT NOT NULL,
     requires_months INTEGER NOT NULL DEFAULT 0,
@@ -360,8 +411,10 @@ object PortedSchema {
     sort_order INTEGER NOT NULL,
     PRIMARY KEY (key),
     CONSTRAINT analysis_block_default_status_check CHECK ((default_status IN ('available', 'locked', 'blocked_on_feature', 'pending_decision')))
-)""".trimIndent(),
-        """CREATE TABLE notification_ledger (
+)
+            """.trimIndent(),
+            """
+            CREATE TABLE notification_ledger (
     id TEXT NOT NULL,
     user_id TEXT NOT NULL,
     slot TEXT NOT NULL,
@@ -384,8 +437,10 @@ object PortedSchema {
     CONSTRAINT notification_ledger_delivery_status_check CHECK ((delivery_status IN ('sent', 'failed', 'suppressed_quiet_hours'))),
     CONSTRAINT notification_ledger_slot_check CHECK ((slot IN ('daily', 'event', 'weekly'))),
     CONSTRAINT notification_ledger_local_week_consistent CHECK (local_week = (date(local_date, '-6 days', 'weekday 1')))
-)""".trimIndent(),
-        """CREATE TABLE recurring (
+)
+            """.trimIndent(),
+            """
+            CREATE TABLE recurring (
     id TEXT NOT NULL,
     user_id TEXT NOT NULL,
     name TEXT NOT NULL,
@@ -427,8 +482,10 @@ object PortedSchema {
     CONSTRAINT recurring_has_a_cadence CHECK (((day_of_month IS NOT NULL) OR on_last_day OR (interval_days IS NOT NULL))),
     CONSTRAINT recurring_last_review_outcome_check CHECK ((last_review_outcome IN ('keep', 'cancel', 'remind_later'))),
     CONSTRAINT recurring_currency_code_len CHECK (currency_code IS NULL OR length(currency_code) = 3)
-)""".trimIndent(),
-        """CREATE TABLE merchant_rule (
+)
+            """.trimIndent(),
+            """
+            CREATE TABLE merchant_rule (
     id TEXT NOT NULL,
     user_id TEXT NOT NULL,
     merchant_pattern TEXT NOT NULL,
@@ -444,62 +501,66 @@ object PortedSchema {
     FOREIGN KEY (category_id) REFERENCES category(id) ON DELETE CASCADE,
     CONSTRAINT merchant_rule_bucket_check CHECK ((bucket IN ('NEEDS', 'WANTS', 'FUTURE', 'DEBT', 'EXCLUDED'))),
     CONSTRAINT merchant_rule_source_check CHECK ((source IN ('user', 'seed', 'learned')))
-)""".trimIndent(),
-        """CREATE TABLE icon_asset_keyword (
+)
+            """.trimIndent(),
+            """
+            CREATE TABLE icon_asset_keyword (
     token TEXT NOT NULL,
     keyword TEXT NOT NULL,
     PRIMARY KEY (token, keyword),
     FOREIGN KEY (token) REFERENCES icon_asset(token) ON DELETE CASCADE
-)""".trimIndent(),
-    )
+)
+            """.trimIndent(),
+        )
 
-    val createIndexes: List<String> = listOf(
-        "CREATE INDEX category_included_in ON category (included_in_category_id) WHERE (included_in_category_id IS NOT NULL)",
-        "CREATE INDEX category_merged_into ON category (merged_into_category_id) WHERE (merged_into_category_id IS NOT NULL)",
-        "CREATE INDEX category_parent ON category (parent_id) WHERE (parent_id IS NOT NULL)",
-        "CREATE INDEX category_template_fk ON category (template_key) WHERE (template_key IS NOT NULL)",
-        "CREATE UNIQUE INDEX category_unique_name ON category (user_id, kind, name_normalized) WHERE ((deleted_at IS NULL) AND (is_archived = 0))",
-        "CREATE INDEX category_user_all ON category (user_id)",
-        "CREATE INDEX category_user_kind ON category (user_id, kind) WHERE ((deleted_at IS NULL) AND (is_archived = 0))",
-        "CREATE UNIQUE INDEX account_one_default ON account (user_id) WHERE (is_default = 1 AND (deleted_at IS NULL) AND (is_archived = 0))",
-        "CREATE UNIQUE INDEX account_unique_name ON account (user_id, name_normalized) WHERE ((deleted_at IS NULL) AND (is_archived = 0))",
-        "CREATE INDEX account_user ON account (user_id) WHERE (deleted_at IS NULL)",
-        "CREATE INDEX account_user_all ON account (user_id)",
-        "CREATE INDEX anchor_account ON balance_anchor (account_id, observed_at DESC)",
-        "CREATE UNIQUE INDEX anchor_one_opening_per_account ON balance_anchor (account_id) WHERE is_opening = 1",
-        "CREATE INDEX balance_anchor_user ON balance_anchor (user_id)",
-        "CREATE INDEX budget_period_carried ON budget_period (carried_from_budget_period_id) WHERE (carried_from_budget_period_id IS NOT NULL)",
-        "CREATE INDEX budget_period_user_all ON budget_period (user_id)",
-        "CREATE INDEX budget_period_user_range ON budget_period (user_id, starts_on, ends_on) WHERE (deleted_at IS NULL)",
-        "CREATE INDEX budget_limit_category ON budget_limit (category_id)",
-        "CREATE UNIQUE INDEX budget_limit_one_per_category_per_period ON budget_limit (budget_period_id, category_id) WHERE (deleted_at IS NULL)",
-        "CREATE INDEX budget_limit_period ON budget_limit (budget_period_id) WHERE (deleted_at IS NULL)",
-        "CREATE INDEX budget_limit_user_all ON budget_limit (user_id)",
-        "CREATE INDEX txn_account ON txn (account_id, occurred_on_local DESC) WHERE ((deleted_at IS NULL) AND (account_id IS NOT NULL))",
-        "CREATE INDEX txn_budget_period ON txn (budget_period_id) WHERE (budget_period_id IS NOT NULL)",
-        "CREATE INDEX txn_category_recent ON txn (user_id, category_id, created_on_local DESC) WHERE (deleted_at IS NULL)",
-        "CREATE INDEX txn_dup_window ON txn (user_id, merchant_normalized, amount_minor, occurred_at) WHERE (deleted_at IS NULL)",
-        "CREATE INDEX txn_external_ref ON txn (user_id, external_ref) WHERE (external_ref IS NOT NULL)",
-        "CREATE INDEX txn_period_category ON txn (budget_period_id, category_id) WHERE (deleted_at IS NULL)",
-        "CREATE INDEX txn_refunds ON txn (refunds_txn_id) WHERE (refunds_txn_id IS NOT NULL)",
-        "CREATE INDEX txn_split_parent ON txn (split_parent_txn_id) WHERE (split_parent_txn_id IS NOT NULL)",
-        "CREATE INDEX txn_transfer_peer ON txn (transfer_peer_txn_id) WHERE (transfer_peer_txn_id IS NOT NULL)",
-        "CREATE INDEX txn_user_all ON txn (user_id)",
-        "CREATE INDEX txn_user_created_local ON txn (user_id, created_on_local DESC) WHERE ((deleted_at IS NULL) AND (source = 'manual'))",
-        "CREATE INDEX txn_user_occurred ON txn (user_id, occurred_on_local DESC) WHERE (deleted_at IS NULL)",
-        "CREATE UNIQUE INDEX habit_log_one_per_day ON habit_log (user_id, local_date)",
-        "CREATE INDEX habit_log_user_all ON habit_log (user_id)",
-        "CREATE INDEX habit_user_date ON habit_log (user_id, local_date DESC)",
-        "CREATE INDEX icon_asset_pack ON icon_asset (pack_key)",
-        "CREATE UNIQUE INDEX notif_cap_daily ON notification_ledger (user_id, local_date) WHERE ((slot = 'daily') AND consumes_budget = 1)",
-        "CREATE UNIQUE INDEX notif_cap_event ON notification_ledger (user_id, local_week, week_slot_index) WHERE ((slot = 'event') AND consumes_budget = 1)",
-        "CREATE UNIQUE INDEX notif_cap_weekly ON notification_ledger (user_id, local_week) WHERE ((slot = 'weekly') AND consumes_budget = 1)",
-        "CREATE INDEX notif_unread ON notification_ledger (user_id, sent_at DESC) WHERE (read_at IS NULL)",
-        "CREATE INDEX notif_user_all ON notification_ledger (user_id)",
-        "CREATE INDEX recurring_due ON recurring (user_id, next_due_on) WHERE (is_active = 1 AND (deleted_at IS NULL))",
-        "CREATE INDEX recurring_user_all ON recurring (user_id)",
-        "CREATE INDEX merchant_rule_category ON merchant_rule (category_id)",
-        "CREATE INDEX merchant_rule_user ON merchant_rule (user_id)",
-        "CREATE INDEX icon_asset_keyword_keyword ON icon_asset_keyword (keyword)",
-    )
+    val createIndexes: List<String> =
+        listOf(
+            "CREATE INDEX category_included_in ON category (included_in_category_id) WHERE (included_in_category_id IS NOT NULL)",
+            "CREATE INDEX category_merged_into ON category (merged_into_category_id) WHERE (merged_into_category_id IS NOT NULL)",
+            "CREATE INDEX category_parent ON category (parent_id) WHERE (parent_id IS NOT NULL)",
+            "CREATE INDEX category_template_fk ON category (template_key) WHERE (template_key IS NOT NULL)",
+            "CREATE UNIQUE INDEX category_unique_name ON category (user_id, kind, name_normalized) WHERE ((deleted_at IS NULL) AND (is_archived = 0))",
+            "CREATE INDEX category_user_all ON category (user_id)",
+            "CREATE INDEX category_user_kind ON category (user_id, kind) WHERE ((deleted_at IS NULL) AND (is_archived = 0))",
+            "CREATE UNIQUE INDEX account_one_default ON account (user_id) WHERE (is_default = 1 AND (deleted_at IS NULL) AND (is_archived = 0))",
+            "CREATE UNIQUE INDEX account_unique_name ON account (user_id, name_normalized) WHERE ((deleted_at IS NULL) AND (is_archived = 0))",
+            "CREATE INDEX account_user ON account (user_id) WHERE (deleted_at IS NULL)",
+            "CREATE INDEX account_user_all ON account (user_id)",
+            "CREATE INDEX anchor_account ON balance_anchor (account_id, observed_at DESC)",
+            "CREATE UNIQUE INDEX anchor_one_opening_per_account ON balance_anchor (account_id) WHERE is_opening = 1",
+            "CREATE INDEX balance_anchor_user ON balance_anchor (user_id)",
+            "CREATE INDEX budget_period_carried ON budget_period (carried_from_budget_period_id) WHERE (carried_from_budget_period_id IS NOT NULL)",
+            "CREATE INDEX budget_period_user_all ON budget_period (user_id)",
+            "CREATE INDEX budget_period_user_range ON budget_period (user_id, starts_on, ends_on) WHERE (deleted_at IS NULL)",
+            "CREATE INDEX budget_limit_category ON budget_limit (category_id)",
+            "CREATE UNIQUE INDEX budget_limit_one_per_category_per_period ON budget_limit (budget_period_id, category_id) WHERE (deleted_at IS NULL)",
+            "CREATE INDEX budget_limit_period ON budget_limit (budget_period_id) WHERE (deleted_at IS NULL)",
+            "CREATE INDEX budget_limit_user_all ON budget_limit (user_id)",
+            "CREATE INDEX txn_account ON txn (account_id, occurred_on_local DESC) WHERE ((deleted_at IS NULL) AND (account_id IS NOT NULL))",
+            "CREATE INDEX txn_budget_period ON txn (budget_period_id) WHERE (budget_period_id IS NOT NULL)",
+            "CREATE INDEX txn_category_recent ON txn (user_id, category_id, created_on_local DESC) WHERE (deleted_at IS NULL)",
+            "CREATE INDEX txn_dup_window ON txn (user_id, merchant_normalized, amount_minor, occurred_at) WHERE (deleted_at IS NULL)",
+            "CREATE INDEX txn_external_ref ON txn (user_id, external_ref) WHERE (external_ref IS NOT NULL)",
+            "CREATE INDEX txn_period_category ON txn (budget_period_id, category_id) WHERE (deleted_at IS NULL)",
+            "CREATE INDEX txn_refunds ON txn (refunds_txn_id) WHERE (refunds_txn_id IS NOT NULL)",
+            "CREATE INDEX txn_split_parent ON txn (split_parent_txn_id) WHERE (split_parent_txn_id IS NOT NULL)",
+            "CREATE INDEX txn_transfer_peer ON txn (transfer_peer_txn_id) WHERE (transfer_peer_txn_id IS NOT NULL)",
+            "CREATE INDEX txn_user_all ON txn (user_id)",
+            "CREATE INDEX txn_user_created_local ON txn (user_id, created_on_local DESC) WHERE ((deleted_at IS NULL) AND (source = 'manual'))",
+            "CREATE INDEX txn_user_occurred ON txn (user_id, occurred_on_local DESC) WHERE (deleted_at IS NULL)",
+            "CREATE UNIQUE INDEX habit_log_one_per_day ON habit_log (user_id, local_date)",
+            "CREATE INDEX habit_log_user_all ON habit_log (user_id)",
+            "CREATE INDEX habit_user_date ON habit_log (user_id, local_date DESC)",
+            "CREATE INDEX icon_asset_pack ON icon_asset (pack_key)",
+            "CREATE UNIQUE INDEX notif_cap_daily ON notification_ledger (user_id, local_date) WHERE ((slot = 'daily') AND consumes_budget = 1)",
+            "CREATE UNIQUE INDEX notif_cap_event ON notification_ledger (user_id, local_week, week_slot_index) WHERE ((slot = 'event') AND consumes_budget = 1)",
+            "CREATE UNIQUE INDEX notif_cap_weekly ON notification_ledger (user_id, local_week) WHERE ((slot = 'weekly') AND consumes_budget = 1)",
+            "CREATE INDEX notif_unread ON notification_ledger (user_id, sent_at DESC) WHERE (read_at IS NULL)",
+            "CREATE INDEX notif_user_all ON notification_ledger (user_id)",
+            "CREATE INDEX recurring_due ON recurring (user_id, next_due_on) WHERE (is_active = 1 AND (deleted_at IS NULL))",
+            "CREATE INDEX recurring_user_all ON recurring (user_id)",
+            "CREATE INDEX merchant_rule_category ON merchant_rule (category_id)",
+            "CREATE INDEX merchant_rule_user ON merchant_rule (user_id)",
+            "CREATE INDEX icon_asset_keyword_keyword ON icon_asset_keyword (keyword)",
+        )
 }

@@ -59,15 +59,25 @@ import app.pennypulse.core.database.schema.PortedSchema
 )
 abstract class PennyDatabase : RoomDatabase() {
     abstract fun profileDao(): ProfileDao
+
     abstract fun categoryDao(): CategoryDao
+
     abstract fun accountDao(): AccountDao
+
     abstract fun balanceAnchorDao(): BalanceAnchorDao
+
     abstract fun budgetPeriodDao(): BudgetPeriodDao
+
     abstract fun budgetLimitDao(): BudgetLimitDao
+
     abstract fun txnDao(): TxnDao
+
     abstract fun habitLogDao(): HabitLogDao
+
     abstract fun streakDao(): StreakDao
+
     abstract fun seedDao(): SeedDao
+
     abstract fun phase2(): Phase2Daos
 
     companion object {
@@ -81,14 +91,19 @@ abstract class PennyDatabase : RoomDatabase() {
          */
         val MIGRATIONS: Array<Migration> = emptyArray()
 
-        fun build(context: Context, name: String = FILE_NAME): PennyDatabase =
-            Room.databaseBuilder(context.applicationContext, PennyDatabase::class.java, name)
+        fun build(
+            context: Context,
+            name: String = FILE_NAME,
+        ): PennyDatabase =
+            Room
+                .databaseBuilder(context.applicationContext, PennyDatabase::class.java, name)
                 .addMigrations(*MIGRATIONS)
                 .addCallback(PortedSchemaCallback(context.applicationContext))
                 .build()
 
         fun inMemory(context: Context): PennyDatabase =
-            Room.inMemoryDatabaseBuilder(context.applicationContext, PennyDatabase::class.java)
+            Room
+                .inMemoryDatabaseBuilder(context.applicationContext, PennyDatabase::class.java)
                 .allowMainThreadQueries()
                 .addCallback(PortedSchemaCallback(context.applicationContext))
                 .build()

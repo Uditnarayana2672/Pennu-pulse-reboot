@@ -10,7 +10,12 @@ import androidx.room.PrimaryKey
 @Entity(
     tableName = "profile",
     foreignKeys = [
-        ForeignKey(entity = CurrencyEntity::class, parentColumns = ["code"], childColumns = ["preferred_currency_code"], onDelete = ForeignKey.NO_ACTION),
+        ForeignKey(
+            entity = CurrencyEntity::class,
+            parentColumns = ["code"],
+            childColumns = ["preferred_currency_code"],
+            onDelete = ForeignKey.NO_ACTION,
+        ),
     ],
 )
 data class ProfileEntity(
@@ -60,17 +65,37 @@ data class CategoryTemplateEntity(
 @Entity(
     tableName = "category",
     foreignKeys = [
-        ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["included_in_category_id"], onDelete = ForeignKey.NO_ACTION),
-        ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["merged_into_category_id"], onDelete = ForeignKey.NO_ACTION),
+        ForeignKey(
+            entity = CategoryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["included_in_category_id"],
+            onDelete = ForeignKey.NO_ACTION,
+        ),
+        ForeignKey(
+            entity = CategoryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["merged_into_category_id"],
+            onDelete = ForeignKey.NO_ACTION,
+        ),
         ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["parent_id"], onDelete = ForeignKey.NO_ACTION),
-        ForeignKey(entity = CategoryTemplateEntity::class, parentColumns = ["template_key"], childColumns = ["template_key"], onDelete = ForeignKey.NO_ACTION),
+        ForeignKey(
+            entity = CategoryTemplateEntity::class,
+            parentColumns = ["template_key"],
+            childColumns = ["template_key"],
+            onDelete = ForeignKey.NO_ACTION,
+        ),
     ],
     indices = [
         Index(name = "category_included_in", value = ["included_in_category_id"], orders = [Index.Order.ASC]),
         Index(name = "category_merged_into", value = ["merged_into_category_id"], orders = [Index.Order.ASC]),
         Index(name = "category_parent", value = ["parent_id"], orders = [Index.Order.ASC]),
         Index(name = "category_template_fk", value = ["template_key"], orders = [Index.Order.ASC]),
-        Index(name = "category_unique_name", value = ["user_id", "kind", "name_normalized"], orders = [Index.Order.ASC, Index.Order.ASC, Index.Order.ASC], unique = true),
+        Index(
+            name = "category_unique_name",
+            value = ["user_id", "kind", "name_normalized"],
+            orders = [Index.Order.ASC, Index.Order.ASC, Index.Order.ASC],
+            unique = true,
+        ),
         Index(name = "category_user_all", value = ["user_id"], orders = [Index.Order.ASC]),
         Index(name = "category_user_kind", value = ["user_id", "kind"], orders = [Index.Order.ASC, Index.Order.ASC]),
     ],
@@ -106,11 +131,21 @@ data class CategoryEntity(
 @Entity(
     tableName = "account",
     foreignKeys = [
-        ForeignKey(entity = CurrencyEntity::class, parentColumns = ["code"], childColumns = ["currency_code"], onDelete = ForeignKey.NO_ACTION),
+        ForeignKey(
+            entity = CurrencyEntity::class,
+            parentColumns = ["code"],
+            childColumns = ["currency_code"],
+            onDelete = ForeignKey.NO_ACTION,
+        ),
     ],
     indices = [
         Index(name = "account_one_default", value = ["user_id"], orders = [Index.Order.ASC], unique = true),
-        Index(name = "account_unique_name", value = ["user_id", "name_normalized"], orders = [Index.Order.ASC, Index.Order.ASC], unique = true),
+        Index(
+            name = "account_unique_name",
+            value = ["user_id", "name_normalized"],
+            orders = [Index.Order.ASC, Index.Order.ASC],
+            unique = true,
+        ),
         Index(name = "account_user", value = ["user_id"], orders = [Index.Order.ASC]),
         Index(name = "account_user_all", value = ["user_id"], orders = [Index.Order.ASC]),
     ],
@@ -179,13 +214,27 @@ data class BalanceAnchorEntity(
 @Entity(
     tableName = "budget_period",
     foreignKeys = [
-        ForeignKey(entity = BudgetPeriodEntity::class, parentColumns = ["id"], childColumns = ["carried_from_budget_period_id"], onDelete = ForeignKey.NO_ACTION),
-        ForeignKey(entity = CurrencyEntity::class, parentColumns = ["code"], childColumns = ["currency_code"], onDelete = ForeignKey.NO_ACTION),
+        ForeignKey(
+            entity = BudgetPeriodEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["carried_from_budget_period_id"],
+            onDelete = ForeignKey.NO_ACTION,
+        ),
+        ForeignKey(
+            entity = CurrencyEntity::class,
+            parentColumns = ["code"],
+            childColumns = ["currency_code"],
+            onDelete = ForeignKey.NO_ACTION,
+        ),
     ],
     indices = [
         Index(name = "budget_period_carried", value = ["carried_from_budget_period_id"], orders = [Index.Order.ASC]),
         Index(name = "budget_period_user_all", value = ["user_id"], orders = [Index.Order.ASC]),
-        Index(name = "budget_period_user_range", value = ["user_id", "starts_on", "ends_on"], orders = [Index.Order.ASC, Index.Order.ASC, Index.Order.ASC]),
+        Index(
+            name = "budget_period_user_range",
+            value = ["user_id", "starts_on", "ends_on"],
+            orders = [Index.Order.ASC, Index.Order.ASC, Index.Order.ASC],
+        ),
     ],
 )
 data class BudgetPeriodEntity(
@@ -212,12 +261,22 @@ data class BudgetPeriodEntity(
 @Entity(
     tableName = "budget_limit",
     foreignKeys = [
-        ForeignKey(entity = BudgetPeriodEntity::class, parentColumns = ["id"], childColumns = ["budget_period_id"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(
+            entity = BudgetPeriodEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["budget_period_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
         ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["category_id"], onDelete = ForeignKey.RESTRICT),
     ],
     indices = [
         Index(name = "budget_limit_category", value = ["category_id"], orders = [Index.Order.ASC]),
-        Index(name = "budget_limit_one_per_category_per_period", value = ["budget_period_id", "category_id"], orders = [Index.Order.ASC, Index.Order.ASC], unique = true),
+        Index(
+            name = "budget_limit_one_per_category_per_period",
+            value = ["budget_period_id", "category_id"],
+            orders = [Index.Order.ASC, Index.Order.ASC],
+            unique = true,
+        ),
         Index(name = "budget_limit_period", value = ["budget_period_id"], orders = [Index.Order.ASC]),
         Index(name = "budget_limit_user_all", value = ["user_id"], orders = [Index.Order.ASC]),
     ],
@@ -244,18 +303,54 @@ data class BudgetLimitEntity(
     tableName = "txn",
     foreignKeys = [
         ForeignKey(entity = AccountEntity::class, parentColumns = ["id"], childColumns = ["account_id"], onDelete = ForeignKey.NO_ACTION),
-        ForeignKey(entity = BudgetPeriodEntity::class, parentColumns = ["id"], childColumns = ["budget_period_id"], onDelete = ForeignKey.NO_ACTION),
+        ForeignKey(
+            entity = BudgetPeriodEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["budget_period_id"],
+            onDelete = ForeignKey.NO_ACTION,
+        ),
         ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["category_id"], onDelete = ForeignKey.NO_ACTION),
-        ForeignKey(entity = CurrencyEntity::class, parentColumns = ["code"], childColumns = ["currency_code"], onDelete = ForeignKey.NO_ACTION),
-        ForeignKey(entity = TxnEntity::class, parentColumns = ["id"], childColumns = ["refunds_txn_id"], onDelete = ForeignKey.NO_ACTION, deferred = true),
-        ForeignKey(entity = TxnEntity::class, parentColumns = ["id"], childColumns = ["split_parent_txn_id"], onDelete = ForeignKey.NO_ACTION, deferred = true),
-        ForeignKey(entity = TxnEntity::class, parentColumns = ["id"], childColumns = ["transfer_peer_txn_id"], onDelete = ForeignKey.NO_ACTION, deferred = true),
+        ForeignKey(
+            entity = CurrencyEntity::class,
+            parentColumns = ["code"],
+            childColumns = ["currency_code"],
+            onDelete = ForeignKey.NO_ACTION,
+        ),
+        ForeignKey(
+            entity = TxnEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["refunds_txn_id"],
+            onDelete = ForeignKey.NO_ACTION,
+            deferred = true,
+        ),
+        ForeignKey(
+            entity = TxnEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["split_parent_txn_id"],
+            onDelete = ForeignKey.NO_ACTION,
+            deferred = true,
+        ),
+        ForeignKey(
+            entity = TxnEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["transfer_peer_txn_id"],
+            onDelete = ForeignKey.NO_ACTION,
+            deferred = true,
+        ),
     ],
     indices = [
         Index(name = "txn_account", value = ["account_id", "occurred_on_local"], orders = [Index.Order.ASC, Index.Order.DESC]),
         Index(name = "txn_budget_period", value = ["budget_period_id"], orders = [Index.Order.ASC]),
-        Index(name = "txn_category_recent", value = ["user_id", "category_id", "created_on_local"], orders = [Index.Order.ASC, Index.Order.ASC, Index.Order.DESC]),
-        Index(name = "txn_dup_window", value = ["user_id", "merchant_normalized", "amount_minor", "occurred_at"], orders = [Index.Order.ASC, Index.Order.ASC, Index.Order.ASC, Index.Order.ASC]),
+        Index(
+            name = "txn_category_recent",
+            value = ["user_id", "category_id", "created_on_local"],
+            orders = [Index.Order.ASC, Index.Order.ASC, Index.Order.DESC],
+        ),
+        Index(
+            name = "txn_dup_window",
+            value = ["user_id", "merchant_normalized", "amount_minor", "occurred_at"],
+            orders = [Index.Order.ASC, Index.Order.ASC, Index.Order.ASC, Index.Order.ASC],
+        ),
         Index(name = "txn_external_ref", value = ["user_id", "external_ref"], orders = [Index.Order.ASC, Index.Order.ASC]),
         Index(name = "txn_period_category", value = ["budget_period_id", "category_id"], orders = [Index.Order.ASC, Index.Order.ASC]),
         Index(name = "txn_refunds", value = ["refunds_txn_id"], orders = [Index.Order.ASC]),
@@ -309,7 +404,12 @@ data class TxnEntity(
 @Entity(
     tableName = "habit_log",
     indices = [
-        Index(name = "habit_log_one_per_day", value = ["user_id", "local_date"], orders = [Index.Order.ASC, Index.Order.ASC], unique = true),
+        Index(
+            name = "habit_log_one_per_day",
+            value = ["user_id", "local_date"],
+            orders = [Index.Order.ASC, Index.Order.ASC],
+            unique = true,
+        ),
         Index(name = "habit_log_user_all", value = ["user_id"], orders = [Index.Order.ASC]),
         Index(name = "habit_user_date", value = ["user_id", "local_date"], orders = [Index.Order.ASC, Index.Order.DESC]),
     ],
@@ -355,7 +455,12 @@ data class IconPackEntity(
 @Entity(
     tableName = "icon_asset",
     foreignKeys = [
-        ForeignKey(entity = IconPackEntity::class, parentColumns = ["pack_key"], childColumns = ["pack_key"], onDelete = ForeignKey.NO_ACTION),
+        ForeignKey(
+            entity = IconPackEntity::class,
+            parentColumns = ["pack_key"],
+            childColumns = ["pack_key"],
+            onDelete = ForeignKey.NO_ACTION,
+        ),
     ],
     indices = [
         Index(name = "icon_asset_pack", value = ["pack_key"], orders = [Index.Order.ASC]),
@@ -410,7 +515,12 @@ data class AnalysisBlockEntity(
     tableName = "notification_ledger",
     indices = [
         Index(name = "notif_cap_daily", value = ["user_id", "local_date"], orders = [Index.Order.ASC, Index.Order.ASC], unique = true),
-        Index(name = "notif_cap_event", value = ["user_id", "local_week", "week_slot_index"], orders = [Index.Order.ASC, Index.Order.ASC, Index.Order.ASC], unique = true),
+        Index(
+            name = "notif_cap_event",
+            value = ["user_id", "local_week", "week_slot_index"],
+            orders = [Index.Order.ASC, Index.Order.ASC, Index.Order.ASC],
+            unique = true,
+        ),
         Index(name = "notif_cap_weekly", value = ["user_id", "local_week"], orders = [Index.Order.ASC, Index.Order.ASC], unique = true),
         Index(name = "notif_unread", value = ["user_id", "sent_at"], orders = [Index.Order.ASC, Index.Order.DESC]),
         Index(name = "notif_user_all", value = ["user_id"], orders = [Index.Order.ASC]),
@@ -441,7 +551,12 @@ data class NotificationLedgerEntity(
     foreignKeys = [
         ForeignKey(entity = AccountEntity::class, parentColumns = ["id"], childColumns = ["account_id"], onDelete = ForeignKey.SET_NULL),
         ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["category_id"], onDelete = ForeignKey.NO_ACTION),
-        ForeignKey(entity = CurrencyEntity::class, parentColumns = ["code"], childColumns = ["currency_code"], onDelete = ForeignKey.NO_ACTION),
+        ForeignKey(
+            entity = CurrencyEntity::class,
+            parentColumns = ["code"],
+            childColumns = ["currency_code"],
+            onDelete = ForeignKey.NO_ACTION,
+        ),
     ],
     indices = [
         Index(name = "recurring_due", value = ["user_id", "next_due_on"], orders = [Index.Order.ASC, Index.Order.ASC]),
@@ -514,7 +629,4 @@ data class MerchantRuleEntity(
     ],
     indices = [Index(name = "icon_asset_keyword_keyword", value = ["keyword"], orders = [Index.Order.ASC])],
 )
-data class IconAssetKeywordEntity(
-    @ColumnInfo(name = "token") val token: String,
-    @ColumnInfo(name = "keyword") val keyword: String,
-)
+data class IconAssetKeywordEntity(@ColumnInfo(name = "token") val token: String, @ColumnInfo(name = "keyword") val keyword: String)

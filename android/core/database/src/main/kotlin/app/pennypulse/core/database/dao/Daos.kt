@@ -29,35 +29,41 @@ class RuleViolationException(val code: LimitErrorCode) : IllegalStateException(c
 interface ProfileDao {
     @Insert suspend fun insert(profile: ProfileEntity)
 
-    @Query("SELECT * FROM profile LIMIT 1") suspend fun get(): ProfileEntity?
+    @Query("SELECT * FROM profile LIMIT 1")
+    suspend fun get(): ProfileEntity?
 
-    @Query("SELECT COUNT(*) FROM profile") suspend fun count(): Int
+    @Query("SELECT COUNT(*) FROM profile")
+    suspend fun count(): Int
 }
 
 @Dao
 interface CategoryDao {
     @Insert suspend fun insert(category: CategoryEntity)
 
-    @Query("SELECT * FROM category WHERE id = :id") suspend fun get(id: String): CategoryEntity?
+    @Query("SELECT * FROM category WHERE id = :id")
+    suspend fun get(id: String): CategoryEntity?
 
     @Query("SELECT * FROM category WHERE kind = :kind AND deleted_at IS NULL AND is_archived = 0 ORDER BY is_pinned DESC, sort_order")
     suspend fun active(kind: String): List<CategoryEntity>
 
-    @Query("SELECT COUNT(*) FROM category") suspend fun count(): Int
+    @Query("SELECT COUNT(*) FROM category")
+    suspend fun count(): Int
 }
 
 @Dao
 interface AccountDao {
     @Insert suspend fun insert(account: AccountEntity)
 
-    @Query("SELECT COUNT(*) FROM account") suspend fun count(): Int
+    @Query("SELECT COUNT(*) FROM account")
+    suspend fun count(): Int
 }
 
 @Dao
 interface BalanceAnchorDao {
     @Insert suspend fun insert(anchor: BalanceAnchorEntity)
 
-    @Query("SELECT COUNT(*) FROM balance_anchor") suspend fun count(): Int
+    @Query("SELECT COUNT(*) FROM balance_anchor")
+    suspend fun count(): Int
 }
 
 @Dao
@@ -67,7 +73,8 @@ interface BudgetPeriodDao {
     @Query("SELECT * FROM budget_period WHERE deleted_at IS NULL AND starts_on <= :date AND ends_on >= :date LIMIT 1")
     suspend fun covering(date: String): BudgetPeriodEntity?
 
-    @Query("SELECT * FROM budget_period WHERE deleted_at IS NULL ORDER BY starts_on") suspend fun all(): List<BudgetPeriodEntity>
+    @Query("SELECT * FROM budget_period WHERE deleted_at IS NULL ORDER BY starts_on")
+    suspend fun all(): List<BudgetPeriodEntity>
 }
 
 data class CategoryKindAndBucket(val kind: String, val defaultBucket: String?)
@@ -94,7 +101,8 @@ abstract class BudgetLimitDao {
         rawInsert(limit)
     }
 
-    @Query("SELECT COUNT(*) FROM budget_limit WHERE deleted_at IS NULL") abstract suspend fun count(): Int
+    @Query("SELECT COUNT(*) FROM budget_limit WHERE deleted_at IS NULL")
+    abstract suspend fun count(): Int
 
     @Query("SELECT * FROM budget_limit WHERE budget_period_id = :periodId AND deleted_at IS NULL")
     abstract suspend fun forPeriod(periodId: String): List<BudgetLimitEntity>
@@ -108,7 +116,8 @@ interface TxnDao {
 
     @Insert suspend fun insertAll(txns: List<TxnEntity>)
 
-    @Query("SELECT * FROM txn WHERE id = :id") suspend fun get(id: String): TxnEntity?
+    @Query("SELECT * FROM txn WHERE id = :id")
+    suspend fun get(id: String): TxnEntity?
 
     /** Spend per category in one period: transfers and excluded rows never count (S-G-6). Uses txn_period_category. */
     @Query(
@@ -125,36 +134,45 @@ interface TxnDao {
     @Query("SELECT DISTINCT created_on_local FROM txn WHERE source = 'manual' AND direction <> 'transfer' ORDER BY created_on_local")
     suspend fun manualCreatedDates(): List<String>
 
-    @Query("SELECT COUNT(*) FROM txn") suspend fun count(): Int
+    @Query("SELECT COUNT(*) FROM txn")
+    suspend fun count(): Int
 }
 
 @Dao
 interface HabitLogDao {
     @Insert suspend fun insert(row: HabitLogEntity)
 
-    @Query("SELECT COUNT(*) FROM habit_log") suspend fun count(): Int
+    @Query("SELECT COUNT(*) FROM habit_log")
+    suspend fun count(): Int
 }
 
 @Dao
 interface StreakDao {
     @Insert suspend fun insert(row: StreakEntity)
 
-    @Query("SELECT COUNT(*) FROM streak") suspend fun count(): Int
+    @Query("SELECT COUNT(*) FROM streak")
+    suspend fun count(): Int
 }
 
 @Dao
 interface SeedDao {
-    @Query("SELECT COUNT(*) FROM category_template") suspend fun categoryTemplates(): Int
+    @Query("SELECT COUNT(*) FROM category_template")
+    suspend fun categoryTemplates(): Int
 
-    @Query("SELECT COUNT(*) FROM icon_pack") suspend fun iconPacks(): Int
+    @Query("SELECT COUNT(*) FROM icon_pack")
+    suspend fun iconPacks(): Int
 
-    @Query("SELECT COUNT(*) FROM icon_asset") suspend fun iconAssets(): Int
+    @Query("SELECT COUNT(*) FROM icon_asset")
+    suspend fun iconAssets(): Int
 
-    @Query("SELECT COUNT(*) FROM colour_swatch") suspend fun colourSwatches(): Int
+    @Query("SELECT COUNT(*) FROM colour_swatch")
+    suspend fun colourSwatches(): Int
 
-    @Query("SELECT COUNT(*) FROM currency") suspend fun currencies(): Int
+    @Query("SELECT COUNT(*) FROM currency")
+    suspend fun currencies(): Int
 
-    @Query("SELECT COUNT(*) FROM analysis_block") suspend fun analysisBlocks(): Int
+    @Query("SELECT COUNT(*) FROM analysis_block")
+    suspend fun analysisBlocks(): Int
 
     /** Picker search over label and keywords, filtered by kind (S-CA-12). */
     @Query(
@@ -167,7 +185,10 @@ interface SeedDao {
         ORDER BY a.sort_order
         """,
     )
-    suspend fun searchIcons(q: String, kind: String): List<IconAssetEntity>
+    suspend fun searchIcons(
+        q: String,
+        kind: String,
+    ): List<IconAssetEntity>
 }
 
 /** Phase 2 tables exist from day one, empty (architecture Part G). */
@@ -179,9 +200,12 @@ interface Phase2Daos {
 
     @Insert suspend fun insertNotification(row: NotificationLedgerEntity)
 
-    @Query("SELECT COUNT(*) FROM recurring") suspend fun recurringCount(): Int
+    @Query("SELECT COUNT(*) FROM recurring")
+    suspend fun recurringCount(): Int
 
-    @Query("SELECT COUNT(*) FROM merchant_rule") suspend fun merchantRuleCount(): Int
+    @Query("SELECT COUNT(*) FROM merchant_rule")
+    suspend fun merchantRuleCount(): Int
 
-    @Query("SELECT COUNT(*) FROM notification_ledger") suspend fun notificationCount(): Int
+    @Query("SELECT COUNT(*) FROM notification_ledger")
+    suspend fun notificationCount(): Int
 }

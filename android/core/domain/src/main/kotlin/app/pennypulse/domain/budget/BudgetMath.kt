@@ -9,13 +9,19 @@ import java.time.temporal.ChronoUnit
 @JvmInline
 value class Percent(val tenths: Int) : Comparable<Percent> {
     override fun compareTo(other: Percent) = tenths.compareTo(other.tenths)
+
     operator fun minus(other: Percent) = Percent(tenths - other.tenths)
+
     override fun toString(): String = "${tenths / 10}.${Math.abs(tenths % 10)}"
+
     val label: String get() = toString()
 
     companion object {
         /** round(numerator / denominator × 100, 1), half up, for non-negative inputs. */
-        fun ratio(numerator: Long, denominator: Long): Percent {
+        fun ratio(
+            numerator: Long,
+            denominator: Long,
+        ): Percent {
             require(denominator > 0) { "denominator must be positive" }
             return Percent(Math.floorDiv(2 * numerator * 1000 + denominator, 2 * denominator).toInt())
         }
@@ -26,7 +32,10 @@ value class Percent(val tenths: Int) : Comparable<Percent> {
 data class PeriodClock(val daysInPeriod: Int, val elapsed: Int, val completed: Int, val remaining: Int, val pace: Percent)
 
 object PaceCalculator {
-    fun clock(period: PeriodSpan, asOf: LocalDate): PeriodClock {
+    fun clock(
+        period: PeriodSpan,
+        asOf: LocalDate,
+    ): PeriodClock {
         val dip = period.lengthInDays
         val elapsed = (ChronoUnit.DAYS.between(period.startsOn, asOf).toInt() + 1).coerceIn(1, dip)
         val completed = elapsed - 1
@@ -41,7 +50,11 @@ object PaceCalculator {
 }
 
 enum class BudgetStatus(val label: String) {
-    Breached("Breached"), OverPace("Over pace"), UnderPace("Under pace"), OnPace("On pace"), NoLimit("No limit")
+    Breached("Breached"),
+    OverPace("Over pace"),
+    UnderPace("Under pace"),
+    OnPace("On pace"),
+    NoLimit("No limit"),
 }
 
 /** Derived figures for one limit in one period (S-BU-6, S-BU-7). */
@@ -57,19 +70,25 @@ data class LimitFigures(
 object LimitMath {
     private val SLACK = Percent(50) // 5.0 percentage points
 
-    fun figures(limit: Money, carriedIn: Money, spent: Money, pace: Percent): LimitFigures {
+    fun figures(
+        limit: Money,
+        carriedIn: Money,
+        spent: Money,
+        pace: Percent,
+    ): LimitFigures {
         val effective = limit + carriedIn
         val remaining = effective - spent
         if (effective.minor <= 0L) {
             return LimitFigures(effective, spent, remaining, null, BudgetStatus.NoLimit)
         }
         val spentPct = Percent.ratio(spent.minor.coerceAtLeast(0), effective.minor)
-        val status = when {
-            remaining.isNegative -> BudgetStatus.Breached
-            spentPct - pace > SLACK -> BudgetStatus.OverPace
-            pace - spentPct > SLACK -> BudgetStatus.UnderPace
-            else -> BudgetStatus.OnPace
-        }
+        val status =
+            when {
+                remaining.isNegative -> BudgetStatus.Breached
+                spentPct - pace > SLACK -> BudgetStatus.OverPace
+                pace - spentPct > SLACK -> BudgetStatus.UnderPace
+                else -> BudgetStatus.OnPace
+            }
         return LimitFigures(effective, spent, remaining, spentPct, status)
     }
 }

@@ -40,7 +40,6 @@ sealed interface StreakEvaluation {
 }
 
 class StreakCalculator(private val clock: Clock) {
-
     companion object {
         const val FREEZES_PER_MONTH = 2
     }
@@ -100,17 +99,18 @@ class StreakCalculator(private val clock: Clock) {
         val dayBefore = yesterday.minusDays(1)
         // Exactly one missed day: yesterday absent, the day before logged (a freeze may have covered it).
         val missedYesterday = first != null && yesterday !in logged && dayBefore in logged
-        val snapshot = StreakSnapshot(
-            currentThroughYesterday = current,
-            longest = maxOf(longest, current + if (loggedToday) 1 else 0),
-            freezesLeft = freezes,
-            freezesResetOn = resetOn,
-            lastActiveDate = if (loggedToday) today else lastActive,
-            freezeDays = freezeDays,
-            loggedToday = loggedToday,
-            missedYesterday = missedYesterday,
-            evaluatedThrough = yesterday,
-        )
+        val snapshot =
+            StreakSnapshot(
+                currentThroughYesterday = current,
+                longest = maxOf(longest, current + if (loggedToday) 1 else 0),
+                freezesLeft = freezes,
+                freezesResetOn = resetOn,
+                lastActiveDate = if (loggedToday) today else lastActive,
+                freezeDays = freezeDays,
+                loggedToday = loggedToday,
+                missedYesterday = missedYesterday,
+                evaluatedThrough = yesterday,
+            )
         return StreakEvaluation.Evaluated(snapshot)
     }
 }

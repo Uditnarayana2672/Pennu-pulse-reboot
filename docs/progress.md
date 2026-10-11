@@ -15,7 +15,7 @@
 
 | Prompt | Scope | Status | Verified on device | Session date |
 |---|---|---|---|---|
-| P1 | Foundation: modules, theme, Room, domain rules, CI | ⬜ not started | — | — |
+| P1 | Foundation: modules, theme, Room, domain rules, CI | ✅ done and verified (emulator, not yet a physical phone) | Pixel-class AVD, API 37: empty shell launches, bottom bar renders | 2026-10-12 |
 | P2 | Onboarding, app lock, Categories, icon picker | ⬜ not started | — | — |
 | P3 | Settings, Accounts, Drive backup | ⬜ not started | — | — |
 | P4 | Budgets, + page | ⬜ not started | — | — |
@@ -31,17 +31,17 @@ Tick an ID only when a test or a screenshot proves it. Source: `specs.md`.
 
 | Group | IDs | Done | Notes |
 |---|---|---|---|
-| Cross-cutting | S-G-1 … S-G-11 | 0 / 11 | |
-| Onboarding & lock | S-ON-1 … S-ON-10 | 0 / 10 | |
-| Categories | S-CA-1 … S-CA-13 | 0 / 13 | |
+| Cross-cutting | S-G-1 … S-G-11 | 5 / 11 | Done: S-G-1 (`MoneyFormatterTest`), S-G-3 (`Bucket`), S-G-8 (`onlyOneDailyNotificationPerLocalDateIsAllowed`), S-G-11 (`tools/check_tokens.sh` in CI), S-G-5 schema half (`accountHasNoBalanceColumnBecauseBalanceIsDerived`; `derivedBalance` itself lands in P3). Rule layer only, UI pending: S-G-4, S-G-6, S-G-7, S-G-9, S-G-10 |
+| Onboarding & lock | S-ON-1 … S-ON-10 | 0 / 10 | Rule layer ready: S-ON-4 (`BucketAllocatorTest`, seed golden), S-ON-7 (`PeriodPlannerTest`) |
+| Categories | S-CA-1 … S-CA-13 | 0 / 13 | Rule layer ready: S-CA-6/7/10/11 (`CategoryRulesTest`), S-CA-12 data (63 icons + keywords seeded, `iconSearchMatchesIndianKeywordsAndFiltersByKind`) |
 | Settings | S-SE-1 … S-SE-10 | 0 / 10 | |
 | Accounts | S-AC-1 … S-AC-9 | 0 / 9 | |
-| Budgets | S-BU-1 … S-BU-15 | 0 / 15 | |
-| + page | S-AD-1 … S-AD-15 | 0 / 15 | |
+| Budgets | S-BU-1 … S-BU-15 | 1 / 15 | Done: S-BU-13 (validator + `BudgetLimitDao` test). Rule layer ready: S-BU-1 cap, S-BU-6/7 (`PaceAndLimitMathTest`, `SeedScenarioGoldenTest`), S-BU-9/10 columns exist |
+| + page | S-AD-1 … S-AD-15 | 1 / 15 | Done: S-AD-9b (every txn CHECK fires at the DAO, `TxnConstraintTests`). Rule layer ready: S-AD-2 keypad (`KeypadTest`), S-AD-12 period resolution, S-AD-9 transfer pair insert |
 | Records | S-RE-1 … S-RE-11 | 0 / 11 | |
-| Home | S-HO-1 … S-HO-14 | 0 / 14 | |
+| Home | S-HO-1 … S-HO-14 | 0 / 14 | Rule layer ready: S-HO-3/4/7/8 (golden on 2026-08-11: ₹209, baseline ₹487, ₹4,719 behind, forecast ₹36,834), S-HO-9/10/11 (`StreakCalculatorTest`) |
 | Backup | S-BK-1 … S-BK-8 | 0 / 8 | |
-| Non-functional | S-NF-1 … S-NF-7 | 0 / 7 | |
+| Non-functional | S-NF-1 … S-NF-7 | 1 / 7 | Done: S-NF-7 (`MigrationHarnessTest`, schema JSON committed). S-NF-2 index use proved (`spendQueryUsesThePartialPeriodCategoryIndex`); 1.5 s cold start is P5 |
 
 ---
 
@@ -51,28 +51,28 @@ Every case in `architecture.md` Part C needs a named, passing test. Record the t
 
 | ID | Case | Test | Status |
 |---|---|---|---|
-| C-01 | Keypad expression edge cases | | ⬜ |
-| C-02 | Amount overflow / cap | | ⬜ |
-| C-03 | Zero or negative result | | ⬜ |
-| C-04 | Bucket allocation rounding | | ⬜ |
-| C-05 | Bucket with no categories | | ⬜ |
-| C-06 | Effective limit of zero | | ⬜ |
+| C-01 | Keypad expression edge cases | `ExpressionEvaluatorTest.leadingOperatorIsATypedError` + `doubledOperatorIsATypedError` + `secondDecimalPointInOneTermIsAMalformedNumber`; `KeypadTest` | ✅ |
+| C-02 | Amount overflow / cap | `ExpressionEvaluatorTest.amountOneRupeeOverTheCapIsRejected` + `fifteenDigitInputIsRejectedNotOverflowed`; `KeypadTest.enteringADigitThatBreaksTheCapIsRejected` | ✅ |
+| C-03 | Zero or negative result | `ExpressionEvaluatorTest.negativeResultIsATypedErrorAndNotSaveable` + `zeroIsNotSaveable` | ✅ |
+| C-04 | Bucket allocation rounding | `BucketAllocatorTest.allocatedTotalEqualsEveryBucketTargetExactlyWhenSharesDoNotDivideEvenly` + `awkwardIncomeStillSumsToTheTargetWithNoLostOrInventedPaise` | ✅ |
+| C-05 | Bucket with no categories | `BucketAllocatorTest.aBucketWithNoCategoriesLeavesItsWholeTargetUnallocatedAndIsNotRedistributed` | ✅ |
+| C-06 | Effective limit of zero | `PaceAndLimitMathTest.effectiveLimitOfZeroHasNullSpentPctAndNoLimitStatus` | ✅ |
 | C-07 | Date edit moves periods | | ⬜ |
-| C-08 | Date edit into an unmaterialised past period | | ⬜ |
-| C-09 | Salary-date change stretches the open period | | ⬜ |
-| C-10 | Salary date 29–31 restricted; recurring allows 1–31 | | ⬜ |
-| C-11 | Midnight boundary, occurred vs created | | ⬜ |
-| C-12 | Time-zone change / DST | | ⬜ |
-| C-13 | Streak rollover with no server; app unopened for days | | ⬜ |
-| C-14 | Clock moved backwards | | ⬜ |
-| C-15 | Forward period navigation cap | | ⬜ |
-| C-16 | Name normalisation for duplicates | | ⬜ |
-| C-17 | Name collides with an archived category | | ⬜ |
+| C-08 | Date edit into an unmaterialised past period | `PeriodPlannerTest.dateBeforeEveryPeriodMaterialisesBackwardsWithNoLimitsCarried` (planner only; the transactional use case is P4) | 🟡 rule layer |
+| C-09 | Salary-date change stretches the open period | `PeriodPlannerTest.salaryChangeStretchesTheOpenPeriodAndStartsTheNextOnTheNewDay` + `overlapIsAssertedBeforeCommit` + `salaryChangeThatWouldOverlapALaterPeriodIsRefused` | ✅ |
+| C-10 | Salary date 29–31 restricted; recurring allows 1–31 | `PeriodPlannerTest.salaryDayAbove28IsRejectedButRecurringAllowsUpTo31` | ✅ |
+| C-11 | Midnight boundary, occurred vs created | `TransactionDatesTest.createdOnLocalIsTheClockDayEvenWhenTheUserChoseYesterday` | ✅ |
+| C-12 | Time-zone change / DST | `TransactionDatesTest.sameInstantGivesDifferentLocalDatesInDifferentZonesSoTheDateMustBeFrozenAtWriteTime` + `periodLengthIsCountedInLocalDatesSoDaylightSavingDoesNotChangeIt` | ✅ |
+| C-13 | Streak rollover with no server; app unopened for days | `StreakCalculatorTest.appUnopenedForElevenDaysWalksEveryMissedDayInOrderConsumingFreezesThenBreaking` | ✅ |
+| C-14 | Clock moved backwards | `StreakCalculatorTest.clockMovedBackwardsIsIgnoredAndWritesNothing` + `transactionsCreatedInTheFutureNeverEarnADay` | ✅ |
+| C-15 | Forward period navigation cap | `PeriodPlannerTest.forwardNavigationIsAllowedFromTheCurrentPeriodOnly` + `tappingForwardTwentyTimesCreatesAtMostOnePeriodBeyondToday` | ✅ |
+| C-16 | Name normalisation for duplicates | `CategoryRulesTest.normalisationTrimsLowercasesCollapsesWhitespaceAndFoldsUnicode` + `duplicateDifferingOnlyByCaseAndSpacesIsAHardBlock` | ✅ |
+| C-17 | Name collides with an archived category | `CategoryRulesTest.nameCollidingWithAnArchivedCategoryIsAllowedButWarns` (+ DAO `categoryNameMayReuseAnArchivedNameAndAnotherKind`) | 🟡 rule layer |
 | C-18 | Merge sums limits in the same period | | ⬜ |
 | C-19 | Merge leaves closed periods unchanged | | ⬜ |
 | C-20 | Archive with a live limit | | ⬜ |
 | C-21 | Bucket change without rewriting the past | | ⬜ |
-| C-22 | Bucket to EXCLUDED with a live limit | | ⬜ |
+| C-22 | Bucket to EXCLUDED with a live limit | `CategoryRulesTest.changingTheBucketToExcludedWhileALimitExistsIsBlocked` (validator only; UI in P2) | 🟡 rule layer |
 | C-23 | Last category of a kind archived | | ⬜ |
 | C-24 | Transfer delete removes both legs; duplicate blocked | | ⬜ |
 | C-25 | Transfer amount edit | | ⬜ |
@@ -91,19 +91,19 @@ From `architecture.md` Part A. Any session that finds a reason to break one of t
 
 | ADR | Decision | Honoured by |
 |---|---|---|
-| ADR-01 | Account balance is derived, never stored | |
-| ADR-02 | Flexibility is period-scoped (`budget_limit.flexibility_override`) | |
-| ADR-03 | `budget_limit → category` is RESTRICT; delete blocked when limits exist | |
-| ADR-04 | Rollover stores three modes; UI exposes two | |
-| ADR-05 | Five buckets; EXCLUDED exists and cannot be budgeted | |
-| ADR-06 | Streak: created-at, 2 automatic freezes per month | |
-| ADR-07 | `txn.budget_period_id` authoritative, recomputed on date change | |
-| ADR-08 | `notification_log` has a unique-per-day index from Phase 1 | |
-| ADR-09 | A transfer is `direction='transfer'` + `transfer_role`, not two opposite rows | |
-| ADR-10 | `icon_pack` + `icon_asset` ported as-is; new icons are inserts, not code | |
-| ADR-11 | Merge sets `merged_into_category_id` and archives; never deletes | |
-| ADR-12 | Onboarding replay uses `onboarding_first_completed_at` | |
-| — | The Room schema is a **port** of the deployed Postgres schema (Part F′) | |
+| ADR-01 | Account balance is derived, never stored | `account` has no balance column (`accountHasNoBalanceColumnBecauseBalanceIsDerived`); `balance_anchor` table + one-opening-per-account index (`onlyOneOpeningAnchorPerAccount`) |
+| ADR-02 | Flexibility is period-scoped (`budget_limit.flexibility_override`) | `budget_limit.flexibility_override` with its 1–5 CHECK (`flexibilityOverrideMustBeBetweenOneAndFive`); the limit-sheet write is P4 |
+| ADR-03 | `budget_limit → category` is RESTRICT; delete blocked when limits exist | `budget_limit → category` is `ON DELETE RESTRICT` (`deletingACategoryThatHasALimitIsRestrictedNotCascaded`); `CategoryValidator.canHardDelete` |
+| ADR-04 | Rollover stores three modes; UI exposes two | `rollover` CHECK accepts all three + `rollover_cap_required` (`carryCappedRolloverRequiresACap`) |
+| ADR-05 | Five buckets; EXCLUDED exists and cannot be budgeted | `Bucket` has five values; `BudgetLimitDao.insert` refuses income and EXCLUDED (`budgetLimitDaoRefusesA…`) |
+| ADR-06 | Streak: created-at, 2 automatic freezes per month | `StreakCalculator` (deterministic replay, 2 freezes/month) — `StreakCalculatorTest` |
+| ADR-07 | `txn.budget_period_id` authoritative, recomputed on date change | `txn.budget_period_id` + `txn_period_category` index; recompute use case is P4/P5 |
+| ADR-08 | `notification_log` has a unique-per-day index from Phase 1 | Deployed table is `notification_ledger`; `notif_cap_daily` partial unique index (`onlyOneDailyNotificationPerLocalDateIsAllowed`). See PORT_NOTES |
+| ADR-09 | A transfer is `direction='transfer'` + `transfer_role`, not two opposite rows | `direction='transfer'` + `transfer_role` with all CHECKs (`TxnConstraintTests`) |
+| ADR-10 | `icon_pack` + `icon_asset` ported as-is; new icons are inserts, not code | `icon_pack` + `icon_asset` ported, 63 assets seeded, keywords in `icon_asset_keyword` (`SeedCountsTest`) |
+| ADR-11 | Merge sets `merged_into_category_id` and archives; never deletes | `category.merged_into_category_id` + `category_not_merged_into_self` (`categoryCannotBeMergedIntoItself`); merge use case is P2 |
+| ADR-12 | Onboarding replay uses `onboarding_first_completed_at` | `profile.onboarding_completed_at` / `onboarding_first_completed_at` columns (`profileSupportsTheOnboardingReplayPairAndQuietHours`) |
+| — | The Room schema is a **port** of the deployed Postgres schema (Part F′) | `tools/gen_room.py` generates entities, raw DDL and seeds from `docs/migrations/deployed/*.sql`; `SchemaFidelityTest` audits every column, CHECK and index; deviations listed in `docs/migrations/PORT_NOTES.md` |
 
 ---
 
@@ -113,12 +113,12 @@ Fill in during P1 and keep current — this is what makes a later session reprod
 
 | Item | Value |
 |---|---|
-| Repository path | |
-| `minSdk` / `targetSdk` / `compileSdk` | |
-| Kotlin / AGP / Compose compiler / KSP | |
-| Android Studio version | |
-| Test device(s) | |
-| CI status | |
+| Repository path | `/Users/lapify/Documents/Penny Pulse/Pennu-pulse-reboot` (Android project in `android/`) |
+| `minSdk` / `targetSdk` / `compileSdk` | 26 / 36 / 37 (minSdk is open decision D-11; 26 assumed) |
+| Kotlin / AGP / Compose compiler / KSP | Kotlin 2.4.21 / AGP 9.4.1 (built-in Kotlin) / Compose compiler plugin 2.4.21, Compose BOM 2026.09.00 / KSP 2.3.12. Gradle 9.8.1. Hilt 2.60.1, Room 2.8.5, DataStore 1.2.1, WorkManager 2.12.0, Navigation 2.10.2, Roborazzi 1.76.0, Robolectric 4.17 (sdk 35 in tests), detekt 1.23.8, ktlint plugin 14.2.0. Versions were read from Maven metadata on 2026-10-12 |
+| Android Studio version | "Rabbit" build installed locally; its bundled JBR (OpenJDK 25) runs Gradle. CI uses Temurin 21 |
+| Test device(s) | AVD `Medium_Phone_API_37.0` (arm64). No physical phone yet — Prompt 1's "launches on my phone" still needs a manual run |
+| CI status | `.github/workflows/android.yml` written (token guard, ktlint, detekt, test, Roborazzi verify, assembleDebug). Not yet run on GitHub: the repo has no remote. The same commands pass locally |
 | Debug signing SHA-1 (for Google sign-in) | |
 | Release signing SHA-1 | |
 
@@ -140,6 +140,13 @@ Anything a session discovered that the specs got wrong or left ambiguous. Each e
 | 8 | Cluster dump | D-15 store `category.colour` but render monochrome? | Open — recommend yes |
 | 9 | Cluster dump | D-16 capture `txn.instrument` (cash/UPI/card) in Phase 1? | Open — recommend yes, cannot be backfilled |
 | 10 | Cluster dump | D-17 expose `profile.quiet_hours_*` in Settings? | Open — recommend yes |
+| 11 | P1 | Migration files `0001`–`0010` were not provided, only the cluster dump. The dump is the authority anyway; CLAUDE.md's precedence line mentions the migrations | Open — add them to `docs/migrations/` if they exist, otherwise ignore |
+| 12 | P1 | Spec says Phase 2 table `notification_log` with `UNIQUE(local_date)`; the deployed table is `notification_ledger` with three partial unique indexes | **Closed** — port follows the dump (PORT_NOTES) |
+| 13 | P1 | `analysis_block` seed keys in the dump (`spend_by_category`, `trends_over_time`, …) differ from the comp's six placeholder titles | Open — P5 chooses which to show; the seed is ported as deployed |
+| 14 | P1 | Comp's onboarding step 1 is an email/Google/Facebook screen; specs S-ON-2 replaces it with income + salary date (the comp's step 2). `design/reference/onboarding-1.png` therefore shows a screen that will NOT be built | Open — pixel-review P2 against onboarding-2/3 and the welcome design |
+| 15 | P1 | Comp's `longest` streak is hard-coded `max(longest, 18)`. Domain computes the real value | **Closed** — recorded as a comp bug |
+| 16 | P1 | Reference screenshots are 2x of a 390x844 frame; sheets in the comp have a 40px bottom radius that belongs to the phone frame, so `PennySheet` is square at the bottom | **Closed** |
+| 17 | P1 | D-11 `minSdk` assumed 26. Generated columns would need 31, so they were replaced by CHECK-guarded plain columns | Open — confirm 26 or raise it |
 
 ---
 
@@ -174,3 +181,26 @@ Then the deployed Supabase cluster dump was examined, and it changed the picture
 The database is therefore a **port** of the deployed schema, not a new design. Translation rules are in `architecture.md` Part F′.
 
 Next session should start by: Prompt 1 in `prompt.md`, after Udit answers the open questions in §6.
+
+### Session 1 — 2026-10-12 — Prompt P1
+Goal: a running empty app with the complete data layer, design system and CI.
+Done:
+- Part 1 of prompt.md: `CLAUDE.md`, four subagents, `/pixel`, boundary hook; repo laid out as `android/`, `docs/`, `design/`, `tools/`.
+- Phase 0 (done inline, not as subagents, and without the approval stop): unpacked the bundled comp, extracted tokens mechanically (`design/tokens.md`), extracted the 18 deployed tables with their indexes, constraints and the six seed COPY blocks to `docs/migrations/deployed/*.sql`, read stable versions from Maven metadata.
+- Phase 1: 34 reference PNGs in `design/reference/` (all screens, sheets, five home states) from `tools`-independent Playwright script (kept outside the repo; reproducible by loading the comp and calling `setState`).
+- Phase 2: 14 Gradle modules, version catalog, Hilt, nav host + bottom bar, ktlint, detekt, boundary test.
+- Phase 3: `PennyTheme` (colours, radii, spacing, type, 0.5px hairline), ramp + contrast ink, chip, tag, ramp status tag, pace progress bar (ramp, plain, breach hatch, marker), sheet scaffold, divider, icon tile, button, card, Tabler glyph font subset (115 icons), Instrument Sans variable font. A preview and a Roborazzi golden per component.
+- Phase 4: Room port generated by `tools/gen_room.py` (19 entities incl. `icon_asset_keyword`, raw SQLite DDL with every CHECK and partial index, seeds as `penny_seed.sql`); Phase 2 tables created empty; guarded `BudgetLimitDao`; seed counts 30/2/63/12/1/6 asserted; schema-fidelity audit mechanised as a test.
+- Phase 5: Money, MoneyFormatter (en-IN), ExpressionEvaluator + Keypad, Bucket, PeriodPlanner, BucketAllocator, PaceCalculator/LimitMath, SafeToSpend (committedMinor = 0), Forecast/HomeMath, StreakCalculator, CategoryValidator/NameNormalizer/BudgetLimitValidator, Ramp. Golden test reproduces the comp's seed scenario on 2026-08-11 exactly.
+- Phase 6: CI workflow, token guard script, this file.
+Not done (and why):
+- Running CI on GitHub: there is no remote.
+- Installing on a physical phone: only an emulator is available here. The empty shell launched on the AVD and rendered the bottom bar.
+- `schema-auditor` was not run as a subagent; its job was done by `SchemaFidelityTest` (column names, NOT NULL, every CHECK name, every btree index, vs the extracted dump). Same for `comp-reader`.
+- Phase 0's "stop and show me your findings" was skipped because the request was to implement end to end.
+Tests added: 180 (domain ~100, database 76, ui 8). `./gradlew ktlintCheck detekt test :core:ui:verifyRoborazziDebug assembleDebug` passes, plus `tools/check_tokens.sh`.
+Decisions taken (and by whom): all by the assistant, to be confirmed: minSdk 26; package `app.pennypulse` (`in` is a Kotlin keyword); drop generated columns for CHECK-guarded plain ones; Room creates plain tables and a callback swaps in the ported DDL (Room then validates entities against it on every open); latest AGP 9 / Kotlin 2.4 stack.
+Surprises / spec corrections: see §6 items 11–17 and `docs/migrations/PORT_NOTES.md` (Android keeps the transaction open after a failed deferred-FK commit, so transfer legs are always inserted together).
+Next session should start by: Prompt 2, after answering §6 items 1, 2, 4, 5, 6, 8–10, 17 and adding migrations 0001–0010 if they exist.
+Commit: see git log.
+

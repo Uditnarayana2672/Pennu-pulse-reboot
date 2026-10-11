@@ -1,18 +1,20 @@
 package app.pennypulse.core.database
 
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /** S-NF-7: every Room schema version is exported and committed, and every version bump has a migration. */
 @RunWith(RobolectricTestRunner::class)
 class MigrationHarnessTest {
-    private val schemaDir = listOf("schemas/${PennyDatabase::class.java.name}", "core/database/schemas/${PennyDatabase::class.java.name}")
-        .map(::File).first { it.exists() }
+    private val schemaDir =
+        listOf("schemas/${PennyDatabase::class.java.name}", "core/database/schemas/${PennyDatabase::class.java.name}")
+            .map(::File)
+            .first { it.exists() }
 
     @Test fun aSchemaJsonIsCommittedForEveryVersionUpToTheCurrentOne() {
         for (v in 1..PennyDatabase.VERSION) assertTrue(File(schemaDir, "$v.json").exists(), "missing schemas/$v.json")
@@ -26,7 +28,10 @@ class MigrationHarnessTest {
 
     @Test fun theExportedSchemaListsEveryEntityTable() {
         val json = JSONObject(File(schemaDir, "${PennyDatabase.VERSION}.json").readText())
-        val tables = json.getJSONObject("database").getJSONArray("entities").let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("tableName") } }
+        val tables =
+            json.getJSONObject("database").getJSONArray("entities").let { a ->
+                (0 until a.length()).map { a.getJSONObject(it).getString("tableName") }
+            }
         assertEquals(19, tables.size)
         assertTrue("txn" in tables && "balance_anchor" in tables && "notification_ledger" in tables && "icon_asset_keyword" in tables)
     }

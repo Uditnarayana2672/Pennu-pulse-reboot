@@ -12,7 +12,9 @@ data class PeriodSpan(val id: String, val startsOn: LocalDate, val endsOn: Local
     }
 
     operator fun contains(date: LocalDate) = !date.isBefore(startsOn) && !date.isAfter(endsOn)
+
     val lengthInDays: Int get() = ChronoUnit.DAYS.between(startsOn, endsOn).toInt() + 1
+
     fun overlaps(other: PeriodSpan) = !endsOn.isBefore(other.startsOn) && !other.endsOn.isBefore(startsOn)
 }
 
@@ -34,11 +36,13 @@ data class SalaryChangePlan(val stretchedOpen: PeriodSpan, val next: PeriodSpan)
  * dates; "today" comes from the injected [clock] (CLAUDE.md rule 5).
  */
 class PeriodPlanner(private val clock: Clock) {
-
     fun today(): LocalDate = LocalDate.now(clock)
 
     /** S-ON-7: this month's salary day if today has reached it, otherwise last month's. */
-    fun firstPeriodStart(salaryDay: Int, today: LocalDate = today()): LocalDate {
+    fun firstPeriodStart(
+        salaryDay: Int,
+        today: LocalDate = today(),
+    ): LocalDate {
         requireSalaryDay(salaryDay)
         val thisMonth = YearMonth.from(today)
         val ym = if (today.dayOfMonth >= salaryDay) thisMonth else thisMonth.minusMonths(1)
@@ -46,45 +50,74 @@ class PeriodPlanner(private val clock: Clock) {
     }
 
     /** The day before the next occurrence of [salaryDay] strictly after [start]. */
-    fun periodEndFor(start: LocalDate, salaryDay: Int): LocalDate = nextOccurrenceAfter(start, salaryDay).minusDays(1)
+    fun periodEndFor(
+        start: LocalDate,
+        salaryDay: Int,
+    ): LocalDate = nextOccurrenceAfter(start, salaryDay).minusDays(1)
 
-    fun firstPeriod(id: String, salaryDay: Int, today: LocalDate = today()): PeriodSpan {
+    fun firstPeriod(
+        id: String,
+        salaryDay: Int,
+        today: LocalDate = today(),
+    ): PeriodSpan {
         val start = firstPeriodStart(salaryDay, today)
         return PeriodSpan(id, start, periodEndFor(start, salaryDay))
     }
 
     /** The period that follows [previous]: starts the next day, ends the day before the next salary day. */
-    fun periodAfter(previous: PeriodSpan, id: String, salaryDay: Int): PeriodSpan {
+    fun periodAfter(
+        previous: PeriodSpan,
+        id: String,
+        salaryDay: Int,
+    ): PeriodSpan {
         val start = previous.endsOn.plusDays(1)
         return PeriodSpan(id, start, periodEndFor(start, salaryDay))
     }
 
     /** The period that precedes [following], walking backwards by salary-day occurrences. */
-    fun periodBefore(following: PeriodSpan, id: String, salaryDay: Int): PeriodSpan {
+    fun periodBefore(
+        following: PeriodSpan,
+        id: String,
+        salaryDay: Int,
+    ): PeriodSpan {
         val end = following.startsOn.minusDays(1)
         val start = previousOccurrenceOnOrBefore(end, salaryDay)
         return PeriodSpan(id, start, end)
     }
 
-    fun nextOccurrenceAfter(date: LocalDate, salaryDay: Int): LocalDate {
+    fun nextOccurrenceAfter(
+        date: LocalDate,
+        salaryDay: Int,
+    ): LocalDate {
         requireSalaryDay(salaryDay)
         val candidate = YearMonth.from(date).atDay(salaryDay)
         return if (candidate.isAfter(date)) candidate else YearMonth.from(date).plusMonths(1).atDay(salaryDay)
     }
 
-    private fun previousOccurrenceOnOrBefore(date: LocalDate, salaryDay: Int): LocalDate {
+    private fun previousOccurrenceOnOrBefore(
+        date: LocalDate,
+        salaryDay: Int,
+    ): LocalDate {
         val candidate = YearMonth.from(date).atDay(salaryDay)
         return if (!candidate.isAfter(date)) candidate else YearMonth.from(date).minusMonths(1).atDay(salaryDay)
     }
 
-    fun periodFor(date: LocalDate, periods: List<PeriodSpan>): PeriodSpan? = periods.firstOrNull { date in it }
+    fun periodFor(
+        date: LocalDate,
+        periods: List<PeriodSpan>,
+    ): PeriodSpan? = periods.firstOrNull { date in it }
 
     /**
      * D6 / S-AD-12: which period holds [date], and what must be created if none does.
      * Never falls back to "the last period" (the comp's bug). Going forward creates the chain, carrying
      * limits only into the first new period; going backwards creates periods with no limits (C-08).
      */
-    fun resolve(date: LocalDate, periods: List<PeriodSpan>, salaryDay: Int, newId: () -> String): PeriodResolution {
+    fun resolve(
+        date: LocalDate,
+        periods: List<PeriodSpan>,
+        salaryDay: Int,
+        newId: () -> String,
+    ): PeriodResolution {
         periodFor(date, periods)?.let { return PeriodResolution.Existing(it) }
         require(periods.isNotEmpty()) { "resolve() needs at least one existing period" }
         val sorted = periods.sortedBy { it.startsOn }
@@ -110,7 +143,11 @@ class PeriodPlanner(private val clock: Clock) {
      * C-15: forward navigation never goes more than one period beyond the one that contains today.
      * True when moving forward from [viewing] is allowed (viewing the current period or an earlier one).
      */
-    fun canNavigateForward(viewing: PeriodSpan, periods: List<PeriodSpan>, today: LocalDate = today()): Boolean {
+    fun canNavigateForward(
+        viewing: PeriodSpan,
+        periods: List<PeriodSpan>,
+        today: LocalDate = today(),
+    ): Boolean {
         val current = periodFor(today, periods) ?: return false
         return viewing.startsOn <= current.endsOn
     }

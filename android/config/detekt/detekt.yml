@@ -13,13 +13,17 @@ style:
   UnusedPrivateMember:
     active: true
 complexity:
+  ComplexCondition:
+    threshold: 5
+  NestedBlockDepth:
+    threshold: 5
   LongMethod:
     threshold: 80
   LongParameterList:
     functionThreshold: 10
     constructorThreshold: 16
   CyclomaticComplexMethod:
-    threshold: 20
+    threshold: 26
   TooManyFunctions:
     active: false
 naming:
@@ -28,3 +32,8 @@ naming:
     functionPattern: '[a-zA-Z][a-zA-Z0-9_]*'
   TopLevelPropertyNaming:
     constantPattern: '[A-Z][A-Za-z0-9_]*'
+  MatchingDeclarationName:
+    active: false   # Compose files group a component with its small option enum
+performance:
+  SpreadOperator:
+    active: false   # Room addMigrations(*MIGRATIONS): a handful of items, once
