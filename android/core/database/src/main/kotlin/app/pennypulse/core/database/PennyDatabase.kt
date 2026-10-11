@@ -12,6 +12,9 @@ import app.pennypulse.core.database.dao.BudgetLimitDao
 import app.pennypulse.core.database.dao.BudgetPeriodDao
 import app.pennypulse.core.database.dao.CategoryDao
 import app.pennypulse.core.database.dao.HabitLogDao
+import app.pennypulse.core.database.dao.IconDao
+import app.pennypulse.core.database.dao.MaintenanceDao
+import app.pennypulse.core.database.dao.TemplateDao
 import app.pennypulse.core.database.dao.Phase2Daos
 import app.pennypulse.core.database.dao.ProfileDao
 import app.pennypulse.core.database.dao.SeedDao
@@ -77,6 +80,9 @@ abstract class PennyDatabase : RoomDatabase() {
     abstract fun streakDao(): StreakDao
 
     abstract fun seedDao(): SeedDao
+    abstract fun iconDao(): IconDao
+    abstract fun templateDao(): TemplateDao
+    abstract fun maintenanceDao(): MaintenanceDao
 
     abstract fun phase2(): Phase2Daos
 

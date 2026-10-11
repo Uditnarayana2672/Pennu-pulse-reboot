@@ -4,6 +4,8 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
 import app.pennypulse.core.database.entity.AccountEntity
 import app.pennypulse.core.database.entity.BalanceAnchorEntity
 import app.pennypulse.core.database.entity.BudgetLimitEntity
@@ -34,11 +36,76 @@ interface ProfileDao {
 
     @Query("SELECT COUNT(*) FROM profile")
     suspend fun count(): Int
+
+    @Query("SELECT * FROM profile WHERE deleted_at IS NULL LIMIT 1")
+    fun observe(): Flow<ProfileEntity?>
+
+    @Update suspend fun update(profile: ProfileEntity)
 }
+
+data class CategoryStatRow(val categoryId: String, val txnCount: Int, val totalMinor: Long, val lastOn: String?)
 
 @Dao
 interface CategoryDao {
     @Insert suspend fun insert(category: CategoryEntity)
+
+    @Insert suspend fun insertAll(categories: List<CategoryEntity>)
+
+    @Update suspend fun update(category: CategoryEntity)
+
+    /** The categories the screens show: the silent `unaccounted_*` system pair is never listed (S-ON-3). */
+    @Query("SELECT * FROM category WHERE kind = :kind AND deleted_at IS NULL AND COALESCE(template_key, '') NOT LIKE 'unaccounted\\_%' ESCAPE '\\'")
+    fun observeVisible(kind: String): Flow<List<CategoryEntity>>
+
+    @Query(
+        """
+        SELECT c.id AS categoryId, COUNT(t.id) AS txnCount, COALESCE(SUM(t.amount_minor), 0) AS totalMinor, MAX(t.occurred_on_local) AS lastOn
+        FROM category c LEFT JOIN txn t ON t.category_id = c.id AND t.deleted_at IS NULL
+        WHERE c.kind = :kind AND c.deleted_at IS NULL
+        GROUP BY c.id
+        """,
+    )
+    fun observeStats(kind: String): Flow<List<CategoryStatRow>>
+
+    /** Every non-deleted category, for the duplicate and pin checks. */
+    @Query("SELECT * FROM category WHERE deleted_at IS NULL") suspend fun allLive(): List<CategoryEntity>
+
+    @Query("SELECT COALESCE(MAX(sort_order), 0) FROM category WHERE kind = :kind AND deleted_at IS NULL AND COALESCE(template_key, '') NOT LIKE 'unaccounted\\_%' ESCAPE '\\'")
+    suspend fun maxSortOrder(kind: String): Int
+
+    /** A limit in a period that has not ended yet: what blocks a switch to EXCLUDED (C-22). */
+    @Query(
+        """
+        SELECT COUNT(*) FROM budget_limit bl JOIN budget_period bp ON bp.id = bl.budget_period_id
+        WHERE bl.category_id = :id AND bl.deleted_at IS NULL AND bp.deleted_at IS NULL AND bp.ends_on >= :today
+        """,
+    )
+    suspend fun liveLimitCount(id: String, today: String): Int
+
+    /** Every row, deleted ones too: the foreign keys are RESTRICT, so a soft-deleted row still blocks a hard delete. */
+    @Query("SELECT COUNT(*) FROM txn WHERE category_id = :id") suspend fun txnRowCount(id: String): Int
+
+    @Query("SELECT COUNT(*) FROM budget_limit WHERE category_id = :id") suspend fun limitRowCount(id: String): Int
+
+    @Query("SELECT COUNT(*) FROM txn WHERE category_id = :id AND deleted_at IS NULL") suspend fun liveTxnCount(id: String): Int
+
+    @Query("UPDATE txn SET category_id = :target, updated_at = :now, version = version + 1 WHERE category_id = :source")
+    suspend fun moveTransactions(source: String, target: String, now: String): Int
+
+    @Query("UPDATE merchant_rule SET category_id = :target WHERE category_id = :source")
+    suspend fun moveMerchantRules(source: String, target: String)
+
+    @Query("UPDATE recurring SET category_id = :target, updated_at = :now, version = version + 1 WHERE category_id = :source")
+    suspend fun moveRecurring(source: String, target: String, now: String)
+
+    /** S-CA-5, opt-in only: re-bucket past spend of this category. */
+    @Query(
+        "UPDATE txn SET bucket = :bucket, updated_at = :now, version = version + 1 " +
+            "WHERE category_id = :id AND direction = 'out' AND deleted_at IS NULL",
+    )
+    suspend fun rebucketTransactions(id: String, bucket: String, now: String): Int
+
+    @Query("DELETE FROM category WHERE id = :id") suspend fun delete(id: String)
 
     @Query("SELECT * FROM category WHERE id = :id")
     suspend fun get(id: String): CategoryEntity?
@@ -75,6 +142,8 @@ interface BudgetPeriodDao {
 
     @Query("SELECT * FROM budget_period WHERE deleted_at IS NULL ORDER BY starts_on")
     suspend fun all(): List<BudgetPeriodEntity>
+
+    @Query("SELECT COUNT(*) FROM budget_period") suspend fun count(): Int
 }
 
 data class CategoryKindAndBucket(val kind: String, val defaultBucket: String?)
@@ -106,6 +175,21 @@ abstract class BudgetLimitDao {
 
     @Query("SELECT * FROM budget_limit WHERE budget_period_id = :periodId AND deleted_at IS NULL")
     abstract suspend fun forPeriod(periodId: String): List<BudgetLimitEntity>
+
+    @Query("SELECT * FROM budget_limit WHERE category_id IN (:categoryIds) AND deleted_at IS NULL")
+    abstract suspend fun ofCategories(categoryIds: List<String>): List<BudgetLimitEntity>
+
+    @Query("SELECT COUNT(*) FROM budget_limit") abstract suspend fun rowCount(): Int
+
+    @Query("UPDATE budget_limit SET limit_minor = :limit, carried_in_minor = :carried, updated_at = :now, version = version + 1 WHERE id = :id")
+    abstract suspend fun setAmounts(id: String, limit: Long, carried: Long, now: String)
+
+    @Query("UPDATE budget_limit SET deleted_at = :now, updated_at = :now, version = version + 1 WHERE id = :id")
+    abstract suspend fun softDelete(id: String, now: String)
+
+    /** Merge: re-point a limit at the target category. Same-kind and budgetable by construction, so no validator pass. */
+    @Query("UPDATE budget_limit SET category_id = :categoryId, updated_at = :now, version = version + 1 WHERE id = :id")
+    abstract suspend fun repoint(id: String, categoryId: String, now: String)
 }
 
 data class CategorySpend(val categoryId: String, val spentMinor: Long)
@@ -150,6 +234,8 @@ interface HabitLogDao {
 interface StreakDao {
     @Insert suspend fun insert(row: StreakEntity)
 
+    @Query("SELECT * FROM streak LIMIT 1") suspend fun get(): StreakEntity?
+
     @Query("SELECT COUNT(*) FROM streak")
     suspend fun count(): Int
 }
@@ -189,6 +275,66 @@ interface SeedDao {
         q: String,
         kind: String,
     ): List<IconAssetEntity>
+}
+
+data class IconRow(val token: String, val packKey: String, val renderer: String, val renderValue: String, val label: String)
+
+@Dao
+interface IconDao {
+    @Query(
+        """
+        SELECT a.token AS token, a.pack_key AS packKey, p.renderer AS renderer, a.render_value AS renderValue, a.label AS label
+        FROM icon_asset a JOIN icon_pack p ON p.pack_key = a.pack_key
+        WHERE a.is_enabled = 1 AND p.is_enabled = 1 AND (p.min_app_build IS NULL OR p.min_app_build <= :appBuild)
+          AND (:kind IS NULL OR a.kind_hint IS NULL OR a.kind_hint = :kind)
+          AND (:q = '' OR a.label LIKE '%' || :q || '%' OR EXISTS (
+                SELECT 1 FROM icon_asset_keyword k WHERE k.token = a.token AND k.keyword LIKE :q || '%'))
+        ORDER BY p.sort_order, a.sort_order
+        """,
+    )
+    suspend fun search(q: String, kind: String?, appBuild: Int): List<IconRow>
+
+    @Query("SELECT hex FROM colour_swatch WHERE is_enabled = 1 ORDER BY sort_order") suspend fun swatches(): List<String>
+}
+
+@Dao
+interface TemplateDao {
+    @Query("SELECT * FROM category_template WHERE is_active = 1 ORDER BY kind, sort_order")
+    suspend fun active(): List<app.pennypulse.core.database.entity.CategoryTemplateEntity>
+}
+
+/** Wipes user rows only: seed and catalogue tables survive. The explicit exception to soft delete (S-G-10). */
+@Dao
+interface MaintenanceDao {
+    @Query("DELETE FROM habit_log") suspend fun clearHabitLog()
+
+    @Query("DELETE FROM streak") suspend fun clearStreak()
+
+    @Query("DELETE FROM balance_anchor") suspend fun clearBalanceAnchors()
+
+    @Query("DELETE FROM merchant_rule") suspend fun clearMerchantRules()
+
+    @Query("DELETE FROM recurring") suspend fun clearRecurring()
+
+    @Query("DELETE FROM notification_ledger") suspend fun clearNotifications()
+
+    @Query("DELETE FROM txn") suspend fun clearTxns()
+
+    @Query("DELETE FROM budget_limit") suspend fun clearLimits()
+
+    @Query("DELETE FROM budget_period") suspend fun clearPeriods()
+
+    @Query("DELETE FROM category") suspend fun clearCategories()
+
+    @Query("DELETE FROM account") suspend fun clearAccounts()
+
+    @Query("DELETE FROM profile") suspend fun clearProfile()
+
+    @Transaction
+    suspend fun clearAllUserData() {
+        clearHabitLog(); clearStreak(); clearBalanceAnchors(); clearMerchantRules(); clearRecurring(); clearNotifications()
+        clearTxns(); clearLimits(); clearPeriods(); clearCategories(); clearAccounts(); clearProfile()
+    }
 }
 
 /** Phase 2 tables exist from day one, empty (architecture Part G). */
