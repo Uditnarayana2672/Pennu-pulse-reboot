@@ -16,7 +16,7 @@
 | Prompt | Scope | Status | Verified on device | Session date |
 |---|---|---|---|---|
 | P1 | Foundation: modules, theme, Room, domain rules, CI | ✅ done and verified (emulator, not yet a physical phone) | Pixel-class AVD, API 37: empty shell launches, bottom bar renders | 2026-10-12 |
-| P2 | Onboarding, app lock, Categories, icon picker | ⬜ not started | — | — |
+| P2 | Onboarding, app lock, Categories, icon picker | ✅ done and verified (emulator; a debug build also went onto the connected phone, onboarding step 2 only) | AVD API 37: onboarding → budget → categories → archive; lock on cold start / wrong PIN / unlock / re-lock on return | 2026-10-12 |
 | P3 | Settings, Accounts, Drive backup | ⬜ not started | — | — |
 | P4 | Budgets, + page | ⬜ not started | — | — |
 | P5 | Records, Home, hardening | ⬜ not started | — | — |
@@ -32,8 +32,8 @@ Tick an ID only when a test or a screenshot proves it. Source: `specs.md`.
 | Group | IDs | Done | Notes |
 |---|---|---|---|
 | Cross-cutting | S-G-1 … S-G-11 | 5 / 11 | Done: S-G-1 (`MoneyFormatterTest`), S-G-3 (`Bucket`), S-G-8 (`onlyOneDailyNotificationPerLocalDateIsAllowed`), S-G-11 (`tools/check_tokens.sh` in CI), S-G-5 schema half (`accountHasNoBalanceColumnBecauseBalanceIsDerived`; `derivedBalance` itself lands in P3). Rule layer only, UI pending: S-G-4, S-G-6, S-G-7, S-G-9, S-G-10 |
-| Onboarding & lock | S-ON-1 … S-ON-10 | 0 / 10 | Rule layer ready: S-ON-4 (`BucketAllocatorTest`, seed golden), S-ON-7 (`PeriodPlannerTest`) |
-| Categories | S-CA-1 … S-CA-13 | 0 / 13 | Rule layer ready: S-CA-6/7/10/11 (`CategoryRulesTest`), S-CA-12 data (63 icons + keywords seeded, `iconSearchMatchesIndianKeywordsAndFiltersByKind`) |
+| Onboarding & lock | S-ON-1 … S-ON-10 | 8 / 10 | Done: S-ON-1 (`OnboardingUiTest.welcomeOffersStartFreshAndRestoreAndNothingElse`), -2/-3 (`OnboardingViewModelTest`), -4 (`OnboardingUiTest.stepThreeShowsTheComputedRows…` + golden `onboarding-3`), -5 (`OnboardingRepositoryTest.aFailureAnywhereRollsBackEveryRow`, `nothingIsWrittenBeforeCreateMyBudget`), -7 (`OnboardingPlannerTest`), -8 (`AppLockTest`, `AppLockRepositoryTest`, emulator run), -10 (goldens `welcome`, `lock*`, `set-pin`, `lock-settings*`). Partial: S-ON-6 (the `Created` event carries the first category; the + page is P4), S-ON-9 (`ReplayGuard`, `ReplayGuardSheet`, `ReplayOnboardingGate`, `OnboardingRepositoryTest.aReplayOnASurvivingProfile…` done; the Settings entry is P3) |
+| Categories | S-CA-1 … S-CA-13 | 12 / 13 | Done: -1/-2/-3 (`CategoriesUiTest`, `CategoryOrderingTest`), -5/-6/-7 (`CategoriesViewModelTest`, `CategoryRepositoryTest`), -8, -9 (`CategoryRepositoryTest.mergeSums…`), -10, -11, -12/12b/12c (`IconCatalogRepositoryTest`, colour stored from `colour_swatch`), -13 (`CategoriesUiTest.whenEveryCategoryIsArchived…`). Partial: S-CA-4 (create works from this page; the + page picker and Budgets entry points are P4) |
 | Settings | S-SE-1 … S-SE-10 | 0 / 10 | |
 | Accounts | S-AC-1 … S-AC-9 | 0 / 9 | |
 | Budgets | S-BU-1 … S-BU-15 | 1 / 15 | Done: S-BU-13 (validator + `BudgetLimitDao` test). Rule layer ready: S-BU-1 cap, S-BU-6/7 (`PaceAndLimitMathTest`, `SeedScenarioGoldenTest`), S-BU-9/10 columns exist |
@@ -66,14 +66,14 @@ Every case in `architecture.md` Part C needs a named, passing test. Record the t
 | C-13 | Streak rollover with no server; app unopened for days | `StreakCalculatorTest.appUnopenedForElevenDaysWalksEveryMissedDayInOrderConsumingFreezesThenBreaking` | ✅ |
 | C-14 | Clock moved backwards | `StreakCalculatorTest.clockMovedBackwardsIsIgnoredAndWritesNothing` + `transactionsCreatedInTheFutureNeverEarnADay` | ✅ |
 | C-15 | Forward period navigation cap | `PeriodPlannerTest.forwardNavigationIsAllowedFromTheCurrentPeriodOnly` + `tappingForwardTwentyTimesCreatesAtMostOnePeriodBeyondToday` | ✅ |
-| C-16 | Name normalisation for duplicates | `CategoryRulesTest.normalisationTrimsLowercasesCollapsesWhitespaceAndFoldsUnicode` + `duplicateDifferingOnlyByCaseAndSpacesIsAHardBlock` | ✅ |
-| C-17 | Name collides with an archived category | `CategoryRulesTest.nameCollidingWithAnArchivedCategoryIsAllowedButWarns` (+ DAO `categoryNameMayReuseAnArchivedNameAndAnotherKind`) | 🟡 rule layer |
-| C-18 | Merge sums limits in the same period | | ⬜ |
-| C-19 | Merge leaves closed periods unchanged | | ⬜ |
-| C-20 | Archive with a live limit | | ⬜ |
-| C-21 | Bucket change without rewriting the past | | ⬜ |
-| C-22 | Bucket to EXCLUDED with a live limit | `CategoryRulesTest.changingTheBucketToExcludedWhileALimitExistsIsBlocked` (validator only; UI in P2) | 🟡 rule layer |
-| C-23 | Last category of a kind archived | | ⬜ |
+| C-16 | Name normalisation for duplicates | `CategoryRulesTest.duplicateDifferingOnlyByCaseAndSpacesIsAHardBlock`, `CategoryRepositoryTest.createRefusesAnExactDuplicateIgnoringCaseAndSpaces` | ✅ |
+| C-17 | Name collides with an archived category | `CategoryRepositoryTest.anArchivedNameCanBeReusedWithAWarningAndRestoringThenCollides` | ✅ |
+| C-18 | Merge sums limits in the same period | `CategoryMergePlannerTest.whereBothHoldALimitInTheSamePeriodTheyAreSummedIntoTheTarget`, `CategoryRepositoryTest.mergeSumsLimitsHeldInTheSamePeriodAndMovesTransactions` | ✅ |
+| C-19 | Merge leaves closed periods unchanged | `CategoryRepositoryTest.everyPeriodKeepsTheSameAllocatedTotalAndSpendAfterAMerge` | ✅ |
+| C-20 | Archive with a live limit | `CategoryRepositoryTest.archiveKeepsTheCategoryItsHistoryAndItsLiveLimit` | ✅ |
+| C-21 | Bucket change without rewriting the past | `CategoryRepositoryTest.changingTheBucketWithRewriteOffLeavesEveryExistingTransactionOnItsStoredBucket` | ✅ |
+| C-22 | Bucket to EXCLUDED with a live limit | `CategoryRepositoryTest.changingTheBucketToExcludedWhileALiveLimitExistsIsBlocked` | ✅ |
+| C-23 | Last category of a kind archived | `CategoriesUiTest.whenEveryCategoryIsArchivedTheEmptyStateOffersAddACategory`, `CategoriesViewModelTest.archivingTheLastActiveCategoryOfAKindProducesTheEmptyState` | ✅ |
 | C-24 | Transfer delete removes both legs; duplicate blocked | | ⬜ |
 | C-25 | Transfer amount edit | | ⬜ |
 | C-26 | Transfer from == to | | ⬜ |
@@ -93,7 +93,7 @@ From `architecture.md` Part A. Any session that finds a reason to break one of t
 |---|---|---|
 | ADR-01 | Account balance is derived, never stored | `account` has no balance column (`accountHasNoBalanceColumnBecauseBalanceIsDerived`); `balance_anchor` table + one-opening-per-account index (`onlyOneOpeningAnchorPerAccount`) |
 | ADR-02 | Flexibility is period-scoped (`budget_limit.flexibility_override`) | `budget_limit.flexibility_override` with its 1–5 CHECK (`flexibilityOverrideMustBeBetweenOneAndFive`); the limit-sheet write is P4 |
-| ADR-03 | `budget_limit → category` is RESTRICT; delete blocked when limits exist | `budget_limit → category` is `ON DELETE RESTRICT` (`deletingACategoryThatHasALimitIsRestrictedNotCascaded`); `CategoryValidator.canHardDelete` |
+| ADR-03 | `budget_limit → category` is RESTRICT; delete blocked when limits exist | `budget_limit → category` is `ON DELETE RESTRICT` (`deletingACategoryThatHasALimitIsRestrictedNotCascaded`); `CategoryValidator.canHardDelete`; hard delete counts every row, soft-deleted included, and is proved at the repository (`hardDeleteIsBlockedByALimitInAClosedPeriod`) |
 | ADR-04 | Rollover stores three modes; UI exposes two | `rollover` CHECK accepts all three + `rollover_cap_required` (`carryCappedRolloverRequiresACap`) |
 | ADR-05 | Five buckets; EXCLUDED exists and cannot be budgeted | `Bucket` has five values; `BudgetLimitDao.insert` refuses income and EXCLUDED (`budgetLimitDaoRefusesA…`) |
 | ADR-06 | Streak: created-at, 2 automatic freezes per month | `StreakCalculator` (deterministic replay, 2 freezes/month) — `StreakCalculatorTest` |
@@ -101,8 +101,8 @@ From `architecture.md` Part A. Any session that finds a reason to break one of t
 | ADR-08 | `notification_log` has a unique-per-day index from Phase 1 | Deployed table is `notification_ledger`; `notif_cap_daily` partial unique index (`onlyOneDailyNotificationPerLocalDateIsAllowed`). See PORT_NOTES |
 | ADR-09 | A transfer is `direction='transfer'` + `transfer_role`, not two opposite rows | `direction='transfer'` + `transfer_role` with all CHECKs (`TxnConstraintTests`) |
 | ADR-10 | `icon_pack` + `icon_asset` ported as-is; new icons are inserts, not code | `icon_pack` + `icon_asset` ported, 63 assets seeded, keywords in `icon_asset_keyword` (`SeedCountsTest`) |
-| ADR-11 | Merge sets `merged_into_category_id` and archives; never deletes | `category.merged_into_category_id` + `category_not_merged_into_self` (`categoryCannotBeMergedIntoItself`); merge use case is P2 |
-| ADR-12 | Onboarding replay uses `onboarding_first_completed_at` | `profile.onboarding_completed_at` / `onboarding_first_completed_at` columns (`profileSupportsTheOnboardingReplayPairAndQuietHours`) |
+| ADR-11 | Merge sets `merged_into_category_id` and archives; never deletes | `category.merged_into_category_id` + `category_not_merged_into_self` (`categoryCannotBeMergedIntoItself`); merge use case done in P2 (`CategoryRepositoryTest.theSourceIsATombstoneNotADeletion`) |
+| ADR-12 | Onboarding replay uses `onboarding_first_completed_at` | `profile.onboarding_completed_at` / `onboarding_first_completed_at` columns (`profileSupportsTheOnboardingReplayPairAndQuietHours`); first run stamps both, replay moves one (`OnboardingRepositoryTest.aReplayOnASurvivingProfileMovesOnlyOnboardingCompletedAt`) |
 | — | The Room schema is a **port** of the deployed Postgres schema (Part F′) | `tools/gen_room.py` generates entities, raw DDL and seeds from `docs/migrations/deployed/*.sql`; `SchemaFidelityTest` audits every column, CHECK and index; deviations listed in `docs/migrations/PORT_NOTES.md` |
 
 ---
@@ -146,6 +146,12 @@ Anything a session discovered that the specs got wrong or left ambiguous. Each e
 | 14 | P1 | Comp's onboarding step 1 is an email/Google/Facebook screen; specs S-ON-2 replaces it with income + salary date (the comp's step 2). `design/reference/onboarding-1.png` therefore shows a screen that will NOT be built | Open — pixel-review P2 against onboarding-2/3 and the welcome design |
 | 15 | P1 | Comp's `longest` streak is hard-coded `max(longest, 18)`. Domain computes the real value | **Closed** — recorded as a comp bug |
 | 16 | P1 | Reference screenshots are 2x of a 390x844 frame; sheets in the comp have a 40px bottom radius that belongs to the phone frame, so `PennySheet` is square at the bottom | **Closed** |
+| 18 | P2 | prompt.md Prompt 2 Phase 1 asks for a ~800-icon Tabler subset as a parsed asset; ADR-10 and S-CA-12 say port `icon_pack`/`icon_asset` (63 seeded) and "do not build a parallel bundled catalog". Followed ADR-10 (higher precedence). The picker is database-driven: adding icons is an insert, and the glyph font must contain the glyph (`tools/build_assets.py` regenerates the subset) | Open — confirm; if 800 icons are wanted they go in as `icon_asset` rows plus a larger font subset |
+| 19 | P2 | **Touch targets vs the comp.** S-NF-3 wants 48dp; the comp's tabs (~31dp), chips (~24dp), flexibility cells (~34dp), text inputs (~40dp) and sheet buttons are smaller. Header back/new/bell and the PIN pad keys are 48dp+ inside the comp's exact layout; the dense controls follow the comp's size so the pixel pass could match | Open — needs a design decision before P5 hardening: accept the comp sizes, or add invisible hit-slop (needs a custom layout) |
+| 20 | P2 | The comp's Categories header has a notification bell. Its sheet is Home content (S-HO-14, P5), so the bell is omitted rather than shipped dead | Open — add in P5 |
+| 21 | P2 | Welcome, PIN lock, set-PIN, lock settings and the replay sheet are not in the comp (S-ON-10). Designed from tokens; goldens in `feature/onboarding/src/test/screenshots/` | Open — design review |
+| 22 | P2 | `unaccounted_in`/`unaccounted_out` are created silently and hidden from every list and count. Archiving a category also unpins it (an archived category leaves the entry grid, so it gives up its pin slot) | **Closed** — decided in code, tested |
+| 23 | P2 | `/pixel` was run with `tools/pixel_compare.py` (vertical text bands and card/divider edges in dp, side-by-side and difference image), not the pixel-reviewer subagent. Findings fixed: CSS borders take layout space (`pennyBorder` now reserves 0.5dp), line height 1.22, header 54dp with 48dp targets, row pitch 59dp, 13/14sp buttons in sheets, 40dp icon tiles. Remaining: <=1dp on the screens compared; sheet heights differ because the picker has a search field | **Closed** |
 | 17 | P1 | D-11 `minSdk` assumed 26. Generated columns would need 31, so they were replaced by CHECK-guarded plain columns | Open — confirm 26 or raise it |
 
 ---
@@ -202,5 +208,20 @@ Tests added: 180 (domain ~100, database 76, ui 8). `./gradlew ktlintCheck detekt
 Decisions taken (and by whom): all by the assistant, to be confirmed: minSdk 26; package `app.pennypulse` (`in` is a Kotlin keyword); drop generated columns for CHECK-guarded plain ones; Room creates plain tables and a callback swaps in the ported DDL (Room then validates entities against it on every open); latest AGP 9 / Kotlin 2.4 stack.
 Surprises / spec corrections: see §6 items 11–17 and `docs/migrations/PORT_NOTES.md` (Android keeps the transaction open after a failed deferred-FK commit, so transfer legs are always inserted together).
 Next session should start by: Prompt 2, after answering §6 items 1, 2, 4, 5, 6, 8–10, 17 and adding migrations 0001–0010 if they exist.
+Commit: see git log.
+
+### Session 2 — 2026-10-12 — Prompt P2
+Goal: a new install reaches a real budget and can fully manage categories; the app can be locked.
+Done:
+- Domain: `OnboardingPlanner`/`OnboardingRules` (income + salary day, 12 starter choices, preview, one plan object), `ReplayGuard`, `CategoryMergePlanner` (sum/move limits, totals preserved), `CategoryOrdering`, `AppLockSettings`/`LockPolicy`/`PinAttemptPolicy`/`PinHasher` (PBKDF2-HMAC-SHA256), `DateLabels`, repository interfaces. Tests in `Prompt2DomainTests`.
+- Data: `RoomOnboardingRepository` (profile, categories, period, limits, streak row in one `withTransaction`; replay-safe; `deleteAllData` keeps the seed tables), `RoomCategoryRepository` (create/update/archive/restore/merge/hard delete on the domain validators, tombstone merge, usage stats), `RoomIconCatalogRepository` (enabled flags, `min_app_build`, keyword search), `PreferencesAppLockRepository` (DataStore, hash only, throttled), Hilt module, new DAO queries and a `MaintenanceDao`.
+- UI (`:core:ui`): text field, segmented tabs, choice cell and tile, flexibility row, salary-date grid, top bar, outline action, square icon button, switch, add row, `IconPicker` + `IconResolver` + `TokenIcon`, `ToastHost`, logo, button sizes; theme fixes found by the pixel pass.
+- Features: `:feature:onboarding` (welcome, three steps, ViewModel on `SavedStateHandle`, replay guard sheet and gate, PIN pad, lock screen with biometric, set PIN, app-lock settings), `:feature:categories` (list, tabs, create/edit sheet with every validation state, merge sheet, archive/restore, hard delete). `:app` wires the start destination, the lock coordinator (process lifecycle), FLAG_SECURE for "hide in recents", the toast host and temporary Home links to Categories and App lock until Settings (P3) and Home's menu (P5) exist.
+- Verified on the emulator: Welcome, income and salary day, categories, preview, "Create my budget", toast "Budget created / Log one expense now"; relaunch lands on the shell; Categories lists the ten chosen; create works; archive moves the row to the bottom with a toast. App lock: set PIN, cold start shows the lock, a wrong PIN shows "4 tries before a pause", the right PIN unlocks, leaving and returning re-locks. Screenshots are black while FLAG_SECURE is on, which is the recents option working.
+Not done (and why): the + page handoff beyond the toast (P4); Settings entries for replay and lock (P3); the Categories bell (§6 #20); 48dp on dense controls (§6 #19); Restore is the stub the prompt asked for.
+Tests added: about 290 this session; 415 in the project. `./gradlew ktlintCheck detekt test verifyRoborazziDebug assembleDebug` and `tools/check_tokens.sh` pass.
+Decisions taken (and by whom): all by the assistant, to be confirmed: ADR-10 over the prompt's 800-icon line; archive unpins; hide `unaccounted_*`; PBKDF2 for the PIN hash (no new dependency); PIN is 4-8 digits with an explicit confirm key; biometric through `androidx.biometric` and `androidx.fragment` (the Activity is now a `FragmentActivity`); `lifecycle-process` for the lock timer.
+Surprises / spec corrections: §6 #18-#23. Also: the comp gives every list row, the first included, a top border; a CSS `border` adds layout space where Compose's does not (the root of most pixel drift); `Dp.Hairline` is a stroke width, not a height.
+Next session should start by: Prompt 3. Settle §6 #19 (48dp) first: Settings and Accounts add many more dense controls.
 Commit: see git log.
 
