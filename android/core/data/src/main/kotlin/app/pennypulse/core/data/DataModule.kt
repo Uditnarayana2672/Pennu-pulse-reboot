@@ -16,13 +16,13 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import java.time.Clock
 import java.util.UUID
 import javax.inject.Qualifier
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /** The running build's version code, compared with `icon_pack.min_app_build`. Provided by :app. */
 @Qualifier
@@ -47,7 +47,9 @@ object DataProviders {
 
     @Provides @Singleton
     fun appLockDataStore(@ApplicationContext context: Context): DataStore<Preferences> =
-        PreferenceDataStoreFactory.create(scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) { context.preferencesDataStoreFile("app_lock") }
+        PreferenceDataStoreFactory.create(scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) {
+            context.preferencesDataStoreFile("app_lock")
+        }
 
     @Provides @Singleton
     fun appLock(store: DataStore<Preferences>, clock: Clock): AppLockRepository = PreferencesAppLockRepository(store, clock)

@@ -1,0 +1,429 @@
+package app.pennypulse.feature.categories
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.pennypulse.core.ui.components.ButtonSize
+import app.pennypulse.core.ui.components.FieldLabel
+import app.pennypulse.core.ui.components.FlexibilityRow
+import app.pennypulse.core.ui.components.IconPicker
+import app.pennypulse.core.ui.components.IconTile
+import app.pennypulse.core.ui.components.LocalToast
+import app.pennypulse.core.ui.components.OutlineAction
+import app.pennypulse.core.ui.components.PennyButton
+import app.pennypulse.core.ui.components.PennyCard
+import app.pennypulse.core.ui.components.PennyChip
+import app.pennypulse.core.ui.components.PennySheet
+import app.pennypulse.core.ui.components.PennyTextField
+import app.pennypulse.core.ui.components.PennyTopBar
+import app.pennypulse.core.ui.components.RowDivider
+import app.pennypulse.core.ui.components.SegmentedTabs
+import app.pennypulse.core.ui.components.TokenIcon
+import app.pennypulse.core.ui.theme.PennyTheme
+import app.pennypulse.core.ui.theme.TablerIcon
+import app.pennypulse.core.ui.theme.colored
+import app.pennypulse.core.ui.theme.leading
+import app.pennypulse.core.ui.theme.medium
+import app.pennypulse.core.ui.theme.pennyBorder
+import app.pennypulse.domain.format.DateLabels
+import app.pennypulse.domain.model.Bucket
+import app.pennypulse.domain.model.CategoryKind
+import app.pennypulse.domain.model.CategoryWithStats
+import app.pennypulse.domain.money.MoneyFormatter
+
+class CategoriesActions(
+    val onBack: () -> Unit = {},
+    val onSelectKind: (CategoryKind) -> Unit = {},
+    val onNew: () -> Unit = {},
+    val onOpen: (CategoryWithStats) -> Unit = {},
+    val onCloseForm: () -> Unit = {},
+    val onName: (String) -> Unit = {},
+    val onIcon: (String) -> Unit = {},
+    val onIconQuery: (String) -> Unit = {},
+    val onBucket: (Bucket) -> Unit = {},
+    val onFlexibility: (Int) -> Unit = {},
+    val onTogglePin: () -> Unit = {},
+    val onToggleApplyPast: () -> Unit = {},
+    val onSave: () -> Unit = {},
+    val onSaveAnyway: () -> Unit = {},
+    val onOpenMerge: () -> Unit = {},
+    val onArchiveOrRestore: () -> Unit = {},
+    val onDelete: () -> Unit = {},
+    val onPickMergeTarget: (String) -> Unit = {},
+    val onCloseMerge: () -> Unit = {},
+    val onConfirmMerge: () -> Unit = {},
+)
+
+/** Stateful entry. [onCreated] hands a newly created category back to a caller such as the + page (S-CA-4). */
+@Composable
+fun CategoriesRoute(onBack: () -> Unit, onCreated: (String) -> Unit = {}, viewModel: CategoriesViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val toast = LocalToast.current
+    val res = LocalContext.current.resources
+    viewModel.texts = CategoryTexts(
+        created = stringResource(R.string.toast_created), updated = stringResource(R.string.toast_updated),
+        archived = stringResource(R.string.toast_archived), restored = stringResource(R.string.toast_restored),
+        deleted = stringResource(R.string.toast_deleted), deletedSub = stringResource(R.string.toast_deleted_sub),
+        archivedSub = { res.getString(R.string.toast_archived_sub, it) },
+        merged = { n -> if (n == 1) res.getString(R.string.toast_merged_one) else res.getString(R.string.toast_merged, n) },
+        mergedSub = { a, b -> res.getString(R.string.toast_merged_sub, a, b) },
+        nearDuplicate = { res.getString(R.string.category_near_duplicate, it) },
+        archivedCollision = { res.getString(R.string.category_archived_collision, it) },
+        rebucketed = stringResource(R.string.toast_rebucketed),
+    )
+    LaunchedEffect(viewModel) {
+        viewModel.effectFlow.collect { e ->
+            when (e) {
+                is CategoriesEffect.Toast -> toast.show(e.title, e.subtitle)
+                is CategoriesEffect.Created -> onCreated(e.categoryId)
+            }
+        }
+    }
+    CategoriesContent(
+        state,
+        CategoriesActions(
+            onBack, viewModel::selectKind, viewModel::openNew, viewModel::openEdit, viewModel::closeForm, viewModel::setName, viewModel::setIcon,
+            {
+                viewModel.searchIcons(it)
+            }, viewModel::setBucket, viewModel::setFlexibility, viewModel::togglePin, viewModel::toggleApplyPast,
+            {
+                viewModel.save()
+            }, { viewModel.save(confirmWarning = true) }, viewModel::openMerge, viewModel::archiveOrRestore, viewModel::hardDelete,
+            viewModel::pickMergeTarget, viewModel::closeMerge, viewModel::confirmMerge,
+        ),
+    )
+}
+
+@Composable
+fun CategoriesContent(state: CategoriesUiState, actions: CategoriesActions) {
+    val c = PennyTheme.colors
+    Box(Modifier.fillMaxSize().background(c.bg)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            PennyTopBar(stringResource(R.string.categories_title), actions.onBack) {
+                OutlineAction(stringResource(R.string.categories_new), "plus", actions.onNew)
+            }
+            SegmentedTabs(
+                labels = listOf(stringResource(R.string.categories_tab_expense), stringResource(R.string.categories_tab_income)),
+                selectedIndex = if (state.kind == CategoryKind.EXPENSE) 0 else 1,
+                onSelect = { actions.onSelectKind(if (it == 0) CategoryKind.EXPENSE else CategoryKind.INCOME) },
+                modifier = Modifier.padding(horizontal = PennyTheme.spacing.screen),
+            )
+            val (active, archived) = state.counts
+            BasicText(
+                stringResource(R.string.categories_counts, active, archived),
+                style = PennyTheme.type.s11.colored(c.mutedDim),
+                modifier = Modifier.padding(
+                    start = PennyTheme.spacing.screen,
+                    end = PennyTheme.spacing.screen,
+                    top = PennyTheme.spacing.s10,
+                    bottom = PennyTheme.spacing.s2,
+                ),
+            )
+            Column(
+                Modifier.weight(
+                    1f,
+                ).verticalScroll(
+                    rememberScrollState(),
+                ).padding(
+                    start = PennyTheme.spacing.screen,
+                    end = PennyTheme.spacing.screen,
+                    top = PennyTheme.spacing.s4,
+                    bottom = PennyTheme.spacing.s20,
+                ),
+            ) {
+                if (state.emptyOfActive) EmptyActive(state.kind, actions.onNew)
+                if (state.items.isNotEmpty()) {
+                    PennyCard(Modifier.fillMaxWidth()) {
+                        Column {
+                            state.items.forEachIndexed { i, item ->
+                                RowDivider() // the comp gives every row, the first included, a top border
+                                CategoryRow(item) { actions.onOpen(item) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        state.form?.let { CategorySheet(it, state.iconChoices, actions) }
+        state.merge?.let { MergeSheet(it, actions) }
+    }
+}
+
+@Composable
+private fun EmptyActive(kind: CategoryKind, onNew: () -> Unit) {
+    val c = PennyTheme.colors
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = PennyTheme.spacing.s20),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8),
+    ) {
+        BasicText(stringResource(R.string.categories_empty_title, kind.name.lowercase()), style = PennyTheme.type.s15.medium())
+        BasicText(stringResource(R.string.categories_empty_body), style = PennyTheme.type.s125.colored(c.mutedDim).leading(1.45f))
+        PennyButton(stringResource(R.string.categories_empty_action), onNew, Modifier.padding(top = PennyTheme.spacing.s6))
+    }
+}
+
+/** Row: tile, name (+ pin), `BUCKET · flex n · system`, stats on the right; archived rows at 45% (S-CA-2, S-CA-3). */
+@Composable
+private fun CategoryRow(item: CategoryWithStats, onClick: () -> Unit) {
+    val c = PennyTheme.colors
+    val cat = item.category
+    Row(
+        Modifier.fillMaxWidth().heightIn(
+            min = 58.5.dp,
+        ).alpha(if (cat.archived) 0.45f else 1f).clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s12),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s11),
+    ) {
+        IconTile(glyph = "", size = 34.dp, radius = PennyTheme.radii.r10, content = { TokenIcon(cat.icon, size = 17.dp) })
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
+                BasicText(cat.name, style = PennyTheme.type.s135.medium())
+                if (cat.pinned) TablerIcon("pinned", size = 12.dp, tint = c.mutedDim, contentDescription = "Pinned")
+            }
+            val meta = listOfNotNull(
+                cat.bucket?.name ?: "Income",
+                cat.flexibility?.let {
+                    "flex $it"
+                },
+                if (cat.system) "system" else null,
+            ).joinToString(" · ")
+            BasicText(meta, style = PennyTheme.type.s105.colored(c.mutedDim), modifier = Modifier.padding(top = PennyTheme.spacing.s2))
+        }
+        BasicText(statsText(item), style = PennyTheme.type.s105.colored(c.muted))
+    }
+}
+
+@Composable
+private fun statsText(item: CategoryWithStats): String {
+    val s = item.stats
+    if (s.txnCount == 0) return stringResource(R.string.categories_never_used)
+    val n = if (s.txnCount == 1) stringResource(R.string.categories_txn_one) else stringResource(R.string.categories_txns, s.txnCount)
+    return stringResource(
+        R.string.categories_stats,
+        n,
+        MoneyFormatter.formatRounded(s.total),
+        s.lastDate?.let(DateLabels::dayMonth).orEmpty(),
+    )
+}
+
+/** Create / edit sheet (S-CA-4..6, S-CA-12). */
+@Composable
+fun CategorySheet(form: CategoryForm, choices: List<app.pennypulse.domain.repo.IconChoice>, actions: CategoriesActions) {
+    val c = PennyTheme.colors
+    PennySheet(onDismiss = actions.onCloseForm) {
+        BasicText(
+            stringResource(if (form.isEditing) R.string.category_form_edit else R.string.category_form_new),
+            style = PennyTheme.type.s15.medium(),
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = PennyTheme.spacing.s12),
+        )
+        RowDivider(color = c.dividerSoft)
+        Column(
+            Modifier.padding(start = 20.dp, end = 20.dp, top = PennyTheme.spacing.s14, bottom = PennyTheme.spacing.s26),
+            verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s14),
+        ) {
+            Column {
+                FieldLabel(stringResource(R.string.category_name))
+                PennyTextField(
+                    form.name,
+                    actions.onName,
+                    placeholder = stringResource(R.string.category_name_hint),
+                    horizontalPadding = PennyTheme.spacing.s12,
+                    verticalPadding = PennyTheme.spacing.s11,
+                )
+            }
+            Column {
+                FieldLabel(stringResource(R.string.category_icon))
+                IconPicker(form.iconQuery, actions.onIconQuery, choices, form.icon, actions.onIcon)
+            }
+            if (form.isExpense) {
+                Column {
+                    FieldLabel(stringResource(R.string.category_bucket))
+                    Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
+                        Bucket.userSelectable.forEach { b ->
+                            PennyChip(b.name, selected = form.bucket == b, onClick = { actions.onBucket(b) })
+                        }
+                    }
+                    FieldLabel(
+                        stringResource(R.string.category_flexibility),
+                        modifier = Modifier.padding(top = PennyTheme.spacing.s12),
+                        bottomSpace = PennyTheme.spacing.s12,
+                    )
+                    FlexibilityRow(form.flexibility, actions.onFlexibility)
+                }
+            }
+            if (form.showApplyPast) {
+                val shape = RoundedCornerShape(PennyTheme.radii.r11)
+                Column(Modifier.fillMaxWidth().pennyBorder(c.hairlineStrong, shape).padding(PennyTheme.spacing.s12)) {
+                    BasicText(stringResource(R.string.category_apply_past_title), style = PennyTheme.type.s125.medium())
+                    BasicText(
+                        stringResource(R.string.category_apply_past_body),
+                        style = PennyTheme.type.s11.colored(c.mutedDim).leading(1.45f),
+                        modifier = Modifier.padding(top = PennyTheme.spacing.s4),
+                    )
+                    PennyChip(
+                        stringResource(R.string.category_apply_past_chip),
+                        selected = form.applyToPast,
+                        onClick = actions.onToggleApplyPast,
+                        modifier = Modifier.padding(top = PennyTheme.spacing.s4),
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10)) {
+                PennyChip(stringResource(R.string.category_pinned), selected = form.pinned, onClick = actions.onTogglePin)
+                BasicText(stringResource(R.string.category_pin_max), style = PennyTheme.type.s105.colored(c.mutedDim))
+            }
+            form.error?.let { ErrorBox(it, actions.onSaveAnyway) }
+            PennyButton(stringResource(R.string.category_save), actions.onSave, Modifier.fillMaxWidth(), size = ButtonSize.Compact)
+            if (form.isEditing) {
+                Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
+                    SecondaryAction(stringResource(R.string.category_merge), "arrow-merge", actions.onOpenMerge, Modifier.weight(1f))
+                    SecondaryAction(
+                        stringResource(if (form.archived) R.string.category_restore else R.string.category_archive),
+                        "archive",
+                        actions.onArchiveOrRestore,
+                        Modifier.weight(1f),
+                    )
+                    val shape = RoundedCornerShape(PennyTheme.radii.r10)
+                    Box(
+                        Modifier.size(
+                            width = 46.dp,
+                            height = 42.dp,
+                        ).pennyBorder(c.hairlineStrong, shape).clickable(role = Role.Button, onClick = actions.onDelete),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        TablerIcon(
+                            "trash",
+                            size = 17.dp,
+                            tint = c.mutedBright,
+                            contentDescription = stringResource(R.string.category_delete),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SecondaryAction(text: String, glyph: String, onClick: () -> Unit, modifier: Modifier) {
+    val shape = RoundedCornerShape(PennyTheme.radii.r10)
+    Row(
+        modifier.pennyBorder(PennyTheme.colors.hairlineStrong, shape).clickable(role = Role.Button, onClick = onClick)
+            .padding(PennyTheme.spacing.s12),
+        horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TablerIcon(glyph, size = 15.dp, tint = PennyTheme.colors.mutedBright)
+        BasicText(text, style = PennyTheme.type.s13.colored(PennyTheme.colors.mutedBright))
+    }
+}
+
+@Composable
+private fun ErrorBox(error: FormError, onAnyway: () -> Unit) {
+    val c = PennyTheme.colors
+    val shape = RoundedCornerShape(PennyTheme.radii.r10)
+    Column(
+        Modifier.fillMaxWidth().pennyBorder(
+            c.hairlineDashed,
+            shape,
+        ).padding(horizontal = PennyTheme.spacing.s12, vertical = PennyTheme.spacing.s11),
+    ) {
+        BasicText(error.code, style = PennyTheme.type.s105.colored(c.muted).copy(letterSpacing = 0.06.em))
+        BasicText(
+            error.message,
+            style = PennyTheme.type.s12.leading(1.45f),
+            modifier = Modifier.padding(top = PennyTheme.spacing.s4),
+        )
+        if (error.soft) {
+            Box(
+                Modifier.padding(
+                    top = PennyTheme.spacing.s10,
+                ).background(c.ink, RoundedCornerShape(PennyTheme.radii.r9)).clickable(role = Role.Button, onClick = onAnyway)
+                    .padding(horizontal = PennyTheme.spacing.s12, vertical = PennyTheme.spacing.s8),
+            ) { BasicText(stringResource(R.string.category_add_anyway), style = PennyTheme.type.s12.colored(c.inkOnFill)) }
+        }
+    }
+}
+
+/** Merge sheet (S-CA-9): pick a same-kind active target; the source is archived, not deleted. */
+@Composable
+fun MergeSheet(merge: MergeForm, actions: CategoriesActions) {
+    val c = PennyTheme.colors
+    PennySheet(onDismiss = actions.onCloseMerge) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = PennyTheme.spacing.s12)) {
+            BasicText(stringResource(R.string.merge_title, merge.source.name), style = PennyTheme.type.s15.medium())
+            BasicText(
+                if (merge.transactionCount ==
+                    1
+                ) {
+                    stringResource(R.string.merge_subtitle_one)
+                } else {
+                    stringResource(R.string.merge_subtitle, merge.transactionCount)
+                },
+                style = PennyTheme.type.s115.colored(c.mutedDim),
+                modifier = Modifier.padding(top = PennyTheme.spacing.s3),
+            )
+        }
+        RowDivider(color = c.dividerSoft)
+        Column(
+            Modifier.padding(start = 20.dp, end = 20.dp, top = PennyTheme.spacing.s14, bottom = PennyTheme.spacing.s26),
+            verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
+        ) {
+            merge.targets.forEach { t ->
+                val on = merge.targetId == t.id
+                val shape = RoundedCornerShape(PennyTheme.radii.r11)
+                Row(
+                    Modifier.fillMaxWidth().background(
+                        if (on) c.fillSelectedStrong else androidx.compose.ui.graphics.Color.Transparent,
+                        shape,
+                    )
+                        .pennyBorder(if (on) c.ink else c.hairline, shape).clickable(role = Role.RadioButton) {
+                            actions.onPickMergeTarget(t.id)
+                        }
+                        .padding(horizontal = PennyTheme.spacing.s12, vertical = PennyTheme.spacing.s11),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10),
+                ) {
+                    TokenIcon(t.icon, size = 16.dp)
+                    BasicText(t.name, style = PennyTheme.type.s13)
+                }
+            }
+            PennyButton(
+                stringResource(R.string.merge_action),
+                actions.onConfirmMerge,
+                Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s6),
+                enabled =
+                merge.targetId != null,
+                size = ButtonSize.Compact,
+            )
+        }
+    }
+}

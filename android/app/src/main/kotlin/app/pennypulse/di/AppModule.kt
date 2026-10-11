@@ -1,6 +1,7 @@
 package app.pennypulse.di
 
 import android.content.Context
+import app.pennypulse.core.data.AppBuild
 import app.pennypulse.core.database.PennyDatabase
 import dagger.Module
 import dagger.Provides
@@ -22,7 +23,11 @@ object AppModule {
     fun zone(clock: Clock): ZoneId = clock.zone
 
     @Provides @Singleton
-    fun database(
-        @ApplicationContext context: Context,
-    ): PennyDatabase = PennyDatabase.build(context)
+    fun database(@ApplicationContext context: Context): PennyDatabase = PennyDatabase.build(context)
+
+    /** `icon_pack.min_app_build` is compared with this (S-CA-12). */
+    @Provides @AppBuild
+    fun appBuild(@ApplicationContext context: Context): Int =
+        @Suppress("DEPRECATION")
+        context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()
 }

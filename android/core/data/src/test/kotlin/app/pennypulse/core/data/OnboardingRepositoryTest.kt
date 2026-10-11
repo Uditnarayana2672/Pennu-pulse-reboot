@@ -9,6 +9,11 @@ import app.pennypulse.domain.onboarding.OnboardingPlanner
 import app.pennypulse.domain.onboarding.PlannedLimit
 import app.pennypulse.domain.onboarding.ReplayDecision
 import app.pennypulse.domain.onboarding.ReplayGuard
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -16,11 +21,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 class OnboardingRepositoryTest {
@@ -125,7 +125,13 @@ class OnboardingRepositoryTest {
         onboard(db, clock = first)
         val firstStamp = db.profileDao().get()!!.onboardingFirstCompletedAt
         // data wiped but the profile row survives
-        db.maintenanceDao().let { m -> m.clearHabitLog(); m.clearStreak(); m.clearLimits(); m.clearPeriods(); m.clearCategories() }
+        db.maintenanceDao().let { m ->
+            m.clearHabitLog()
+            m.clearStreak()
+            m.clearLimits()
+            m.clearPeriods()
+            m.clearCategories()
+        }
         assertEquals(ReplayDecision.ReplayWithoutData, ReplayGuard.decide(repo.profileExists(), repo.counts()))
         onboard(db, ids = SeqIds("r"), clock = later, draft = OnboardingDraft(Money(3_000_000), 5))
         val p = db.profileDao().get()!!
@@ -159,7 +165,16 @@ class OnboardingRepositoryTest {
 
     @Test fun profileTableStillRejectsAnInvalidSalaryDay() {
         assertFailsWith<Throwable> {
-            runBlocking { db.profileDao().insert(ProfileEntity(userId = LocalUser.ID, monthStartDay = 31, createdAt = "2026-08-11T00:00:00Z", updatedAt = "2026-08-11T00:00:00Z")) }
+            runBlocking {
+                db.profileDao().insert(
+                    ProfileEntity(
+                        userId = LocalUser.ID,
+                        monthStartDay = 31,
+                        createdAt = "2026-08-11T00:00:00Z",
+                        updatedAt = "2026-08-11T00:00:00Z",
+                    ),
+                )
+            }
         }
         assertNull(runBlocking { db.profileDao().get() })
     }

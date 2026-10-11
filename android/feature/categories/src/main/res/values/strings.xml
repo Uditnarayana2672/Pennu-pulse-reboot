@@ -1,0 +1,52 @@
+<resources>
+    <string name="categories_title">Categories</string>
+    <string name="categories_new">New</string>
+    <string name="categories_tab_expense">Expense</string>
+    <string name="categories_tab_income">Income</string>
+    <string name="categories_counts">%1$d active · %2$d archived · sprawl is what kills a category set</string>
+    <string name="categories_never_used">Never used</string>
+    <string name="categories_stats">%1$s · %2$s · last %3$s</string>
+    <string name="categories_txns">%1$d txns</string>
+    <string name="categories_txn_one">1 txn</string>
+    <string name="categories_empty_title">No active %1$s categories</string>
+    <string name="categories_empty_body">Archived ones are kept below. Add a category to log against again.</string>
+    <string name="categories_empty_action">Add a category</string>
+
+    <string name="category_form_new">New category</string>
+    <string name="category_form_edit">Edit category</string>
+    <string name="category_name">Name</string>
+    <string name="category_name_hint">e.g. Outside food</string>
+    <string name="category_icon">Icon</string>
+    <string name="category_bucket">Default bucket</string>
+    <string name="category_flexibility">Flexibility</string>
+    <string name="category_apply_past_title">Apply the new bucket to past transactions?</string>
+    <string name="category_apply_past_body">Off by default — rewriting history would silently change every month you have already seen.</string>
+    <string name="category_apply_past_chip">Rewrite past too</string>
+    <string name="category_pinned">Pinned in entry grid</string>
+    <string name="category_pin_max">max 4</string>
+    <string name="category_save">Save category</string>
+    <string name="category_merge">Merge</string>
+    <string name="category_archive">Archive</string>
+    <string name="category_restore">Restore</string>
+    <string name="category_delete">Delete category</string>
+    <string name="category_add_anyway">Add anyway</string>
+    <string name="category_near_duplicate">Very close to “%1$s”. Merging into it usually beats a second category.</string>
+    <string name="category_archived_collision">An archived category is also called “%1$s”. Restoring it later would collide with this one.</string>
+
+    <string name="merge_title">Merge %1$s into…</string>
+    <string name="merge_subtitle">%1$d transactions will move · the source is archived, not deleted</string>
+    <string name="merge_subtitle_one">1 transaction will move · the source is archived, not deleted</string>
+    <string name="merge_action">Merge</string>
+
+    <string name="toast_created">Category created</string>
+    <string name="toast_updated">Category updated</string>
+    <string name="toast_archived">Archived</string>
+    <string name="toast_restored">Restored</string>
+    <string name="toast_archived_sub">%1$s · history and past periods keep it</string>
+    <string name="toast_deleted">Category deleted</string>
+    <string name="toast_deleted_sub">It held no transactions</string>
+    <string name="toast_merged">%1$d transactions moved</string>
+    <string name="toast_merged_one">1 transaction moved</string>
+    <string name="toast_merged_sub">%1$s → %2$s</string>
+    <string name="toast_rebucketed">past transactions re-bucketed</string>
+</resources>

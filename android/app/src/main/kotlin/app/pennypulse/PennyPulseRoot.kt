@@ -3,6 +3,7 @@ package app.pennypulse
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,57 +16,67 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import app.pennypulse.core.ui.components.LocalToast
+import app.pennypulse.core.ui.components.PennyCard
+import app.pennypulse.core.ui.components.ProvideIcons
+import app.pennypulse.core.ui.components.RowDivider
+import app.pennypulse.core.ui.components.ToastHost
+import app.pennypulse.core.ui.theme.BorderSpace
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
+import app.pennypulse.feature.categories.CategoriesRoute
+import app.pennypulse.feature.onboarding.OnboardingRoute
+import app.pennypulse.feature.onboarding.WelcomeScreen
+import app.pennypulse.feature.onboarding.lock.AppLockSettingsRoute
+import app.pennypulse.feature.onboarding.lock.LockScreen
+import app.pennypulse.feature.onboarding.lock.SetPinScreen
 
 private data class Tab(val route: String, val label: String, val glyph: String)
 
-private val tabs =
-    listOf(
-        Tab("home", "Home", "home"),
-        Tab("records", "Records", "receipt-2"),
-        Tab("budget", "Budget", "target-arrow"),
-        Tab("analysis", "Analysis", "chart-histogram"),
-    )
+private val tabs = listOf(
+    Tab(Routes.HOME, "Home", "home"),
+    Tab(Routes.RECORDS, "Records", "receipt-2"),
+    Tab(Routes.BUDGET, "Budget", "target-arrow"),
+    Tab(Routes.ANALYSIS, "Analysis", "chart-histogram"),
+)
+private val shellRoutes = tabs.map { it.route }.toSet()
 
 /**
- * Prompt 1 ships an empty shell: the navigation host, the bottom bar and the "+" button exist so every later prompt
- * only has to replace one placeholder with a real route. No feature screens yet.
+ * The navigation host (architecture D3). Locked => the lock screen replaces everything. Otherwise: Welcome and Onboarding
+ * for a new install, the shell with its bottom bar for everyone else. Feature screens arrive in later prompts; Home, Records,
+ * Budget, Analysis and + are still placeholders.
  */
 @Composable
-fun PennyPulseRoot() {
+fun PennyPulseRoot(appViewModel: AppViewModel) {
     PennyTheme {
+        val locked by appViewModel.lock.locked.collectAsStateWithLifecycle()
+        val start by appViewModel.startRoute.collectAsStateWithLifecycle()
+        val icons by appViewModel.iconResolver.collectAsStateWithLifecycle()
         val nav = rememberNavController()
-        val route =
-            nav
-                .currentBackStackEntryAsState()
-                .value
-                ?.destination
-                ?.route ?: "home"
-        Column(Modifier.fillMaxSize().background(PennyTheme.colors.bg).statusBarsPadding()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                NavHost(nav, startDestination = "home") {
-                    (tabs.map { it.route } + "add").forEach { r ->
-                        composable(r) { EmptyShellScreen(r) }
+        ProvideIcons(icons) {
+            ToastHost {
+                Box(Modifier.fillMaxSize().background(PennyTheme.colors.bg)) {
+                    when {
+                        locked == null || start == null -> Unit // reading settings: show the dark window, never a flash of content
+                        locked == true -> LockScreen(onUnlocked = appViewModel.lock::unlocked)
+                        else -> AppNav(nav, requireNotNull(start))
                     }
-                }
-            }
-            BottomBar(route) { target ->
-                nav.navigate(target) {
-                    launchSingleTop = true
-                    popUpTo("home")
                 }
             }
         }
@@ -73,23 +84,102 @@ fun PennyPulseRoot() {
 }
 
 @Composable
-private fun EmptyShellScreen(route: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+private fun AppNav(nav: NavHostController, start: String) {
+    val toast = LocalToast.current
+    val context = LocalContext.current
+    val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: start
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            NavHost(nav, startDestination = start) {
+                composable(Routes.WELCOME) {
+                    WelcomeScreen(
+                        onStartFresh = { nav.navigate(Routes.ONBOARDING) },
+                        onRestore = {
+                            toast.show(context.getString(R.string.restore_stub_title), context.getString(R.string.restore_stub_sub))
+                        },
+                    )
+                }
+                composable(Routes.ONBOARDING) {
+                    OnboardingRoute(
+                        onCreated = { _ ->
+                            toast.show(context.getString(R.string.budget_created_title), context.getString(R.string.budget_created_sub))
+                            nav.navigate(Routes.ADD) { popUpTo(Routes.WELCOME) { inclusive = true } }
+                        },
+                        onExit = { nav.popBackStack() },
+                    )
+                }
+                shellRoutes.forEach { r -> composable(r) { ShellPlaceholder(r, nav) } }
+                composable(Routes.ADD) { ShellPlaceholder(Routes.ADD, nav) }
+                composable(Routes.CATEGORIES) { CategoriesRoute(onBack = { nav.popBackStack() }) }
+                composable(Routes.LOCK_SETTINGS) {
+                    AppLockSettingsRoute(onBack = { nav.popBackStack() }, onSetPin = { nav.navigate(Routes.SET_PIN) })
+                }
+                composable(Routes.SET_PIN) {
+                    SetPinScreen(onDone = {
+                        nav.popBackStack()
+                        toast.show(context.getString(R.string.lock_on_title), context.getString(R.string.lock_on_sub))
+                    })
+                }
+            }
+        }
+        if (route in shellRoutes ||
+            route == Routes.ADD
+        ) {
+            BottomBar(route) { target ->
+                nav.navigate(target) {
+                    launchSingleTop = true
+                    popUpTo(Routes.HOME)
+                }
+            }
+        }
+    }
+}
+
+/** Temporary scaffolding so Categories and App lock are reachable until Home's menu (P5) and Settings (P3) exist. */
+@Composable
+private fun ShellPlaceholder(route: String, nav: NavHostController) {
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().padding(PennyTheme.spacing.screen),
+        verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s12),
+    ) {
         BasicText(
-            "Penny Pulse · $route",
-            style = PennyTheme.type.s13.colored(PennyTheme.colors.mutedDim),
+            route.replaceFirstChar(Char::uppercase),
+            style = PennyTheme.type.s24.medium(),
+            modifier = Modifier.padding(top = PennyTheme.spacing.s16),
         )
+        BasicText("Arrives in a later prompt.", style = PennyTheme.type.s13.colored(PennyTheme.colors.mutedDim))
+        if (route == Routes.HOME) {
+            PennyCard(Modifier.fillMaxWidth()) {
+                Column {
+                    ScaffoldRow("Categories", "category") { nav.navigate(Routes.CATEGORIES) }
+                    RowDivider()
+                    ScaffoldRow("App lock", "lock") { nav.navigate(Routes.LOCK_SETTINGS) }
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun BottomBar(
-    current: String,
-    onNavigate: (String) -> Unit,
-) {
+private fun ScaffoldRow(label: String, glyph: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(
+            onClick = onClick,
+        ).padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s14),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s12),
+    ) {
+        TablerIcon(glyph, size = 18.dp)
+        BasicText(label, style = PennyTheme.type.s14, modifier = Modifier.weight(1f))
+        TablerIcon("chevron-right", size = 15.dp, tint = PennyTheme.colors.mutedDim)
+    }
+}
+
+@Composable
+private fun BottomBar(current: String, onNavigate: (String) -> Unit) {
     val c = PennyTheme.colors
     Column(Modifier.fillMaxWidth().background(c.bg)) {
-        Box(Modifier.fillMaxWidth().size(width = 1.dp, height = androidx.compose.ui.unit.Dp.Hairline).background(c.dividerSoft))
+        Box(Modifier.fillMaxWidth().size(width = 1.dp, height = BorderSpace).background(c.dividerSoft))
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 10.dp, end = 10.dp, top = 9.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -100,12 +190,16 @@ private fun BottomBar(
                 val shape = RoundedCornerShape(PennyTheme.radii.r16)
                 Box(
                     Modifier
-                        .padding(top = 0.dp)
                         .size(46.dp)
                         .shadow(10.dp, shape, ambientColor = c.bgDeep, spotColor = c.bgDeep)
                         .background(c.ink, shape)
                         .pennyBorder(c.ink, shape)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onNavigate("add") },
+                        .clickable(
+                            interactionSource = remember {
+                                MutableInteractionSource()
+                            },
+                            indication = null,
+                        ) { onNavigate(Routes.ADD) },
                     contentAlignment = Alignment.Center,
                 ) { TablerIcon("plus", size = 22.dp, tint = c.inkOnFill, contentDescription = "Add") }
             }
@@ -116,30 +210,20 @@ private fun BottomBar(
 }
 
 @Composable
-private fun NavItem(
-    tab: Tab,
-    selected: Boolean,
-    modifier: Modifier,
-    onNavigate: (String) -> Unit,
-) {
+private fun NavItem(tab: Tab, selected: Boolean, modifier: Modifier, onNavigate: (String) -> Unit) {
     val c = PennyTheme.colors
     val tint = if (selected) c.ink else c.ink.copy(alpha = 0.4f)
     Column(
-        modifier
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onNavigate(tab.route) }
-            .padding(vertical = 4.dp),
+        modifier.clickable(
+            interactionSource = remember {
+                MutableInteractionSource()
+            },
+            indication = null,
+        ) { onNavigate(tab.route) }.padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement =
-        androidx.compose.foundation.layout.Arrangement
-            .spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         TablerIcon(tab.glyph, size = 19.dp, tint = tint, contentDescription = tab.label)
-        BasicText(
-            tab.label,
-            style =
-            PennyTheme.type.s95
-                .medium()
-                .colored(tint),
-        )
+        BasicText(tab.label, style = PennyTheme.type.s95.medium().colored(tint))
     }
 }

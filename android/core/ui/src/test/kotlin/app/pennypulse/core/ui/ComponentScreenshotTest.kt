@@ -6,11 +6,15 @@ import androidx.compose.ui.test.onRoot
 import app.pennypulse.core.ui.components.BarFill
 import app.pennypulse.core.ui.components.ButtonsPreview
 import app.pennypulse.core.ui.components.ChipsPreview
+import app.pennypulse.core.ui.components.ChoiceTilesPreview
 import app.pennypulse.core.ui.components.DividersAndTilesPreview
+import app.pennypulse.core.ui.components.FormControlsPreview
+import app.pennypulse.core.ui.components.IconPickerPreview
 import app.pennypulse.core.ui.components.IconsPreview
 import app.pennypulse.core.ui.components.ProgressBarsPreview
 import app.pennypulse.core.ui.components.SheetPreview
 import app.pennypulse.core.ui.components.TagsPreview
+import app.pennypulse.core.ui.components.TopBarAndToastPreview
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -50,6 +54,14 @@ class ComponentScreenshotTest {
     @Test fun bottomSheetScaffold() = shoot("bottom-sheet") { SheetPreview() }
 
     @Test fun tablerIcons() = shoot("icons") { IconsPreview() }
+
+    @Test fun formControls() = shoot("form-controls") { FormControlsPreview() }
+
+    @Test fun choiceTiles() = shoot("choice-tiles") { ChoiceTilesPreview() }
+
+    @Test fun topBarAndToast() = shoot("top-bar-and-toast") { TopBarAndToastPreview() }
+
+    @Test fun iconPicker() = shoot("icon-picker") { IconPickerPreview() }
 
     @Test fun barFillEnumIsStable() = org.junit.Assert.assertEquals(listOf(BarFill.Plain, BarFill.Ramp), BarFill.entries)
 }

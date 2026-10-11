@@ -1,0 +1,18 @@
+package app.pennypulse.domain.format
+
+import java.time.LocalDate
+
+/** Fixed English labels so output is identical on every device and in tests (no Locale involved). */
+object DateLabels {
+    private val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+    private val weekdays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+    /** "10 Aug". */
+    fun dayMonth(d: LocalDate) = "${d.dayOfMonth} ${months[d.monthValue - 1]}"
+
+    /** "Tue 11 Aug". */
+    fun weekdayDayMonth(d: LocalDate) = "${weekdays[d.dayOfWeek.value - 1]} ${dayMonth(d)}"
+
+    /** "28 Jul – 27 Aug" (the period label). */
+    fun range(start: LocalDate, end: LocalDate) = "${dayMonth(start)} – ${dayMonth(end)}"
+}

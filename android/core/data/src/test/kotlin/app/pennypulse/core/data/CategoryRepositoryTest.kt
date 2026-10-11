@@ -14,6 +14,12 @@ import app.pennypulse.domain.repo.CategoryEdit
 import app.pennypulse.domain.repo.CategoryOutcome
 import app.pennypulse.domain.repo.MergeOutcome
 import app.pennypulse.domain.repo.NewCategory
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -21,12 +27,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertIs
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 class CategoryRepositoryTest {
@@ -46,17 +46,44 @@ class CategoryRepositoryTest {
     private fun idOf(key: String) = runBlocking { db.categoryDao().allLive().first { it.templateKey == key }.id }
 
     private fun new(name: String, bucket: Bucket? = Bucket.WANTS, kind: CategoryKind = CategoryKind.EXPENSE, pinned: Boolean = false) =
-        NewCategory(name, "tabler:dots", kind, if (kind == CategoryKind.EXPENSE) bucket else null, if (kind == CategoryKind.EXPENSE) 3 else null, pinned)
+        NewCategory(
+            name,
+            "tabler:dots",
+            kind,
+            if (kind ==
+                CategoryKind.EXPENSE
+            ) {
+                bucket
+            } else {
+                null
+            },
+            if (kind == CategoryKind.EXPENSE) 3 else null,
+            pinned,
+        )
 
     private fun txn(id: String, categoryId: String, periodId: String, minor: Long = 10_000, bucket: String? = "WANTS", date: String = "2026-08-05") = TxnEntity(
         id = id, userId = LocalUser.ID, categoryId = categoryId, budgetPeriodId = periodId, amountMinor = minor, direction = "out", bucket = bucket,
         occurredAt = stamp, occurredOnLocal = date, createdAt = stamp, createdOnLocal = date, updatedAt = stamp,
     )
 
-    private fun period(id: String, start: String, end: String) = BudgetPeriodEntity(id = id, userId = LocalUser.ID, startsOn = start, endsOn = end, createdAt = stamp, updatedAt = stamp)
+    private fun period(id: String, start: String, end: String) = BudgetPeriodEntity(
+        id = id,
+        userId = LocalUser.ID,
+        startsOn = start,
+        endsOn = end,
+        createdAt = stamp,
+        updatedAt = stamp,
+    )
 
     private fun limit(id: String, periodId: String, categoryId: String, minor: Long, carried: Long = 0) = BudgetLimitEntity(
-        id = id, userId = LocalUser.ID, budgetPeriodId = periodId, categoryId = categoryId, limitMinor = minor, carriedInMinor = carried, createdAt = stamp, updatedAt = stamp,
+        id = id,
+        userId = LocalUser.ID,
+        budgetPeriodId = periodId,
+        categoryId = categoryId,
+        limitMinor = minor,
+        carriedInMinor = carried,
+        createdAt = stamp,
+        updatedAt = stamp,
     )
 
     private val currentPeriod get() = runBlocking { db.budgetPeriodDao().covering("2026-08-11")!!.id }
@@ -75,12 +102,20 @@ class CategoryRepositoryTest {
     }
 
     @Test fun incomeListHoldsFourCategoriesWithoutTheSilentOne() = runUnit {
-        assertEquals(setOf("Salary", "Freelance / Side", "Refund", "Other income"), repo.observe(CategoryKind.INCOME).first().map { it.category.name }.toSet())
+        assertEquals(
+            setOf("Salary", "Freelance / Side", "Refund", "Other income"),
+            repo.observe(CategoryKind.INCOME).first().map {
+                it.category.name
+            }.toSet(),
+        )
     }
 
     @Test fun statsCountTransactionsTotalAndLastDateAndNeverUsedIsZero() = runUnit {
         db.txnDao().insertAll(
-            listOf(txn("t1", idOf("food"), currentPeriod, 26_000, date = "2026-08-05"), txn("t2", idOf("food"), currentPeriod, 18_000, date = "2026-08-10")),
+            listOf(
+                txn("t1", idOf("food"), currentPeriod, 26_000, date = "2026-08-05"),
+                txn("t2", idOf("food"), currentPeriod, 18_000, date = "2026-08-10"),
+            ),
         )
         val food = repo.observe(CategoryKind.EXPENSE).first().first { it.category.templateKey == "food" }
         assertEquals(2, food.stats.txnCount)
@@ -246,7 +281,9 @@ class CategoryRepositoryTest {
         db.budgetLimitDao().insert(limit("fl-closed", closed, food, 100_000))
         db.budgetLimitDao().insert(limit("el-closed", closed, ent, 40_000))
         db.budgetLimitDao().insert(limit("only-source", "p-closed", idOf("shopping"), 7_000)) // untouched bystander
-        db.txnDao().insertAll(listOf(txn("a", food, closed, 5_000, date = "2026-06-01"), txn("b", food, cur, 8_000), txn("c", ent, cur, 3_000)))
+        db.txnDao().insertAll(
+            listOf(txn("a", food, closed, 5_000, date = "2026-06-01"), txn("b", food, cur, 8_000), txn("c", ent, cur, 3_000)),
+        )
         Triple(food, ent, closed)
     }
 

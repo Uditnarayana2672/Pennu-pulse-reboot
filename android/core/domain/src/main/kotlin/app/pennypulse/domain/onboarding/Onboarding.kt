@@ -32,6 +32,21 @@ object OnboardingRules {
     /** S-ON-2: monthly income above zero, salary date 1..28. */
     fun step1Valid(draft: OnboardingDraft) = (draft.incomeMinor?.minor ?: 0L) > 0 && draft.salaryDay in PeriodPlanner.SALARY_DAY_RANGE
 
+    /** Keeps digits and at most one decimal point with two decimals: what a rupee amount field may hold. */
+    fun sanitizeIncomeInput(raw: String): String {
+        val digitsAndDot = raw.filter { it in '0'..'9' || it == '.' }
+        val dot = digitsAndDot.indexOf('.')
+        if (dot < 0) return digitsAndDot.take(11)
+        val whole = digitsAndDot.substring(0, dot).take(11)
+        val frac = digitsAndDot.substring(dot + 1).replace(".", "").take(2)
+        return "$whole.$frac"
+    }
+
+    /** The typed income as money, or null when empty, zero, malformed or above the entry cap (C-02). */
+    fun parseIncome(text: String): Money? =
+        (app.pennypulse.domain.money.ExpressionEvaluator.evaluate(text) as? app.pennypulse.domain.money.ExpressionResult.Ok)
+            ?.amount?.takeIf { it.minor > 0 }
+
     /** S-ON-3: at least one expense category. */
     fun step2Valid(draft: OnboardingDraft) = draft.selectedKeys.isNotEmpty()
 
@@ -40,7 +55,10 @@ object OnboardingRules {
         templates.filter { it.kind == CategoryKind.EXPENSE && it.isStarter && !it.isHidden }.sortedBy { it.sortOrder }
 
     /** "n of 12 chosen". */
-    fun counter(draft: OnboardingDraft, choices: List<CategoryTemplate>) = "${draft.selectedKeys.count { k -> choices.any { it.key == k } }} of ${choices.size} chosen"
+    fun counter(
+        draft: OnboardingDraft,
+        choices: List<CategoryTemplate>,
+    ) = "${draft.selectedKeys.count { k -> choices.any { it.key == k } }} of ${choices.size} chosen"
 
     fun allocationInputs(draft: OnboardingDraft, templates: List<CategoryTemplate>): List<AllocationInput> =
         choices(templates).filter { it.key in draft.selectedKeys }
@@ -55,13 +73,7 @@ data class PlannedCategory(val id: String, val template: CategoryTemplate, val p
 
 data class PlannedLimit(val id: String, val categoryId: String, val limit: Money)
 
-data class ProfilePlan(
-    val salaryDay: Int,
-    val monthlyIncome: Money,
-    val timezone: String,
-    val effectiveFrom: LocalDate,
-    val completedAt: Instant,
-)
+data class ProfilePlan(val salaryDay: Int, val monthlyIncome: Money, val timezone: String, val effectiveFrom: LocalDate, val completedAt: Instant)
 
 /** Everything the single onboarding transaction writes (S-ON-5, S-ON-6). */
 data class OnboardingPlan(

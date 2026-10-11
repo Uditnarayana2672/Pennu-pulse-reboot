@@ -15,14 +15,10 @@ import app.pennypulse.domain.onboarding.DataCounts
 import app.pennypulse.domain.onboarding.OnboardingPlan
 import app.pennypulse.domain.repo.OnboardingRepository
 import java.time.Clock
-import java.time.Instant
 import java.time.YearMonth
 import javax.inject.Inject
 
-class RoomOnboardingRepository @Inject constructor(
-    private val db: PennyDatabase,
-    private val clock: Clock,
-) : OnboardingRepository {
+class RoomOnboardingRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock) : OnboardingRepository {
 
     override suspend fun templates(): List<CategoryTemplate> = db.templateDao().active().map { it.toDomain() }
 
@@ -117,8 +113,13 @@ class RoomOnboardingRepository @Inject constructor(
         for (l in plan.limits) {
             db.budgetLimitDao().insert(
                 BudgetLimitEntity(
-                    id = l.id, userId = LocalUser.ID, budgetPeriodId = plan.period.id, categoryId = l.categoryId,
-                    limitMinor = l.limit.minor, createdAt = now, updatedAt = now,
+                    id = l.id,
+                    userId = LocalUser.ID,
+                    budgetPeriodId = plan.period.id,
+                    categoryId = l.categoryId,
+                    limitMinor = l.limit.minor,
+                    createdAt = now,
+                    updatedAt = now,
                 ),
             )
         }
@@ -132,5 +133,4 @@ class RoomOnboardingRepository @Inject constructor(
     }
 
     override suspend fun deleteAllData() = db.withTransaction { db.maintenanceDao().clearAllUserData() }
-
 }

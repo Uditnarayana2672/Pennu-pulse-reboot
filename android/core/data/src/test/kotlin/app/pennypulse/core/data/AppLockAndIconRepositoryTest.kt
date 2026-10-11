@@ -7,16 +7,6 @@ import app.pennypulse.domain.lock.AutoLockDelay
 import app.pennypulse.domain.lock.PinAttemptPolicy
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.repo.IconRenderer
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import org.junit.After
-import org.junit.Before
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.time.Clock
 import java.time.Duration
@@ -27,6 +17,15 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 private class MutableClock(var instant: Instant) : Clock() {
     override fun getZone() = ZoneOffset.UTC
@@ -183,7 +182,9 @@ class IconCatalogRepositoryTest {
 
     @Test fun addingAnIconLaterIsAnInsertNotACodeChange() = runUnit {
         val sql = db.openHelper.writableDatabase
-        sql.execSQL("INSERT INTO icon_asset (token, pack_key, render_value, label, is_enabled, sort_order, kind_hint) VALUES ('tabler:test-new','tabler','ti ti-home','Brand new',1,999,'expense')")
+        sql.execSQL(
+            "INSERT INTO icon_asset (token, pack_key, render_value, label, is_enabled, sort_order, kind_hint) VALUES ('tabler:test-new','tabler','ti ti-home','Brand new',1,999,'expense')",
+        )
         sql.execSQL("INSERT INTO icon_asset_keyword (token, keyword) VALUES ('tabler:test-new','zebra')")
         assertEquals("tabler:test-new", repo().search("zebra", CategoryKind.EXPENSE).single().token)
     }

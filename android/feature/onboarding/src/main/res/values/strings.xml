@@ -1,0 +1,60 @@
+<resources>
+    <!-- Welcome (S-ON-1) -->
+    <string name="welcome_title">Penny Pulse</string>
+    <string name="welcome_body">A budget that lives on your phone. No account, no sign-in, no bank link — nothing leaves this device unless you choose to back it up.</string>
+    <string name="welcome_start_fresh">Start fresh</string>
+    <string name="welcome_restore">Restore from Google Drive</string>
+    <string name="welcome_restore_note">Only restoring asks for a Google account.</string>
+    <string name="welcome_restore_stub_title">Restore isn\'t available yet</string>
+    <string name="welcome_restore_stub_sub">Available after Prompt 3</string>
+
+    <!-- Steps (S-ON-2..4) -->
+    <string name="onboarding_step_of">Step %1$d of %2$d</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_create">Create my budget</string>
+    <string name="onboarding_income_title">What comes in, and when?</string>
+    <string name="onboarding_income_body">Your salary date becomes the start of every budget month — the 1st is a bank\'s idea of a month, not yours.</string>
+    <string name="onboarding_income_label">Monthly income</string>
+    <string name="onboarding_income_hint">e.g. 26250</string>
+    <string name="onboarding_salary_label">Salary date</string>
+    <string name="onboarding_salary_note">Each budget month starts on day %1$d.</string>
+    <string name="onboarding_categories_title">What do you spend on?</string>
+    <string name="onboarding_categories_body">Pick at least one. You can add, rename, merge or archive later — sprawl is what kills a category set.</string>
+    <string name="onboarding_categories_label">Categories to start with</string>
+    <string name="onboarding_preview_title">A budget, already filled in.</string>
+    <string name="onboarding_preview_body">Split 50/30/20 across Needs, Wants and Future, then shared inside each bucket. Change anything — nothing is saved yet.</string>
+    <string name="onboarding_preview_body_debt">Split 40/30/20/10 across Needs, Wants, Future and Debt, then shared inside each bucket. Change anything — nothing is saved yet.</string>
+    <string name="onboarding_allocated">Allocated</string>
+    <string name="onboarding_unallocated">Unallocated</string>
+    <string name="onboarding_preview_empty_bucket">Your %1$s bucket has nothing behind it yet — that is the point of showing it on day one.</string>
+    <string name="onboarding_first_expense_title">Budget created</string>
+    <string name="onboarding_first_expense_sub">Log one expense now</string>
+
+    <!-- Replay guard (S-ON-9) -->
+    <string name="replay_title">You already have a budget</string>
+    <string name="replay_body">Running onboarding again would create a second, overlapping budget next to this one: %1$s.</string>
+    <string name="replay_delete_all">Delete all data and start over</string>
+    <string name="replay_cancel">Keep my budget</string>
+
+    <!-- App lock (S-ON-8, S-SE-9) -->
+    <string name="lock_title">Enter your PIN</string>
+    <string name="lock_biometric">Use fingerprint or face</string>
+    <string name="lock_wrong_pin">Wrong PIN. %1$d tries before a pause.</string>
+    <string name="lock_wrong_pin_last">Wrong PIN. The next miss pauses unlocking.</string>
+    <string name="lock_paused">Too many tries. Try again in %1$d s.</string>
+    <string name="lock_delete_digit">Delete</string>
+    <string name="lock_set_title">Choose a PIN</string>
+    <string name="lock_confirm_title">Enter it again</string>
+    <string name="lock_set_hint">4 to 8 digits. It never leaves this phone.</string>
+    <string name="lock_mismatch">The two PINs differ. Start again.</string>
+    <string name="lock_settings_title">App lock</string>
+    <string name="lock_settings_enable">PIN lock</string>
+    <string name="lock_settings_enable_note">Ask for a PIN when the app opens and when you come back after a pause.</string>
+    <string name="lock_settings_change">Change PIN</string>
+    <string name="lock_settings_biometric">Fingerprint or face</string>
+    <string name="lock_settings_biometric_note">Unlock with biometrics. The PIN is always the fallback.</string>
+    <string name="lock_settings_delay">Lock after</string>
+    <string name="lock_settings_recents">Hide content in recents</string>
+    <string name="lock_settings_recents_note">Blank preview in the app switcher and no screenshots while the lock is on.</string>
+    <string name="lock_settings_turn_off">Turn off app lock</string>
+</resources>

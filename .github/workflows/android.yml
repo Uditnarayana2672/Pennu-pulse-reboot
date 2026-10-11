@@ -30,7 +30,7 @@ jobs:
       - name: Unit tests (domain golden tests, Room port tests, migration harness)
         run: ./gradlew test
       - name: Screenshot tests (Roborazzi, compared against the committed goldens)
-        run: ./gradlew :core:ui:verifyRoborazziDebug
+        run: ./gradlew verifyRoborazziDebug
       - name: Assemble debug
         run: ./gradlew assembleDebug
       - name: Upload test reports

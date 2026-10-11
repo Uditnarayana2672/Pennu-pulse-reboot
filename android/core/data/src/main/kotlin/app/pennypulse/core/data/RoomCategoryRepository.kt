@@ -28,18 +28,15 @@ import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.repo.MergeOutcome
 import app.pennypulse.domain.repo.MergeSummary
 import app.pennypulse.domain.repo.NewCategory
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 
-class RoomCategoryRepository @Inject constructor(
-    private val db: PennyDatabase,
-    private val clock: Clock,
-    private val ids: IdGenerator,
-) : CategoryRepository {
+class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock, private val ids: IdGenerator) :
+    CategoryRepository {
     private val dao get() = db.categoryDao()
     private val now: String get() = Instant.now(clock).toDbTime()
     private val today: String get() = LocalDate.now(clock).toString()
@@ -95,7 +92,7 @@ class RoomCategoryRepository @Inject constructor(
         )
         try {
             dao.insert(entity)
-        } catch (e: SQLiteConstraintException) { // lost a race with an identical name: the partial unique index is the backstop
+        } catch (@Suppress("SwallowedException") e: SQLiteConstraintException) { // lost a race with an identical name: the partial unique index is the backstop
             return@withTransaction CategoryOutcome.Rejected(duplicate(new.name, new.kind))
         }
         CategoryOutcome.Saved(entity.toDomain())
@@ -113,7 +110,9 @@ class RoomCategoryRepository @Inject constructor(
         val newBucket = if (isExpense) (edit.bucket ?: Bucket.parse(current.defaultBucket!!)) else null
         if (newBucket != null && newBucket.name != current.defaultBucket) {
             val live = dao.liveLimitCount(id, today) > 0
-            (CategoryValidator.validateBucketChange(newBucket, live) as? CategoryValidation.Error)?.let { return@withTransaction CategoryOutcome.Rejected(it) }
+            (CategoryValidator.validateBucketChange(newBucket, live) as? CategoryValidation.Error)?.let {
+                return@withTransaction CategoryOutcome.Rejected(it)
+            }
         }
         val renamed = NameNormalizer.normalize(edit.name) != current.nameNormalized
         val updated = current.copy(
@@ -129,7 +128,7 @@ class RoomCategoryRepository @Inject constructor(
         )
         try {
             dao.update(updated)
-        } catch (e: SQLiteConstraintException) {
+        } catch (@Suppress("SwallowedException") e: SQLiteConstraintException) {
             return@withTransaction CategoryOutcome.Rejected(duplicate(edit.name, kind))
         }
         // C-21: history is rewritten only when the user opted in; otherwise every transaction keeps the bucket it was saved with.
@@ -165,14 +164,32 @@ class RoomCategoryRepository @Inject constructor(
         val source = dao.get(sourceId)
         val target = dao.get(targetId)
         when {
-            source == null || target == null -> return@withTransaction MergeOutcome.Rejected(CategoryErrorCode.VALIDATION_ERROR, "Category not found.")
-            sourceId == targetId -> return@withTransaction MergeOutcome.Rejected(CategoryErrorCode.VALIDATION_ERROR, "A category cannot merge into itself.")
-            source.kind != target.kind -> return@withTransaction MergeOutcome.Rejected(CategoryErrorCode.VALIDATION_ERROR, "Merge within the same kind only.")
-            target.isArchived -> return@withTransaction MergeOutcome.Rejected(CategoryErrorCode.VALIDATION_ERROR, "Pick an active category to merge into.")
+            source == null || target == null -> return@withTransaction MergeOutcome.Rejected(
+                CategoryErrorCode.VALIDATION_ERROR,
+                "Category not found.",
+            )
+            sourceId == targetId -> return@withTransaction MergeOutcome.Rejected(
+                CategoryErrorCode.VALIDATION_ERROR,
+                "A category cannot merge into itself.",
+            )
+            source.kind != target.kind -> return@withTransaction MergeOutcome.Rejected(
+                CategoryErrorCode.VALIDATION_ERROR,
+                "Merge within the same kind only.",
+            )
+            target.isArchived -> return@withTransaction MergeOutcome.Rejected(
+                CategoryErrorCode.VALIDATION_ERROR,
+                "Pick an active category to merge into.",
+            )
         }
         val stamp = now
         val limits = db.budgetLimitDao().ofCategories(listOf(sourceId, targetId))
-        val ops = CategoryMergePlanner.plan(sourceId, targetId, limits.map { LimitRef(it.id, it.budgetPeriodId, it.categoryId, it.limitMinor, it.carriedInMinor) })
+        val ops = CategoryMergePlanner.plan(
+            sourceId,
+            targetId,
+            limits.map {
+                LimitRef(it.id, it.budgetPeriodId, it.categoryId, it.limitMinor, it.carriedInMinor)
+            },
+        )
         var summed = 0
         var moved = 0
         // Limits first: summing retires the source row (soft delete) before the partial unique index would see two.
@@ -193,7 +210,17 @@ class RoomCategoryRepository @Inject constructor(
         dao.moveMerchantRules(sourceId, targetId)
         dao.moveRecurring(sourceId, targetId, stamp)
         // ADR-11: a tombstone, never a deletion, so every historic foreign key survives and the merge is auditable.
-        dao.update(source.copy(mergedIntoCategoryId = targetId, isArchived = true, archivedAt = stamp, isPinned = false, updatedAt = stamp, version = source.version + 1))
+        dao.update(
+            source.copy(
+                mergedIntoCategoryId = targetId,
+                isArchived = true,
+                archivedAt = stamp,
+                isPinned = false,
+                updatedAt = stamp,
+                version =
+                source.version + 1,
+            ),
+        )
         MergeOutcome.Merged(MergeSummary(txns, summed, moved))
     }
 

@@ -140,3 +140,48 @@ internal fun IconsPreview() =
             }
         }
     }
+
+@Preview(widthDp = 390, name = "Form controls")
+@Composable
+internal fun FormControlsPreview() = PreviewFrame {
+    FieldLabel("Name")
+    PennyTextField("Food", {}, placeholder = "e.g. Outside food", horizontalPadding = 12.dp, verticalPadding = 11.dp)
+    PennyTextField("", {}, placeholder = "Monthly income")
+    SegmentedTabs(listOf("Expense", "Income"), selectedIndex = 0, onSelect = {})
+    FlexibilityRow(value = 4, onSelect = {})
+    SalaryDayGrid(selectedDay = 28, onSelect = {})
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PennySwitch(checked = true, onCheckedChange = {})
+        PennySwitch(checked = false, onCheckedChange = {})
+    }
+}
+
+@Preview(widthDp = 390, name = "Choice tiles")
+@Composable
+internal fun ChoiceTilesPreview() = PreviewFrame {
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        ChoiceTile("Food", selected = true, onClick = {
+        }, modifier = Modifier.weight(1f)) { TablerIcon("tools-kitchen-2", size = 16.dp, tint = it) }
+        ChoiceTile("Groceries", selected = false, onClick = {
+        }, modifier = Modifier.weight(1f)) { TablerIcon("basket", size = 16.dp, tint = it) }
+    }
+}
+
+@Preview(widthDp = 390, name = "Top bar and toast")
+@Composable
+internal fun TopBarAndToastPreview() = PreviewFrame {
+    PennyTopBar("Categories", onBack = {}) {
+        OutlineAction("New", "plus", {})
+        SquareIconButton("bell", "Notifications", {}, dot = true)
+    }
+    PennyToast("Saved · Food ₹260", "HDFC · ₹2,890 left this month · streak 15")
+}
+
+@Preview(widthDp = 390, name = "Icon picker")
+@Composable
+internal fun IconPickerPreview() = PreviewFrame {
+    ProvideIcons(app.pennypulse.core.ui.preview.DevIcons.resolver) {
+        IconPicker("", {}, app.pennypulse.core.ui.preview.DevIcons.choices, "tabler:utensils", {})
+        IconPicker("zzz", {}, emptyList(), "", {})
+    }
+}

@@ -30,14 +30,7 @@ interface IconCatalogRepository {
     suspend fun all(): List<IconChoice>
 }
 
-data class NewCategory(
-    val name: String,
-    val icon: String,
-    val kind: CategoryKind,
-    val bucket: Bucket?,
-    val flexibility: Int?,
-    val pinned: Boolean,
-)
+data class NewCategory(val name: String, val icon: String, val kind: CategoryKind, val bucket: Bucket?, val flexibility: Int?, val pinned: Boolean)
 
 data class CategoryEdit(
     val name: String,

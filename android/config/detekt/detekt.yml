@@ -1,9 +1,10 @@
 # Penny Pulse detekt overrides on top of the defaults.
 style:
+  MaxLineLength:
+    maxLineLength: 160
+    excludes: ['**/test/**']
   MagicNumber:
     active: false          # domain rules are numeric by nature; named constants where it matters
-  MaxLineLength:
-    maxLineLength: 140
   WildcardImport:
     active: false
   ReturnCount:
@@ -13,15 +14,16 @@ style:
   UnusedPrivateMember:
     active: true
 complexity:
+  LongMethod:
+    threshold: 120   # Compose screens are long declarative trees; the limit still catches logic that should be split
+  LongParameterList:
+    functionThreshold: 12
+    constructorThreshold: 24
+    ignoreDefaultParameters: true
   ComplexCondition:
     threshold: 5
   NestedBlockDepth:
     threshold: 5
-  LongMethod:
-    threshold: 80
-  LongParameterList:
-    functionThreshold: 10
-    constructorThreshold: 16
   CyclomaticComplexMethod:
     threshold: 26
   TooManyFunctions:

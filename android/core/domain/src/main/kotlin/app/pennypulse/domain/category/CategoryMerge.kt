@@ -8,12 +8,7 @@ sealed interface LimitMergeOp {
     data class MoveToTarget(val limitId: String) : LimitMergeOp
 
     /** Both hold a limit in the same period (C-18): add the source into the target and retire the source row. */
-    data class SumInto(
-        val targetLimitId: String,
-        val sourceLimitId: String,
-        val newLimitMinor: Long,
-        val newCarriedInMinor: Long,
-    ) : LimitMergeOp
+    data class SumInto(val targetLimitId: String, val sourceLimitId: String, val newLimitMinor: Long, val newCarriedInMinor: Long) : LimitMergeOp
 }
 
 /**

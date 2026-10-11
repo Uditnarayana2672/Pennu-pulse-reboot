@@ -10,7 +10,10 @@ import javax.crypto.spec.PBEKeySpec
 
 /** How long the app may sit in the background before it asks for the PIN again (S-SE-9). */
 enum class AutoLockDelay(val seconds: Long, val label: String) {
-    Immediately(0, "Immediately"), After30Seconds(30, "After 30 seconds"), After1Minute(60, "After 1 minute"), After5Minutes(300, "After 5 minutes"),
+    Immediately(0, "Immediately"),
+    After30Seconds(30, "After 30 seconds"),
+    After1Minute(60, "After 1 minute"),
+    After5Minutes(300, "After 5 minutes"),
 }
 
 data class AppLockSettings(
@@ -83,5 +86,7 @@ object PinHasher {
     }
 
     private fun derive(pin: String, salt: ByteArray, iterations: Int): ByteArray =
-        SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(pin.toCharArray(), salt, iterations, KEY_BITS)).encoded
+        SecretKeyFactory.getInstance(
+            "PBKDF2WithHmacSHA256",
+        ).generateSecret(PBEKeySpec(pin.toCharArray(), salt, iterations, KEY_BITS)).encoded
 }

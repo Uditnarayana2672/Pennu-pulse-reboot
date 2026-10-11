@@ -35,21 +35,96 @@ import kotlin.test.assertTrue
 
 /** The 30 deployed templates the tests need (key, name, bucket, flex, share, order, starter). */
 internal object Templates {
-    private fun exp(key: String, name: String, label: String, icon: String, b: Bucket, flex: Int, share: Int?, order: Int, starter: Boolean = true) =
+    private fun exp(
+        key: String,
+        name: String,
+        label: String,
+        icon: String,
+        b: Bucket,
+        flex: Int,
+        share: Int?,
+        order: Int,
+        starter: Boolean = true,
+    ) =
         CategoryTemplate(key, CategoryKind.EXPENSE, name, label, "tabler:$icon", "#889096", b, flex, share, order, starter)
 
     private fun inc(key: String, name: String, order: Int) =
         CategoryTemplate(key, CategoryKind.INCOME, name, name, "tabler:wallet", "#889096", null, null, null, order, true)
 
     val all = listOf(
-        exp("food", "Food", "Food", "utensils", Bucket.WANTS, 4, 40, 1), exp("groceries", "Groceries", "Grocery", "basket", Bucket.NEEDS, 3, 22, 2),
-        exp("transport", "Transport", "Travel", "bus", Bucket.NEEDS, 3, 12, 3), exp("rent_housing", "Rent & Housing", "Rent", "home", Bucket.NEEDS, 1, 45, 4),
-        exp("bills", "Bills & Utilities", "Bills", "bolt", Bucket.NEEDS, 2, 9, 5), exp("health", "Health", "Health", "heart", Bucket.NEEDS, 2, 6, 6),
-        exp("personal_care", "Personal care", "Personal", "sparkles", Bucket.NEEDS, 3, 4, 7), exp("shopping", "Shopping", "Shopping", "cart", Bucket.WANTS, 4, 30, 8),
-        exp("entertainment", "Entertainment", "Fun", "film", Bucket.WANTS, 5, 30, 9), exp("education", "Education", "Learn", "book", Bucket.NEEDS, 2, 2, 10),
-        exp("emi_loans", "EMI & Loans", "EMI", "receipt", Bucket.DEBT, 1, 100, 11), exp("other", "Other", "Other", "dots", Bucket.NEEDS, 3, 2, 12),
+        exp(
+            "food",
+            "Food",
+            "Food",
+            "utensils",
+            Bucket.WANTS,
+            4,
+            40,
+            1,
+        ),
+        exp("groceries", "Groceries", "Grocery", "basket", Bucket.NEEDS, 3, 22, 2),
+        exp(
+            "transport",
+            "Transport",
+            "Travel",
+            "bus",
+            Bucket.NEEDS,
+            3,
+            12,
+            3,
+        ),
+        exp("rent_housing", "Rent & Housing", "Rent", "home", Bucket.NEEDS, 1, 45, 4),
+        exp(
+            "bills",
+            "Bills & Utilities",
+            "Bills",
+            "bolt",
+            Bucket.NEEDS,
+            2,
+            9,
+            5,
+        ),
+        exp("health", "Health", "Health", "heart", Bucket.NEEDS, 2, 6, 6),
+        exp(
+            "personal_care",
+            "Personal care",
+            "Personal",
+            "sparkles",
+            Bucket.NEEDS,
+            3,
+            4,
+            7,
+        ),
+        exp("shopping", "Shopping", "Shopping", "cart", Bucket.WANTS, 4, 30, 8),
+        exp(
+            "entertainment",
+            "Entertainment",
+            "Fun",
+            "film",
+            Bucket.WANTS,
+            5,
+            30,
+            9,
+        ),
+        exp("education", "Education", "Learn", "book", Bucket.NEEDS, 2, 2, 10),
+        exp(
+            "emi_loans",
+            "EMI & Loans",
+            "EMI",
+            "receipt",
+            Bucket.DEBT,
+            1,
+            100,
+            11,
+        ),
+        exp("other", "Other", "Other", "dots", Bucket.NEEDS, 3, 2, 12),
         exp("unaccounted_out", "Unaccounted", "Unacct", "question", Bucket.EXCLUDED, 3, 0, 99),
-        inc("salary", "Salary", 1), inc("freelance", "Freelance / Side", 2), inc("refund", "Refund", 3), inc("other_income", "Other income", 4),
+        inc(
+            "salary",
+            "Salary",
+            1,
+        ),
+        inc("freelance", "Freelance / Side", 2), inc("refund", "Refund", 3), inc("other_income", "Other income", 4),
         inc("unaccounted_in", "Unaccounted", 99),
         exp("fuel", "Fuel", "Fuel", "fuel", Bucket.NEEDS, 3, null, 20, false), exp("cafe", "Cafe & chai", "Cafe", "cafe", Bucket.WANTS, 4, null, 21, false),
         exp("mobile_internet", "Mobile & internet", "Mobile", "mobile", Bucket.NEEDS, 2, null, 24, false),
@@ -155,7 +230,10 @@ class OnboardingRulesTest {
         assertTrue(choices.none { it.key == "unaccounted_out" || it.kind == CategoryKind.INCOME || !it.isStarter })
     }
 
-    @Test fun counterReadsNofTwelveChosen() = assertEquals("10 of 12 chosen", OnboardingRules.counter(ok, OnboardingRules.choices(Templates.all)))
+    @Test fun counterReadsNofTwelveChosen() = assertEquals(
+        "10 of 12 chosen",
+        OnboardingRules.counter(ok, OnboardingRules.choices(Templates.all)),
+    )
 
     @Test fun defaultSelectionIsTenOfTwelveWithEmiAndEducationOff() {
         assertEquals(10, OnboardingRules.DEFAULT_SELECTED.size)
@@ -179,7 +257,10 @@ class ReplayGuardTest {
         assertEquals(27, assertIs<ReplayDecision.Blocked>(d).counts.transactions)
     }
 
-    @Test fun aProfileWithNoDataMayReplayAndOnlyTheCompletionStampMoves() = assertEquals(ReplayDecision.ReplayWithoutData, ReplayGuard.decide(true, none))
+    @Test fun aProfileWithNoDataMayReplayAndOnlyTheCompletionStampMoves() = assertEquals(
+        ReplayDecision.ReplayWithoutData,
+        ReplayGuard.decide(true, none),
+    )
 
     @Test fun dataWithoutAProfileIsStillBlockedBecauseItWouldDuplicateRows() {
         assertIs<ReplayDecision.Blocked>(ReplayGuard.decide(false, DataCounts(0, 3, 0, 0)))
@@ -190,8 +271,10 @@ class CategoryMergePlannerTest {
     private fun l(id: String, period: String, cat: String, limit: Long, carried: Long = 0) = LimitRef(id, period, cat, limit, carried)
 
     private val limits = listOf(
-        l("a-p0", "p0", "A", 100_000), l("b-p0", "p0", "B", 40_000), // both in a closed period
-        l("a-p1", "p1", "A", 50_000, 5_000), l("b-p1", "p1", "B", 20_000, 1_000), // both in the current period
+        l("a-p0", "p0", "A", 100_000),
+        l("b-p0", "p0", "B", 40_000), // both in a closed period
+        l("a-p1", "p1", "A", 50_000, 5_000),
+        l("b-p1", "p1", "B", 20_000, 1_000), // both in the current period
         l("a-p2", "p2", "A", 70_000), // only the source
         l("c-p1", "p1", "C", 9_000),
     )
@@ -237,7 +320,12 @@ class CategoryOrderingTest {
 
     @Test fun pinnedFirstThenActiveBeforeArchivedThenSortOrder() {
         val sorted = CategoryOrdering.sorted(
-            listOf(c("1", "Zed", order = 1), c("2", "Old", archived = true, order = 0), c("3", "Pin", pinned = true, order = 9), c("4", "Alpha", order = 2)),
+            listOf(
+                c("1", "Zed", order = 1),
+                c("2", "Old", archived = true, order = 0),
+                c("3", "Pin", pinned = true, order = 9),
+                c("4", "Alpha", order = 2),
+            ),
         ).map { it.category.id }
         assertEquals(listOf("3", "1", "4", "2"), sorted)
     }
@@ -279,7 +367,9 @@ class AppLockTest {
 
     @Test fun pinsOfFourToEightDigitsOnlyAreValid() {
         assertTrue(PinHasher.isValidPin("1234") && PinHasher.isValidPin("12345678"))
-        assertFalse(PinHasher.isValidPin("123") || PinHasher.isValidPin("123456789") || PinHasher.isValidPin("12a4") || PinHasher.isValidPin(""))
+        assertFalse(
+            PinHasher.isValidPin("123") || PinHasher.isValidPin("123456789") || PinHasher.isValidPin("12a4") || PinHasher.isValidPin(""),
+        )
     }
 
     @Test fun hashVerifiesTheRightPinAndRejectsTheWrongOne() {
@@ -316,5 +406,35 @@ class AppLockTest {
         val s = on.copy(lockedUntil = t0.plusSeconds(30))
         assertEquals(Duration.ofSeconds(10), PinAttemptPolicy.remaining(s, t0.plusSeconds(20)))
         assertEquals(Duration.ZERO, PinAttemptPolicy.remaining(s, t0.plusSeconds(31)))
+    }
+}
+
+class OnboardingIncomeInputTest {
+    @Test fun sanitiseKeepsDigitsAndOneDecimalWithTwoPlaces() {
+        assertEquals("26250", OnboardingRules.sanitizeIncomeInput("26,250"))
+        assertEquals("26250.5", OnboardingRules.sanitizeIncomeInput("₹26250.5"))
+        assertEquals("1.23", OnboardingRules.sanitizeIncomeInput("1.2.3.4"))
+        assertEquals("", OnboardingRules.sanitizeIncomeInput("abc"))
+        assertEquals(11, OnboardingRules.sanitizeIncomeInput("123456789012345").length)
+    }
+
+    @Test fun parseIncomeTurnsTextIntoMinorUnits() {
+        assertEquals(Money(2_625_000), OnboardingRules.parseIncome("26250"))
+        assertEquals(Money(2_625_050), OnboardingRules.parseIncome("26250.50"))
+    }
+
+    @Test fun emptyZeroAndOverCapIncomeIsNotAnIncome() {
+        assertEquals(null, OnboardingRules.parseIncome(""))
+        assertEquals(null, OnboardingRules.parseIncome("0"))
+        assertEquals(null, OnboardingRules.parseIncome("."))
+        assertEquals(null, OnboardingRules.parseIncome("99999999999"))
+    }
+}
+
+class DateLabelsTest {
+    @Test fun dayMonthAndWeekday() {
+        assertEquals("10 Aug", app.pennypulse.domain.format.DateLabels.dayMonth(d("2026-08-10")))
+        assertEquals("Tue 11 Aug", app.pennypulse.domain.format.DateLabels.weekdayDayMonth(d("2026-08-11")))
+        assertEquals("28 Jul – 27 Aug", app.pennypulse.domain.format.DateLabels.range(d("2026-07-28"), d("2026-08-27")))
     }
 }

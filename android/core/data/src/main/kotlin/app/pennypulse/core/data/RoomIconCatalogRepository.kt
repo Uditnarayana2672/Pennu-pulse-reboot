@@ -12,10 +12,7 @@ import javax.inject.Inject
  * The icon picker reads the deployed `icon_pack` + `icon_asset` tables (ADR-10, S-CA-12): adding icons later is an insert,
  * not a code change. Packs and assets honour `is_enabled`, and packs honour `min_app_build`.
  */
-class RoomIconCatalogRepository @Inject constructor(
-    private val db: PennyDatabase,
-    @AppBuild private val appBuild: Int,
-) : IconCatalogRepository {
+class RoomIconCatalogRepository @Inject constructor(private val db: PennyDatabase, @AppBuild private val appBuild: Int) : IconCatalogRepository {
     override suspend fun search(query: String, kind: CategoryKind?): List<IconChoice> =
         db.iconDao().search(query.trim().lowercase().replace("%", "").replace("_", ""), kind?.dbValue, appBuild).map { it.toChoice() }
 

@@ -14,11 +14,11 @@ import app.pennypulse.core.database.dao.CategoryDao
 import app.pennypulse.core.database.dao.HabitLogDao
 import app.pennypulse.core.database.dao.IconDao
 import app.pennypulse.core.database.dao.MaintenanceDao
-import app.pennypulse.core.database.dao.TemplateDao
 import app.pennypulse.core.database.dao.Phase2Daos
 import app.pennypulse.core.database.dao.ProfileDao
 import app.pennypulse.core.database.dao.SeedDao
 import app.pennypulse.core.database.dao.StreakDao
+import app.pennypulse.core.database.dao.TemplateDao
 import app.pennypulse.core.database.dao.TxnDao
 import app.pennypulse.core.database.entity.AccountEntity
 import app.pennypulse.core.database.entity.AnalysisBlockEntity

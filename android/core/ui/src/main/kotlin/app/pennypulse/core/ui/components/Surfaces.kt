@@ -27,7 +27,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.pennypulse.core.ui.theme.HairlineWidth
+import app.pennypulse.core.ui.theme.BorderSpace
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
@@ -56,7 +56,7 @@ fun RowDivider(
         modifier
             .fillMaxWidth()
             .padding(start = inset)
-            .height(HairlineWidth)
+            .height(BorderSpace)
             .background(color),
     )
 }
@@ -72,13 +72,17 @@ fun IconTile(
     background: Color = PennyTheme.colors.surfaceRaised,
     tint: Color = PennyTheme.colors.mutedBright,
     contentDescription: String? = null,
+    content: (@Composable () -> Unit)? = null,
 ) {
     Box(modifier.size(size).background(background, RoundedCornerShape(radius)), contentAlignment = Alignment.Center) {
-        TablerIcon(glyph, size = glyphSize, tint = tint, contentDescription = contentDescription)
+        if (content != null) content() else TablerIcon(glyph, size = glyphSize, tint = tint, contentDescription = contentDescription)
     }
 }
 
 enum class ButtonStyle { Primary, Secondary }
+
+/** Pages use 14px padding / 15sp (the + page save); sheets use 13px / 14sp (Save category, Save limit, Merge). */
+enum class ButtonSize { Regular, Compact }
 
 /** Full-width action button: ink fill / disabled `fillSubtle`; radius 10, 14px padding, 15sp medium. */
 @Composable
@@ -88,6 +92,7 @@ fun PennyButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     style: ButtonStyle = ButtonStyle.Primary,
+    size: ButtonSize = ButtonSize.Regular,
 ) {
     val c = PennyTheme.colors
     val shape = RoundedCornerShape(PennyTheme.radii.r10)
@@ -110,13 +115,13 @@ fun PennyButton(
                 },
                 indication = null,
                 onClick = onClick,
-            ).padding(PennyTheme.spacing.s14),
+            ).padding(if (size == ButtonSize.Regular) PennyTheme.spacing.s14 else PennyTheme.spacing.s13),
         contentAlignment = Alignment.Center,
     ) {
         BasicText(
             text,
             style =
-            PennyTheme.type.s15
+            (if (size == ButtonSize.Regular) PennyTheme.type.s15 else PennyTheme.type.s14)
                 .medium()
                 .colored(fg),
         )

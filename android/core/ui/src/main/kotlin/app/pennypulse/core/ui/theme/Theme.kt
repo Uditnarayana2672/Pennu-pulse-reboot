@@ -1,6 +1,7 @@
 package app.pennypulse.core.ui.theme
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -118,13 +119,17 @@ private val InstrumentSans =
         Font(R.font.instrument_sans, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
     )
 
+private const val LINE_HEIGHT_RATIO = 1.22f
+
 /** One TextStyle per size step used in the comp (px -> sp). Weight defaults to 400; use [medium] / [semibold]. */
 @Immutable
 class PennyTypography internal constructor(private val c: PennyColors) {
     private fun s(
         size: Float,
         spacingEm: Float = 0f,
-        lineHeight: TextUnit = TextUnit.Unspecified,
+        // CSS `line-height: normal` for Instrument Sans is (970 + 250) / 1000 = 1.22 of the font size; set explicitly so Android
+        // lays text out on the comp's grid whatever metrics the platform would have picked.
+        lineHeight: TextUnit = (size * LINE_HEIGHT_RATIO).sp,
     ) = TextStyle(
         fontFamily = InstrumentSans,
         fontWeight = FontWeight.Normal,
@@ -133,7 +138,7 @@ class PennyTypography internal constructor(private val c: PennyColors) {
         lineHeight = lineHeight,
         color = c.ink,
         fontFeatureSettings = "tnum", // the comp sets font-variant-numeric: tabular-nums
-        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Top, LineHeightStyle.Trim.None),
     )
 
     val s95 = s(9.5f)
@@ -177,6 +182,9 @@ fun TextStyle.semibold(): TextStyle = copy(fontWeight = FontWeight.SemiBold)
 
 fun TextStyle.colored(color: Color): TextStyle = copy(color = color)
 
+/** Multi-line copy uses the comp's `line-height: 1.5`-style multiples of the font size instead of a literal sp value. */
+fun TextStyle.leading(multiple: Float): TextStyle = copy(lineHeight = (fontSize.value * multiple).sp)
+
 private val LocalColors = staticCompositionLocalOf { PennyColors() }
 private val LocalRadii = staticCompositionLocalOf { PennyRadii() }
 private val LocalSpacing = staticCompositionLocalOf { PennySpacing() }
@@ -212,8 +220,11 @@ fun PennyTheme(
     )
 }
 
-/** 0.5px hairline border in the standard colour. */
-fun Modifier.pennyBorder(
-    color: Color,
-    shape: Shape,
-): Modifier = border(HairlineWidth, color, shape)
+/** Half a CSS pixel, drawn as the 1px hairline at 2x. CSS borders take layout space; Compose's `border` does not. */
+val BorderSpace: Dp = 0.5.dp
+
+/**
+ * The comp's 0.5px border in the given colour. It also reserves the border's space (0.5dp each side) like a CSS border,
+ * so a bordered box ends up exactly as tall and wide as in the comp.
+ */
+fun Modifier.pennyBorder(color: Color, shape: Shape): Modifier = border(HairlineWidth, color, shape).padding(BorderSpace)

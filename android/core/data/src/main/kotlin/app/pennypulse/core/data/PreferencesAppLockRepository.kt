@@ -12,20 +12,17 @@ import app.pennypulse.domain.lock.AutoLockDelay
 import app.pennypulse.domain.lock.PinAttemptPolicy
 import app.pennypulse.domain.lock.PinHasher
 import app.pennypulse.domain.repo.AppLockRepository
+import java.time.Clock
+import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import java.time.Clock
-import java.time.Instant
 
 /**
  * App lock settings in DataStore. The PIN is stored only as a PBKDF2 hash (domain `PinHasher`), never in the
  * clear, and the file lives in app-private storage that Auto Backup excludes (S-BK-7).
  */
-class PreferencesAppLockRepository(
-    private val store: DataStore<Preferences>,
-    private val clock: Clock,
-) : AppLockRepository {
+class PreferencesAppLockRepository(private val store: DataStore<Preferences>, private val clock: Clock) : AppLockRepository {
     private object Keys {
         val enabled = booleanPreferencesKey("enabled")
         val pinHash = stringPreferencesKey("pin_hash")

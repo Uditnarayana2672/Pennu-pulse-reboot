@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">Penny Pulse</string>
+    <string name="restore_stub_title">Restore isn\'t available yet</string>
+    <string name="restore_stub_sub">Available after Prompt 3</string>
+    <string name="budget_created_title">Budget created</string>
+    <string name="budget_created_sub">Log one expense now</string>
+    <string name="lock_on_title">App lock is on</string>
+    <string name="lock_on_sub">You\'ll be asked for your PIN when the app opens</string>
 </resources>

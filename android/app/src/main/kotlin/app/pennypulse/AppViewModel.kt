@@ -1,0 +1,52 @@
+package app.pennypulse
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.pennypulse.core.ui.components.IconResolver
+import app.pennypulse.domain.lock.AppLockSettings
+import app.pennypulse.domain.repo.AppLockRepository
+import app.pennypulse.domain.repo.IconCatalogRepository
+import app.pennypulse.domain.repo.OnboardingRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** Where the app starts (architecture D3): no profile means Welcome, otherwise the shell. */
+@HiltViewModel
+class AppViewModel @Inject constructor(
+    private val onboarding: OnboardingRepository,
+    private val icons: IconCatalogRepository,
+    lockRepo: AppLockRepository,
+    val lock: AppLockCoordinator,
+) : ViewModel() {
+    private val _start = MutableStateFlow<String?>(null)
+    val startRoute: StateFlow<String?> = _start.asStateFlow()
+    private val _resolver = MutableStateFlow(IconResolver.Empty)
+    val iconResolver: StateFlow<IconResolver> = _resolver.asStateFlow()
+    val lockSettings: StateFlow<AppLockSettings> = lockRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppLockSettings())
+
+    init {
+        viewModelScope.launch {
+            _resolver.value = IconResolver(icons.all())
+            _start.value = if (onboarding.profileExists()) Routes.HOME else Routes.WELCOME
+        }
+    }
+}
+
+object Routes {
+    const val WELCOME = "welcome"
+    const val ONBOARDING = "onboarding"
+    const val HOME = "home"
+    const val RECORDS = "records"
+    const val BUDGET = "budget"
+    const val ANALYSIS = "analysis"
+    const val ADD = "add"
+    const val CATEGORIES = "categories"
+    const val LOCK_SETTINGS = "lock-settings"
+    const val SET_PIN = "set-pin"
+}
