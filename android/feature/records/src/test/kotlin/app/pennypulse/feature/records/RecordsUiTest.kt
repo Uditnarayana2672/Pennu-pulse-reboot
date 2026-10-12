@@ -50,7 +50,8 @@ class RecordsUiTest {
     @Test fun todaysGroupIsHeadedTodayWithItsExpenseTotalOnly() {
         show(RecordsFixtures.state())
         rule.onNodeWithText("Today · Tue 11 Aug").assertExists()
-        rule.onNodeWithText("−₹120").assertExists() // the transfer is not part of the day total
+        // Day total and the row's amount: the transfer is not part of the day total.
+        rule.onAllNodesWithText("−₹120").assertCountEquals(2)
         rule.onNodeWithText("Mon 10 Aug").assertExists() // an earlier day has no "Today" prefix
     }
 
@@ -70,7 +71,7 @@ class RecordsUiTest {
     @Test fun anEntryRowShowsCategorySignedAmountAndMerchantWhySubLine() {
         show(RecordsFixtures.state())
         rule.onNodeWithText("Chai Point · impulse").assertExists()
-        rule.onNodeWithText("−₹120").assertExists()
+        rule.onAllNodesWithText("−₹120").assertCountEquals(2) // the row, and today's total
     }
 
     @Test fun aRowWhoseCategoryWasHardDeletedRendersDeletedCategoryAndNoDetails() {
