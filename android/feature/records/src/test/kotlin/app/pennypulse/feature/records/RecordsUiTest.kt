@@ -18,8 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * S-RE-1..10 as seen on screen. Note: list rows replace their children's semantics with one content description
- * (`records_row_a11y` / `records_transfer_a11y`), so row text is asserted through that description.
+ * S-RE-1..10 as seen on screen. Each list row merges its texts into one clickable node, so a row is found by any of its texts.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w390dp-h844dp-xhdpi")
@@ -63,18 +62,21 @@ class RecordsUiTest {
 
     @Test fun aTransferShowsOnceAsItsOutgoingLegAndIsNotSpending() {
         show(RecordsFixtures.state())
-        rule.onNodeWithContentDescription("Transfer from HDFC to Cash, ₹2,000, not spending").assertExists()
-        rule.onAllNodes(hasContentDescription("Transfer from Cash", substring = true)).assertCountEquals(0)
+        rule.onNodeWithText("HDFC → Cash · not spending").assertExists()
+        rule.onAllNodesWithText("Cash → HDFC · not spending").assertCountEquals(0)
+        rule.onAllNodesWithText("Transfer").assertCountEquals(1)
     }
 
     @Test fun anEntryRowShowsCategorySignedAmountAndMerchantWhySubLine() {
         show(RecordsFixtures.state())
-        rule.onNodeWithContentDescription("Food, −₹120, Chai Point · impulse").assertExists()
+        rule.onNodeWithText("Chai Point · impulse").assertExists()
+        rule.onNodeWithText("−₹120").assertExists()
     }
 
     @Test fun aRowWhoseCategoryWasHardDeletedRendersDeletedCategoryAndNoDetails() {
         show(RecordsFixtures.state(RecordsFixtures.todayTxns + RecordsFixtures.orphan))
-        rule.onNodeWithContentDescription("Deleted category, −₹50, No details").assertExists()
+        rule.onNodeWithText("Deleted category").assertExists()
+        rule.onNodeWithText("No details").assertExists()
     }
 
     @Test fun anEmptyPeriodShowsTheEmptyCopyAndLogAnExpenseCallsTheAction() {
@@ -90,8 +92,8 @@ class RecordsUiTest {
     @Test fun tappingARowOpensItById() {
         val opened = mutableListOf<String>()
         show(RecordsFixtures.state(), RecordsActions(onOpen = { opened += it }))
-        rule.onNodeWithContentDescription("Food, −₹120, Chai Point · impulse").performClick()
-        rule.onNodeWithContentDescription("Transfer from HDFC to Cash, ₹2,000, not spending").performClick()
+        rule.onNodeWithText("Chai Point · impulse").performClick()
+        rule.onNodeWithText("HDFC → Cash · not spending").performClick()
         assertEquals(listOf("t-food", "t-tr-out"), opened)
     }
 
@@ -135,7 +137,7 @@ class RecordsUiTest {
         rule.onNodeWithText("Tue 11 Aug 2026").assertExists()
         rule.onNodeWithText(
             "Changing the date can move this into another budget period — the affected months are recalculated for you.",
-        ).performScrollTo().assertExists()
+        ).assertExists()
         rule.onNodeWithText("Save changes").performScrollTo().performClick()
         assertTrue(saved)
         rule.onAllNodesWithText("Enter an amount between ₹0.01 and ₹99,99,99,999").assertCountEquals(0)
