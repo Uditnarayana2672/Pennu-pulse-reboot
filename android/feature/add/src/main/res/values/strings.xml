@@ -51,4 +51,6 @@
     <string name="saved_no_limit">No limit on this category</string>
     <string name="transferred_title">Transferred %1$s</string>
     <string name="transferred_sub">%1$s → %2$s · not counted as spending</string>
+    <string name="add_pinned">Pinned</string>
+    <string name="add_amount_a11y">Amount ₹%1$s</string>
 </resources>

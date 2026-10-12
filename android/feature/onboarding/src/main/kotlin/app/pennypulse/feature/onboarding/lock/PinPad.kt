@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -26,6 +27,7 @@ import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.domain.lock.PinHasher
+import app.pennypulse.feature.onboarding.R
 
 /** Filled dots for typed digits, hollow for the remaining minimum length. No digit is ever shown. */
 @Composable
@@ -88,7 +90,7 @@ fun PinPad(
                 .pennyBorder(if (submitEnabled) c.ink else c.hairline, RoundedCornerShape(PennyTheme.radii.r10))
                 .clickable(enabled = submitEnabled, role = Role.Button, onClick = onSubmit),
             contentAlignment = Alignment.Center,
-        ) { TablerIcon("check", size = 20.dp, tint = if (submitEnabled) c.inkOnFill else c.mutedDim, contentDescription = "Confirm PIN") }
+        ) { TablerIcon("check", size = 20.dp, tint = if (submitEnabled) c.inkOnFill else c.mutedDim, contentDescription = stringResource(R.string.pin_confirm)) }
     }
 }
 

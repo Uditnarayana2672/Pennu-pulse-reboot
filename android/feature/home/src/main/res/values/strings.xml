@@ -52,7 +52,6 @@
         <item quantity="other">%d days to breach</item>
     </plurals>
     <string name="home_used_pace">%1$s%% used · pace %2$s%%</string>
-    <string name="home_risk_a11y">%1$s, %2$s, %3$s, %4$s</string>
 
     <string name="notif_title">Notifications</string>
     <string name="notif_one_a_day">One a day</string>

@@ -20,8 +20,6 @@
     <string name="records_transfer">Transfer</string>
     <string name="records_transfer_sub">%1$s → %2$s · not spending</string>
     <string name="records_unknown_account">?</string>
-    <string name="records_row_a11y">%1$s, %2$s, %3$s</string>
-    <string name="records_transfer_a11y">Transfer from %1$s to %2$s, %3$s, not spending</string>
 
     <string name="txn_today">today</string>
     <string name="txn_when">%1$s, %2$s</string>

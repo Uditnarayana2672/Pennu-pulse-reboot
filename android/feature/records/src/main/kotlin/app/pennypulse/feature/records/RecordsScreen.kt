@@ -34,8 +34,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -301,7 +299,6 @@ private fun RecordRowView(row: RecordRow, onClick: () -> Unit) {
     val amount: String
     val icon: @Composable () -> Unit
     val amountColor: Color
-    val a11y: String
     when (row) {
         is RecordRow.Transfer -> {
             val unknown = stringResource(R.string.records_unknown_account)
@@ -310,20 +307,19 @@ private fun RecordRowView(row: RecordRow, onClick: () -> Unit) {
             amount = MoneyFormatter.format(row.amount)
             icon = { TablerIcon("arrows-down-up", size = 17.dp) }
             amountColor = c.muted
-            a11y = stringResource(R.string.records_transfer_a11y, row.from ?: unknown, row.to ?: unknown, amount)
         }
         is RecordRow.Entry -> {
             name = row.categoryName ?: stringResource(R.string.records_deleted_category)
             sub = row.subLine ?: stringResource(R.string.records_no_details)
             amount = RecordsBuilder.signed(row.amount, row.income)
-            icon = { if (row.icon != null) TokenIcon(row.icon, size = 17.dp) else TablerIcon("dots", size = 17.dp) }
+            val token = row.icon
+            icon = { if (token != null) TokenIcon(token, size = 17.dp) else TablerIcon("dots", size = 17.dp) }
             amountColor = if (row.income) c.ink else c.ink.copy(alpha = 0.92f)
-            a11y = stringResource(R.string.records_row_a11y, name, amount, sub)
         }
     }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick)
-            .clearAndSetSemantics { contentDescription = a11y }
+            .semantics(mergeDescendants = true) {}
             .padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s11),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s11),
@@ -386,9 +382,10 @@ private fun TxnView(d: TxnDetail, busy: Boolean, actions: RecordsActions) {
         horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s11),
     ) {
         IconTile("", size = 34.dp, radius = PennyTheme.radii.r10) {
+            val token = d.categoryIcon
             when {
                 transfer -> TablerIcon("arrows-down-up", size = 17.dp)
-                d.categoryIcon != null -> TokenIcon(d.categoryIcon, size = 17.dp)
+                token != null -> TokenIcon(token, size = 17.dp)
                 else -> TablerIcon("dots", size = 17.dp)
             }
         }

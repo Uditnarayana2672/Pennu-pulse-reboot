@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_back">Back</string>
+    <string name="ui_search_icons">Search icons</string>
+    <string name="ui_search_icons_hint">Search icons — kirana, chai, recharge…</string>
+    <string name="ui_no_icon_match">No icon matches “%1$s”</string>
+</resources>

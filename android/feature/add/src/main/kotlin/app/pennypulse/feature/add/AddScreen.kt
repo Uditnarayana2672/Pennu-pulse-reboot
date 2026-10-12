@@ -230,11 +230,12 @@ private fun Tab(text: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun AmountBlock(state: AddUiState) {
     val c = PennyTheme.colors
+    val amountA11y = stringResource(R.string.add_amount_a11y, Keypad.display(state.expression))
     Column(Modifier.fillMaxWidth().padding(start = PennyTheme.spacing.screen, end = PennyTheme.spacing.screen, top = PennyTheme.spacing.s10)) {
         BasicText(
             "₹" + Keypad.display(state.expression),
             style = PennyTheme.type.s42.leading(1.05f).copy(textAlign = TextAlign.End),
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Amount ₹${Keypad.display(state.expression)}" },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = amountA11y },
             maxLines = 1,
             softWrap = false,
         )
@@ -626,7 +627,7 @@ private fun CategorySheet(state: AddUiState, actions: AddActions) {
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
                                     BasicText(cat.name, style = PennyTheme.type.s135.medium())
-                                    if (cat.pinned) TablerIcon("pinned", size = 12.dp, tint = c.mutedDim, contentDescription = "Pinned")
+                                    if (cat.pinned) TablerIcon("pinned", size = 12.dp, tint = c.mutedDim, contentDescription = stringResource(R.string.add_pinned))
                                 }
                                 BasicText(
                                     listOfNotNull(

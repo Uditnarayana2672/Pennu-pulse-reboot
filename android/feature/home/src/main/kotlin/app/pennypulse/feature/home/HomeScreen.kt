@@ -439,10 +439,9 @@ private fun RiskRow(row: HomeRisk, pace: String, onClick: () -> Unit) {
         else -> pluralStringResource(R.plurals.home_days_to_breach, days, days)
     }
     val paceNote = stringResource(R.string.home_used_pace, f.spentPct.label, pace)
-    val a11y = stringResource(R.string.home_risk_a11y, row.name, spentOf, note, paceNote)
     PennyCard(Modifier.fillMaxWidth()) {
         Column(
-            Modifier.clickable(role = Role.Button, onClick = onClick).clearAndSetSemantics { contentDescription = a11y }
+            Modifier.clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {}
                 .padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s12),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10)) {

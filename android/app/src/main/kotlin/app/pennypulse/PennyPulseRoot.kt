@@ -41,9 +41,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.pennypulse.core.ui.components.LocalToast
-import app.pennypulse.core.ui.components.PennyCard
 import app.pennypulse.core.ui.components.ProvideIcons
-import app.pennypulse.core.ui.components.RowDivider
 import app.pennypulse.core.ui.components.ToastHost
 import app.pennypulse.core.ui.theme.BorderSpace
 import app.pennypulse.core.ui.theme.PennyTheme
@@ -151,9 +149,15 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
                 }
                 composable(Routes.ANALYSIS) { AnalysisPlaceholder() }
                 composable(Routes.BUDGET) { entry -> BudgetEntry(nav, entry) }
-                composable(Routes.ADD_PATTERN, arguments = listOf(navArgument("date") { nullable = true; type = NavType.StringType })) { entry ->
-                    AddEntry(nav, entry)
-                }
+                composable(
+                    Routes.ADD_PATTERN,
+                    arguments = listOf(
+                        navArgument("date") {
+                            type = NavType.StringType
+                            nullable = true
+                        },
+                    ),
+                ) { entry -> AddEntry(nav, entry) }
                 composable(Routes.CATEGORIES_NEW) { entry ->
                     val kind = if (entry.arguments?.getString("kind") == "income") CategoryKind.INCOME else CategoryKind.EXPENSE
                     CategoriesRoute(
