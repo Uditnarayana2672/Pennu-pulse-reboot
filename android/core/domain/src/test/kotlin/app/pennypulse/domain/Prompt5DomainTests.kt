@@ -230,3 +230,79 @@ class RecordsBuilderTest {
         assertTrue(TxnActions.canDuplicate(TxnDirection.IN))
     }
 }
+
+class HomeBuilderTest {
+    private fun streak(today: String, vararg logged: String) =
+        (
+            app.pennypulse.domain.streak.StreakCalculator(clockAt(today)).evaluate(logged.map(::d).toSet(), null, d(today))
+                as app.pennypulse.domain.streak.StreakEvaluation.Evaluated
+            ).snapshot
+
+    private val seedLimits = Seed.cats.map {
+        app.pennypulse.domain.home.HomeLimit(
+            it.key, it.key, "i", it.bucket, it.flex, Money(Seed.limits.getValue(it.key)), Seed.spentByCategory()[it.key] ?: Money.ZERO,
+        )
+    }
+    private val spentTotal = Money(Seed.spentByCategory().values.sumOf { it.minor })
+
+    private fun build(today: String, spent: Money = spentTotal, limits: List<app.pennypulse.domain.home.HomeLimit> = seedLimits, vararg logged: String) =
+        app.pennypulse.domain.home.HomeBuilder.build(Seed.p1, d(today), limits, spent, streak(today, *logged))
+
+    @Test fun noLimitsIsNoBudget() {
+        val m = build("2026-08-11", limits = emptyList())
+        assertEquals(HomeState.NoBudget, m.state)
+        assertNull(m.safeToSpend)
+        assertNull(m.nudge)
+    }
+
+    @Test fun theSeedDayIsReadyAndOverPaceWithAForecast() {
+        val m = build("2026-08-11", logged = Seed.createdDates().map { it.toString() }.toTypedArray())
+        assertEquals(HomeState.Ready, m.state)
+        assertTrue(m.overPace)
+        assertEquals(36834, (m.forecast!!.projected.minor + 50) / 100)
+        assertTrue(m.atRisk.size in 1..3)
+    }
+
+    @Test fun nothingSpentIsNoTransactionsWithNoNudgeAndNoForecast() {
+        val m = build("2026-08-11", spent = Money.ZERO)
+        assertEquals(HomeState.NoTransactions, m.state)
+        assertNull(m.nudge)
+        assertNull(m.forecast)
+        assertTrue(m.atRisk.isEmpty())
+    }
+
+    @Test fun beforeFiveDaysTheForecastIsHiddenAndCountsDown() {
+        val m = build("2026-07-30", spent = Money(1_000))
+        assertEquals(HomeState.InsufficientData, m.state)
+        assertNull(m.forecast)
+        assertEquals(2, m.forecastDaysToGo)
+    }
+
+    @Test fun theNudgeShowsTheStreakWhenNothingIsLoggedToday() {
+        val m = build("2026-08-11", logged = arrayOf("2026-08-09", "2026-08-10"))
+        assertEquals(app.pennypulse.domain.home.LogNudge(2, freezeAvailable = false), m.nudge)
+        assertFalse(m.catchUp)
+    }
+
+    @Test fun loggingTodayHidesTheNudge() {
+        assertNull(build("2026-08-11", logged = arrayOf("2026-08-10", "2026-08-11")).nudge)
+    }
+
+    @Test fun exactlyOneMissedDayOffersTheCatchUpAndSaysAFreezeIsAvailable() {
+        val m = build("2026-08-11", logged = arrayOf("2026-08-08", "2026-08-09"))
+        assertTrue(m.catchUp)
+        assertTrue(m.nudge!!.freezeAvailable)
+    }
+
+    @Test fun twoMissedDaysOfferNoCatchUp() {
+        assertFalse(build("2026-08-11", logged = arrayOf("2026-08-08")).catchUp)
+    }
+
+    @Test fun committedLimitsAreRentDebtAndExcluded() {
+        val l = seedLimits.first()
+        assertTrue(l.copy(flexibility = 1).committed)
+        assertTrue(l.copy(bucket = Bucket.DEBT).committed)
+        assertTrue(l.copy(bucket = Bucket.EXCLUDED).committed)
+        assertFalse(l.copy(flexibility = 3, bucket = Bucket.WANTS).committed)
+    }
+}

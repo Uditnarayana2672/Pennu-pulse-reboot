@@ -73,6 +73,10 @@ interface CategoryDao {
     @Query("SELECT * FROM category WHERE deleted_at IS NULL")
     suspend fun allLive(): List<CategoryEntity>
 
+    /** Every row, soft-deleted included, so old transactions keep their category's name (S-RE-5). */
+    @Query("SELECT * FROM category")
+    suspend fun all(): List<CategoryEntity>
+
     @Query(
         "SELECT COALESCE(MAX(sort_order), 0) FROM category WHERE kind = :kind AND deleted_at IS NULL " +
             "AND COALESCE(template_key, '') NOT LIKE 'unaccounted\\_%' ESCAPE '\\'",
@@ -141,6 +145,9 @@ interface AccountDao {
 
     @Query("SELECT * FROM account WHERE deleted_at IS NULL ORDER BY is_archived, sort_order, rowid")
     suspend fun allLive(): List<AccountEntity>
+
+    @Query("SELECT * FROM account")
+    suspend fun all(): List<AccountEntity>
 
     @Query("SELECT COUNT(*) FROM account")
     suspend fun count(): Int
@@ -324,6 +331,23 @@ interface TxnDao {
     /** Per-category use counts (carried in `spentMinor`), for the + page grid ordering (S-AD-4). */
     @Query("SELECT category_id AS categoryId, COUNT(*) AS spentMinor FROM txn WHERE deleted_at IS NULL AND category_id IS NOT NULL GROUP BY category_id")
     suspend fun usageCounts(): List<CategorySpend>
+
+    /** Live rows of one period for Records (S-RE-1, S-NF-2). Period-scoped: uses the txn_period_category partial index. */
+    @Query("SELECT * FROM txn WHERE budget_period_id = :periodId AND deleted_at IS NULL")
+    suspend fun forPeriod(periodId: String): List<TxnEntity>
+
+    /** Soft delete (S-RE-10). Never touches habit_log: deleting cannot clear a streak day (S-HO-13). */
+    @Query("UPDATE txn SET deleted_at = :at, updated_at = :at, version = version + 1 WHERE id IN (:ids) AND deleted_at IS NULL")
+    suspend fun softDelete(ids: List<String>, at: String): Int
+
+    /** Total countable spend of one period for Home (S-HO-1, S-HO-7). */
+    @Query(
+        """
+        SELECT COALESCE(SUM(amount_minor), 0) FROM txn
+        WHERE budget_period_id = :periodId AND deleted_at IS NULL AND direction = 'out' AND is_excluded = 0
+        """,
+    )
+    suspend fun spentInPeriod(periodId: String): Long
 }
 
 @Dao
@@ -337,6 +361,9 @@ interface HabitLogDao {
 
     @Query("SELECT COUNT(*) FROM habit_log")
     suspend fun count(): Int
+
+    @Query("SELECT * FROM habit_log WHERE user_id = :userId ORDER BY local_date")
+    suspend fun all(userId: String): List<HabitLogEntity>
 }
 
 @Dao
@@ -345,6 +372,8 @@ interface StreakDao {
 
     @Query("SELECT * FROM streak LIMIT 1")
     suspend fun get(): StreakEntity?
+
+    @Update suspend fun update(row: StreakEntity)
 
     @Query("SELECT COUNT(*) FROM streak")
     suspend fun count(): Int
