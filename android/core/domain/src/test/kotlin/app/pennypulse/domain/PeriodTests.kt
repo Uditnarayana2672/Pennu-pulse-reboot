@@ -120,9 +120,10 @@ class PeriodPlannerTest {
         assertEquals(d("2026-10-04"), plan.next.endsOn)
     }
 
-    @Test fun salaryChangeNeverShrinksTheOpenPeriodBelowToday() {
+    @Test fun salaryChangeNeverShortensTheOpenPeriod() {
         val plan = planner.planSalaryChange(Seed.p1, listOf(Seed.p0, Seed.p1), 15, "p2", Seed.asOf)
-        assertEquals(d("2026-08-14"), plan.stretchedOpen.endsOn)
+        assertEquals(d("2026-09-14"), plan.stretchedOpen.endsOn)
+        assertTrue(plan.stretchedOpen.endsOn >= Seed.p1.endsOn)
         assertTrue(Seed.asOf in plan.stretchedOpen)
     }
 

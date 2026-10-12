@@ -131,6 +131,17 @@ interface CategoryDao {
 interface AccountDao {
     @Insert suspend fun insert(account: AccountEntity)
 
+    @Update suspend fun update(account: AccountEntity)
+
+    @Query("SELECT * FROM account WHERE deleted_at IS NULL AND is_archived = 0 ORDER BY sort_order")
+    fun observeActive(): Flow<List<AccountEntity>>
+
+    @Query("SELECT * FROM account WHERE id = :id")
+    suspend fun get(id: String): AccountEntity?
+
+    @Query("SELECT * FROM account WHERE deleted_at IS NULL ORDER BY is_archived, sort_order, rowid")
+    suspend fun allLive(): List<AccountEntity>
+
     @Query("SELECT COUNT(*) FROM account")
     suspend fun count(): Int
 }
@@ -139,6 +150,13 @@ interface AccountDao {
 interface BalanceAnchorDao {
     @Insert suspend fun insert(anchor: BalanceAnchorEntity)
 
+    @Query("SELECT * FROM balance_anchor WHERE account_id = :accountId ORDER BY observed_at DESC, rowid DESC LIMIT 1")
+    suspend fun getLatest(accountId: String): BalanceAnchorEntity?
+
+    /** Insertion order supplies the final tie-break for equal observation instants. */
+    @Query("SELECT * FROM balance_anchor WHERE account_id = :accountId ORDER BY rowid")
+    suspend fun forAccount(accountId: String): List<BalanceAnchorEntity>
+
     @Query("SELECT COUNT(*) FROM balance_anchor")
     suspend fun count(): Int
 }
@@ -146,6 +164,8 @@ interface BalanceAnchorDao {
 @Dao
 interface BudgetPeriodDao {
     @Insert suspend fun insert(period: BudgetPeriodEntity)
+
+    @Update suspend fun update(period: BudgetPeriodEntity)
 
     @Query("SELECT * FROM budget_period WHERE deleted_at IS NULL AND starts_on <= :date AND ends_on >= :date LIMIT 1")
     suspend fun covering(date: String): BudgetPeriodEntity?
@@ -232,6 +252,18 @@ interface TxnDao {
     @Query("SELECT DISTINCT created_on_local FROM txn WHERE source = 'manual' AND direction <> 'transfer' ORDER BY created_on_local")
     suspend fun manualCreatedDates(): List<String>
 
+    @Query("SELECT * FROM txn WHERE account_id = :accountId AND occurred_at > :since AND deleted_at IS NULL")
+    suspend fun getSince(accountId: String, since: String): List<TxnEntity>
+
+    @Query("SELECT * FROM txn WHERE account_id = :accountId AND deleted_at IS NULL")
+    suspend fun forAccount(accountId: String): List<TxnEntity>
+
+    @Query("SELECT COUNT(*) FROM txn WHERE account_id = :accountId")
+    suspend fun accountRowCount(accountId: String): Int
+
+    @Query("SELECT COUNT(*) FROM txn WHERE account_id = :accountId AND deleted_at IS NULL")
+    suspend fun liveAccountRowCount(accountId: String): Int
+
     @Query("SELECT COUNT(*) FROM txn")
     suspend fun count(): Int
 }
@@ -283,7 +315,7 @@ interface SeedDao {
         WHERE a.is_enabled = 1 AND p.is_enabled = 1 AND (a.kind_hint IS NULL OR a.kind_hint = :kind)
           AND (a.label LIKE '%' || :q || '%' OR EXISTS (
                 SELECT 1 FROM icon_asset_keyword k WHERE k.token = a.token AND k.keyword LIKE :q || '%'))
-        ORDER BY a.sort_order
+        ORDER by a.sort_order
         """,
     )
     suspend fun searchIcons(
@@ -304,18 +336,22 @@ interface IconDao {
           AND (:kind IS NULL OR a.kind_hint IS NULL OR a.kind_hint = :kind)
           AND (:q = '' OR a.label LIKE '%' || :q || '%' OR EXISTS (
                 SELECT 1 FROM icon_asset_keyword k WHERE k.token = a.token AND k.keyword LIKE :q || '%'))
-        ORDER BY p.sort_order, a.sort_order
+        ORDER by p.sort_order, a.sort_order
         """,
     )
-    suspend fun search(q: String, kind: String?, appBuild: Int): List<IconRow>
+    suspend fun search(
+        q: String,
+        kind: String?,
+        appBuild: Int,
+    ): List<IconRow>
 
-    @Query("SELECT hex FROM colour_swatch WHERE is_enabled = 1 ORDER BY sort_order")
+    @Query("SELECT hex FROM colour_swatch WHERE is_enabled = 1 ORDER by sort_order")
     suspend fun swatches(): List<String>
 }
 
 @Dao
 interface TemplateDao {
-    @Query("SELECT * FROM category_template WHERE is_active = 1 ORDER BY kind, sort_order")
+    @Query("SELECT * FROM category_template WHERE is_active = 1 ORDER by kind, sort_order")
     suspend fun active(): List<app.pennypulse.core.database.entity.CategoryTemplateEntity>
 }
 
@@ -375,7 +411,6 @@ interface MaintenanceDao {
     }
 }
 
-/** Phase 2 tables exist from day one, empty (architecture Part G). */
 @Dao
 interface Phase2Daos {
     @Insert suspend fun insertRecurring(row: RecurringEntity)

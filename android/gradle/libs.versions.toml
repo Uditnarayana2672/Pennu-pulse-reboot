@@ -25,6 +25,7 @@ detekt = "1.23.8"
 ktlintPlugin = "14.2.0"
 
 [libraries]
+google-auth = { module = "com.google.android.gms:play-services-auth", version = "22.0.0" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigationCompose" }

@@ -1,6 +1,5 @@
 package app.pennypulse.core.data
 
-import androidx.room.withTransaction
 import app.pennypulse.core.database.LocalUser
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.entity.BudgetLimitEntity
@@ -8,6 +7,7 @@ import app.pennypulse.core.database.entity.BudgetPeriodEntity
 import app.pennypulse.core.database.entity.CategoryEntity
 import app.pennypulse.core.database.entity.ProfileEntity
 import app.pennypulse.core.database.entity.StreakEntity
+import app.pennypulse.core.database.serializedTransaction
 import app.pennypulse.domain.category.NameNormalizer
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.model.CategoryTemplate
@@ -35,7 +35,7 @@ class RoomOnboardingRepository @Inject constructor(private val db: PennyDatabase
      * S-ON-5: profile, categories, first period, limits and the streak row are written together or not at all.
      * The guard is re-checked inside the transaction so a double tap or a replay cannot create a second budget.
      */
-    override suspend fun create(plan: OnboardingPlan) = db.withTransaction {
+    override suspend fun create(plan: OnboardingPlan) = db.serializedTransaction {
         check(!counts().hasAny) { "A budget already exists: use the replay guard and delete all data first (S-ON-9)" }
         val now = plan.profile.completedAt.toDbTime()
 
@@ -132,5 +132,5 @@ class RoomOnboardingRepository @Inject constructor(private val db: PennyDatabase
         )
     }
 
-    override suspend fun deleteAllData() = db.withTransaction { db.maintenanceDao().clearAllUserData() }
+    override suspend fun deleteAllData() = db.serializedTransaction { db.maintenanceDao().clearAllUserData() }
 }

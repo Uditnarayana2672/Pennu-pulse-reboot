@@ -24,6 +24,8 @@ kotlin {
 
 dependencies {
     api(project(":core:domain"))
+    implementation(libs.google.auth)
+    implementation(libs.androidx.datastore.preferences)
     implementation(project(":core:database"))
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
@@ -33,5 +35,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.kotlin.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.junit)
 }

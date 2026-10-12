@@ -17,7 +17,7 @@
 |---|---|---|---|---|
 | P1 | Foundation: modules, theme, Room, domain rules, CI | ✅ done and verified (emulator, not yet a physical phone) | Pixel-class AVD, API 37: empty shell launches, bottom bar renders | 2026-10-12 |
 | P2 | Onboarding, app lock, Categories, icon picker | ✅ done and verified (emulator; a debug build also went onto the connected phone, onboarding step 2 only) | AVD API 37: onboarding → budget → categories → archive; lock on cold start / wrong PIN / unlock / re-lock on return | 2026-10-12 |
-| P3 | Settings, Accounts, Drive backup | ⬜ not started | — | — |
+| P3 | Settings, Accounts, Drive backup | 🟡 implemented; local verification passed; live OAuth setup pending | API 37 emulator: create account ₹1,234.56, correct to ₹1,200.50 | 2026-10-12 |
 | P4 | Budgets, + page | ⬜ not started | — | — |
 | P5 | Records, Home, hardening | ⬜ not started | — | — |
 
@@ -34,13 +34,13 @@ Tick an ID only when a test or a screenshot proves it. Source: `specs.md`.
 | Cross-cutting | S-G-1 … S-G-11 | 5 / 11 | Done: S-G-1 (`MoneyFormatterTest`), S-G-3 (`Bucket`), S-G-8 (`onlyOneDailyNotificationPerLocalDateIsAllowed`), S-G-11 (`tools/check_tokens.sh` in CI), S-G-5 schema half (`accountHasNoBalanceColumnBecauseBalanceIsDerived`; `derivedBalance` itself lands in P3). Rule layer only, UI pending: S-G-4, S-G-6, S-G-7, S-G-9, S-G-10 |
 | Onboarding & lock | S-ON-1 … S-ON-10 | 8 / 10 | Done: S-ON-1 (`OnboardingUiTest.welcomeOffersStartFreshAndRestoreAndNothingElse`), -2/-3 (`OnboardingViewModelTest`), -4 (`OnboardingUiTest.stepThreeShowsTheComputedRows…` + golden `onboarding-3`), -5 (`OnboardingRepositoryTest.aFailureAnywhereRollsBackEveryRow`, `nothingIsWrittenBeforeCreateMyBudget`), -7 (`OnboardingPlannerTest`), -8 (`AppLockTest`, `AppLockRepositoryTest`, emulator run), -10 (goldens `welcome`, `lock*`, `set-pin`, `lock-settings*`). Partial: S-ON-6 (the `Created` event carries the first category; the + page is P4), S-ON-9 (`ReplayGuard`, `ReplayGuardSheet`, `ReplayOnboardingGate`, `OnboardingRepositoryTest.aReplayOnASurvivingProfile…` done; the Settings entry is P3) |
 | Categories | S-CA-1 … S-CA-13 | 12 / 13 | Done: -1/-2/-3 (`CategoriesUiTest`, `CategoryOrderingTest`), -5/-6/-7 (`CategoriesViewModelTest`, `CategoryRepositoryTest`), -8, -9 (`CategoryRepositoryTest.mergeSums…`), -10, -11, -12/12b/12c (`IconCatalogRepositoryTest`, colour stored from `colour_swatch`), -13 (`CategoriesUiTest.whenEveryCategoryIsArchived…`). Partial: S-CA-4 (create works from this page; the + page picker and Budgets entry points are P4) |
-| Settings | S-SE-1 … S-SE-10 | 0 / 10 | |
-| Accounts | S-AC-1 … S-AC-9 | 0 / 9 | |
+| Settings | S-SE-1 … S-SE-10 | 9 / 10 locally | Profile/reminder/quiet-hours/theme, salary transaction, shortcuts/replay/lock, JSON/CSV, typed deletion, dropped flags/sign-out proved by repository/UI tests and goldens. S-SE-7 implemented; live Google authorization/upload pending |
+| Accounts | S-AC-1 … S-AC-9 | 8 / 9 | AccountRules/AccountBalanceCalculator/AccountRepository tests and AccountsUi/ViewModel tests; immutable opening/correction anchors, derived signed balances, deletion guard, archive/restore. S-AC-7 callback ready; actual + picker belongs to P4 |
 | Budgets | S-BU-1 … S-BU-15 | 1 / 15 | Done: S-BU-13 (validator + `BudgetLimitDao` test). Rule layer ready: S-BU-1 cap, S-BU-6/7 (`PaceAndLimitMathTest`, `SeedScenarioGoldenTest`), S-BU-9/10 columns exist |
 | + page | S-AD-1 … S-AD-15 | 1 / 15 | Done: S-AD-9b (every txn CHECK fires at the DAO, `TxnConstraintTests`). Rule layer ready: S-AD-2 keypad (`KeypadTest`), S-AD-12 period resolution, S-AD-9 transfer pair insert |
 | Records | S-RE-1 … S-RE-11 | 0 / 11 | |
 | Home | S-HO-1 … S-HO-14 | 0 / 14 | Rule layer ready: S-HO-3/4/7/8 (golden on 2026-08-11: ₹209, baseline ₹487, ₹4,719 behind, forecast ₹36,834), S-HO-9/10/11 (`StreakCalculatorTest`) |
-| Backup | S-BK-1 … S-BK-8 | 0 / 8 | |
+| Backup | S-BK-1 … S-BK-8 | 🟡 local pipeline verified | BackupCryptoTest, SnapshotArchiveTest, BackupCoordinatorTest prove real-file round-trip, corrupt snapshot refusal, schema refusal, manifest/hash checks and verify-before-rename. AuthorizationClient + REST + daily worker + Welcome restore wired; real Drive/second-phone verification awaits Cloud setup |
 | Non-functional | S-NF-1 … S-NF-7 | 1 / 7 | Done: S-NF-7 (`MigrationHarnessTest`, schema JSON committed). S-NF-2 index use proved (`spendQueryUsesThePartialPeriodCategoryIndex`); 1.5 s cold start is P5 |
 
 ---
@@ -77,11 +77,11 @@ Every case in `architecture.md` Part C needs a named, passing test. Record the t
 | C-24 | Transfer delete removes both legs; duplicate blocked | | ⬜ |
 | C-25 | Transfer amount edit | | ⬜ |
 | C-26 | Transfer from == to | | ⬜ |
-| C-27 | Deleting an account with transactions | | ⬜ |
-| C-28 | Transaction with no account | | ⬜ |
+| C-27 | Deleting an account with transactions | `app.pennypulse.core.data.accounts.AccountRepositoryTest.deletionBlocksDeletedReferencesAndOtherwiseKeepsAnchor` | ✅ |
+| C-28 | Transaction with no account | `app.pennypulse.core.data.accounts.AccountRepositoryTest.cutoffUsesInstantsAndIgnoresNullAccountsAndDeletedMovements` | ✅ |
 | C-29 | Process death on the + page | | ⬜ |
 | C-30 | Double-tap save is idempotent | | ⬜ |
-| C-31 | Restoring a newer-schema backup | | ⬜ |
+| C-31 | Restoring a newer-schema backup | `app.pennypulse.core.backup.BackupCoordinatorTest.newerSchemaBackup_isRefusedAndLocalDataSurvives` | ✅ |
 
 ---
 
@@ -119,8 +119,8 @@ Fill in during P1 and keep current — this is what makes a later session reprod
 | Android Studio version | "Rabbit" build installed locally; its bundled JBR (OpenJDK 25) runs Gradle. CI uses Temurin 21 |
 | Test device(s) | AVD `Medium_Phone_API_37.0` (arm64). No physical phone yet — Prompt 1's "launches on my phone" still needs a manual run |
 | CI status | `.github/workflows/android.yml` written (token guard, ktlint, detekt, test, Roborazzi verify, assembleDebug). Not yet run on GitHub: the repo has no remote. The same commands pass locally |
-| Debug signing SHA-1 (for Google sign-in) | |
-| Release signing SHA-1 | |
+| Debug signing SHA-1 (for Google sign-in) | `93:19:EE:95:1D:5B:D0:FE:A0:DA:34:BC:EA:B1:72:1B:D6:99:39:15` (`:app:signingReport`, 2026-10-12) |
+| Release signing SHA-1 | Not available: no release keystore configured; release build is unsigned. Create the key and register its fingerprint using [drive-setup.md](drive-setup.md). Also register Play app-signing SHA-1 when applicable |
 
 ---
 
@@ -152,6 +152,9 @@ Anything a session discovered that the specs got wrong or left ambiguous. Each e
 | 21 | P2 | Welcome, PIN lock, set-PIN, lock settings and the replay sheet are not in the comp (S-ON-10). Designed from tokens; goldens in `feature/onboarding/src/test/screenshots/` | Open — design review |
 | 22 | P2 | `unaccounted_in`/`unaccounted_out` are created silently and hidden from every list and count. Archiving a category also unpins it (an archived category leaves the entry grid, so it gives up its pin slot) | **Closed** — decided in code, tested |
 | 23 | P2 | `/pixel` was run with `tools/pixel_compare.py` (vertical text bands and card/divider edges in dp, side-by-side and difference image), not the pixel-reviewer subagent. Findings fixed: CSS borders take layout space (`pennyBorder` now reserves 0.5dp), line height 1.22, header 54dp with 48dp targets, row pitch 59dp, 13/14sp buttons in sheets, 40dp icon tiles. Remaining: <=1dp on the screens compared; sheet heights differ because the picker has a search field | **Closed** |
+| 24 | P3 | Salary-date changes could shorten the original open period when the new day was earlier. Planner now chooses the first occurrence after both today and the original end; missed periods materialize within the same transaction | **Closed** — assistant; S-SE-2 and D6 clarified, repository/domain regression tests |
+| 25 | P3 | Literal database-file replacement would invalidate the injected live Room singleton. Restore validates a staged Room database, then atomically replaces table contents under the shared writer gate | **Closed** — assistant; D5 clarified; real-file round-trip proves live Room remains usable |
+| 26 | P3 | User has no Google Cloud project or release key | Open — user setup required; [drive-setup.md](drive-setup.md), debug SHA-1 recorded; live upload/second-phone restore not yet verified |
 | 17 | P1 | D-11 `minSdk` assumed 26. Generated columns would need 31, so they were replaced by CHECK-guarded plain columns | Open — confirm 26 or raise it |
 
 ---
@@ -225,3 +228,20 @@ Surprises / spec corrections: §6 #18-#23. Also: the comp gives every list row, 
 Next session should start by: Prompt 3. Settle §6 #19 (48dp) first: Settings and Accounts add many more dense controls.
 Commit: see git log.
 
+
+### Session 3 — 2026-10-12 — Prompt P3
+Goal: local accounts/settings ownership and encrypted Drive backup/restore.
+Done:
+- Parallel read-only comp-reader, ADR-01 schema auditor and Google authorization research; capture-rate inputs remain possible because manual anchors freeze the estimate and gap. No stored balance or schema change.
+- Accounts CRUD/archive/restore and guarded delete, one opening anchor, immutable correction anchors, deterministic Long-paise derived balance; emulator create and correction verified. Inline-return callback prepared for P4.
+- Settings profile, salary-date stretch/materialization transaction with overlap assertion, reminder/quiet hours, stored theme, shortcuts, guarded replay, app lock, JSON/CSV sharing and exact DELETE confirmation.
+- Shared writer quiescence/WAL checkpoint, manifest/hash, PBKDF2/AES-GCM, appDataFolder resumable temp upload, download verification, final rename/prune, daily WorkManager and manual backup; authenticated staged restore and atomic local replacement; Welcome Restore wired; Android Auto Backup disabled.
+- Google authorization uses AuthorizationClient with only non-sensitive drive.appdata. Release signing properties supported; keys/passwords ignored; setup guide and measured debug fingerprint supplied.
+Not done (and why): live Drive upload and second-phone restore require the user's new Cloud/OAuth project; release SHA-1 requires a real release keystore. + page integration is P4. Dense-touch-target decision remains §6 #19.
+Tests added: domain/account repository/UI/ViewModel, settings repository/salary/export/UI goldens, crypto/archive/coordinator real-file round-trip and corrupt-snapshot tests, REST method-override and untrusted upload-session tests.
+Verification: `./gradlew ktlintCheck detekt test verifyRoborazziDebug :app:assembleDebug :app:assembleRelease` passed after the final transport fix; 491 debug/domain tests, zero failures; `tools/check_tokens.sh` and `git diff --check` passed. Release APK is unsigned until signing.properties is configured.
+Decisions: manual anchors retain estimated_at_time_minor and gap_minor (future capture-rate inputs); user passphrase never saved in UI state and automatic-backup secret is device-Keystore protected. Restore intentionally excludes device app-lock credentials.
+Surprises/spec corrections: §6 #24–26. Drive rename uses Google's documented POST + X-HTTP-Method-Override: PATCH for HttpURLConnection compatibility.
+Pixel review: all five requested goldens reviewed by pixel-reviewer; main offsets corrected. Remaining visual polish: intention input surface, trailing salary/currency icons, reminder clock/12-hour formatting, summary/header text offsets (3–7dp), salary copy line pitch. Screenshot regression verification is not a claim of an exact comp match; 0.5dp border retained per design token.
+Next session: follow drive-setup.md, register certificates, run live backup + second-phone restore; implement P4 inline account selection.
+Commit: no commit created in this session.

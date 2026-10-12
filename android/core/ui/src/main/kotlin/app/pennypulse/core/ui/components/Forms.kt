@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -58,6 +59,7 @@ fun PennyTextField(
     contentDescription: String? = null,
     horizontalPadding: Dp = PennyTheme.spacing.s13,
     verticalPadding: Dp = PennyTheme.spacing.s13,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
     val c = PennyTheme.colors
     val shape = RoundedCornerShape(PennyTheme.radii.r10)
@@ -66,6 +68,7 @@ fun PennyTextField(
         value = value,
         onValueChange = onValueChange,
         singleLine = true,
+        visualTransformation = visualTransformation,
         textStyle = PennyTheme.type.s14.copy(textAlign = textAlign),
         cursorBrush = SolidColor(c.ink),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),

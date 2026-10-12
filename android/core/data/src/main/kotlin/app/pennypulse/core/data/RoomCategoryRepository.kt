@@ -1,10 +1,10 @@
 package app.pennypulse.core.data
 
 import android.database.sqlite.SQLiteConstraintException
-import androidx.room.withTransaction
 import app.pennypulse.core.database.LocalUser
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.entity.CategoryEntity
+import app.pennypulse.core.database.serializedTransaction
 import app.pennypulse.domain.category.CategoryDraft
 import app.pennypulse.domain.category.CategoryErrorCode
 import app.pennypulse.domain.category.CategoryMergePlanner
@@ -61,11 +61,11 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
 
     override suspend fun get(id: String): Category? = dao.get(id)?.toDomain()
 
-    override suspend fun create(new: NewCategory, confirmWarning: Boolean): CategoryOutcome = db.withTransaction {
+    override suspend fun create(new: NewCategory, confirmWarning: Boolean): CategoryOutcome = db.serializedTransaction {
         val peers = peers()
         when (val v = CategoryValidator.validate(CategoryDraft(null, new.name, new.kind, new.pinned), peers, confirmWarning)) {
-            is CategoryValidation.Error -> return@withTransaction CategoryOutcome.Rejected(v)
-            is CategoryValidation.Warning -> if (!confirmWarning) return@withTransaction CategoryOutcome.NeedsConfirmation(v)
+            is CategoryValidation.Error -> return@serializedTransaction CategoryOutcome.Rejected(v)
+            is CategoryValidation.Warning -> if (!confirmWarning) return@serializedTransaction CategoryOutcome.NeedsConfirmation(v)
             CategoryValidation.Ok -> Unit
         }
         val isExpense = new.kind == CategoryKind.EXPENSE
@@ -93,17 +93,17 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
         try {
             dao.insert(entity)
         } catch (@Suppress("SwallowedException") e: SQLiteConstraintException) { // lost a race with an identical name: the partial unique index is the backstop
-            return@withTransaction CategoryOutcome.Rejected(duplicate(new.name, new.kind))
+            return@serializedTransaction CategoryOutcome.Rejected(duplicate(new.name, new.kind))
         }
         CategoryOutcome.Saved(entity.toDomain())
     }
 
-    override suspend fun update(id: String, edit: CategoryEdit, confirmWarning: Boolean): CategoryOutcome = db.withTransaction {
-        val current = dao.get(id) ?: return@withTransaction notFound()
+    override suspend fun update(id: String, edit: CategoryEdit, confirmWarning: Boolean): CategoryOutcome = db.serializedTransaction {
+        val current = dao.get(id) ?: return@serializedTransaction notFound()
         val kind = CategoryKind.valueOf(current.kind.uppercase())
         when (val v = CategoryValidator.validate(CategoryDraft(id, edit.name, kind, edit.pinned), peers(), confirmWarning)) {
-            is CategoryValidation.Error -> return@withTransaction CategoryOutcome.Rejected(v)
-            is CategoryValidation.Warning -> if (!confirmWarning) return@withTransaction CategoryOutcome.NeedsConfirmation(v)
+            is CategoryValidation.Error -> return@serializedTransaction CategoryOutcome.Rejected(v)
+            is CategoryValidation.Warning -> if (!confirmWarning) return@serializedTransaction CategoryOutcome.NeedsConfirmation(v)
             CategoryValidation.Ok -> Unit
         }
         val isExpense = kind == CategoryKind.EXPENSE
@@ -111,7 +111,7 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
         if (newBucket != null && newBucket.name != current.defaultBucket) {
             val live = dao.liveLimitCount(id, today) > 0
             (CategoryValidator.validateBucketChange(newBucket, live) as? CategoryValidation.Error)?.let {
-                return@withTransaction CategoryOutcome.Rejected(it)
+                return@serializedTransaction CategoryOutcome.Rejected(it)
             }
         }
         val renamed = NameNormalizer.normalize(edit.name) != current.nameNormalized
@@ -129,7 +129,7 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
         try {
             dao.update(updated)
         } catch (@Suppress("SwallowedException") e: SQLiteConstraintException) {
-            return@withTransaction CategoryOutcome.Rejected(duplicate(edit.name, kind))
+            return@serializedTransaction CategoryOutcome.Rejected(duplicate(edit.name, kind))
         }
         // C-21: history is rewritten only when the user opted in; otherwise every transaction keeps the bucket it was saved with.
         if (edit.applyBucketToPast && newBucket != null && newBucket.name != current.defaultBucket) {
@@ -138,8 +138,8 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
         CategoryOutcome.Saved(updated.toDomain())
     }
 
-    override suspend fun archive(id: String): CategoryOutcome = db.withTransaction {
-        val c = dao.get(id) ?: return@withTransaction notFound()
+    override suspend fun archive(id: String): CategoryOutcome = db.serializedTransaction {
+        val c = dao.get(id) ?: return@serializedTransaction notFound()
         // C-20: a live limit stays; the Budget page renders it read-only and removable.
         // An archived category leaves the entry grid, so it also gives up its pin slot (max 4 per kind).
         val updated = c.copy(isArchived = true, archivedAt = now, isPinned = false, updatedAt = now, version = c.version + 1)
@@ -147,12 +147,12 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
         CategoryOutcome.Saved(updated.toDomain())
     }
 
-    override suspend fun restore(id: String): CategoryOutcome = db.withTransaction {
-        val c = dao.get(id) ?: return@withTransaction notFound()
+    override suspend fun restore(id: String): CategoryOutcome = db.serializedTransaction {
+        val c = dao.get(id) ?: return@serializedTransaction notFound()
         val kind = CategoryKind.valueOf(c.kind.uppercase())
         // C-17: a name created while this one was archived would now collide with it.
         val clash = peers().any { it.id != id && it.kind == kind && !it.archived && NameNormalizer.normalize(it.name) == c.nameNormalized }
-        if (clash) return@withTransaction CategoryOutcome.Rejected(duplicate(c.name, kind))
+        if (clash) return@serializedTransaction CategoryOutcome.Rejected(duplicate(c.name, kind))
         val updated = c.copy(isArchived = false, archivedAt = null, updatedAt = now, version = c.version + 1)
         dao.update(updated)
         CategoryOutcome.Saved(updated.toDomain())
@@ -160,23 +160,23 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
 
     override suspend fun transactionCount(id: String): Int = dao.liveTxnCount(id)
 
-    override suspend fun merge(sourceId: String, targetId: String): MergeOutcome = db.withTransaction {
+    override suspend fun merge(sourceId: String, targetId: String): MergeOutcome = db.serializedTransaction {
         val source = dao.get(sourceId)
         val target = dao.get(targetId)
         when {
-            source == null || target == null -> return@withTransaction MergeOutcome.Rejected(
+            source == null || target == null -> return@serializedTransaction MergeOutcome.Rejected(
                 CategoryErrorCode.VALIDATION_ERROR,
                 "Category not found.",
             )
-            sourceId == targetId -> return@withTransaction MergeOutcome.Rejected(
+            sourceId == targetId -> return@serializedTransaction MergeOutcome.Rejected(
                 CategoryErrorCode.VALIDATION_ERROR,
                 "A category cannot merge into itself.",
             )
-            source.kind != target.kind -> return@withTransaction MergeOutcome.Rejected(
+            source.kind != target.kind -> return@serializedTransaction MergeOutcome.Rejected(
                 CategoryErrorCode.VALIDATION_ERROR,
                 "Merge within the same kind only.",
             )
-            target.isArchived -> return@withTransaction MergeOutcome.Rejected(
+            target.isArchived -> return@serializedTransaction MergeOutcome.Rejected(
                 CategoryErrorCode.VALIDATION_ERROR,
                 "Pick an active category to merge into.",
             )
@@ -224,10 +224,10 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
         MergeOutcome.Merged(MergeSummary(txns, summed, moved))
     }
 
-    override suspend fun hardDelete(id: String): CategoryOutcome = db.withTransaction {
-        val c = dao.get(id) ?: return@withTransaction notFound()
+    override suspend fun hardDelete(id: String): CategoryOutcome = db.serializedTransaction {
+        val c = dao.get(id) ?: return@serializedTransaction notFound()
         val check = CategoryValidator.canHardDelete(dao.txnRowCount(id), dao.limitRowCount(id), c.isSystem)
-        if (check is CategoryValidation.Error) return@withTransaction CategoryOutcome.Rejected(check)
+        if (check is CategoryValidation.Error) return@serializedTransaction CategoryOutcome.Rejected(check)
         dao.delete(id)
         CategoryOutcome.Saved(c.toDomain())
     }

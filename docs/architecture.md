@@ -397,7 +397,7 @@ flowchart TD
     style del fill:#FFCCBC,stroke:#D84315
 ```
 
-Copying a live SQLite file without a checkpoint can capture a torn write; step 1 is not optional.
+Copying a live SQLite file without a checkpoint can capture a torn write; step 1 is not optional. Every repository write uses `serializedTransaction`, sharing `DatabaseGate` with checkpoint/copy and restore. Restore validates and migrates a staged file, then replaces all live table contents in one deferred-foreign-key transaction. This atomic logical replacement keeps the live Room instance and its observers valid; it does not close a singleton and leave repositories holding a closed connection.
 
 ### D6. Period resolution — corrected (v2)
 
@@ -428,6 +428,8 @@ flowchart TD
     style roll fill:#FFCCBC,stroke:#D84315
     style commit fill:#C8E6C9,stroke:#388E3C
 ```
+
+The salary-date planner chooses the next occurrence **after the original open period ends**, so a salary day still ahead this month cannot shorten that period. This preserves every authoritative transaction membership and leaves closed periods unchanged.
 
 ### D7. Data model (v2)
 

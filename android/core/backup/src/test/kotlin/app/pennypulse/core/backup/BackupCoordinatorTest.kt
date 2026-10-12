@@ -1,0 +1,210 @@
+package app.pennypulse.core.backup
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import app.pennypulse.core.database.LocalUser
+import app.pennypulse.core.database.PennyDatabase
+import app.pennypulse.core.database.entity.ProfileEntity
+import app.pennypulse.core.database.schema.PortedSchema
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.test.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class BackupCoordinatorTest {
+    private lateinit var context: Context
+    private lateinit var db: PennyDatabase
+    private lateinit var coordinator: BackupCoordinator
+    private lateinit var drive: FakeDrive
+    private lateinit var settings: FakeSettings
+    private val instant = "2026-08-11T06:30:00Z"
+    private val clock = Clock.fixed(Instant.parse(instant), ZoneId.of("Asia/Kolkata"))
+    private val secret = "correct horse battery staple"
+
+    @Before fun open() {
+        context = ApplicationProvider.getApplicationContext()
+        context.deleteDatabase(PennyDatabase.FILE_NAME)
+        db = PennyDatabase.build(context)
+        drive = FakeDrive()
+        settings = FakeSettings()
+        coordinator = BackupCoordinator(context, db, clock, settings, drive)
+        io {
+            val sql = db.openHelper.writableDatabase
+            sql.enableWriteAheadLogging()
+            assertTrue(sql.isWriteAheadLoggingEnabled)
+            db.profileDao().insert(
+                ProfileEntity(
+                    userId = LocalUser.ID,
+                    displayName = "नमस्ते ₹ original",
+                    monthlyIncomeMinor = 2_625_001L,
+                    createdAt = instant,
+                    updatedAt = instant,
+                ),
+            )
+        }
+    }
+
+    @After fun close() {
+        db.close()
+        context.deleteDatabase(PennyDatabase.FILE_NAME)
+    }
+
+    @Test fun fileDatabaseBackupThenMutationThenRestore_roundTripsEveryTableAndKeepsLiveRoomUsable() = io {
+        val before = rows()
+        coordinator.backUpNow()
+        val snapshot = coordinator.listSnapshots().single()
+        assertEquals(instant, settings.lastSuccess)
+        val decoded = SnapshotArchive.unpack(BackupCrypto.decrypt(drive.download(snapshot.id), secret.toCharArray()), PennyDatabase.VERSION)
+        assertEquals(PortedSchema.tableNames.toSet(), decoded.manifest.rowCounts.keys)
+        assertEquals(settings.deviceId, decoded.manifest.deviceId)
+        assertEquals(instant, decoded.manifest.createdAt)
+        val profile = db.profileDao().get()!!
+        db.profileDao().update(profile.copy(displayName = "changed", monthlyIncomeMinor = 1L))
+        assertFalse(before == rows())
+        coordinator.restore(snapshot.id, secret.toCharArray(), confirmed = true)
+        assertEquals(before, rows())
+        val restored = db.profileDao().get()!!
+        assertEquals(2_625_001L, restored.monthlyIncomeMinor)
+        db.profileDao().update(restored.copy(displayName = "usable after restore"))
+        assertEquals("usable after restore", db.profileDao().get()!!.displayName)
+    }
+
+    @Test fun corruptedCiphertext_refusesRestoreAndLeavesEveryLocalTableUntouched() = io {
+        coordinator.backUpNow()
+        val snapshot = coordinator.listSnapshots().single()
+        drive.bytes[snapshot.id] = drive.bytes.getValue(snapshot.id).copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
+        val before = rows()
+        assertFailsWith<java.security.GeneralSecurityException> { coordinator.restore(snapshot.id, secret.toCharArray(), true) }
+        assertEquals(before, rows())
+    }
+
+    @Test fun wrongPassphraseOrUnconfirmedRestore_leavesEveryLocalTableUntouched() = io {
+        coordinator.backUpNow()
+        val id = coordinator.listSnapshots().single().id
+        val before = rows()
+        assertFailsWith<java.security.GeneralSecurityException> { coordinator.restore(id, "wrong long passphrase".toCharArray(), true) }
+        assertFailsWith<IllegalArgumentException> { coordinator.restore(id, secret.toCharArray(), false) }
+        assertEquals(before, rows())
+    }
+
+    @Test fun authenticatedArchiveWithWrongRowCount_isRefusedBeforeReplacingLocalData() = io {
+        coordinator.backUpNow()
+        val id = coordinator.listSnapshots().single().id
+        rewrite(id) { decoded -> decoded.manifest.copy(rowCounts = decoded.manifest.rowCounts + ("profile" to 2L)) }
+        val before = rows()
+        val error = assertFailsWith<IllegalArgumentException> { coordinator.restore(id, secret.toCharArray(), true) }
+        assertTrue(error.message!!.contains("row count"))
+        assertEquals(before, rows())
+    }
+
+    @Test fun newerSchemaBackup_isRefusedAndLocalDataSurvives() = io {
+        coordinator.backUpNow()
+        val id = coordinator.listSnapshots().single().id
+        rewrite(id) { it.manifest.copy(schemaVersion = PennyDatabase.VERSION + 1) }
+        val before = rows()
+        assertFailsWith<IllegalArgumentException> { coordinator.restore(id, secret.toCharArray(), true) }
+        assertEquals(before, rows())
+    }
+
+    @Test fun corruptedDatabaseWithAuthenticEnvelopeAndStaleHash_isRefusedWithoutLocalWrites() = io {
+        coordinator.backUpNow()
+        val id = coordinator.listSnapshots().single().id
+        val decoded = SnapshotArchive.unpack(BackupCrypto.decrypt(drive.download(id), secret.toCharArray()), PennyDatabase.VERSION)
+        val files = decoded.files.toMutableMap()
+        files["database.db"] = files.getValue("database.db").copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() }
+        drive.bytes[id] = BackupCrypto.encrypt(SnapshotArchive.pack(decoded.manifest, files), secret.toCharArray())
+        val before = rows()
+        assertFailsWith<IllegalArgumentException> { coordinator.restore(id, secret.toCharArray(), true) }
+        assertEquals(before, rows())
+    }
+
+    @Test fun invalidSqliteFileWithMatchingHash_isRefusedAndLeavesLocalDatabaseUntouched() = io {
+        coordinator.backUpNow()
+        val id = coordinator.listSnapshots().single().id
+        val decoded = SnapshotArchive.unpack(BackupCrypto.decrypt(drive.download(id), secret.toCharArray()), PennyDatabase.VERSION)
+        val damaged = "not a SQLite database".toByteArray()
+        val manifest = decoded.manifest.copy(databaseHash = SnapshotArchive.hash(damaged))
+        drive.bytes[id] = BackupCrypto.encrypt(SnapshotArchive.pack(manifest, mapOf("database.db" to damaged)), secret.toCharArray())
+        val before = rows()
+        assertFailsWith<Exception> { coordinator.restore(id, secret.toCharArray(), true) }
+        assertEquals(before, rows())
+    }
+
+    @Test fun failedUploadVerification_deletesTempAndDoesNotRecordSuccess() = io {
+        drive.verificationSucceeds = false
+        val before = rows()
+        assertFailsWith<IllegalStateException> { coordinator.backUpNow() }
+        assertTrue(drive.files.isEmpty())
+        assertTrue(drive.deleted.isNotEmpty())
+        assertNull(settings.lastSuccess)
+        assertNotNull(settings.lastFailure)
+        assertEquals(before, rows())
+    }
+
+    private suspend fun rewrite(id: String, transform: (DecodedSnapshot) -> SnapshotManifest) {
+        val decoded = SnapshotArchive.unpack(BackupCrypto.decrypt(drive.download(id), secret.toCharArray()), PennyDatabase.VERSION)
+        drive.bytes[id] = BackupCrypto.encrypt(SnapshotArchive.pack(transform(decoded), decoded.files), secret.toCharArray())
+    }
+
+    private fun rows(): Map<String, List<List<String?>>> = PortedSchema.tableNames.associateWith { table ->
+        db.openHelper.writableDatabase.query("SELECT * FROM \"$table\" ORDER BY rowid").use { cursor ->
+            buildList { while (cursor.moveToNext()) add(cursor.columnNames.indices.map { if (cursor.isNull(it)) null else cursor.getString(it) }) }
+        }
+    }
+
+    private fun io(block: suspend () -> Unit) {
+        runBlocking(Dispatchers.IO) { block() }
+    }
+
+    private inner class FakeSettings : BackupSettings {
+        override val deviceId = "fixed-test-device"
+        var lastSuccess: String? = null
+        var lastFailure: String? = null
+        private var active = true
+        override fun enabled() = active
+        override fun hasPassphrase() = true
+        override fun setEnabled(value: Boolean) {
+            active = value
+        }
+        override fun success(at: String) {
+            lastSuccess = at
+        }
+        override fun failure(reason: String) {
+            lastFailure = reason
+        }
+        override fun passphrase() = secret.toCharArray()
+    }
+
+    private inner class FakeDrive : DriveTransport {
+        val bytes = linkedMapOf<String, ByteArray>()
+        val files = linkedMapOf<String, RemoteSnapshot>()
+        val deleted = mutableListOf<String>()
+        var verificationSucceeds = true
+        override suspend fun list() = files.values.toList()
+        override suspend fun uploadTemp(bytes: ByteArray, properties: Map<String, String>): RemoteSnapshot {
+            val id = "remote-${files.size + 1}"
+            return RemoteSnapshot(id, "PennyPulse-temp-$id", bytes.size.toLong(), instant, properties).also {
+                files[id] = it
+                this.bytes[id] = bytes.copyOf()
+            }
+        }
+        override suspend fun verify(remote: RemoteSnapshot, bytes: ByteArray) = verificationSucceeds && this.bytes.getValue(remote.id).contentEquals(bytes)
+        override suspend fun rename(id: String, name: String) {
+            files[id] = files.getValue(id).copy(name = name)
+        }
+        override suspend fun delete(id: String) {
+            deleted += id
+            files.remove(id)
+            bytes.remove(id)
+        }
+        override suspend fun download(id: String) = bytes.getValue(id).copyOf()
+    }
+}

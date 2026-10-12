@@ -153,7 +153,7 @@ class PeriodPlanner(private val clock: Clock) {
     }
 
     /**
-     * C-09: change the salary day while [open] is running. [open] stretches (or never shrinks below today)
+     * C-09: change the salary day while [open] is running. [open] stretches without shortening its original span
      * to end the day before the new start; the next period starts on the new salary day. Closed periods are
      * never touched. The result is asserted overlap-free against [all] before it is returned.
      */
@@ -165,7 +165,7 @@ class PeriodPlanner(private val clock: Clock) {
         today: LocalDate = today(),
     ): SalaryChangePlan {
         requireSalaryDay(newSalaryDay)
-        val newStart = nextOccurrenceAfter(maxOf(today, open.startsOn), newSalaryDay)
+        val newStart = nextOccurrenceAfter(maxOf(today, open.endsOn), newSalaryDay)
         val stretched = PeriodSpan(open.id, open.startsOn, newStart.minusDays(1))
         val next = PeriodSpan(nextId, newStart, periodEndFor(newStart, newSalaryDay))
         val others = all.filter { it.id != open.id } + stretched + next

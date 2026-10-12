@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 /** Where the app starts (architecture D3): no profile means Welcome, otherwise the shell. */
 @HiltViewModel
 class AppViewModel @Inject constructor(
-    private val onboarding: OnboardingRepository,
+    val onboarding: OnboardingRepository,
     private val icons: IconCatalogRepository,
     lockRepo: AppLockRepository,
     val lock: AppLockCoordinator,
@@ -48,5 +48,9 @@ object Routes {
     const val ADD = "add"
     const val CATEGORIES = "categories"
     const val LOCK_SETTINGS = "lock-settings"
+    const val SETTINGS = "settings"
+    const val ACCOUNTS = "accounts"
+    const val RESTORE = "restore"
+    const val REPLAY = "replay"
     const val SET_PIN = "set-pin"
 }

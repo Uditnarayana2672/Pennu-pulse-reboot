@@ -16,8 +16,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -40,12 +43,17 @@ import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
+import app.pennypulse.domain.onboarding.DataCounts
+import app.pennypulse.feature.accounts.AccountsRoute
 import app.pennypulse.feature.categories.CategoriesRoute
 import app.pennypulse.feature.onboarding.OnboardingRoute
+import app.pennypulse.feature.onboarding.ReplayGuardSheet
 import app.pennypulse.feature.onboarding.WelcomeScreen
 import app.pennypulse.feature.onboarding.lock.AppLockSettingsRoute
 import app.pennypulse.feature.onboarding.lock.LockScreen
 import app.pennypulse.feature.onboarding.lock.SetPinScreen
+import app.pennypulse.feature.settings.RestoreRoute
+import app.pennypulse.feature.settings.SettingsRoute
 
 private data class Tab(val route: String, val label: String, val glyph: String)
 
@@ -75,7 +83,7 @@ fun PennyPulseRoot(appViewModel: AppViewModel) {
                     when {
                         locked == null || start == null -> Unit // reading settings: show the dark window, never a flash of content
                         locked == true -> LockScreen(onUnlocked = appViewModel.lock::unlocked)
-                        else -> AppNav(nav, requireNotNull(start))
+                        else -> AppNav(nav, requireNotNull(start), appViewModel)
                     }
                 }
             }
@@ -84,7 +92,7 @@ fun PennyPulseRoot(appViewModel: AppViewModel) {
 }
 
 @Composable
-private fun AppNav(nav: NavHostController, start: String) {
+private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewModel) {
     val toast = LocalToast.current
     val context = LocalContext.current
     val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: start
@@ -95,7 +103,7 @@ private fun AppNav(nav: NavHostController, start: String) {
                     WelcomeScreen(
                         onStartFresh = { nav.navigate(Routes.ONBOARDING) },
                         onRestore = {
-                            toast.show(context.getString(R.string.restore_stub_title), context.getString(R.string.restore_stub_sub))
+                            nav.navigate(Routes.RESTORE)
                         },
                     )
                 }
@@ -110,6 +118,42 @@ private fun AppNav(nav: NavHostController, start: String) {
                 }
                 shellRoutes.forEach { r -> composable(r) { ShellPlaceholder(r, nav) } }
                 composable(Routes.ADD) { ShellPlaceholder(Routes.ADD, nav) }
+                composable(Routes.SETTINGS) {
+                    SettingsRoute(
+                        onBack = { nav.popBackStack() },
+                        onCategories = { nav.navigate(Routes.CATEGORIES) },
+                        onAccounts = { nav.navigate(Routes.ACCOUNTS) },
+                        onReplay = { nav.navigate(Routes.REPLAY) },
+                        onAppLock = { nav.navigate(Routes.LOCK_SETTINGS) },
+                        onDeleted = { nav.navigate(Routes.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } } },
+                        onRestored = { nav.navigate(Routes.HOME) { popUpTo(nav.graph.id) { inclusive = true } } },
+                    )
+                }
+                composable(Routes.ACCOUNTS) { AccountsRoute(onBack = { nav.popBackStack() }) }
+                composable(Routes.RESTORE) {
+                    RestoreRoute(onBack = { nav.popBackStack() }, onRestored = {
+                        nav.navigate(Routes.HOME) { popUpTo(nav.graph.id) { inclusive = true } }
+                    })
+                }
+                composable(Routes.REPLAY) {
+                    var counts by remember { mutableStateOf<DataCounts?>(null) }
+                    LaunchedEffect(Unit) {
+                        val result = appViewModel.onboarding.counts()
+                        if (!result.hasAny) {
+                            nav.navigate(Routes.ONBOARDING) { popUpTo(Routes.REPLAY) { inclusive = true } }
+                        } else {
+                            counts = result
+                        }
+                    }
+                    counts?.let { c ->
+                        ReplayGuardSheet(c, onDeleteAll = {
+                            nav.navigate(Routes.SETTINGS) {
+                                popUpTo(Routes.REPLAY) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }, onCancel = { nav.popBackStack() })
+                    }
+                }
                 composable(Routes.CATEGORIES) { CategoriesRoute(onBack = { nav.popBackStack() }) }
                 composable(Routes.LOCK_SETTINGS) {
                     AppLockSettingsRoute(onBack = { nav.popBackStack() }, onSetPin = { nav.navigate(Routes.SET_PIN) })
@@ -151,6 +195,10 @@ private fun ShellPlaceholder(route: String, nav: NavHostController) {
         if (route == Routes.HOME) {
             PennyCard(Modifier.fillMaxWidth()) {
                 Column {
+                    ScaffoldRow("Settings", "settings") { nav.navigate(Routes.SETTINGS) }
+                    RowDivider()
+                    ScaffoldRow("Accounts", "wallet") { nav.navigate(Routes.ACCOUNTS) }
+                    RowDivider()
                     ScaffoldRow("Categories", "category") { nav.navigate(Routes.CATEGORIES) }
                     RowDivider()
                     ScaffoldRow("App lock", "lock") { nav.navigate(Routes.LOCK_SETTINGS) }
