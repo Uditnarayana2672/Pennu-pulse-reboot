@@ -151,7 +151,7 @@ class RecordsRepository @Inject constructor(
                 .filter { it.kind == kind && !it.isArchived && it.mergedIntoCategoryId == null && !(it.templateKey ?: "").startsWith("unaccounted_") }
                 .sortedBy { it.sortOrder }
                 .map { EditChoice(it.id, it.name, it.icon) },
-            accounts = db.accountDao().allLive().filter { !it.isArchived }.map { EditChoice(it.id, it.name, it.icon) },
+            accounts = db.accountDao().allLive().filter { !it.isArchived }.map { EditChoice(it.id, it.name, it.icon.orEmpty()) },
         )
     }
 
