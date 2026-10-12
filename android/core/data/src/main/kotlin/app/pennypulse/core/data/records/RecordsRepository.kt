@@ -82,6 +82,11 @@ data class TxnEdit(
     val why: Why? = null,
 )
 
+/** A category or account the edit form can offer. */
+data class EditChoice(val id: String, val name: String, val icon: String)
+
+data class EditChoices(val categories: List<EditChoice>, val accounts: List<EditChoice>)
+
 class RecordsRepository @Inject constructor(
     private val db: PennyDatabase,
     private val clock: Clock,
@@ -141,6 +146,18 @@ class RecordsRepository @Inject constructor(
             accountName = from.accountId?.let { db.accountDao().get(it)?.name },
             peerAccountName = to?.accountId?.let { db.accountDao().get(it)?.name },
             merchant = from.merchant, note = from.note, source = from.source, version = from.version,
+        )
+    }
+
+    /** Live, unarchived categories of the row's kind and live accounts, for the edit form (S-RE-8). */
+    suspend fun editChoices(direction: TxnDirection): EditChoices = db.withTransaction {
+        val kind = if (direction == TxnDirection.IN) "income" else "expense"
+        EditChoices(
+            categories = db.categoryDao().allLive()
+                .filter { it.kind == kind && !it.isArchived && it.mergedIntoCategoryId == null && !(it.templateKey ?: "").startsWith("unaccounted_") }
+                .sortedBy { it.sortOrder }
+                .map { EditChoice(it.id, it.name, it.icon) },
+            accounts = db.accountDao().allLive().filter { !it.isArchived }.map { EditChoice(it.id, it.name, it.icon) },
         )
     }
 
