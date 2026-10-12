@@ -104,6 +104,7 @@ object RecordsBuilder {
 
     fun build(period: PeriodSpan, today: LocalDate, txns: List<RecordTxn>): RecordsModel {
         val shown = txns.filter { !(it.direction == TxnDirection.TRANSFER && it.transferRole == "to") }
+
         // Budget figures exclude transfers and excluded rows, both legs (S-G-6, S-RE-2).
         fun counts(t: RecordTxn) = t.direction != TxnDirection.TRANSFER && !t.isExcluded
         val days = shown.groupBy { it.occurredOn }.toSortedMap(reverseOrder()).map { (date, rows) ->

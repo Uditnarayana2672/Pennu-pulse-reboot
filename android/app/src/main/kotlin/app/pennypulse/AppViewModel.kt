@@ -31,6 +31,7 @@ class AppViewModel @Inject constructor(
     val startRoute: StateFlow<String?> = _start.asStateFlow()
     private val _resolver = MutableStateFlow(IconResolver.Empty)
     val iconResolver: StateFlow<IconResolver> = _resolver.asStateFlow()
+
     /** Drives the notification dot (the comp's `notifDot`): shown until something is logged today. */
     val loggedToday: StateFlow<Boolean> =
         home.observe().map { it.streak.loggedToday }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)

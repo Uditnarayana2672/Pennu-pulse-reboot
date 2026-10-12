@@ -64,7 +64,13 @@ object RecordsFixtures {
     fun seedTxns(): List<RecordTxn> = t1.mapIndexed { i, (offset, key, rupees) ->
         val on = period.startsOn.plusDays(offset.toLong())
         txn(
-            "s$i", if (key == "salary") TxnDirection.IN else TxnDirection.OUT, rupees, on, "10:%02d:00Z".format(i), key, names.getValue(key),
+            "s$i",
+            if (key == "salary") TxnDirection.IN else TxnDirection.OUT,
+            rupees,
+            on,
+            "10:%02d:00Z".format(i),
+            key,
+            names.getValue(key),
         )
     }
 

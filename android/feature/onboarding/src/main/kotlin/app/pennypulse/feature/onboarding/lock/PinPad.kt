@@ -90,7 +90,9 @@ fun PinPad(
                 .pennyBorder(if (submitEnabled) c.ink else c.hairline, RoundedCornerShape(PennyTheme.radii.r10))
                 .clickable(enabled = submitEnabled, role = Role.Button, onClick = onSubmit),
             contentAlignment = Alignment.Center,
-        ) { TablerIcon("check", size = 20.dp, tint = if (submitEnabled) c.inkOnFill else c.mutedDim, contentDescription = stringResource(R.string.pin_confirm)) }
+        ) {
+            TablerIcon("check", size = 20.dp, tint = if (submitEnabled) c.inkOnFill else c.mutedDim, contentDescription = stringResource(R.string.pin_confirm))
+        }
     }
 }
 

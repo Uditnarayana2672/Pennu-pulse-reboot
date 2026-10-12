@@ -178,7 +178,11 @@ class RecordsBuilderTest {
         val m = RecordsBuilder.build(
             period,
             today,
-            listOf(txn("i", "2026-07-28", 2_625_000, TxnDirection.IN, cat = "Salary"), txn("e", "2026-08-01", 100_000), txn("x", "2026-08-01", 7, excluded = true)),
+            listOf(
+                txn("i", "2026-07-28", 2_625_000, TxnDirection.IN, cat = "Salary"),
+                txn("e", "2026-08-01", 100_000),
+                txn("x", "2026-08-01", 7, excluded = true),
+            ),
         )
         assertEquals(Money(100_000), m.summary.expense)
         assertEquals(Money(2_625_000), m.summary.income)
@@ -240,7 +244,13 @@ class HomeBuilderTest {
 
     private val seedLimits = Seed.cats.map {
         app.pennypulse.domain.home.HomeLimit(
-            it.key, it.key, "i", it.bucket, it.flex, Money(Seed.limits.getValue(it.key)), Seed.spentByCategory()[it.key] ?: Money.ZERO,
+            it.key,
+            it.key,
+            "i",
+            it.bucket,
+            it.flex,
+            Money(Seed.limits.getValue(it.key)),
+            Seed.spentByCategory()[it.key] ?: Money.ZERO,
         )
     }
     private val spentTotal = Money(Seed.spentByCategory().values.sumOf { it.minor })

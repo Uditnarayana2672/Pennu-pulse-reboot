@@ -146,7 +146,10 @@ fun HomeContent(state: HomeUiState, actions: HomeActions) {
 private fun Header(m: HomeModel?, actions: HomeActions) {
     val c = PennyTheme.colors
     Row(
-        Modifier.fillMaxWidth().padding(start = PennyTheme.spacing.screen, end = PennyTheme.spacing.s6).padding(top = PennyTheme.spacing.s10, bottom = PennyTheme.spacing.s12)
+        Modifier.fillMaxWidth().padding(
+            start = PennyTheme.spacing.screen,
+            end = PennyTheme.spacing.s6,
+        ).padding(top = PennyTheme.spacing.s10, bottom = PennyTheme.spacing.s12)
             .heightIn(min = 32.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -254,7 +257,10 @@ private fun Budgeted(m: HomeModel, today: LocalDate, actions: HomeActions) {
     PennyCard(Modifier.fillMaxWidth(), radius = PennyTheme.radii.r16) {
         Column(Modifier.padding(horizontal = PennyTheme.spacing.s14, vertical = PennyTheme.spacing.s13)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                BasicText(stringResource(R.string.home_day_line, clock.elapsed, clock.daysInPeriod, clock.remaining), style = PennyTheme.type.s12.colored(c.mutedBright))
+                BasicText(
+                    stringResource(R.string.home_day_line, clock.elapsed, clock.daysInPeriod, clock.remaining),
+                    style = PennyTheme.type.s12.colored(c.mutedBright),
+                )
                 BasicText(stringResource(R.string.home_flex_left, rupees(sts.flexibleRemaining)), style = PennyTheme.type.s12.colored(c.mutedBright))
             }
             PaceProgressBar(
@@ -321,7 +327,11 @@ private fun CatchUp(today: LocalDate, onLog: (LocalDate?) -> Unit) {
             TablerIcon("calendar", size = 18.dp)
             Column(Modifier.weight(1f)) {
                 BasicText(stringResource(R.string.home_catchup_title), style = PennyTheme.type.s135.medium())
-                BasicText(stringResource(R.string.home_catchup_sub), style = PennyTheme.type.s115.colored(c.mutedDim), modifier = Modifier.padding(top = PennyTheme.spacing.s2))
+                BasicText(
+                    stringResource(R.string.home_catchup_sub),
+                    style = PennyTheme.type.s115.colored(c.mutedDim),
+                    modifier = Modifier.padding(top = PennyTheme.spacing.s2),
+                )
             }
         }
         Row(Modifier.padding(top = PennyTheme.spacing.s12), horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
@@ -502,7 +512,9 @@ private fun NotificationSheet(m: HomeModel, reminder: Reminder, actions: HomeAct
                     }
                 }
                 if (!reminder.intention.isNullOrBlank()) {
-                    Column(Modifier.fillMaxWidth().pennyBorder(c.hairline, shape).padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s12)) {
+                    Column(
+                        Modifier.fillMaxWidth().pennyBorder(c.hairline, shape).padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s12),
+                    ) {
                         BasicText(stringResource(R.string.notif_intention).uppercase(Locale.ROOT), style = PennyTheme.type.label)
                         BasicText(reminder.intention.orEmpty(), style = PennyTheme.type.s12, modifier = Modifier.padding(top = PennyTheme.spacing.s6))
                     }
@@ -517,7 +529,9 @@ private fun NotificationSheet(m: HomeModel, reminder: Reminder, actions: HomeAct
                 )
                 val rowShape = RoundedCornerShape(PennyTheme.radii.r11)
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).pennyBorder(c.hairlineStrong, rowShape).clickable(role = Role.Button, onClick = actions.onSettings)
+                    Modifier.fillMaxWidth().heightIn(
+                        min = 48.dp,
+                    ).pennyBorder(c.hairlineStrong, rowShape).clickable(role = Role.Button, onClick = actions.onSettings)
                         .padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s12),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9),

@@ -133,20 +133,7 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
                     )
                 }
                 composable(Routes.HOME) { entry -> HomeEntry(nav, entry) }
-                composable(Routes.RECORDS) {
-                    RecordsRoute(
-                        onLogExpense = { nav.navigate(Routes.add(null)) },
-                        onNotifications = {
-                            // The daily-nudge sheet is Home content (S-HO-14): hand the request to Home's entry, then show Home.
-                            runCatching { nav.getBackStackEntry(Routes.HOME).savedStateHandle[OPEN_SHEET] = HomeSheet.Notifications.name }
-                            nav.navigate(Routes.HOME) {
-                                launchSingleTop = true
-                                popUpTo(Routes.HOME)
-                            }
-                        },
-                        notificationDot = !appViewModel.loggedToday.collectAsStateWithLifecycle().value,
-                    )
-                }
+                composable(Routes.RECORDS) { RecordsEntry(nav, appViewModel) }
                 composable(Routes.ANALYSIS) { AnalysisPlaceholder() }
                 composable(Routes.BUDGET) { entry -> BudgetEntry(nav, entry) }
                 composable(
@@ -237,6 +224,23 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
             }
         }
     }
+}
+
+/** Records. Its bell opens the daily-nudge sheet, which is Home content (S-HO-14): the request goes to Home's entry, then Home shows. */
+@Composable
+private fun RecordsEntry(nav: NavHostController, appViewModel: AppViewModel) {
+    val loggedToday by appViewModel.loggedToday.collectAsStateWithLifecycle()
+    RecordsRoute(
+        onLogExpense = { nav.navigate(Routes.add(null)) },
+        onNotifications = {
+            runCatching { nav.getBackStackEntry(Routes.HOME).savedStateHandle[OPEN_SHEET] = HomeSheet.Notifications.name }
+            nav.navigate(Routes.HOME) {
+                launchSingleTop = true
+                popUpTo(Routes.HOME)
+            }
+        },
+        notificationDot = !loggedToday,
+    )
 }
 
 /** Home. A sheet requested from another tab (the Records bell) arrives through this entry's saved state. */

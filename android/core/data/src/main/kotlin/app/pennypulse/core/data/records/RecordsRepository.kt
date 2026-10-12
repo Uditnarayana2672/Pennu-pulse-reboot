@@ -32,13 +32,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /** One screenful of Records (S-RE-1..6). */
-data class RecordsData(
-    val periodId: String,
-    val span: PeriodSpan,
-    val hasPrevious: Boolean,
-    val hasNext: Boolean,
-    val model: RecordsModel,
-)
+data class RecordsData(val periodId: String, val span: PeriodSpan, val hasPrevious: Boolean, val hasNext: Boolean, val model: RecordsModel)
 
 /** What the transaction sheet shows (S-RE-7). Names are null when the row they name is gone. */
 data class TxnDetail(
@@ -190,7 +184,12 @@ class RecordsRepository @Inject constructor(
             legs.forEach { db.txnDao().update(it.common()) }
             return@serializedTransaction
         }
-        var next = row.common()
+        db.txnDao().update(applyEntryEdit(row, row.common(), edit))
+    }
+
+    /** The fields only an expense or income row has: category (with its default bucket), bucket, why, merchant, account. */
+    private suspend fun applyEntryEdit(row: TxnEntity, start: TxnEntity, edit: TxnEdit): TxnEntity {
+        var next = start
         if (edit.categoryId != null && edit.categoryId != row.categoryId) {
             val category = checkNotNull(db.categoryDao().get(edit.categoryId)?.takeIf { it.deletedAt == null }) { "That category no longer exists" }
             require(!category.isArchived) { "That category is archived" }
@@ -212,7 +211,7 @@ class RecordsRepository @Inject constructor(
             checkNotNull(db.accountDao().get(edit.accountId)?.takeIf { it.deletedAt == null && !it.isArchived }) { "That account is not available" }
             next = next.copy(accountId = edit.accountId)
         }
-        db.txnDao().update(next)
+        return next
     }
 
     private fun TxnEntity.withBucket(bucket: Bucket) = copy(bucket = bucket.name, isExcluded = bucket == Bucket.EXCLUDED)

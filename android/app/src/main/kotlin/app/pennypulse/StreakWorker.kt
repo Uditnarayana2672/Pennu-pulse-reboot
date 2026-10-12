@@ -18,11 +18,8 @@ import kotlinx.coroutines.CancellationException
  * from every Home resume never double-counts; a backwards clock writes nothing (C-14).
  */
 @HiltWorker
-class StreakWorker @AssistedInject constructor(
-    @Assisted context: Context,
-    @Assisted parameters: WorkerParameters,
-    private val streaks: StreakService,
-) : CoroutineWorker(context, parameters) {
+class StreakWorker @AssistedInject constructor(@Assisted context: Context, @Assisted parameters: WorkerParameters, private val streaks: StreakService) :
+    CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result = try {
         streaks.rollover()
         Result.success()

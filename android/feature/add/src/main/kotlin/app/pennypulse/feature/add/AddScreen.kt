@@ -627,7 +627,14 @@ private fun CategorySheet(state: AddUiState, actions: AddActions) {
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
                                     BasicText(cat.name, style = PennyTheme.type.s135.medium())
-                                    if (cat.pinned) TablerIcon("pinned", size = 12.dp, tint = c.mutedDim, contentDescription = stringResource(R.string.add_pinned))
+                                    if (cat.pinned) {
+                                        TablerIcon(
+                                            "pinned",
+                                            size = 12.dp,
+                                            tint = c.mutedDim,
+                                            contentDescription = stringResource(R.string.add_pinned),
+                                        )
+                                    }
                                 }
                                 BasicText(
                                     listOfNotNull(

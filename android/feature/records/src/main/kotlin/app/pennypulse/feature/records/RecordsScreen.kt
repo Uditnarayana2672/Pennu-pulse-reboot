@@ -35,8 +35,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -144,7 +144,12 @@ fun RecordsContent(state: RecordsUiState, actions: RecordsActions, zone: ZoneId,
                 Summary(data)
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState())
-                        .padding(start = PennyTheme.spacing.screen, end = PennyTheme.spacing.screen, top = PennyTheme.spacing.s4, bottom = PennyTheme.spacing.s20),
+                        .padding(
+                            start = PennyTheme.spacing.screen,
+                            end = PennyTheme.spacing.screen,
+                            top = PennyTheme.spacing.s4,
+                            bottom = PennyTheme.spacing.s20,
+                        ),
                 ) {
                     if (data.model.isEmpty) Empty(actions.onLogExpense)
                     data.model.days.forEach { DayGroup(it, actions.onOpen) }
@@ -217,7 +222,12 @@ private fun Summary(data: RecordsData) {
     BasicText(
         pluralStringResource(R.plurals.records_logged, s.count, s.count, s.loggedDays, s.daysSoFar),
         style = PennyTheme.type.s11.colored(c.mutedDim),
-        modifier = Modifier.padding(start = PennyTheme.spacing.screen, end = PennyTheme.spacing.screen, top = PennyTheme.spacing.s8, bottom = PennyTheme.spacing.s4),
+        modifier = Modifier.padding(
+            start = PennyTheme.spacing.screen,
+            end = PennyTheme.spacing.screen,
+            top = PennyTheme.spacing.s8,
+            bottom = PennyTheme.spacing.s4,
+        ),
     )
 }
 
@@ -269,7 +279,12 @@ private fun DayGroup(day: RecordDay, onOpen: (String) -> Unit) {
     val c = PennyTheme.colors
     Column(Modifier.padding(bottom = PennyTheme.spacing.s6)) {
         Row(
-            Modifier.fillMaxWidth().padding(start = PennyTheme.spacing.s2, end = PennyTheme.spacing.s2, top = PennyTheme.spacing.s12, bottom = PennyTheme.spacing.s7)
+            Modifier.fillMaxWidth().padding(
+                start = PennyTheme.spacing.s2,
+                end = PennyTheme.spacing.s2,
+                top = PennyTheme.spacing.s12,
+                bottom = PennyTheme.spacing.s7,
+            )
                 .semantics(mergeDescendants = true) { heading() },
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -351,7 +366,14 @@ private fun TxnSheet(d: TxnDetail, state: RecordsUiState, actions: RecordsAction
     val c = PennyTheme.colors
     PennySheet(onDismiss = actions.onClose) {
         Column(Modifier.padding(bottom = PennyTheme.spacing.s26)) {
-            Column(Modifier.fillMaxWidth().padding(start = PennyTheme.spacing.s20, end = PennyTheme.spacing.s20, top = PennyTheme.spacing.s2, bottom = PennyTheme.spacing.s16)) {
+            Column(
+                Modifier.fillMaxWidth().padding(
+                    start = PennyTheme.spacing.s20,
+                    end = PennyTheme.spacing.s20,
+                    top = PennyTheme.spacing.s2,
+                    bottom = PennyTheme.spacing.s16,
+                ),
+            ) {
                 BasicText(
                     (if (d.direction == TxnDirection.IN) "+" else "") + MoneyFormatter.format(d.amount),
                     style = PennyTheme.type.s36.medium().copy(textAlign = TextAlign.End),
@@ -391,7 +413,13 @@ private fun TxnView(d: TxnDetail, busy: Boolean, actions: RecordsActions) {
         }
         Column(Modifier.weight(1f)) {
             BasicText(
-                if (transfer) "${d.accountName ?: none} → ${d.peerAccountName ?: none}" else d.categoryName ?: stringResource(R.string.records_deleted_category),
+                if (transfer) {
+                    "${d.accountName ?: none} → ${d.peerAccountName ?: none}"
+                } else {
+                    d.categoryName ?: stringResource(
+                        R.string.records_deleted_category,
+                    )
+                },
                 style = PennyTheme.type.s14.medium(),
             )
             BasicText(
@@ -427,7 +455,13 @@ private fun TxnView(d: TxnDetail, busy: Boolean, actions: RecordsActions) {
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             BasicText(k, style = PennyTheme.type.s125.colored(c.mutedDim))
-            BasicText(v, style = PennyTheme.type.s125, modifier = Modifier.padding(start = PennyTheme.spacing.s12), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(
+                v,
+                style = PennyTheme.type.s125,
+                modifier = Modifier.padding(start = PennyTheme.spacing.s12),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         RowDivider(color = c.fillSubtle)
     }
@@ -488,13 +522,20 @@ private fun TxnEditForm(d: TxnDetail, f: EditForm, today: LocalDate, zone: ZoneI
                 textStyle = PennyTheme.type.s15,
             )
             if (f.amountError) {
-                BasicText(stringResource(R.string.txn_amount_error), style = PennyTheme.type.s11.colored(c.ink), modifier = Modifier.padding(top = PennyTheme.spacing.s5))
+                BasicText(
+                    stringResource(R.string.txn_amount_error),
+                    style = PennyTheme.type.s11.colored(c.ink),
+                    modifier = Modifier.padding(top = PennyTheme.spacing.s5),
+                )
             }
         }
         if (!transfer) {
             Column {
                 FieldLabel(stringResource(R.string.txn_category))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
+                    verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
+                ) {
                     f.choices.categories.forEach { ChoiceChip(it, it.id == f.categoryId) { actions.onCategory(it.id) } }
                 }
             }
@@ -505,7 +546,9 @@ private fun TxnEditForm(d: TxnDetail, f: EditForm, today: LocalDate, zone: ZoneI
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).background(c.surface, shape).pennyBorder(c.hairlineMedium, shape)
                     .clickable(role = Role.Button) {
-                        DatePickerDialog(context, { _, y, m, day -> actions.onDate(LocalDate.of(y, m + 1, day)) }, f.date.year, f.date.monthValue - 1, f.date.dayOfMonth)
+                        DatePickerDialog(context, { _, y, m, day ->
+                            actions.onDate(LocalDate.of(y, m + 1, day))
+                        }, f.date.year, f.date.monthValue - 1, f.date.dayOfMonth)
                             .apply { datePicker.maxDate = today.atTime(23, 59).atZone(zone).toInstant().toEpochMilli() }
                             .show()
                     }
@@ -544,7 +587,10 @@ private fun TxnEditForm(d: TxnDetail, f: EditForm, today: LocalDate, zone: ZoneI
         if (!transfer) {
             Column {
                 FieldLabel(stringResource(R.string.txn_account))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
+                    verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
+                ) {
                     ChoiceChip(EditChoice("", stringResource(R.string.txn_no_account), ""), f.accountId == null) { actions.onAccount(null) }
                     f.choices.accounts.forEach { ChoiceChip(it, it.id == f.accountId) { actions.onAccount(it.id) } }
                 }
