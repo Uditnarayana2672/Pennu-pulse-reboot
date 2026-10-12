@@ -16,6 +16,7 @@ object DevIcons {
         "tabler:question" to "question-mark", "tabler:wallet" to "wallet", "tabler:laptop" to "device-laptop",
         "tabler:undo" to "arrow-back-up",
         "tabler:gift" to "gift", "tabler:users" to "users", "tabler:mobile" to "device-mobile", "tabler:cafe" to "coffee",
+        "tabler:building-bank" to "building-bank", "tabler:cash" to "cash", "tabler:device-mobile" to "device-mobile",
         "tabler:fuel" to "gas-station", "tabler:pets" to "paw", "tabler:fitness" to "barbell", "tabler:flight" to "plane",
     )
 

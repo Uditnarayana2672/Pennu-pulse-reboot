@@ -73,6 +73,10 @@ interface CategoryDao {
     @Query("SELECT * FROM category WHERE deleted_at IS NULL")
     suspend fun allLive(): List<CategoryEntity>
 
+    /** Every row, soft-deleted included, so old transactions keep their category's name (S-RE-5). */
+    @Query("SELECT * FROM category")
+    suspend fun all(): List<CategoryEntity>
+
     @Query(
         "SELECT COALESCE(MAX(sort_order), 0) FROM category WHERE kind = :kind AND deleted_at IS NULL " +
             "AND COALESCE(template_key, '') NOT LIKE 'unaccounted\\_%' ESCAPE '\\'",
@@ -131,6 +135,20 @@ interface CategoryDao {
 interface AccountDao {
     @Insert suspend fun insert(account: AccountEntity)
 
+    @Update suspend fun update(account: AccountEntity)
+
+    @Query("SELECT * FROM account WHERE deleted_at IS NULL AND is_archived = 0 ORDER BY sort_order")
+    fun observeActive(): Flow<List<AccountEntity>>
+
+    @Query("SELECT * FROM account WHERE id = :id")
+    suspend fun get(id: String): AccountEntity?
+
+    @Query("SELECT * FROM account WHERE deleted_at IS NULL ORDER BY is_archived, sort_order, rowid")
+    suspend fun allLive(): List<AccountEntity>
+
+    @Query("SELECT * FROM account")
+    suspend fun all(): List<AccountEntity>
+
     @Query("SELECT COUNT(*) FROM account")
     suspend fun count(): Int
 }
@@ -138,6 +156,13 @@ interface AccountDao {
 @Dao
 interface BalanceAnchorDao {
     @Insert suspend fun insert(anchor: BalanceAnchorEntity)
+
+    @Query("SELECT * FROM balance_anchor WHERE account_id = :accountId ORDER BY observed_at DESC, rowid DESC LIMIT 1")
+    suspend fun getLatest(accountId: String): BalanceAnchorEntity?
+
+    /** Insertion order supplies the final tie-break for equal observation instants. */
+    @Query("SELECT * FROM balance_anchor WHERE account_id = :accountId ORDER BY rowid")
+    suspend fun forAccount(accountId: String): List<BalanceAnchorEntity>
 
     @Query("SELECT COUNT(*) FROM balance_anchor")
     suspend fun count(): Int
@@ -147,11 +172,19 @@ interface BalanceAnchorDao {
 interface BudgetPeriodDao {
     @Insert suspend fun insert(period: BudgetPeriodEntity)
 
+    @Update suspend fun update(period: BudgetPeriodEntity)
+
     @Query("SELECT * FROM budget_period WHERE deleted_at IS NULL AND starts_on <= :date AND ends_on >= :date LIMIT 1")
     suspend fun covering(date: String): BudgetPeriodEntity?
 
     @Query("SELECT * FROM budget_period WHERE deleted_at IS NULL ORDER BY starts_on")
     suspend fun all(): List<BudgetPeriodEntity>
+
+    @Query("SELECT * FROM budget_period WHERE id = :id")
+    suspend fun get(id: String): BudgetPeriodEntity?
+
+    @Query("SELECT * FROM budget_period WHERE deleted_at IS NULL ORDER BY starts_on")
+    fun observeAll(): Flow<List<BudgetPeriodEntity>>
 
     @Query("SELECT COUNT(*) FROM budget_period")
     suspend fun count(): Int
@@ -201,6 +234,26 @@ abstract class BudgetLimitDao {
     @Query("UPDATE budget_limit SET deleted_at = :now, updated_at = :now, version = version + 1 WHERE id = :id")
     abstract suspend fun softDelete(id: String, now: String)
 
+    @Query("SELECT * FROM budget_limit WHERE budget_period_id = :periodId AND category_id = :categoryId AND deleted_at IS NULL")
+    abstract suspend fun find(periodId: String, categoryId: String): BudgetLimitEntity?
+
+    @Update abstract suspend fun update(limit: BudgetLimitEntity)
+
+    /** Limits of this category in periods that ended before [today]: what a category edit must freeze first (ADR-02). */
+    @Query(
+        """
+        SELECT bl.* FROM budget_limit bl JOIN budget_period bp ON bp.id = bl.budget_period_id
+        WHERE bl.category_id = :categoryId AND bl.deleted_at IS NULL AND bp.deleted_at IS NULL AND bp.ends_on < :today
+        """,
+    )
+    abstract suspend fun closedForCategory(categoryId: String, today: String): List<BudgetLimitEntity>
+
+    @Query("SELECT * FROM budget_limit WHERE deleted_at IS NULL")
+    abstract suspend fun allLive(): List<BudgetLimitEntity>
+
+    @Query("SELECT * FROM budget_limit WHERE budget_period_id IN (:periodIds) AND category_id = :categoryId AND deleted_at IS NULL")
+    abstract suspend fun ofCategoryInPeriods(categoryId: String, periodIds: List<String>): List<BudgetLimitEntity>
+
     /** Merge: re-point a limit at the target category. Same-kind and budgetable by construction, so no validator pass. */
     @Query("UPDATE budget_limit SET category_id = :categoryId, updated_at = :now, version = version + 1 WHERE id = :id")
     abstract suspend fun repoint(id: String, categoryId: String, now: String)
@@ -213,6 +266,8 @@ interface TxnDao {
     @Insert suspend fun insert(txn: TxnEntity)
 
     @Insert suspend fun insertAll(txns: List<TxnEntity>)
+
+    @Update suspend fun update(txn: TxnEntity)
 
     @Query("SELECT * FROM txn WHERE id = :id")
     suspend fun get(id: String): TxnEntity?
@@ -232,16 +287,83 @@ interface TxnDao {
     @Query("SELECT DISTINCT created_on_local FROM txn WHERE source = 'manual' AND direction <> 'transfer' ORDER BY created_on_local")
     suspend fun manualCreatedDates(): List<String>
 
+    @Query("SELECT * FROM txn WHERE account_id = :accountId AND occurred_at > :since AND deleted_at IS NULL")
+    suspend fun getSince(accountId: String, since: String): List<TxnEntity>
+
+    @Query("SELECT * FROM txn WHERE account_id = :accountId AND deleted_at IS NULL")
+    suspend fun forAccount(accountId: String): List<TxnEntity>
+
+    @Query("SELECT COUNT(*) FROM txn WHERE account_id = :accountId")
+    suspend fun accountRowCount(accountId: String): Int
+
+    @Query("SELECT COUNT(*) FROM txn WHERE account_id = :accountId AND deleted_at IS NULL")
+    suspend fun liveAccountRowCount(accountId: String): Int
+
     @Query("SELECT COUNT(*) FROM txn")
     suspend fun count(): Int
+
+    /** The ids of the rows that were created by a save, so a replay of the same UUID can be recognised (C-30). */
+    @Query("SELECT COUNT(*) FROM txn WHERE id IN (:ids)")
+    suspend fun countIds(ids: List<String>): Int
+
+    @Query(
+        """
+        SELECT * FROM txn WHERE deleted_at IS NULL AND occurred_on_local BETWEEN :from AND :to
+        ORDER BY occurred_on_local DESC, created_at DESC
+        """,
+    )
+    suspend fun between(from: String, to: String): List<TxnEntity>
+
+    /** Spend per category for one period, as a Flow for the budget board. */
+    @Query(
+        """
+        SELECT category_id AS categoryId, SUM(amount_minor) AS spentMinor
+        FROM txn
+        WHERE budget_period_id = :periodId AND deleted_at IS NULL AND direction = 'out' AND is_excluded = 0
+        GROUP BY category_id
+        """,
+    )
+    fun observeSpentByCategory(periodId: String): Flow<List<CategorySpend>>
+
+    @Query("SELECT COUNT(*) FROM txn WHERE budget_period_id = :periodId")
+    suspend fun periodRowCount(periodId: String): Int
+
+    /** Per-category use counts (carried in `spentMinor`), for the + page grid ordering (S-AD-4). */
+    @Query("SELECT category_id AS categoryId, COUNT(*) AS spentMinor FROM txn WHERE deleted_at IS NULL AND category_id IS NOT NULL GROUP BY category_id")
+    suspend fun usageCounts(): List<CategorySpend>
+
+    /** Live rows of one period for Records (S-RE-1, S-NF-2). Period-scoped: uses the txn_period_category partial index. */
+    @Query("SELECT * FROM txn WHERE budget_period_id = :periodId AND deleted_at IS NULL")
+    suspend fun forPeriod(periodId: String): List<TxnEntity>
+
+    /** Soft delete (S-RE-10). Never touches habit_log: deleting cannot clear a streak day (S-HO-13). */
+    @Query("UPDATE txn SET deleted_at = :at, updated_at = :at, version = version + 1 WHERE id IN (:ids) AND deleted_at IS NULL")
+    suspend fun softDelete(ids: List<String>, at: String): Int
+
+    /** Total countable spend of one period for Home (S-HO-1, S-HO-7). */
+    @Query(
+        """
+        SELECT COALESCE(SUM(amount_minor), 0) FROM txn
+        WHERE budget_period_id = :periodId AND deleted_at IS NULL AND direction = 'out' AND is_excluded = 0
+        """,
+    )
+    suspend fun spentInPeriod(periodId: String): Long
 }
 
 @Dao
 interface HabitLogDao {
     @Insert suspend fun insert(row: HabitLogEntity)
 
+    @Query("SELECT * FROM habit_log WHERE user_id = :userId AND local_date = :date")
+    suspend fun get(userId: String, date: String): HabitLogEntity?
+
+    @Update suspend fun update(row: HabitLogEntity)
+
     @Query("SELECT COUNT(*) FROM habit_log")
     suspend fun count(): Int
+
+    @Query("SELECT * FROM habit_log WHERE user_id = :userId ORDER BY local_date")
+    suspend fun all(userId: String): List<HabitLogEntity>
 }
 
 @Dao
@@ -250,6 +372,8 @@ interface StreakDao {
 
     @Query("SELECT * FROM streak LIMIT 1")
     suspend fun get(): StreakEntity?
+
+    @Update suspend fun update(row: StreakEntity)
 
     @Query("SELECT COUNT(*) FROM streak")
     suspend fun count(): Int
@@ -283,7 +407,7 @@ interface SeedDao {
         WHERE a.is_enabled = 1 AND p.is_enabled = 1 AND (a.kind_hint IS NULL OR a.kind_hint = :kind)
           AND (a.label LIKE '%' || :q || '%' OR EXISTS (
                 SELECT 1 FROM icon_asset_keyword k WHERE k.token = a.token AND k.keyword LIKE :q || '%'))
-        ORDER BY a.sort_order
+        ORDER by a.sort_order
         """,
     )
     suspend fun searchIcons(
@@ -304,18 +428,22 @@ interface IconDao {
           AND (:kind IS NULL OR a.kind_hint IS NULL OR a.kind_hint = :kind)
           AND (:q = '' OR a.label LIKE '%' || :q || '%' OR EXISTS (
                 SELECT 1 FROM icon_asset_keyword k WHERE k.token = a.token AND k.keyword LIKE :q || '%'))
-        ORDER BY p.sort_order, a.sort_order
+        ORDER by p.sort_order, a.sort_order
         """,
     )
-    suspend fun search(q: String, kind: String?, appBuild: Int): List<IconRow>
+    suspend fun search(
+        q: String,
+        kind: String?,
+        appBuild: Int,
+    ): List<IconRow>
 
-    @Query("SELECT hex FROM colour_swatch WHERE is_enabled = 1 ORDER BY sort_order")
+    @Query("SELECT hex FROM colour_swatch WHERE is_enabled = 1 ORDER by sort_order")
     suspend fun swatches(): List<String>
 }
 
 @Dao
 interface TemplateDao {
-    @Query("SELECT * FROM category_template WHERE is_active = 1 ORDER BY kind, sort_order")
+    @Query("SELECT * FROM category_template WHERE is_active = 1 ORDER by kind, sort_order")
     suspend fun active(): List<app.pennypulse.core.database.entity.CategoryTemplateEntity>
 }
 
@@ -375,7 +503,6 @@ interface MaintenanceDao {
     }
 }
 
-/** Phase 2 tables exist from day one, empty (architecture Part G). */
 @Dao
 interface Phase2Daos {
     @Insert suspend fun insertRecurring(row: RecurringEntity)

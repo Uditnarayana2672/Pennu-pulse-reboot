@@ -23,15 +23,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import app.pennypulse.core.ui.R
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
@@ -58,6 +62,8 @@ fun PennyTextField(
     contentDescription: String? = null,
     horizontalPadding: Dp = PennyTheme.spacing.s13,
     verticalPadding: Dp = PennyTheme.spacing.s13,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    textStyle: TextStyle = PennyTheme.type.s14,
 ) {
     val c = PennyTheme.colors
     val shape = RoundedCornerShape(PennyTheme.radii.r10)
@@ -66,7 +72,8 @@ fun PennyTextField(
         value = value,
         onValueChange = onValueChange,
         singleLine = true,
-        textStyle = PennyTheme.type.s14.copy(textAlign = textAlign),
+        visualTransformation = visualTransformation,
+        textStyle = textStyle.copy(textAlign = textAlign),
         cursorBrush = SolidColor(c.ink),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         modifier = modifier.fillMaxWidth().then(a11y),
@@ -79,7 +86,7 @@ fun PennyTextField(
                 if (value.isEmpty()) {
                     BasicText(
                         placeholder,
-                        style = PennyTheme.type.s14.colored(c.mutedDim).copy(textAlign = textAlign),
+                        style = textStyle.colored(c.mutedDim).copy(textAlign = textAlign),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -243,7 +250,7 @@ fun PennyTopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modif
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((-5).dp)) {
             if (onBack != null) {
                 Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onBack), contentAlignment = Alignment.Center) {
-                    TablerIcon("arrow-left", size = 18.dp, contentDescription = "Back")
+                    TablerIcon("arrow-left", size = 18.dp, contentDescription = stringResource(R.string.ui_back))
                 }
             }
             BasicText(title, style = PennyTheme.type.s16.semibold().copy(letterSpacing = (-0.01).em))

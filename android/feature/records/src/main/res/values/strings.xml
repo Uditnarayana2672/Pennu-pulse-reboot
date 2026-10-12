@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="records_title">Records</string>
+    <string name="records_prev_period">Previous period</string>
+    <string name="records_next_period">Next period</string>
+    <string name="records_notifications">Notifications</string>
+    <string name="records_expense">Expense</string>
+    <string name="records_income">Income</string>
+    <string name="records_net">Net</string>
+    <plurals name="records_logged">
+        <item quantity="one">%1$d transaction · logged on %2$d of %3$d days so far</item>
+        <item quantity="other">%1$d transactions · logged on %2$d of %3$d days so far</item>
+    </plurals>
+    <string name="records_today_prefix">Today · %1$s</string>
+    <string name="records_empty_title">Nothing logged this period</string>
+    <string name="records_empty_body">This screen fills itself in as you log. Five seconds a time.</string>
+    <string name="records_empty_action">Log an expense</string>
+    <string name="records_no_details">No details</string>
+    <string name="records_deleted_category">Deleted category</string>
+    <string name="records_transfer">Transfer</string>
+    <string name="records_transfer_sub">%1$s → %2$s · not spending</string>
+    <string name="records_unknown_account">?</string>
+
+    <string name="txn_today">today</string>
+    <string name="txn_when">%1$s, %2$s</string>
+    <string name="txn_meta_expense">Expense</string>
+    <string name="txn_meta_income">Income</string>
+    <string name="txn_meta_transfer">Transfer · excluded from every budget figure</string>
+    <string name="txn_account">Account</string>
+    <string name="txn_merchant">Merchant</string>
+    <string name="txn_note">Note</string>
+    <string name="txn_logged_on">Logged on</string>
+    <string name="txn_source">Source</string>
+    <string name="txn_version">Version</string>
+    <string name="txn_version_value">v%1$d</string>
+    <string name="txn_linked_pair">Linked pair</string>
+    <string name="txn_linked_pair_value">both sides is_excluded</string>
+    <string name="txn_none">—</string>
+    <string name="txn_edit">Edit</string>
+    <string name="txn_duplicate">Duplicate</string>
+    <string name="txn_delete">Delete</string>
+    <string name="txn_footnote">Deleting is a soft delete — it leaves your streak alone. Duplicating files a fresh copy dated today.</string>
+    <string name="txn_footnote_transfer">Deleting removes both sides of the transfer. A transfer can\'t be duplicated — log a new one instead.</string>
+    <string name="txn_amount">Amount</string>
+    <string name="txn_category">Category</string>
+    <string name="txn_date">Date</string>
+    <string name="txn_bucket">Bucket</string>
+    <string name="txn_no_account">No account</string>
+    <string name="txn_optional">Optional</string>
+    <string name="txn_amount_error">Enter an amount between ₹0.01 and ₹99,99,99,999</string>
+    <string name="txn_cancel">Cancel</string>
+    <string name="txn_save">Save changes</string>
+    <string name="txn_edit_footnote">Changing the date can move this into another budget period — the affected months are recalculated for you.</string>
+
+    <string name="txn_updated_title">Transaction updated</string>
+    <string name="txn_updated_sub">Budget figures recalculated</string>
+    <string name="txn_deleted_title">Transaction deleted</string>
+    <string name="txn_deleted_sub">Your streak is untouched</string>
+    <string name="txn_transfer_deleted_title">Transfer deleted</string>
+    <string name="txn_transfer_deleted_sub">Both sides removed · balances follow automatically</string>
+    <string name="txn_duplicated_title">Duplicated to today</string>
+    <string name="txn_failed">Couldn\'t save that</string>
+</resources>

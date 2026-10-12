@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -29,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.pennypulse.core.ui.R
 import app.pennypulse.core.ui.theme.IconTokens
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
@@ -102,14 +104,14 @@ fun IconPicker(
         PennyTextField(
             query,
             onQueryChange,
-            placeholder = "Search icons — kirana, chai, recharge…",
-            contentDescription = "Search icons",
+            placeholder = stringResource(R.string.ui_search_icons_hint),
+            contentDescription = stringResource(R.string.ui_search_icons),
             horizontalPadding = PennyTheme.spacing.s12,
             verticalPadding = PennyTheme.spacing.s9,
         )
         if (choices.isEmpty()) {
             Box(Modifier.fillMaxWidth().heightIn(min = 56.dp), contentAlignment = Alignment.Center) {
-                BasicText("No icon matches “${query.trim()}”", style = PennyTheme.type.s12.copy(color = PennyTheme.colors.mutedDim))
+                BasicText(stringResource(R.string.ui_no_icon_match, query.trim()), style = PennyTheme.type.s12.copy(color = PennyTheme.colors.mutedDim))
             }
         } else {
             LazyVerticalGrid(

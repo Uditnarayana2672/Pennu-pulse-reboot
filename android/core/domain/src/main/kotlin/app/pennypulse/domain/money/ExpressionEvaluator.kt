@@ -138,7 +138,7 @@ object Keypad {
                 }
             key.all { it in '0'..'9' } -> {
                 val dot = lastTerm.indexOf('.')
-                if (dot >= 0 && lastTerm.length - dot - 1 >= 2) return reject(ExpressionError.TooManyDecimals)
+                if (dot >= 0 && lastTerm.length - dot - 1 + key.length > 2) return reject(ExpressionError.TooManyDecimals)
                 accept(expression + key)
             }
             else -> reject(ExpressionError.MalformedNumber)

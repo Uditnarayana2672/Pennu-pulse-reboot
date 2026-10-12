@@ -6,4 +6,11 @@
     <string name="budget_created_sub">Log one expense now</string>
     <string name="lock_on_title">App lock is on</string>
     <string name="lock_on_sub">You\'ll be asked for your PIN when the app opens</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_records">Records</string>
+    <string name="tab_budget">Budget</string>
+    <string name="tab_analysis">Analysis</string>
+    <string name="tab_add">Add</string>
+    <string name="analysis_locked">Arrives in Phase 2, once there are a few months of data.</string>
+    <string name="streak_channel">Streak</string>
 </resources>

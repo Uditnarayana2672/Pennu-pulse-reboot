@@ -6,3 +6,9 @@ local.properties
 .idea/
 *.iml
 .DS_Store
+
+.kotlin/
+*.jks
+*.keystore
+
+signing.properties

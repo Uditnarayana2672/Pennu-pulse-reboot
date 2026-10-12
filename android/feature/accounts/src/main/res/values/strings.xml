@@ -1,0 +1,33 @@
+<resources>
+    <string name="accounts_title">Accounts</string>
+    <string name="new_action">New</string>
+    <string name="across_accounts">Across all accounts</string>
+    <string name="account_count">%1$d accounts · your own estimates, never synced</string>
+    <string name="transaction_count">%1$d transactions logged here</string>
+    <string name="nothing_logged">Nothing logged here yet</string>
+    <string name="accounts_footer">Balances are yours to maintain — nothing here connects to a bank. Logging an expense moves the account you paid from; your budget limits are untouched by which account you used.</string>
+    <string name="empty_accounts">No accounts yet</string>
+    <string name="add_account">Add an account</string>
+    <string name="archived">Archived</string>
+    <string name="new_account">New account</string>
+    <string name="edit_account">Edit account</string>
+    <string name="name_label">Name</string>
+    <string name="name_placeholder">e.g. HDFC savings</string>
+    <string name="balance_label">Current balance</string>
+    <string name="opening_balance">Opening balance</string>
+    <string name="zero">0</string>
+    <string name="type_label">Type</string>
+    <string name="cash">Cash</string>
+    <string name="bank">Bank</string>
+    <string name="wallet">Wallet</string>
+    <string name="icon_label">Icon</string>
+    <string name="save_account">Save account</string>
+    <string name="saving">Saving…</string>
+    <string name="archive_action">Archive</string>
+    <string name="restore_action">Restore</string>
+    <string name="delete_action">Delete account</string>
+    <string name="name_required">Enter an account name.</string>
+    <string name="balance_invalid">Enter a balance with at most two decimal places within the supported range.</string>
+    <string name="action_failed">Could not update this account. Please try again.</string>
+    <string name="debit_warning">A debit card uses a bank account. Choose Bank for the account it draws from.</string>
+</resources>

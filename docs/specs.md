@@ -103,7 +103,7 @@ Rent and EMI seed at flexibility 1 deliberately, so safe-to-spend treats them as
 | ID | Requirement |
 |---|---|
 | S-SE-1 | **Profile**: name, monthly income baseline, salary date, timezone (display only), currency (INR, fixed) |
-| S-SE-2 | **Salary date change**: 1–28 picker. Copy: "Closed months are never re-dated; the current one stretches to meet the new date." Implemented as one transaction that stretches the open period and starts the next on the new date, asserting no overlap before commit (C-09) |
+| S-SE-2 | **Salary date change**: 1–28 picker. Copy: "Closed months are never re-dated; the current one stretches to meet the new date." Implemented as one transaction that stretches the open period without shortening its original date range and starts the next on the new date, asserting no overlap before commit (C-09) |
 | S-SE-3 | **The one daily nudge**: reminder time, implementation-intention text, and **quiet hours** (`profile.quiet_hours_start_local` / `_end_local`, which the deployed schema already carries — D-17). Copy: "Exactly one notification a day, across the whole product. Later features share this slot rather than adding one" |
 | S-SE-4 | **Appearance**: `profile.theme` is `system \| light \| dark` — three values, defaulting to `system`. Light ships in 1.1; the setting is stored now and the token layer makes it a swap, not a rewrite |
 | S-SE-5 | Shortcuts to Categories and Accounts; **Replay onboarding** (with the S-ON-9 guard) |
