@@ -347,6 +347,16 @@ GOAL: the user owns their data — profile, accounts, export, backup, restore, d
 Requirements: S-SE-1..10, S-AC-1..9, S-BK-1..8. Edge cases: C-09, C-27, C-28, C-31.
 
 PHASE 0 — research (parallel, read-only, then stop)
+## Prompt 3 — Settings, Accounts, Drive backup
+
+```
+Read docs/progress.md, then docs/specs.md §4, §5 and §10, and docs/architecture.md A1, D5, Part G.
+Plan mode first.
+
+GOAL: the user owns their data — profile, accounts, export, backup, restore, delete.
+Requirements: S-SE-1..10, S-AC-1..9, S-BK-1..8. Edge cases: C-09, C-27, C-28, C-31.
+
+PHASE 0 — research (parallel, read-only, then stop)
   - comp-reader on the settings screen, accounts screen, account form sheet, salary-date sheet
     and delete-everything sheet.
   - schema-auditor specifically on ADR-01: confirm my balance_anchor design can produce the

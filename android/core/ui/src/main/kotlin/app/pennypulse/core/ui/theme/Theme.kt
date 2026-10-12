@@ -86,6 +86,7 @@ data class PennyRadii(
 
 @Immutable
 data class PennySpacing(
+    val s1: Dp = 1.dp,
     val s2: Dp = 2.dp,
     val s3: Dp = 3.dp,
     val s4: Dp = 4.dp,

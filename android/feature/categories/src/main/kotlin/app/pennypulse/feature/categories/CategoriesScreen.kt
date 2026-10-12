@@ -19,6 +19,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -82,7 +85,21 @@ class CategoriesActions(
 
 /** Stateful entry. [onCreated] hands a newly created category back to a caller such as the + page (S-CA-4). */
 @Composable
-fun CategoriesRoute(onBack: () -> Unit, onCreated: (String) -> Unit = {}, viewModel: CategoriesViewModel = hiltViewModel()) {
+fun CategoriesRoute(
+    onBack: () -> Unit,
+    onCreated: (String) -> Unit = {},
+    startNew: CategoryKind? = null,
+    viewModel: CategoriesViewModel = hiltViewModel(),
+) {
+    // "Add a new category" from the + page or Budgets opens the form straight away, once (not again after process death).
+    var startHandled by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(startNew) {
+        if (startNew != null && !startHandled) {
+            startHandled = true
+            viewModel.selectKind(startNew)
+            viewModel.openNew()
+        }
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val toast = LocalToast.current
     val res = LocalContext.current.resources

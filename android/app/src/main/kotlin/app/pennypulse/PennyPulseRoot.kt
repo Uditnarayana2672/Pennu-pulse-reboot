@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -43,8 +44,12 @@ import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
+import app.pennypulse.domain.budget.AddMode
+import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.onboarding.DataCounts
 import app.pennypulse.feature.accounts.AccountsRoute
+import app.pennypulse.feature.add.AddRoute
+import app.pennypulse.feature.budget.BudgetRoute
 import app.pennypulse.feature.categories.CategoriesRoute
 import app.pennypulse.feature.onboarding.OnboardingRoute
 import app.pennypulse.feature.onboarding.ReplayGuardSheet
@@ -54,6 +59,9 @@ import app.pennypulse.feature.onboarding.lock.LockScreen
 import app.pennypulse.feature.onboarding.lock.SetPinScreen
 import app.pennypulse.feature.settings.RestoreRoute
 import app.pennypulse.feature.settings.SettingsRoute
+
+private const val NEW_CATEGORY = "new_category_id"
+private const val NEW_ACCOUNT = "new_account_id"
 
 private data class Tab(val route: String, val label: String, val glyph: String)
 
@@ -116,8 +124,30 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
                         onExit = { nav.popBackStack() },
                     )
                 }
-                shellRoutes.forEach { r -> composable(r) { ShellPlaceholder(r, nav) } }
-                composable(Routes.ADD) { ShellPlaceholder(Routes.ADD, nav) }
+                shellRoutes.filter { it != Routes.BUDGET }.forEach { r -> composable(r) { ShellPlaceholder(r, nav) } }
+                composable(Routes.BUDGET) { entry -> BudgetEntry(nav, entry) }
+                composable(Routes.ADD) { entry -> AddEntry(nav, entry) }
+                composable(Routes.CATEGORIES_NEW) { entry ->
+                    val kind = if (entry.arguments?.getString("kind") == "income") CategoryKind.INCOME else CategoryKind.EXPENSE
+                    CategoriesRoute(
+                        onBack = { nav.popBackStack() },
+                        onCreated = { id ->
+                            nav.previousBackStackEntry?.savedStateHandle?.set(NEW_CATEGORY, id)
+                            nav.popBackStack()
+                        },
+                        startNew = kind,
+                    )
+                }
+                composable(Routes.ACCOUNTS_NEW) {
+                    AccountsRoute(
+                        onBack = { nav.popBackStack() },
+                        onCreated = { id ->
+                            nav.previousBackStackEntry?.savedStateHandle?.set(NEW_ACCOUNT, id)
+                            nav.popBackStack()
+                        },
+                        startNew = true,
+                    )
+                }
                 composable(Routes.SETTINGS) {
                     SettingsRoute(
                         onBack = { nav.popBackStack() },
@@ -166,9 +196,8 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
                 }
             }
         }
-        if (route in shellRoutes ||
-            route == Routes.ADD
-        ) {
+        // The comp hides the bottom bar on the + page (its `showNav` list excludes 'add').
+        if (route in shellRoutes) {
             BottomBar(route) { target ->
                 nav.navigate(target) {
                     launchSingleTop = true
@@ -177,6 +206,44 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
             }
         }
     }
+}
+
+/** "New category" hands the created id back through this entry's saved state (S-BU-14). */
+@Composable
+private fun BudgetEntry(nav: NavHostController, entry: NavBackStackEntry) {
+    val handle = entry.savedStateHandle
+    val created by handle.getStateFlow<String?>(NEW_CATEGORY, null).collectAsStateWithLifecycle()
+    BudgetRoute(
+        newCategoryId = created,
+        onNewCategory = { nav.navigate("categories/new/expense") },
+        onNewCategoryHandled = { handle[NEW_CATEGORY] = null },
+    )
+}
+
+/** The + page: a category or account created from its pickers comes back the same way (S-AD-4, S-AC-7). */
+@Composable
+private fun AddEntry(nav: NavHostController, entry: NavBackStackEntry) {
+    val handle = entry.savedStateHandle
+    val category by handle.getStateFlow<String?>(NEW_CATEGORY, null).collectAsStateWithLifecycle()
+    val account by handle.getStateFlow<String?>(NEW_ACCOUNT, null).collectAsStateWithLifecycle()
+    val home = {
+        nav.navigate(Routes.HOME) {
+            launchSingleTop = true
+            popUpTo(Routes.HOME)
+        }
+    }
+    AddRoute(
+        onClose = { home() },
+        onSaved = { home() },
+        onNewCategory = { mode -> nav.navigate("categories/new/${if (mode == AddMode.INCOME) "income" else "expense"}") },
+        onNewAccount = { nav.navigate(Routes.ACCOUNTS_NEW) },
+        newCategoryId = category,
+        newAccountId = account,
+        onHandoverConsumed = {
+            handle[NEW_CATEGORY] = null
+            handle[NEW_ACCOUNT] = null
+        },
+    )
 }
 
 /** Temporary scaffolding so Categories and App lock are reachable until Home's menu (P5) and Settings (P3) exist. */

@@ -47,6 +47,8 @@ object Routes {
     const val ANALYSIS = "analysis"
     const val ADD = "add"
     const val CATEGORIES = "categories"
+    const val CATEGORIES_NEW = "categories/new/{kind}"
+    const val ACCOUNTS_NEW = "accounts/new"
     const val LOCK_SETTINGS = "lock-settings"
     const val SETTINGS = "settings"
     const val ACCOUNTS = "accounts"

@@ -6,8 +6,6 @@ import app.pennypulse.core.data.accounts.AccountWithBalance
 import app.pennypulse.core.database.entity.AccountEntity
 import app.pennypulse.core.ui.preview.DevIcons
 import app.pennypulse.core.ui.preview.PhoneFrame
-import app.pennypulse.domain.repo.IconChoice
-import app.pennypulse.domain.repo.IconRenderer
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -34,12 +32,7 @@ class AccountsScreenshotTest {
             updatedAt = "2026-08-11T00:00:00Z",
         )
 
-    // Account glyph fixtures missing from the shared preview catalog; live icons still come from Room.
-    private val catalog = DevIcons.choices + listOf(
-        IconChoice("tabler:building-bank", "tabler", IconRenderer.GlyphFont, "ti ti-building-bank", "Bank"),
-        IconChoice("tabler:cash", "tabler", IconRenderer.GlyphFont, "ti ti-cash", "Cash"),
-        IconChoice("tabler:device-mobile", "tabler", IconRenderer.GlyphFont, "ti ti-device-mobile", "Wallet"),
-    )
+    private val catalog = DevIcons.choices
 
     // Comp fixture only: production accounts are never seeded.
     private val state = AccountsUiState(

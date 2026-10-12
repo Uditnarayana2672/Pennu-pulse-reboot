@@ -1,0 +1,158 @@
+package app.pennypulse.feature.budget
+
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import app.pennypulse.core.ui.preview.PhoneFrame
+import app.pennypulse.domain.model.Bucket
+import app.pennypulse.domain.model.BucketPercentages
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w390dp-h844dp-xhdpi")
+class BudgetUiTest {
+    @get:Rule val rule = createComposeRule()
+
+    @Test fun headerShowsTheSeedFiguresAndTheCarryNote() {
+        rule.setContent { PhoneFrame { BudgetContent(BudgetUiState(board = BudgetFixtures.board()), BudgetActions()) } }
+        rule.onNodeWithText("₹26,250").assertExists()
+        rule.onNodeWithText("₹21,000").assertExists()
+        rule.onNodeWithText("₹5,250").assertExists()
+        rule.onNodeWithText("₹17,823 spent of ₹21,000 · pace 45.2%").assertExists()
+        rule.onNodeWithText("Limits carried from the previous period").assertExists()
+        rule.onNodeWithText("28 Jul – 27 Aug").assertExists()
+    }
+
+    @Test fun aFirstPeriodSaysNothingWasCarriedIn() {
+        rule.setContent { PhoneFrame { BudgetContent(BudgetUiState(board = BudgetFixtures.board(carried = false)), BudgetActions()) } }
+        rule.onNodeWithText("First period — nothing carried in").assertExists()
+    }
+
+    @Test fun overAllocationIsLabelledAndNeverShownAsANegativeNumber() {
+        rule.setContent {
+            PhoneFrame { BudgetContent(BudgetUiState(board = BudgetFixtures.board(income = 1_500_000L)), BudgetActions()) }
+        }
+        rule.onNodeWithText("OVER-ALLOCATED").assertExists()
+        rule.onNodeWithText("₹6,000").assertExists() // |15,000 - 21,000|
+    }
+
+    @Test fun rowsShowStatusTheOverageInRupeesAndSortCommittedFirst() {
+        rule.setContent { PhoneFrame { BudgetContent(BudgetUiState(board = BudgetFixtures.board()), BudgetActions()) } }
+        rule.onNodeWithText("BREACHED").assertExists()
+        rule.onNodeWithText("₹333 over").assertExists()
+        rule.onNodeWithText("NEEDS · committed").assertExists()
+    }
+
+    @Test fun tappingARowOpensItsLimit() {
+        var opened: String? = null
+        val board = BudgetFixtures.board()
+        rule.setContent { PhoneFrame { BudgetContent(BudgetUiState(board = board), BudgetActions(onOpenLimit = { opened = it })) } }
+        rule.onNodeWithText("Food").performScrollTo().performClick()
+        assertEquals(board.model.rows.first { it.limit.name == "Food" }.limit.categoryId, opened)
+    }
+
+    @Test fun aClosedPeriodIsReadOnly() {
+        var opened = false
+        var income = false
+        rule.setContent {
+            PhoneFrame {
+                BudgetContent(
+                    BudgetUiState(board = BudgetFixtures.board(closed = true)),
+                    BudgetActions(onOpenLimit = { opened = true }, onOpenIncome = {
+                        income =
+                            true
+                    }),
+                )
+            }
+        }
+        rule.onNodeWithText("This period has closed. Its figures are read-only.").assertExists()
+        rule.onNodeWithText("Food").performScrollTo().performClick()
+        rule.onNodeWithText("₹26,250").performClick()
+        assertTrue(!opened && !income)
+        rule.onAllNodesWithText("Edit").assertCountEquals(0)
+    }
+
+    @Test fun nextIsDisabledOnThePeriodBeyondTheCurrentOne() {
+        rule.setContent { PhoneFrame { BudgetContent(BudgetUiState(board = BudgetFixtures.board(closed = true).copy(hasNext = false)), BudgetActions()) } }
+        rule.onNodeWithContentDescription("Next period").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Previous period").assertIsEnabled()
+    }
+
+    @Test fun theBudgetPageOffersNewCategoryAndEmptyStateGuidance() {
+        var added = false
+        rule.setContent {
+            PhoneFrame {
+                BudgetContent(BudgetUiState(board = BudgetFixtures.board(withLimits = false, carried = false)), BudgetActions(onNewCategory = { added = true }))
+            }
+        }
+        rule.onNodeWithText("No limits in this period yet").assertExists()
+        rule.onAllNodesWithText("Nothing spent, no limit").assertCountEquals(9)
+        rule.onNodeWithText("₹2,530 spent with no limit").assertExists()
+        rule.onNodeWithText("New category").performScrollTo().performClick()
+        assertTrue(added)
+    }
+
+    @Test fun limitSheetShowsFlexNotesAndRemoveOnlyWhenALimitExists() {
+        rule.setContent {
+            PhoneFrame { BudgetContent(BudgetUiState(board = BudgetFixtures.board(), limit = BudgetFixtures.limitForm(flexibility = 1)), BudgetActions()) }
+        }
+        rule.onNodeWithText("Committed — excluded from safe-to-spend").assertExists()
+        rule.onNodeWithContentDescription("Remove limit").assertExists()
+        rule.onNodeWithText("Applies to this period only. The category keeps flexibility 4.").assertExists()
+    }
+
+    @Test fun aNewLimitHasNoRemoveButton() {
+        rule.setContent {
+            PhoneFrame { BudgetContent(BudgetUiState(board = BudgetFixtures.board(), limit = BudgetFixtures.limitForm(exists = false)), BudgetActions()) }
+        }
+        rule.onAllNodesWithText("Save limit").assertCountEquals(1)
+        rule.onAllNodes(hasContentDescription("Remove limit")).assertCountEquals(0)
+    }
+
+    @Test fun incomeSheetBlocksSaveUntilTheFourTotalOneHundred() {
+        rule.setContent {
+            PhoneFrame {
+                BudgetContent(BudgetUiState(board = BudgetFixtures.board(), income = IncomeForm("26250", BucketPercentages(50, 30, 15, 0))), BudgetActions())
+            }
+        }
+        rule.onNodeWithText("BUCKET_PERCENTAGES_INVALID — the four must total exactly 100.").assertExists()
+        rule.onNodeWithText("95% of income allocated across buckets").assertExists()
+        rule.onNodeWithText("Save budget").assertIsNotEnabled()
+    }
+
+    @Test fun incomeSheetStepsAFiveEachTap() {
+        val bumps = mutableListOf<Pair<Bucket, Int>>()
+        rule.setContent {
+            PhoneFrame {
+                BudgetContent(
+                    BudgetUiState(board = BudgetFixtures.board(), income = IncomeForm("26250", BucketPercentages(50, 30, 20, 0))),
+                    BudgetActions(onBump = { b, n -> bumps += b to n }),
+                )
+            }
+        }
+        rule.onNodeWithContentDescription("Increase WANTS").performClick()
+        rule.onNodeWithContentDescription("Decrease NEEDS").performClick()
+        assertEquals(listOf(Bucket.WANTS to 1, Bucket.NEEDS to -1), bumps)
+        rule.onNodeWithText("Save budget").assertIsEnabled()
+    }
+
+    @Test fun bucketsExpandToTargetsAllocationsAndNotes() {
+        rule.setContent { PhoneFrame { BudgetContent(BudgetUiState(board = BudgetFixtures.board()), BudgetActions()) } }
+        rule.onNodeWithText("50 · 30 · 20 · 0").assertExists()
+        rule.onNodeWithText("Buckets").performClick()
+        rule.onNodeWithText("Nothing allocated yet").assertExists() // FUTURE has a target and no limits
+    }
+}

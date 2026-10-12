@@ -114,6 +114,12 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
                 return@serializedTransaction CategoryOutcome.Rejected(it)
             }
         }
+        // ADR-02: a limit's flexibility and bucket come from its category unless frozen. Freeze every closed period first,
+        // so this edit changes the current and future periods only.
+        val newFlexibility = if (isExpense) (edit.flexibility ?: current.flexibility) else null
+        if (isExpense && (newFlexibility != current.flexibility || newBucket?.name != current.defaultBucket)) {
+            ClosedPeriodFreezer.freeze(db, current, today, now)
+        }
         val renamed = NameNormalizer.normalize(edit.name) != current.nameNormalized
         val updated = current.copy(
             name = edit.name.trim(),

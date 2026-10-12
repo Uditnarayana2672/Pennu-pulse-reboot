@@ -17,8 +17,8 @@
 |---|---|---|---|---|
 | P1 | Foundation: modules, theme, Room, domain rules, CI | ✅ done and verified (emulator, not yet a physical phone) | Pixel-class AVD, API 37: empty shell launches, bottom bar renders | 2026-10-12 |
 | P2 | Onboarding, app lock, Categories, icon picker | ✅ done and verified (emulator; a debug build also went onto the connected phone, onboarding step 2 only) | AVD API 37: onboarding → budget → categories → archive; lock on cold start / wrong PIN / unlock / re-lock on return | 2026-10-12 |
-| P3 | Settings, Accounts, Drive backup | 🟡 implemented; local verification passed; live OAuth setup pending | API 37 emulator: create account ₹1,234.56, correct to ₹1,200.50 | 2026-10-12 |
-| P4 | Budgets, + page | ⬜ not started | — | — |
+| P3 | Settings, Accounts, Drive backup | 🟡 implemented; reviewed in session 4 (fixes below); live OAuth setup pending | API 37 emulator: create account ₹1,234.56, correct to ₹1,200.50 | 2026-10-12 |
+| P4 | Budgets, + page | ✅ implemented and verified (emulator): budget page renders the seed scenario; ₹260 Groceries saved from the + page with toast “₹3,040 left this month · streak 1”; inline “Add an account” returns with the account selected. Not yet on a physical phone | AVD API 37 | 2026-10-12 |
 | P5 | Records, Home, hardening | ⬜ not started | — | — |
 
 Legend: ⬜ not started · 🟡 in progress · 🟠 blocked · ✅ done and verified
@@ -36,8 +36,8 @@ Tick an ID only when a test or a screenshot proves it. Source: `specs.md`.
 | Categories | S-CA-1 … S-CA-13 | 12 / 13 | Done: -1/-2/-3 (`CategoriesUiTest`, `CategoryOrderingTest`), -5/-6/-7 (`CategoriesViewModelTest`, `CategoryRepositoryTest`), -8, -9 (`CategoryRepositoryTest.mergeSums…`), -10, -11, -12/12b/12c (`IconCatalogRepositoryTest`, colour stored from `colour_swatch`), -13 (`CategoriesUiTest.whenEveryCategoryIsArchived…`). Partial: S-CA-4 (create works from this page; the + page picker and Budgets entry points are P4) |
 | Settings | S-SE-1 … S-SE-10 | 9 / 10 locally | Profile/reminder/quiet-hours/theme, salary transaction, shortcuts/replay/lock, JSON/CSV, typed deletion, dropped flags/sign-out proved by repository/UI tests and goldens. S-SE-7 implemented; live Google authorization/upload pending |
 | Accounts | S-AC-1 … S-AC-9 | 8 / 9 | AccountRules/AccountBalanceCalculator/AccountRepository tests and AccountsUi/ViewModel tests; immutable opening/correction anchors, derived signed balances, deletion guard, archive/restore. S-AC-7 callback ready; actual + picker belongs to P4 |
-| Budgets | S-BU-1 … S-BU-15 | 1 / 15 | Done: S-BU-13 (validator + `BudgetLimitDao` test). Rule layer ready: S-BU-1 cap, S-BU-6/7 (`PaceAndLimitMathTest`, `SeedScenarioGoldenTest`), S-BU-9/10 columns exist |
-| + page | S-AD-1 … S-AD-15 | 1 / 15 | Done: S-AD-9b (every txn CHECK fires at the DAO, `TxnConstraintTests`). Rule layer ready: S-AD-2 keypad (`KeypadTest`), S-AD-12 period resolution, S-AD-9 transfer pair insert |
+| Budgets | S-BU-1 … S-BU-15 | 13 / 15 | Done: -1 (`BudgetRepositoryTest.forwardNavigationCreatesAtMostOneBeyondTheCurrentOne`, `BudgetUiTest.nextIsDisabledOnThePeriodBeyondTheCurrentOne`), -2 (`BudgetUiTest.headerShowsTheSeedFiguresAndTheCarryNote`, `overAllocationIsLabelled…`), -3 (`BudgetRepositoryTest.theIncomeSplitMustTotal…`, `BudgetUiTest.incomeSheet…`), -4 (`BudgetBoardTests`, `BudgetUiTest.bucketsExpand…`; designed, the comp never draws it, §6 #28), -5/-6/-7 (`BudgetBoardTests`, `BudgetUiTest.rowsShowStatus…`, golden `budget`), -8 (`BudgetUiTest.limitSheet…`, goldens `sheet-limit*`), -9 (`BudgetRepositoryTest.theFlexibilityControlWritesTheOverride…`, `editingTheCurrentLimitLeavesEveryClosedPeriodByteIdentical`, `editingACategoryFlexibilityAndBucketDoesNotRescoreClosedPeriods`), -10 (`aCappedRolloverIsNeverFlattened…`), -11 (`carryLeftovers…`, `anOverspentCarryLimit…`, `aProvisionalCarry…`), -12 (`BudgetUiTest.theBudgetPageOffers…`), -13 (`BudgetLimitDao` + `aLimitCannotBeSetOnAnIncomeCategory`). Partial: -14 (entry point, Categories `startNew` and the id hand-back are wired and compile; the full round trip was not run on the emulator), -15 (the columns exist and `free = effective` holds; no separate `committed`/`free` fields in the board model) |
+| + page | S-AD-1 … S-AD-15 | 15 / 15 | -1/-3/-13 (`AddUiTest`, goldens `add*`), -2 (`KeypadTest`, `KeypadDoubleZeroTests`, `AddUiTest.theKeypadSendsEveryKey`), -4 (`EntryGridTests`, `AddUiTest.tappingATile…`, `categoryPickerLists…`), -5 (`AddUiTest.accountSheet…`, emulator inline “Add an account”), -6/-7/-8/-9c (`AddUiTest.detailsReveal…`, `AddViewModelTest.whyChipsAppear…`, `TransactionRepositoryTest.theLocalOnlyEntryTelemetry…`), -9 (`TransactionRepositoryTest.aTransferWritesTwoLinkedExcludedRows…`), -9b (`TxnConstraintTests`), -9d (same telemetry test), -10 (`TransactionRepositoryTest`; the failed-save test proves the rollback), -11 (`savingTheSameUuidTwice…`, `twoConcurrentSaves…`), -12 (`aDatePastEveryPeriodMaterialises…`, `movingADateAcrossAPeriodBoundary…`), -14 (`AddUiTest.toastText…`, emulator), -15 (`AddViewModelTest.theFormSurvivesProcessDeath`) |
 | Records | S-RE-1 … S-RE-11 | 0 / 11 | |
 | Home | S-HO-1 … S-HO-14 | 0 / 14 | Rule layer ready: S-HO-3/4/7/8 (golden on 2026-08-11: ₹209, baseline ₹487, ₹4,719 behind, forecast ₹36,834), S-HO-9/10/11 (`StreakCalculatorTest`) |
 | Backup | S-BK-1 … S-BK-8 | 🟡 local pipeline verified | BackupCryptoTest, SnapshotArchiveTest, BackupCoordinatorTest prove real-file round-trip, corrupt snapshot refusal, schema refusal, manifest/hash checks and verify-before-rename. AuthorizationClient + REST + daily worker + Welcome restore wired; real Drive/second-phone verification awaits Cloud setup |
@@ -57,15 +57,15 @@ Every case in `architecture.md` Part C needs a named, passing test. Record the t
 | C-04 | Bucket allocation rounding | `BucketAllocatorTest.allocatedTotalEqualsEveryBucketTargetExactlyWhenSharesDoNotDivideEvenly` + `awkwardIncomeStillSumsToTheTargetWithNoLostOrInventedPaise` | ✅ |
 | C-05 | Bucket with no categories | `BucketAllocatorTest.aBucketWithNoCategoriesLeavesItsWholeTargetUnallocatedAndIsNotRedistributed` | ✅ |
 | C-06 | Effective limit of zero | `PaceAndLimitMathTest.effectiveLimitOfZeroHasNullSpentPctAndNoLimitStatus` | ✅ |
-| C-07 | Date edit moves periods | | ⬜ |
-| C-08 | Date edit into an unmaterialised past period | `PeriodPlannerTest.dateBeforeEveryPeriodMaterialisesBackwardsWithNoLimitsCarried` (planner only; the transactional use case is P4) | 🟡 rule layer |
+| C-07 | Date edit moves periods | `TransactionRepositoryTest.movingADateAcrossAPeriodBoundaryMovesTheSpendAndKeepsTheTotalsReconciled` + `movingATransferMovesBothLegs` (the use case is `TransactionRepository.changeDate`; the Records sheet that calls it is P5) | ✅ |
+| C-08 | Date edit into an unmaterialised past period | `TransactionRepositoryTest.aDatePastEveryPeriodMaterialisesTheOlderPeriodWithNoLimits` + `aFailedSaveAfterMaterialisingLeavesNoPeriodBehind` | ✅ |
 | C-09 | Salary-date change stretches the open period | `PeriodPlannerTest.salaryChangeStretchesTheOpenPeriodAndStartsTheNextOnTheNewDay` + `overlapIsAssertedBeforeCommit` + `salaryChangeThatWouldOverlapALaterPeriodIsRefused` | ✅ |
 | C-10 | Salary date 29–31 restricted; recurring allows 1–31 | `PeriodPlannerTest.salaryDayAbove28IsRejectedButRecurringAllowsUpTo31` | ✅ |
 | C-11 | Midnight boundary, occurred vs created | `TransactionDatesTest.createdOnLocalIsTheClockDayEvenWhenTheUserChoseYesterday` | ✅ |
 | C-12 | Time-zone change / DST | `TransactionDatesTest.sameInstantGivesDifferentLocalDatesInDifferentZonesSoTheDateMustBeFrozenAtWriteTime` + `periodLengthIsCountedInLocalDatesSoDaylightSavingDoesNotChangeIt` | ✅ |
 | C-13 | Streak rollover with no server; app unopened for days | `StreakCalculatorTest.appUnopenedForElevenDaysWalksEveryMissedDayInOrderConsumingFreezesThenBreaking` | ✅ |
 | C-14 | Clock moved backwards | `StreakCalculatorTest.clockMovedBackwardsIsIgnoredAndWritesNothing` + `transactionsCreatedInTheFutureNeverEarnADay` | ✅ |
-| C-15 | Forward period navigation cap | `PeriodPlannerTest.forwardNavigationIsAllowedFromTheCurrentPeriodOnly` + `tappingForwardTwentyTimesCreatesAtMostOnePeriodBeyondToday` | ✅ |
+| C-15 | Forward period navigation cap | `BudgetRepositoryTest.forwardNavigationCreatesAtMostOnePeriodBeyondTheCurrentOne` (20 taps, one period) + the domain test | ✅ |
 | C-16 | Name normalisation for duplicates | `CategoryRulesTest.duplicateDifferingOnlyByCaseAndSpacesIsAHardBlock`, `CategoryRepositoryTest.createRefusesAnExactDuplicateIgnoringCaseAndSpaces` | ✅ |
 | C-17 | Name collides with an archived category | `CategoryRepositoryTest.anArchivedNameCanBeReusedWithAWarningAndRestoringThenCollides` | ✅ |
 | C-18 | Merge sums limits in the same period | `CategoryMergePlannerTest.whereBothHoldALimitInTheSamePeriodTheyAreSummedIntoTheTarget`, `CategoryRepositoryTest.mergeSumsLimitsHeldInTheSamePeriodAndMovesTransactions` | ✅ |
@@ -74,13 +74,13 @@ Every case in `architecture.md` Part C needs a named, passing test. Record the t
 | C-21 | Bucket change without rewriting the past | `CategoryRepositoryTest.changingTheBucketWithRewriteOffLeavesEveryExistingTransactionOnItsStoredBucket` | ✅ |
 | C-22 | Bucket to EXCLUDED with a live limit | `CategoryRepositoryTest.changingTheBucketToExcludedWhileALiveLimitExistsIsBlocked` | ✅ |
 | C-23 | Last category of a kind archived | `CategoriesUiTest.whenEveryCategoryIsArchivedTheEmptyStateOffersAddACategory`, `CategoriesViewModelTest.archivingTheLastActiveCategoryOfAKindProducesTheEmptyState` | ✅ |
-| C-24 | Transfer delete removes both legs; duplicate blocked | | ⬜ |
-| C-25 | Transfer amount edit | | ⬜ |
-| C-26 | Transfer from == to | | ⬜ |
+| C-24 | Transfer delete removes both legs; duplicate blocked | Transfer legs exist and move together (`movingATransferMovesBothLegs`); deleting a transfer and the duplicate block are Records (P5) | 🟡 |
+| C-25 | Transfer amount edit | Transfer amount edit is Records (P5) | ⬜ |
+| C-26 | Transfer from == to | `TransactionRepositoryTest.aTransferFromAnAccountToItselfIsRefusedAndWritesNothing` + `AddViewModelTest.aTransferNeedsTwoDifferentAccounts` + `AddUiTest.twoEqualAccountsDisableTheTransfer` | ✅ |
 | C-27 | Deleting an account with transactions | `app.pennypulse.core.data.accounts.AccountRepositoryTest.deletionBlocksDeletedReferencesAndOtherwiseKeepsAnchor` | ✅ |
-| C-28 | Transaction with no account | `app.pennypulse.core.data.accounts.AccountRepositoryTest.cutoffUsesInstantsAndIgnoresNullAccountsAndDeletedMovements` | ✅ |
-| C-29 | Process death on the + page | | ⬜ |
-| C-30 | Double-tap save is idempotent | | ⬜ |
+| C-28 | Transaction with no account | `AccountRepositoryTest.cutoffUsesInstants…` + `TransactionRepositoryTest.anExpenseWithNoAccountIsValid` + `AddUiTest.accountSheetOffersNoAccount…` | ✅ |
+| C-29 | Process death on the + page | `AddViewModelTest.theFormSurvivesProcessDeath` (a fresh ViewModel on the same SavedStateHandle contents) | ✅ |
+| C-30 | Double-tap save is idempotent | `TransactionRepositoryTest.savingTheSameUuidTwice…` + `twoConcurrentSaves…` + `AddViewModelTest.aDoubleTapOnSaveWritesOneRow` + `aRestoredPageSavesUnderTheSameId…` | ✅ |
 | C-31 | Restoring a newer-schema backup | `app.pennypulse.core.backup.BackupCoordinatorTest.newerSchemaBackup_isRefusedAndLocalDataSurvives` | ✅ |
 
 ---
@@ -155,6 +155,19 @@ Anything a session discovered that the specs got wrong or left ambiguous. Each e
 | 24 | P3 | Salary-date changes could shorten the original open period when the new day was earlier. Planner now chooses the first occurrence after both today and the original end; missed periods materialize within the same transaction | **Closed** — assistant; S-SE-2 and D6 clarified, repository/domain regression tests |
 | 25 | P3 | Literal database-file replacement would invalidate the injected live Room singleton. Restore validates a staged Room database, then atomically replaces table contents under the shared writer gate | **Closed** — assistant; D5 clarified; real-file round-trip proves live Room remains usable |
 | 26 | P3 | User has no Google Cloud project or release key | Open — user setup required; [drive-setup.md](drive-setup.md), debug SHA-1 recorded; live upload/second-phone restore not yet verified |
+| 27 | P3 review | **Category edits re-scored closed periods (ADR-02 leak).** `limit.flexibility_override ?: category.flexibility` and the bucket (derived from the category, `budget_limit` has no bucket column) both followed a category edit into every closed period. Fixed: before such an edit `ClosedPeriodFreezer` copies the old flexibility into `flexibility_override` and the old bucket into `budget_limit.metadata.bucket` on every closed limit; the board reads the frozen values. Proved by `BudgetRepositoryTest.editingACategoryFlexibilityAndBucketDoesNotRescoreClosedPeriods`. `applyBucketToPast` still rewrites closed `txn.bucket` when the user opts in (documented, opt-in) | **Closed** — confirm the opt-in behaviour is acceptable |
+| 28 | P4 comp | The comp computes bucket rows but never draws them, and never draws the bucket-override chips (`showBucket`/`bucketChips` have no markup). S-BU-4 and S-AD-7 require both. Designed from tokens: a collapsed “Buckets” row under the summary card (expands to target / allocated / note per bucket) and a “Bucket” chip group in the Details panel | Open — design review |
+| 29 | P4 comp | `commitLimit` writes `flex` onto the category (rewrites closed periods), accepts 0, negative and NaN amounts, and has no validation text; `save` falls back to the last period; the comp resets nothing on close. None reproduced | **Closed** — specs §12 #3, #5 |
+| 30 | P4 | **Reference tile height.** The comp's CSS says the + page category tile is `height:58px` but the rendered reference tiles are 77dp tall. The reference wins (77dp) | Open — confirm |
+| 31 | P4 | Dates: the + page refuses a future date and a date more than two years before the first period (a typo of year would otherwise materialise dozens of periods). Spec says nothing | Open — confirm |
+| 32 | P4 | An account's derived balance counts transactions whose `occurred_at` is after the anchor (ADR-01). A back-dated expense logged after a balance correction therefore does not move that account: the correction already includes it. A past date is stored at local noon, today at the real time. Correct by the formula, surprising for a user who back-fills | Open — confirm the semantics |
+| 33 | P4 | `carried_in_minor` is computed at period creation (S-BU-11), but the salary-date change and +1 navigation create the next period while its predecessor is still collecting spend. Provisional figures are recomputed until the predecessor closes, then settled (`budget_period.metadata.carry_settled`). Salary-change copy had also inherited a settled flag; fixed | **Closed** — `aProvisionalCarryFollowsLaterSpend…`, `thePeriodStartedByASalaryChange…` |
+| 34 | P3 review | CSV export put raw cell text in the file; a value starting with `=`, `+`, `-` or `@` runs as a formula in Excel/Sheets. Now prefixed with `'` (numbers untouched). Exports are also deleted when the next one is made (plaintext financial data was left in the cache indefinitely) | **Closed** — `Prompt3ReviewFixesTest` |
+| 35 | P3 review | `00` on the keypad could push a number past two decimals (`5.5` + `00`). Now rejected | **Closed** — `KeypadDoubleZeroTests` |
+| 36 | P3 review | Not fixed, flagged: (a) “Delete all data” with “also delete the Drive backup” aborts when offline, leaving local data intact (safe, but the user cannot erase offline with that box ticked); (b) a database above 64 MiB can never be backed up (the whole file is held in memory and capped); (c) the restore preview compares only profile/transaction timestamps for “older than local data”; (d) restore does not carry the PIN or backup passphrase (by design) | Open |
+| 37 | P4 | 48dp touch targets (§6 #19) applied on the Budget and + pages with `requiredSize` so they overflow the comp's smaller rows instead of enlarging them; sheet Save buttons stay 48dp (comp 43dp) and the income steppers make the sheet ~60dp taller. Pixel check: Add within 2dp of the reference, Budget within ~3dp, limit sheet within ~3.5dp | Open — decision |
+| 38 | P4 | The account picker adds a “No account” row (C-28) the comp lacks, so the sheet is ~48dp taller than `sheet-acct.png` | Open — design review |
+| 39 | P4 | The Budget header omits the notification bell (as Categories, §6 #20) | Open — P5 |
 | 17 | P1 | D-11 `minSdk` assumed 26. Generated columns would need 31, so they were replaced by CHECK-guarded plain columns | Open — confirm 26 or raise it |
 
 ---
@@ -245,3 +258,19 @@ Surprises/spec corrections: §6 #24–26. Drive rename uses Google's documented 
 Pixel review: all five requested goldens reviewed by pixel-reviewer; main offsets corrected. Remaining visual polish: intention input surface, trailing salary/currency icons, reminder clock/12-hour formatting, summary/header text offsets (3–7dp), salary copy line pitch. Screenshot regression verification is not a claim of an exact comp match; 0.5dp border retained per design token.
 Next session: follow drive-setup.md, register certificates, run live backup + second-phone restore; implement P4 inline account selection.
 Commit: no commit created in this session.
+
+
+### Session 4 — 2026-10-12 — Review of Prompt 3, then Prompt 4
+Goal: check what Codex built for P3, then build Budgets and the + page.
+Review of P3 (read every file of accounts, salary change, backup, export): the pipeline is sound (checkpoint under the shared gate, AES-GCM with the header as AAD, verify-before-rename, staged restore validated before the logical replace). Defects and edge cases are §6 #27 (closed-period leak, fixed), #33 (stale carry after a salary change, fixed), #34 (CSV formula injection and stale plaintext exports, fixed), #35 (keypad), #36 (not fixed, flagged).
+Done (P4):
+- Research (parallel general agents acting as comp-reader x2, schema-auditor, inventory): the comp's gaps are §6 #28/#29; the audit found the ADR-02 leak.
+- Domain: `BudgetBoardBuilder` (header, bucket rows, sorted rows, not-budgeted), `Rollover`/`RolloverMode`, `IncomeSplit`, `AddRules` (save label, why/bucket rules, grid order, when-line, transfer after-balance).
+- Data: `PeriodService` (materialise per D6, carry limits, provisional carry), `BudgetRepository` (+1 navigation, board flow, limit seed, save/remove limit scoped to ONE period row, income split, closed-period refusal), `TransactionRepository` (idempotent single-transaction save, transfer pair, habit_log, streak, `changeDate`), `ClosedPeriodFreezer`.
+- UI: `:feature:budget` (page, limit sheet, income sheet), `:feature:add` (keypad, grid, picker, account sheet, details, transfer, toast); “New category” and inline “Add an account” hand the new id back through the nav back-stack entry.
+Verified on the emulator (never the user's phone): Budget page, Add page, save → toast → Home, inline account creation.
+Pixel review (tools/pixel.sh): `add` within 2dp, `add-transfer` within ~5dp, `budget` rows ~1dp short per card, `sheet-limit` ~3.5dp, `sheet-catpick` within ~6dp growing down the list; `sheet-acct` and `sheet-income` differ by design (§6 #37, #38).
+Tests added: ~120 (domain 28, data ~40, add VM 10, add UI 15, budget UI 13, goldens 15). `ktlintCheck detekt test assembleDebug` and `tools/check_tokens.sh` pass.
+Decisions taken (by the assistant, to confirm): §6 #27, #28, #30, #31, #32, #33.
+Next: Prompt 5 (Records, Home, hardening); then the user's Google Cloud setup (drive-setup.md) for live Drive backup and a second-phone restore.
+Commit: see git log.

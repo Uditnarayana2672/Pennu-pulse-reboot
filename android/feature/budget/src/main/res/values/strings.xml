@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="budget_title">Budget</string>
+    <string name="budget_prev_period">Previous period</string>
+    <string name="budget_next_period">Next period</string>
+    <string name="budget_expected_income">Expected income</string>
+    <string name="budget_allocated">Allocated</string>
+    <string name="budget_unallocated">Unallocated</string>
+    <string name="budget_over_allocated">Over-allocated</string>
+    <string name="budget_totals">%1$s spent of %2$s · pace %3$s%%</string>
+    <string name="budget_edit">Edit</string>
+    <string name="budget_buckets">Buckets</string>
+    <string name="budget_bucket_target">of %1$s</string>
+    <string name="budget_bucket_over">%1$s over target</string>
+    <string name="budget_bucket_nothing">Nothing allocated yet</string>
+    <string name="budget_bucket_spent">%1$s spent</string>
+    <string name="budget_categories">Budgeted categories</string>
+    <string name="budget_carried">Limits carried from the previous period</string>
+    <string name="budget_first_period">First period — nothing carried in</string>
+    <string name="budget_empty_title">No limits in this period yet</string>
+    <string name="budget_empty_body">Pick a category below to set its first limit.</string>
+    <string name="budget_committed">committed</string>
+    <string name="budget_flex">flex %1$d</string>
+    <string name="budget_spent_of">%1$s spent of %2$s</string>
+    <string name="budget_left">%1$s left</string>
+    <string name="budget_over">%1$s over</string>
+    <string name="budget_not_budgeted">Not budgeted this month</string>
+    <string name="budget_spent_no_limit">%1$s spent with no limit</string>
+    <string name="budget_nothing_no_limit">Nothing spent, no limit</string>
+    <string name="budget_set_limit">Set limit</string>
+    <string name="budget_new_category">New category</string>
+    <string name="budget_closed_banner">This period has closed. Its figures are read-only.</string>
+    <string name="budget_future_banner">An upcoming period. Limits you set here start when it begins.</string>
+
+    <string name="limit_bucket">%1$s bucket</string>
+    <string name="limit_for_period">Limit for this period</string>
+    <string name="limit_hint">0</string>
+    <string name="limit_leftovers">Leftovers</string>
+    <string name="limit_no_rollover">No rollover</string>
+    <string name="limit_carry">Carry leftovers</string>
+    <string name="limit_flexibility">Flexibility</string>
+    <string name="limit_flex_committed">Committed — excluded from safe-to-spend</string>
+    <string name="limit_flex_daily">Counts as day-to-day money</string>
+    <string name="limit_flex_override">Applies to this period only. The category keeps flexibility %1$d.</string>
+    <string name="limit_save">Save limit</string>
+    <string name="limit_remove">Remove limit</string>
+    <string name="limit_invalid">Enter a limit between ₹0 and ₹99,99,99,999</string>
+    <string name="limit_saved_title">Limit set · %1$s</string>
+    <string name="limit_saved_sub">%1$s for this period</string>
+    <string name="limit_removed_title">Limit removed</string>
+    <string name="limit_removed_sub">%1$s moved to Not budgeted</string>
+
+    <string name="income_title">Income &amp; bucket split</string>
+    <string name="income_sub">Applies to this period only. Your baseline income lives in Settings.</string>
+    <string name="income_expected">Expected income</string>
+    <string name="income_sum">%1$d%% of income allocated across buckets</string>
+    <string name="income_invalid">BUCKET_PERCENTAGES_INVALID — the four must total exactly 100.</string>
+    <string name="income_need_amount">Enter your expected income.</string>
+    <string name="income_save">Save budget</string>
+    <string name="income_saved_title">Budget updated</string>
+    <string name="income_saved_sub">This period only — your baseline is unchanged</string>
+    <string name="action_failed">That didn\'t save. Try again.</string>
+</resources>

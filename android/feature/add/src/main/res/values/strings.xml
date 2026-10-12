@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="add_close">Close</string>
+    <string name="add_tab_expense">Expense</string>
+    <string name="add_tab_income">Income</string>
+    <string name="add_tab_transfer">Transfer</string>
+    <string name="add_paid_from">Paid from</string>
+    <string name="add_into">Into</string>
+    <string name="add_pick_account">Pick an account</string>
+    <string name="add_others">Others</string>
+    <string name="add_from">From</string>
+    <string name="add_to">To</string>
+    <string name="add_swap">Swap accounts</string>
+    <string name="add_transfer_note">Doesn\'t count as spending</string>
+    <string name="add_details_collapsed">Add details — date, merchant, note</string>
+    <string name="add_details">Details</string>
+    <string name="add_merchant">Merchant</string>
+    <string name="add_note">Note (optional)</string>
+    <string name="add_date">Date</string>
+    <string name="add_bucket">Bucket</string>
+    <string name="add_why">Why this want</string>
+    <string name="add_instrument">Paid with</string>
+    <string name="add_key_delete">Delete</string>
+    <string name="add_key_minus">Minus</string>
+    <string name="add_key_plus">Plus</string>
+    <string name="add_key_equals">Equals</string>
+    <string name="add_amount_limit">That is the largest amount you can enter.</string>
+    <string name="add_error_save">That didn\'t save. Try again.</string>
+
+    <string name="catpick_title_expense">All categories</string>
+    <string name="catpick_title_income">All income categories</string>
+    <string name="catpick_blurb">The grid keeps the ones you actually use. Everything else lives here.</string>
+    <string name="catpick_meta_income">Income</string>
+    <string name="catpick_add">Add a new category</string>
+
+    <string name="acct_out_of">Move money out of</string>
+    <string name="acct_into">Move money into</string>
+    <string name="acct_arrived">Money arrived in</string>
+    <string name="acct_paid_from">Paid from</string>
+    <string name="acct_blurb_transfer">Balances are your own estimates — transfers move them without touching a single budget figure.</string>
+    <string name="acct_blurb_spend">Which account this actually left. Budget limits are unaffected — only this balance moves.</string>
+    <string name="acct_blurb_income">Which account this arrived in. Budget limits are unaffected — only this balance moves.</string>
+    <string name="acct_none">No account</string>
+    <string name="acct_add">Add an account</string>
+
+    <string name="saved_title">Saved · %1$s %2$s</string>
+    <string name="saved_income_title">Income saved · %1$s %2$s</string>
+    <string name="saved_streak">streak %1$d</string>
+    <string name="saved_left">%1$s left this month</string>
+    <string name="saved_over">%1$s over this month</string>
+    <string name="saved_no_limit">No limit on this category</string>
+    <string name="transferred_title">Transferred %1$s</string>
+    <string name="transferred_sub">%1$s → %2$s · not counted as spending</string>
+</resources>

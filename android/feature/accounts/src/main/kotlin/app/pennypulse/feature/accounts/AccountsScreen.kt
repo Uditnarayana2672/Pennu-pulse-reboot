@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -39,8 +40,15 @@ import app.pennypulse.domain.money.MoneyFormatter
 import java.math.BigInteger
 
 @Composable
-fun AccountsRoute(onBack: () -> Unit, onCreated: ((String) -> Unit)? = null) {
+fun AccountsRoute(onBack: () -> Unit, onCreated: ((String) -> Unit)? = null, startNew: Boolean = false) {
     val vm: AccountsViewModel = hiltViewModel()
+    var startHandled by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(startNew) {
+        if (startNew && !startHandled) {
+            startHandled = true
+            vm.openNew()
+        }
+    }
     val state by vm.state.collectAsStateWithLifecycle()
     val created by rememberUpdatedState(onCreated)
     LaunchedEffect(vm) { vm.createdEvents.collect { created?.invoke(it) } }

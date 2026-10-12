@@ -57,8 +57,23 @@ class DataExporter @Inject constructor(private val db: PennyDatabase, @Applicati
         file
     }
 
-    private fun exportFile(name: String): File = File(context.cacheDir, "exports").apply { mkdirs() }.resolve(name)
-    private fun csv(value: String) = "\"" + value.replace("\"", "\"\"") + "\""
+    /** Exports hold every financial row in plaintext, so each new export removes the previous ones first. */
+    private fun exportFile(name: String): File {
+        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        return dir.resolve(name)
+    }
+
+    /** Spreadsheet apps execute cells that start with = + - @ (or tab/CR); a leading apostrophe makes them inert text. */
+    private fun csv(value: String): String {
+        val safe = if (value.firstOrNull() in FORMULA_TRIGGERS && !value.isNumeric()) "'$value" else value
+        return "\"" + safe.replace("\"", "\"\"") + "\""
+    }
+
+    private fun String.isNumeric() = toLongOrNull() != null || toDoubleOrNull() != null
+    private companion object {
+        val FORMULA_TRIGGERS = setOf('=', '+', '-', '@', '\t', '\r')
+    }
     private fun Cursor.value(index: Int): Any = when (getType(index)) {
         Cursor.FIELD_TYPE_NULL -> JSONObject.NULL
         Cursor.FIELD_TYPE_INTEGER -> getLong(index)

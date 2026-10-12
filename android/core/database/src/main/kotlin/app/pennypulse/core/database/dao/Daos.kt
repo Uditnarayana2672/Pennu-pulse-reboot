@@ -173,6 +173,12 @@ interface BudgetPeriodDao {
     @Query("SELECT * FROM budget_period WHERE deleted_at IS NULL ORDER BY starts_on")
     suspend fun all(): List<BudgetPeriodEntity>
 
+    @Query("SELECT * FROM budget_period WHERE id = :id")
+    suspend fun get(id: String): BudgetPeriodEntity?
+
+    @Query("SELECT * FROM budget_period WHERE deleted_at IS NULL ORDER BY starts_on")
+    fun observeAll(): Flow<List<BudgetPeriodEntity>>
+
     @Query("SELECT COUNT(*) FROM budget_period")
     suspend fun count(): Int
 }
@@ -221,6 +227,26 @@ abstract class BudgetLimitDao {
     @Query("UPDATE budget_limit SET deleted_at = :now, updated_at = :now, version = version + 1 WHERE id = :id")
     abstract suspend fun softDelete(id: String, now: String)
 
+    @Query("SELECT * FROM budget_limit WHERE budget_period_id = :periodId AND category_id = :categoryId AND deleted_at IS NULL")
+    abstract suspend fun find(periodId: String, categoryId: String): BudgetLimitEntity?
+
+    @Update abstract suspend fun update(limit: BudgetLimitEntity)
+
+    /** Limits of this category in periods that ended before [today]: what a category edit must freeze first (ADR-02). */
+    @Query(
+        """
+        SELECT bl.* FROM budget_limit bl JOIN budget_period bp ON bp.id = bl.budget_period_id
+        WHERE bl.category_id = :categoryId AND bl.deleted_at IS NULL AND bp.deleted_at IS NULL AND bp.ends_on < :today
+        """,
+    )
+    abstract suspend fun closedForCategory(categoryId: String, today: String): List<BudgetLimitEntity>
+
+    @Query("SELECT * FROM budget_limit WHERE deleted_at IS NULL")
+    abstract suspend fun allLive(): List<BudgetLimitEntity>
+
+    @Query("SELECT * FROM budget_limit WHERE budget_period_id IN (:periodIds) AND category_id = :categoryId AND deleted_at IS NULL")
+    abstract suspend fun ofCategoryInPeriods(categoryId: String, periodIds: List<String>): List<BudgetLimitEntity>
+
     /** Merge: re-point a limit at the target category. Same-kind and budgetable by construction, so no validator pass. */
     @Query("UPDATE budget_limit SET category_id = :categoryId, updated_at = :now, version = version + 1 WHERE id = :id")
     abstract suspend fun repoint(id: String, categoryId: String, now: String)
@@ -233,6 +259,8 @@ interface TxnDao {
     @Insert suspend fun insert(txn: TxnEntity)
 
     @Insert suspend fun insertAll(txns: List<TxnEntity>)
+
+    @Update suspend fun update(txn: TxnEntity)
 
     @Query("SELECT * FROM txn WHERE id = :id")
     suspend fun get(id: String): TxnEntity?
@@ -266,11 +294,46 @@ interface TxnDao {
 
     @Query("SELECT COUNT(*) FROM txn")
     suspend fun count(): Int
+
+    /** The ids of the rows that were created by a save, so a replay of the same UUID can be recognised (C-30). */
+    @Query("SELECT COUNT(*) FROM txn WHERE id IN (:ids)")
+    suspend fun countIds(ids: List<String>): Int
+
+    @Query(
+        """
+        SELECT * FROM txn WHERE deleted_at IS NULL AND occurred_on_local BETWEEN :from AND :to
+        ORDER BY occurred_on_local DESC, created_at DESC
+        """,
+    )
+    suspend fun between(from: String, to: String): List<TxnEntity>
+
+    /** Spend per category for one period, as a Flow for the budget board. */
+    @Query(
+        """
+        SELECT category_id AS categoryId, SUM(amount_minor) AS spentMinor
+        FROM txn
+        WHERE budget_period_id = :periodId AND deleted_at IS NULL AND direction = 'out' AND is_excluded = 0
+        GROUP BY category_id
+        """,
+    )
+    fun observeSpentByCategory(periodId: String): Flow<List<CategorySpend>>
+
+    @Query("SELECT COUNT(*) FROM txn WHERE budget_period_id = :periodId")
+    suspend fun periodRowCount(periodId: String): Int
+
+    /** Per-category use counts (carried in `spentMinor`), for the + page grid ordering (S-AD-4). */
+    @Query("SELECT category_id AS categoryId, COUNT(*) AS spentMinor FROM txn WHERE deleted_at IS NULL AND category_id IS NOT NULL GROUP BY category_id")
+    suspend fun usageCounts(): List<CategorySpend>
 }
 
 @Dao
 interface HabitLogDao {
     @Insert suspend fun insert(row: HabitLogEntity)
+
+    @Query("SELECT * FROM habit_log WHERE user_id = :userId AND local_date = :date")
+    suspend fun get(userId: String, date: String): HabitLogEntity?
+
+    @Update suspend fun update(row: HabitLogEntity)
 
     @Query("SELECT COUNT(*) FROM habit_log")
     suspend fun count(): Int
