@@ -57,4 +57,6 @@
     <string name="lock_settings_recents">Hide content in recents</string>
     <string name="lock_settings_recents_note">Blank preview in the app switcher and no screenshots while the lock is on.</string>
     <string name="lock_settings_turn_off">Turn off app lock</string>
+    <string name="back">Back</string>
+    <string name="pin_confirm">Confirm PIN</string>
 </resources>

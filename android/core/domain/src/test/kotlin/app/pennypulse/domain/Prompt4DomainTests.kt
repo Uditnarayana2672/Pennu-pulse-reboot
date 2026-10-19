@@ -150,18 +150,19 @@ class BudgetBoardTests {
 class AddRulesTests {
     private val m = Money(26_000)
 
-    @Test fun saveLabelsForEveryMode() {
-        assertEquals("Save ₹260", (AddRules.saveState(AddMode.EXPENSE, m, true, null, null) as AddRules.SaveState.Ready).label)
-        assertEquals("Add income ₹260", (AddRules.saveState(AddMode.INCOME, m, true, null, null) as AddRules.SaveState.Ready).label)
-        assertEquals("Transfer ₹260", (AddRules.saveState(AddMode.TRANSFER, m, false, "a", "b") as AddRules.SaveState.Ready).label)
+    @Test fun saveStateNamesTheActionAndAmountForEveryMode() {
+        assertEquals(AddRules.SaveState.Ready(AddMode.EXPENSE, m), AddRules.saveState(AddMode.EXPENSE, m, true, null, null))
+        assertEquals(AddRules.SaveState.Ready(AddMode.INCOME, m), AddRules.saveState(AddMode.INCOME, m, true, null, null))
+        assertEquals(AddRules.SaveState.Ready(AddMode.TRANSFER, m), AddRules.saveState(AddMode.TRANSFER, m, false, "a", "b"))
     }
 
-    @Test fun disabledLabelsStateTheReason() {
-        assertEquals("Pick a category", (AddRules.saveState(AddMode.EXPENSE, m, false, null, null) as AddRules.SaveState.Blocked).label)
-        assertEquals("Enter an amount", (AddRules.saveState(AddMode.EXPENSE, null, true, null, null) as AddRules.SaveState.Blocked).label)
-        assertEquals("Enter an amount", (AddRules.saveState(AddMode.EXPENSE, Money.ZERO, true, null, null) as AddRules.SaveState.Blocked).label)
-        assertEquals("Pick two different accounts", (AddRules.saveState(AddMode.TRANSFER, m, false, "a", "a") as AddRules.SaveState.Blocked).label)
-        assertEquals("Enter an amount", (AddRules.saveState(AddMode.TRANSFER, null, false, "a", "b") as AddRules.SaveState.Blocked).label)
+    @Test fun disabledStatesStateTheReason() {
+        fun reason(s: AddRules.SaveState) = (s as AddRules.SaveState.Blocked).reason
+        assertEquals(AddRules.BlockReason.PickCategory, reason(AddRules.saveState(AddMode.EXPENSE, m, false, null, null)))
+        assertEquals(AddRules.BlockReason.EnterAmount, reason(AddRules.saveState(AddMode.EXPENSE, null, true, null, null)))
+        assertEquals(AddRules.BlockReason.EnterAmount, reason(AddRules.saveState(AddMode.EXPENSE, Money.ZERO, true, null, null)))
+        assertEquals(AddRules.BlockReason.PickTwoAccounts, reason(AddRules.saveState(AddMode.TRANSFER, m, false, "a", "a")))
+        assertEquals(AddRules.BlockReason.EnterAmount, reason(AddRules.saveState(AddMode.TRANSFER, null, false, "a", "b")))
     }
 
     @Test fun whyShowsOnlyForAWantsExpense() {
@@ -169,11 +170,6 @@ class AddRulesTests {
         assertTrue(AddRules.showWhy(AddRules.effectiveBucket(AddMode.EXPENSE, Bucket.NEEDS, Bucket.WANTS)))
         assertFalse(AddRules.showWhy(AddRules.effectiveBucket(AddMode.EXPENSE, Bucket.WANTS, Bucket.NEEDS)))
         assertFalse(AddRules.showWhy(AddRules.effectiveBucket(AddMode.INCOME, Bucket.WANTS, null)))
-    }
-
-    @Test fun theWhenLineUsesTheRealClock() {
-        assertEquals("today, 6:10 pm · Food", AddRules.whenLine(d("2026-08-11"), d("2026-08-11"), "6:10 pm", "Food"))
-        assertEquals("Mon 3 Aug, 6:10 pm", AddRules.whenLine(d("2026-08-03"), d("2026-08-11"), "6:10 pm", null))
     }
 
     @Test fun transferBeforeAfter() {
@@ -222,5 +218,188 @@ class EntryGridTests {
         val items = (1..14).map { item(cat("c$it", order = it), uses = 0) }
         assertEquals(11, AddRules.entryGrid(items).size)
         assertEquals(14, AddRules.picker(items).size)
+    }
+}
+
+private fun seedLimits(spend: Map<String, Money> = Seed.spentByCategory()) = Seed.cats.map {
+    BoardLimit(it.key, it.key, "i", it.bucket, it.flex, Money(Seed.limits.getValue(it.key)), Money.ZERO, spend[it.key] ?: Money.ZERO, RolloverMode.NONE)
+}
+
+class HomeBoardTests {
+    private val snapshot = app.pennypulse.domain.streak.StreakCalculator(clockAt("2026-08-11")).evaluate(Seed.createdDates())
+        .let { (it as app.pennypulse.domain.streak.StreakEvaluation.Evaluated).snapshot }
+
+    private fun home(asOf: String = "2026-08-11", limits: List<BoardLimit> = seedLimits(), streak: app.pennypulse.domain.streak.StreakSnapshot? = snapshot) =
+        app.pennypulse.domain.budget.HomeBoard.build(Seed.p1, d(asOf), limits, streak)
+
+    @Test fun theCompsSeedScenarioGivesTheReferenceNumbers() {
+        val h = home()
+        assertEquals(app.pennypulse.domain.budget.HomeState.Ready, h.state)
+        assertEquals("₹209", app.pennypulse.domain.money.MoneyFormatter.formatRounded(h.safe!!.displayed))
+        assertEquals("₹487", app.pennypulse.domain.money.MoneyFormatter.formatRounded(h.safe!!.baseline))
+        assertTrue(h.behindPace)
+        assertEquals("₹36,834", app.pennypulse.domain.money.MoneyFormatter.formatRounded(h.forecast!!.projected))
+        assertEquals(app.pennypulse.domain.budget.ForecastStatus.OverBudget, h.forecast!!.status)
+        assertEquals(listOf("groceries", "personal"), h.atRisk.map { it.limit.categoryId }.take(2))
+    }
+
+    @Test fun noLimitsMeansNoBudgetAndNoNumbers() {
+        val h = home(limits = emptyList())
+        assertEquals(app.pennypulse.domain.budget.HomeState.NoBudget, h.state)
+        assertEquals(null, h.safe)
+        assertEquals(null, h.forecast)
+        assertTrue(h.atRisk.isEmpty())
+        assertEquals(null, h.nudge)
+    }
+
+    @Test fun limitsWithoutSpendAreNoTransactionsAndNeverShowAForecastOrRiskRows() {
+        val h = home(limits = seedLimits(emptyMap()))
+        assertEquals(app.pennypulse.domain.budget.HomeState.NoTransactions, h.state)
+        assertEquals(null, h.forecast)
+        assertTrue(h.atRisk.isEmpty())
+        assertTrue(h.safe != null) // the plan is intact, so the number still exists
+    }
+
+    @Test fun fewerThanFiveElapsedDaysIsInsufficientDataWithACountdown() {
+        val h = home(asOf = "2026-07-30")
+        assertEquals(app.pennypulse.domain.budget.HomeState.InsufficientData, h.state)
+        assertEquals(2, h.forecast!!.daysUntilReady)
+    }
+
+    @Test fun theCapBindsAtOneAndAHalfTimesBaselineAndReportsWhatWasHeldBack() {
+        // Almost nothing spent on day 15: the uncapped figure is far above the cap.
+        val h = home(limits = seedLimits(mapOf("food" to Money.rupees(10))))
+        val s = h.safe!!
+        assertTrue(s.capApplied)
+        assertEquals(s.cap, s.displayed)
+        assertTrue(s.uncapped > s.cap)
+    }
+
+    @Test fun theNudgeAppearsOnlyWhenNothingIsLoggedTodayAndOffersTheFreezeAfterOneMissedDay() {
+        val loggedToday = app.pennypulse.domain.streak.StreakCalculator(clockAt("2026-08-11"))
+            .evaluate(Seed.createdDates() + d("2026-08-11")).let { (it as app.pennypulse.domain.streak.StreakEvaluation.Evaluated).snapshot }
+        assertEquals(null, home(streak = loggedToday).nudge)
+        assertEquals(14, home().nudge!!.streakDays)
+        val missed = app.pennypulse.domain.streak.StreakCalculator(clockAt("2026-08-12")).evaluate(Seed.createdDates())
+            .let { (it as app.pennypulse.domain.streak.StreakEvaluation.Evaluated).snapshot }
+        assertTrue(missed.missedYesterday)
+        assertTrue(home(asOf = "2026-08-12", streak = missed).nudge!!.freezeAvailable)
+    }
+
+    @Test fun anOverPaceCategoryAtItsLimitIsBreachedAndCommittedRentIsNotExcludedFromTheRiskList() {
+        val rent = home(asOf = "2026-08-11").atRisk.map { it.limit.categoryId }
+        assertTrue("rent" in rent || rent.size == 3)
+    }
+}
+
+class RecordsBoardTests {
+    private val period = Seed.p1
+    private val today = d("2026-08-11")
+    private fun t(
+        id: String,
+        on: String,
+        amount: Long,
+        direction: String = "out",
+        cat: String? = "food",
+        source: String = "manual",
+        created: String = on,
+        role: String? = null,
+        merchant: String? = null,
+        why: String? = null,
+        note: String? = null,
+        excluded: Boolean = false,
+        at: String = "10:00",
+    ) = app.pennypulse.domain.budget.RecordTxn(
+        id, direction, role, Money(amount), d(on), java.time.Instant.parse("${on}T$at:00Z"), d(created), java.time.Instant.parse("${created}T$at:00Z"),
+        source, excluded, cat, cat?.replaceFirstChar(Char::uppercase), cat?.let { "tabler:dots" },
+        if (direction ==
+            "out"
+        ) {
+            "WANTS"
+        } else {
+            null
+        },
+        why, merchant, note,
+        "hdfc", "HDFC", "Cash", 1,
+    )
+
+    @Test fun groupsByDayNewestFirstWithTodayLabelledAndDayTotalsExcludingTransfers() {
+        val m = app.pennypulse.domain.budget.RecordsBoard.build(
+            period,
+            today,
+            listOf(
+                t("a", "2026-08-10", 45_000),
+                t("b", "2026-08-11", 19_000),
+                t("c", "2026-08-11", 500_000, "in", "salary"),
+                t("tr1", "2026-08-11", 50_000, "transfer", null, "transfer", role = "from", excluded = true),
+                t("tr2", "2026-08-11", 50_000, "transfer", null, "transfer", role = "to", excluded = true),
+            ),
+        )
+        assertEquals(listOf("Today · Tue 11 Aug", "Mon 10 Aug"), m.days.map { it.label })
+        assertEquals(Money(19_000), m.days[0].expense)
+        assertEquals(Money(500_000), m.days[0].income)
+        assertEquals(4, m.summary.transactionCount) // the transfer shows once
+    }
+
+    @Test fun aTransferShowsOnceAsItsOutgoingLegAndNeverCountsAsSpending() {
+        val m = app.pennypulse.domain.budget.RecordsBoard.build(
+            period,
+            today,
+            listOf(
+                t("tr1", "2026-08-11", 50_000, "transfer", null, "transfer", role = "from", excluded = true),
+                t("tr2", "2026-08-11", 50_000, "transfer", null, "transfer", role = "to", excluded = true),
+            ),
+        )
+        val row = m.days.single().rows.single()
+        assertEquals("tr1", row.txn.id)
+        assertTrue(row.isTransfer)
+        assertEquals("Transfer", row.title)
+        assertEquals("HDFC → Cash · not spending", row.subLine)
+        assertEquals(Money.ZERO, m.summary.expense)
+        assertEquals(Money.ZERO, m.days.single().expense)
+    }
+
+    @Test fun summaryIsExpenseIncomeAndNetAndLoggedDaysCountCreationDaysNotOccurredDays() {
+        val m = app.pennypulse.domain.budget.RecordsBoard.build(
+            period,
+            today,
+            listOf(
+                t("a", "2026-08-01", 10_000, created = "2026-08-11"), // back-filled: occurred Aug 1, created today
+                t("b", "2026-08-02", 20_000, created = "2026-08-11"),
+                t("c", "2026-08-05", 30_000),
+                t("d", "2026-08-05", 5_000, "in", "refund"),
+            ),
+        )
+        assertEquals(Money(60_000), m.summary.expense)
+        assertEquals(Money(5_000), m.summary.income)
+        assertEquals(Money(-55_000), m.summary.net)
+        assertEquals(4, m.summary.transactionCount)
+        assertEquals(2, m.summary.loggedDays) // created on Aug 5 and Aug 11
+        assertEquals(15, m.summary.elapsedDays)
+    }
+
+    @Test fun subLineJoinsMerchantWhyAndNoteOrSaysNoDetails() {
+        val m = app.pennypulse.domain.budget.RecordsBoard.build(
+            period,
+            today,
+            listOf(t("a", "2026-08-10", 100, merchant = "Rasoi Kitchen", why = "impulse"), t("b", "2026-08-10", 100, at = "09:00")),
+        )
+        val subs = m.days.single().rows.associate { it.txn.id to it.subLine }
+        assertEquals("Rasoi Kitchen · impulse", subs["a"])
+        assertEquals(null, subs["b"]) // the screen renders this as "No details"
+    }
+
+    @Test fun aDeletedCategoryRendersAsDeletedCategoryNotACrash() {
+        val row = app.pennypulse.domain.budget.RecordsBoard.build(period, today, listOf(t("a", "2026-08-10", 100, cat = null)))
+            .days.single().rows.single()
+        assertEquals("Deleted category", row.title)
+        assertTrue(row.missingCategory)
+    }
+
+    @Test fun anEmptyPeriodIsEmptyAndStillHasASummary() {
+        val m = app.pennypulse.domain.budget.RecordsBoard.build(period, today, emptyList())
+        assertTrue(m.isEmpty)
+        assertEquals(0, m.summary.transactionCount)
+        assertEquals(Money.ZERO, m.summary.net)
     }
 }

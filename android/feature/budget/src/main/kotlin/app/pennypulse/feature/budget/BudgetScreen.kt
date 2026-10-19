@@ -52,6 +52,7 @@ import app.pennypulse.core.ui.components.RampColors
 import app.pennypulse.core.ui.components.RampStatusTag
 import app.pennypulse.core.ui.components.RowDivider
 import app.pennypulse.core.ui.components.TokenIcon
+import app.pennypulse.core.ui.theme.CapFontScale
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
@@ -138,7 +139,7 @@ fun BudgetContent(state: BudgetUiState, actions: BudgetActions) {
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             val board = state.board
-            Header(board, actions)
+            CapFontScale { Header(board, actions) }
             if (board != null) {
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState())
@@ -146,7 +147,7 @@ fun BudgetContent(state: BudgetUiState, actions: BudgetActions) {
                 ) {
                     if (board.closed) Banner(stringResource(R.string.budget_closed_banner))
                     if (!board.closed && !board.isCurrent) Banner(stringResource(R.string.budget_future_banner))
-                    SummaryCard(board, onClick = if (board.closed) null else actions.onOpenIncome)
+                    CapFontScale { SummaryCard(board, onClick = if (board.closed) null else actions.onOpenIncome) }
                     BucketCard(board.model.buckets)
                     SectionHeader(board.model.header.carriedFromPrevious)
                     if (board.model.rows.isEmpty()) EmptyRows()
@@ -264,7 +265,7 @@ private fun SummaryCell(label: String, value: String, modifier: Modifier, valueC
         BasicText(
             label.uppercase(java.util.Locale.ROOT),
             style = PennyTheme.type.s10.copy(letterSpacing = PennyTheme.type.label.letterSpacing).colored(PennyTheme.colors.mutedDim),
-            modifier = Modifier.height(24.dp),
+            modifier = Modifier.heightIn(min = 24.dp),
         )
         BasicText(value, style = PennyTheme.type.s15.colored(valueColor), modifier = Modifier.padding(top = PennyTheme.spacing.s3))
     }
@@ -328,13 +329,18 @@ private fun BucketLine(row: BucketRow) {
 private fun SectionHeader(carried: Boolean) {
     Row(
         Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s18),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8),
+        verticalAlignment = Alignment.Top,
     ) {
-        BasicText(stringResource(R.string.budget_categories).uppercase(java.util.Locale.ROOT), style = PennyTheme.type.label)
+        BasicText(
+            stringResource(R.string.budget_categories).uppercase(java.util.Locale.ROOT),
+            style = PennyTheme.type.label,
+            modifier = Modifier.weight(1f, fill = false),
+        )
         BasicText(
             stringResource(if (carried) R.string.budget_carried else R.string.budget_first_period),
-            style = PennyTheme.type.s105.colored(PennyTheme.colors.mutedDim),
+            style = PennyTheme.type.s105.colored(PennyTheme.colors.mutedDim).copy(textAlign = androidx.compose.ui.text.style.TextAlign.End),
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -352,6 +358,15 @@ private fun BudgetRowCard(row: BudgetedRow, paceTenths: Int, enabled: Boolean, o
     val c = PennyTheme.colors
     val f = row.figures
     val spentTenths = f.spentPct?.tenths ?: 0
+    val statusLabel = stringResource(
+        when (f.status) {
+            BudgetStatus.Breached -> R.string.status_breached
+            BudgetStatus.OverPace -> R.string.status_over_pace
+            BudgetStatus.UnderPace -> R.string.status_under_pace
+            BudgetStatus.OnPace -> R.string.status_on_pace
+            BudgetStatus.NoLimit -> R.string.status_no_limit
+        },
+    )
     val over = f.remaining.isNegative
     PennyCard(Modifier.fillMaxWidth()) {
         Column(
@@ -376,9 +391,9 @@ private fun BudgetRowCard(row: BudgetedRow, paceTenths: Int, enabled: Boolean, o
                     )
                 }
                 if (f.status == BudgetStatus.NoLimit) {
-                    app.pennypulse.core.ui.components.PennyTag(f.status.label)
+                    app.pennypulse.core.ui.components.PennyTag(statusLabel)
                 } else {
-                    RampStatusTag(f.status.label, spentTenths)
+                    RampStatusTag(statusLabel, spentTenths)
                 }
             }
             PaceProgressBar(
@@ -386,7 +401,12 @@ private fun BudgetRowCard(row: BudgetedRow, paceTenths: Int, enabled: Boolean, o
                 Modifier.padding(top = PennyTheme.spacing.s8, bottom = PennyTheme.spacing.s5),
                 paceTenths = paceTenths,
                 fill = BarFill.Ramp,
-                description = "${f.status.label}, ${MoneyFormatter.formatRounded(f.spent)} of ${MoneyFormatter.formatRounded(f.effective)}",
+                description = stringResource(
+                    R.string.budget_row_desc,
+                    statusLabel,
+                    MoneyFormatter.formatRounded(f.spent),
+                    MoneyFormatter.formatRounded(f.effective),
+                ),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 BasicText(
@@ -520,7 +540,7 @@ fun LimitSheet(form: LimitForm, actions: BudgetActions) {
             Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
                 if (form.exists) {
                     Box(
-                        Modifier.size(width = 46.dp, height = 48.dp).pennyBorder(c.hairlineStrong, RoundedCornerShape(PennyTheme.radii.r10))
+                        Modifier.size(48.dp).pennyBorder(c.hairlineStrong, RoundedCornerShape(PennyTheme.radii.r10))
                             .clickable(role = Role.Button, onClick = actions.onRemoveLimit),
                         contentAlignment = Alignment.Center,
                     ) { TablerIcon("trash", size = 16.dp, contentDescription = stringResource(R.string.limit_remove)) }
@@ -582,13 +602,13 @@ fun IncomeSheet(form: IncomeForm, actions: BudgetActions) {
                                 style = PennyTheme.type.s125.copy(letterSpacing = PennyTheme.type.chip.letterSpacing),
                                 modifier = Modifier.weight(1f),
                             )
-                            Stepper("minus", "Decrease ${b.name}") { actions.onBump(b, -1) }
+                            Stepper("minus", stringResource(R.string.income_decrease, b.name)) { actions.onBump(b, -1) }
                             BasicText(
                                 "${form.pct[b]}%",
                                 style = PennyTheme.type.s135.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
                                 modifier = Modifier.width(44.dp),
                             )
-                            Stepper("plus", "Increase ${b.name}") { actions.onBump(b, 1) }
+                            Stepper("plus", stringResource(R.string.income_increase, b.name)) { actions.onBump(b, 1) }
                         }
                     }
                 }

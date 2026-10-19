@@ -1,12 +1,9 @@
 package app.pennypulse.domain.budget
 
-import app.pennypulse.domain.format.DateLabels
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryWithStats
 import app.pennypulse.domain.money.Money
-import app.pennypulse.domain.money.MoneyFormatter
-import java.time.LocalDate
 
 enum class AddMode { EXPENSE, INCOME, TRANSFER }
 
@@ -18,13 +15,13 @@ enum class Why(val stored: String) {
     EMERGENCY("emergency"),
 }
 
-enum class Instrument(val stored: String, val label: String) {
-    CASH("cash", "Cash"),
-    DEBIT_CARD("debit_card", "Debit card"),
-    CREDIT_CARD("credit_card", "Credit card"),
-    UPI("upi", "UPI"),
-    NETBANKING("netbanking", "Netbanking"),
-    AUTO_DEBIT("auto_debit", "Auto-debit"),
+enum class Instrument(val stored: String) {
+    CASH("cash"),
+    DEBIT_CARD("debit_card"),
+    CREDIT_CARD("credit_card"),
+    UPI("upi"),
+    NETBANKING("netbanking"),
+    AUTO_DEBIT("auto_debit"),
 }
 
 /** Pure rules for the + page (S-AD-3, S-AD-7, S-AD-8, S-AD-13). */
@@ -38,34 +35,31 @@ object AddRules {
     /** "Why this want" shows only when the effective bucket is WANTS. */
     fun showWhy(effective: Bucket?): Boolean = effective == Bucket.WANTS
 
+    /** S-AD-13. The wording lives in string resources; this says only WHAT the button means. */
     sealed interface SaveState {
-        data class Ready(val label: String) : SaveState
+        data class Ready(val mode: AddMode, val amount: Money) : SaveState
 
-        data class Blocked(val reason: BlockReason, val label: String) : SaveState
+        data class Blocked(val reason: BlockReason) : SaveState
     }
 
-    enum class BlockReason { PickCategory, EnterAmount, PickTwoAccounts, PickAnAccount }
+    enum class BlockReason { PickCategory, EnterAmount, PickTwoAccounts }
 
-    /** S-AD-13: the label states the action and amount, or the reason it is disabled. */
+    /** S-AD-13: the action and amount, or the reason the button is disabled. */
     fun saveState(mode: AddMode, amount: Money?, hasCategory: Boolean, fromId: String?, toId: String?): SaveState {
         val money = amount?.takeIf { it.minor > 0 }
         return when (mode) {
             AddMode.TRANSFER -> when {
-                fromId == null || toId == null || fromId == toId -> SaveState.Blocked(BlockReason.PickTwoAccounts, "Pick two different accounts")
-                money == null -> SaveState.Blocked(BlockReason.EnterAmount, "Enter an amount")
-                else -> SaveState.Ready("Transfer ${MoneyFormatter.format(money)}")
+                fromId == null || toId == null || fromId == toId -> SaveState.Blocked(BlockReason.PickTwoAccounts)
+                money == null -> SaveState.Blocked(BlockReason.EnterAmount)
+                else -> SaveState.Ready(mode, money)
             }
             else -> when {
-                !hasCategory -> SaveState.Blocked(BlockReason.PickCategory, "Pick a category")
-                money == null -> SaveState.Blocked(BlockReason.EnterAmount, "Enter an amount")
-                else -> SaveState.Ready((if (mode == AddMode.INCOME) "Add income " else "Save ") + MoneyFormatter.format(money))
+                !hasCategory -> SaveState.Blocked(BlockReason.PickCategory)
+                money == null -> SaveState.Blocked(BlockReason.EnterAmount)
+                else -> SaveState.Ready(mode, money)
             }
         }
     }
-
-    /** S-AD-3: "today, 6:10 pm · Food" using the real clock time. */
-    fun whenLine(date: LocalDate, today: LocalDate, timeLabel: String, categoryName: String?): String =
-        (if (date == today) "today" else DateLabels.weekdayDayMonth(date)) + ", " + timeLabel + (categoryName?.let { " · $it" } ?: "")
 
     /** Transfer before/after balances for one side (S-AD-9). */
     fun after(balance: Money, amount: Money, isFrom: Boolean): Money = if (isFrom) balance - amount else balance + amount

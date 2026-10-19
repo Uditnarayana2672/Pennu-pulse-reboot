@@ -10,18 +10,22 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.pennypulse.core.ui.R
+import kotlin.math.roundToInt
 
 /*
  * The single source of every colour, radius, size and spacing in the app (CLAUDE.md rule 7). Values come from
@@ -185,6 +189,27 @@ fun TextStyle.colored(color: Color): TextStyle = copy(color = color)
 
 /** Multi-line copy uses the comp's `line-height: 1.5`-style multiples of the font size instead of a literal sp value. */
 fun TextStyle.leading(multiple: Float): TextStyle = copy(lineHeight = (fontSize.value * multiple).sp)
+
+/**
+ * The comp's `line-height: 1.05` on the big figures is tighter than the font's own 1.22. CSS centres the leading so the glyphs move up
+ * with the box; Compose's explicit `lineHeight` keeps them at the top. This reproduces the CSS result: the box shrinks by the difference
+ * and the text is lifted by half of it. Use on a `BasicText` styled with one of the `type` sizes.
+ */
+fun Modifier.tightLine(style: TextStyle, multiple: Float): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val delta = (style.fontSize.toPx() * (LINE_HEIGHT_RATIO - multiple)).roundToInt()
+    layout(placeable.width, placeable.height - delta) { placeable.place(0, -delta / 2) }
+}
+
+/**
+ * Page chrome (headers, tab pills, summary figures) sits in fixed-height, single-line slots. At the largest system font scale it is
+ * held at [max] so it stays readable instead of clipping; body content keeps the full scale (S-NF-3).
+ */
+@Composable
+fun CapFontScale(max: Float = 1.3f, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, max)), content = content)
+}
 
 private val LocalColors = staticCompositionLocalOf { PennyColors() }
 private val LocalRadii = staticCompositionLocalOf { PennyRadii() }

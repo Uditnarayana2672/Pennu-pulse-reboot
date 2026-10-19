@@ -24,9 +24,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.pennypulse.core.ui.R
 import app.pennypulse.core.ui.theme.BorderSpace
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
@@ -104,6 +108,7 @@ fun PennyButton(
         }
     Box(
         modifier
+            .heightIn(min = 48.dp) // S-NF-3: the comp's 43-46dp buttons are lifted to the 48dp minimum touch target
             .background(bg, shape)
             .pennyBorder(border, shape)
             .clickable(
@@ -141,6 +146,7 @@ fun PennySheet(
 ) {
     val c = PennyTheme.colors
     val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.86f
+    val dismissLabel = stringResource(R.string.ui_dismiss)
     val panelShape = RoundedCornerShape(topStart = PennyTheme.radii.r22, topEnd = PennyTheme.radii.r22)
     Box(
         Modifier.fillMaxSize().background(c.overlay).clickable(
@@ -150,7 +156,7 @@ fun PennySheet(
             },
             indication = null,
             onClick = onDismiss,
-        ),
+        ).semantics { contentDescription = dismissLabel },
         contentAlignment = Alignment.BottomCenter,
     ) {
         Column(

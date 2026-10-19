@@ -67,7 +67,7 @@ data class AddUiState(
     val why: Why? = null,
     val instrument: Instrument? = null,
     val sheet: AddSheet? = null,
-    val save: AddRules.SaveState = AddRules.SaveState.Blocked(AddRules.BlockReason.PickCategory, ""),
+    val save: AddRules.SaveState = AddRules.SaveState.Blocked(AddRules.BlockReason.PickCategory),
     val busy: Boolean = false,
     val error: String? = null,
 )
@@ -104,6 +104,19 @@ class AddViewModel @Inject constructor(
     private val instrument = MutableStateFlow<String?>(saved["instr"])
     private val sheet = MutableStateFlow<String?>(saved["sheet"])
     private val capHit = MutableStateFlow(false)
+
+    init {
+        // "Log yesterday" from Home (S-HO-12): a fresh page opens dated yesterday, with the details open so the date is visible.
+        if (saved.get<Boolean>("catchUp") == true && saved.get<Boolean>("catchUpApplied") != true) {
+            saved["catchUpApplied"] = true
+            if (date.value == null && expression.value.isEmpty()) {
+                date.value = LocalDate.now(clock).minusDays(1).toString()
+                detailsOpen.value = true
+                saved["date"] = date.value
+                saved["details"] = true
+            }
+        }
+    }
     private val busy = MutableStateFlow(false)
     private val error = MutableStateFlow<String?>(null)
     private val effects = Channel<AddEffect>(Channel.BUFFERED)

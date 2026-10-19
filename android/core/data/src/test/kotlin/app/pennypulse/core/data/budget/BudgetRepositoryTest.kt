@@ -206,6 +206,17 @@ class BudgetRepositoryTest {
         assertEquals(limit - 100_000, db.budgetLimitDao().find(next, food)!!.carriedInMinor)
     }
 
+    @Test fun comingBackAfterMonthsAwayTheCurrentPeriodStillHasTheLimits() = runUnit {
+        val before = db.budgetLimitDao().forPeriod(currentId()).size
+        clock = clockOn("2026-11-20") // three periods later; the app was never opened in between
+        val id = budget().prepareCurrent()
+        val limits = db.budgetLimitDao().forPeriod(id)
+        assertEquals(before, limits.size)
+        assertTrue(limits.all { it.carriedInMinor == 0L })
+        assertEquals("2026-10-28", db.budgetPeriodDao().get(id)!!.startsOn)
+        assertTrue(db.budgetPeriodDao().all().size >= 4)
+    }
+
     @Test fun theIncomeSplitMustTotalExactlyOneHundredInFivePercentSteps() = runUnit {
         val id = currentId()
         assertFailsWith<IllegalArgumentException> { budget().saveIncomeSplit(id, Money(1_000_000), BucketPercentages(50, 30, 10, 0)) }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -34,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import app.pennypulse.core.ui.R
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
@@ -77,7 +80,7 @@ fun PennyTextField(
         modifier = modifier.fillMaxWidth().then(a11y),
         decorationBox = { inner ->
             Box(
-                Modifier.fillMaxWidth().background(c.surface, shape).pennyBorder(c.hairlineMedium, shape)
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).background(c.surface, shape).pennyBorder(c.hairlineMedium, shape)
                     .padding(horizontal = horizontalPadding, vertical = verticalPadding),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -248,7 +251,7 @@ fun PennyTopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modif
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((-5).dp)) {
             if (onBack != null) {
                 Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onBack), contentAlignment = Alignment.Center) {
-                    TablerIcon("arrow-left", size = 18.dp, contentDescription = "Back")
+                    TablerIcon("arrow-left", size = 18.dp, contentDescription = stringResource(R.string.ui_back))
                 }
             }
             BasicText(title, style = PennyTheme.type.s16.semibold().copy(letterSpacing = (-0.01).em))
@@ -309,7 +312,7 @@ fun SquareIconButton(glyph: String, contentDescription: String, onClick: () -> U
 fun AddRow(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(PennyTheme.radii.r11)
     Row(
-        modifier.fillMaxWidth().pennyBorder(PennyTheme.colors.hairlineStrong, shape).clickable(role = Role.Button, onClick = onClick)
+        modifier.fillMaxWidth().heightIn(min = 48.dp).pennyBorder(PennyTheme.colors.hairlineStrong, shape).clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s12),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9),

@@ -58,6 +58,21 @@ data class SaveSummary(
     val duplicate: Boolean,
 )
 
+/**
+ * What the transaction sheet's edit mode can change (S-RE-8, decision D-4). For a transfer only [amount], [date] and [note] apply,
+ * and they apply to both legs (C-25). [bucket] and [why] are the FINAL values: the sheet resets them when the category changes.
+ */
+data class TxnEdit(
+    val amount: Money,
+    val categoryId: String?,
+    val date: LocalDate,
+    val note: String?,
+    val merchant: String?,
+    val bucket: Bucket?,
+    val why: Why?,
+    val accountId: String?,
+)
+
 class TransactionRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock, private val ids: IdGenerator) {
     private val periods = PeriodService(db, clock, ids)
 
@@ -126,6 +141,94 @@ class TransactionRepository @Inject constructor(private val db: PennyDatabase, p
                     version = it.version + 1,
                 ),
             )
+        }
+    }
+
+    /**
+     * S-RE-8, C-07, C-25. One transaction. A changed date recomputes the authoritative period (materialising it if needed), so spend
+     * in the old and the new period re-derives by itself; balances are derived, so nothing needs repairing (S-RE-11).
+     */
+    suspend fun edit(id: String, edit: TxnEdit): Unit = db.serializedTransaction {
+        val row = checkNotNull(db.txnDao().get(id)?.takeIf { it.deletedAt == null }) { "Transaction not found" }
+        require(edit.amount.minor in 1..Money.MAX_ENTRY.minor) { "Enter an amount between ₹0.01 and ₹99,99,99,999" }
+        val today = LocalDate.now(clock)
+        require(!edit.date.isAfter(today)) { "Future dates can't be logged yet" }
+        val earliest = LocalDate.parse(db.budgetPeriodDao().all().first().startsOn)
+        require(!edit.date.isBefore(earliest.minusYears(MAX_BACKFILL_YEARS))) { "That date is too far in the past" }
+        val stamp = Instant.now(clock).toDbTime()
+        val dateChanged = edit.date.toString() != row.occurredOnLocal
+        val period = if (dateChanged) periods.ensureFor(edit.date) else null
+        val occurredAt = if (dateChanged) edit.date.atTime(LocalTime.NOON).atZone(clock.zone).toInstant().toDbTime() else row.occurredAt
+        val note = edit.note?.trim()?.ifEmpty { null }
+        fun TxnEntity.moved() = copy(
+            amountMinor = edit.amount.minor,
+            note = note,
+            updatedAt = stamp,
+            version = version + 1,
+            occurredOnLocal = edit.date.toString(),
+            occurredAt = occurredAt,
+            budgetPeriodId = period?.id ?: budgetPeriodId,
+        )
+        if (row.direction == "transfer") {
+            listOfNotNull(row, row.transferPeerTxnId?.let { db.txnDao().get(it) }).forEach { db.txnDao().update(it.moved()) }
+            return@serializedTransaction
+        }
+        val categoryId = requireNotNull(edit.categoryId) { "Pick a category" }
+        val category = checkNotNull(db.categoryDao().get(categoryId)?.takeIf { it.deletedAt == null }) { "That category no longer exists" }
+        // Keeping a row's own (possibly archived) category is always allowed; moving to a new one needs an active category.
+        require(categoryId == row.categoryId || !category.isArchived) { "That category is archived" }
+        val account = edit.accountId?.let { id -> if (id == row.accountId) db.accountDao().get(id) else liveAccount(id) }
+        val merchant = edit.merchant?.trim()?.ifEmpty { null }
+        val base = row.moved().copy(
+            categoryId = categoryId,
+            accountId = account?.id,
+            merchant = merchant,
+            merchantNormalized = merchant?.let(NameNormalizer::normalize),
+        )
+        db.txnDao().update(
+            if (row.direction == "in") {
+                require(category.kind == "income") { "Pick an income category" }
+                base
+            } else {
+                require(category.kind == "expense") { "Pick an expense category" }
+                val bucket = edit.bucket ?: category.defaultBucket?.let(Bucket::parse) ?: error("Category has no bucket")
+                base.copy(bucket = bucket.name, isExcluded = bucket == Bucket.EXCLUDED, why = edit.why?.stored?.takeIf { AddRules.showWhy(bucket) })
+            },
+        )
+    }
+
+    /** S-RE-9: a copy dated today through the ordinary save path (so the streak counts it). Transfers are refused (C-24). */
+    suspend fun duplicate(id: String): SaveSummary {
+        val row = checkNotNull(db.txnDao().get(id)?.takeIf { it.deletedAt == null }) { "Transaction not found" }
+        require(row.direction != "transfer") { "A transfer can't be duplicated" }
+        val category = row.categoryId?.let { db.categoryDao().get(it) }
+        val bucket = row.bucket?.let(Bucket::parse)
+        return save(
+            TransactionDraft(
+                id = ids.newId(), mode = if (row.direction == "in") AddMode.INCOME else AddMode.EXPENSE, amount = Money(row.amountMinor),
+                categoryId = row.categoryId,
+                accountId = row.accountId?.takeIf {
+                    db.accountDao().get(it)?.let { a -> a.deletedAt == null && !a.isArchived } ==
+                        true
+                },
+                merchant = row.merchant, note = row.note, bucketOverride = bucket?.takeIf { it.name != category?.defaultBucket },
+                why = row.why?.let { w -> Why.entries.firstOrNull { it.stored == w } },
+                instrument = row.instrument?.let { i ->
+                    Instrument.entries.firstOrNull {
+                        it.stored ==
+                            i
+                    }
+                },
+            ),
+        )
+    }
+
+    /** S-RE-10: soft delete; either leg of a transfer removes both. habit_log is never touched (S-HO-13), so the streak is unaffected. */
+    suspend fun delete(id: String): Unit = db.serializedTransaction {
+        val row = checkNotNull(db.txnDao().get(id)?.takeIf { it.deletedAt == null }) { "Transaction not found" }
+        val stamp = Instant.now(clock).toDbTime()
+        listOfNotNull(row, row.transferPeerTxnId?.let { db.txnDao().get(it) }).filter { it.deletedAt == null }.forEach {
+            db.txnDao().update(it.copy(deletedAt = stamp, updatedAt = stamp, version = it.version + 1))
         }
     }
 

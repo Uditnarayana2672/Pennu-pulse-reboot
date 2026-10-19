@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_app_name">Penny Pulse</string>
+    <string name="home_streak_chip">%1$d day streak</string>
+    <string name="home_bell">Notifications</string>
+    <string name="home_menu">More</string>
+
+    <string name="home_no_budget_title">No budget yet</string>
+    <string name="home_no_budget_body">Safe-to-spend comes from your plan, not your bank balance. Set limits once and the number takes care of itself.</string>
+    <string name="home_no_budget_action">Set your budget</string>
+
+    <string name="home_safe_label">Safe to spend today</string>
+    <string name="home_baseline">Baseline %1$s/day</string>
+    <string name="home_ahead">%1$s ahead of pace</string>
+    <string name="home_behind">%1$s behind pace</string>
+    <string name="home_capped">Capped at 1.5× baseline · %1$s held back</string>
+    <string name="home_day_of">Day %1$d of %2$d · %3$d left</string>
+    <string name="home_flexible_left">%1$s flexible left</string>
+    <string name="home_period_progress">Day %1$d of %2$d</string>
+
+    <string name="home_nudge_title">Nothing logged today</string>
+    <string name="home_nudge_streak">Keep the %1$d-day streak alive · never miss twice</string>
+    <string name="home_nudge_freeze">Keep the %1$d-day streak alive · freeze available</string>
+    <string name="home_nudge_no_streak">Start a streak: log your first expense today</string>
+    <string name="home_catch_up_title">You missed yesterday</string>
+    <string name="home_catch_up_body">A freeze covered it. Log yesterday\'s spending now, then today\'s, so the record stays whole.</string>
+    <string name="home_catch_up_action">Log yesterday</string>
+
+    <string name="home_no_txn_title">No expenses this period yet</string>
+    <string name="home_no_txn_body">Your full plan is still intact — log the first one</string>
+
+    <string name="home_forecast">Month-end forecast</string>
+    <string name="home_forecast_spent">Spent so far</string>
+    <string name="home_forecast_projected">Projected total</string>
+    <string name="home_forecast_budgeted">Budgeted</string>
+    <string name="home_forecast_variance">Variance</string>
+    <string name="home_insufficient">The forecast needs 5 days of data — %1$d to go. Two days of spending would project a fiction.</string>
+
+    <string name="home_risk_title">Moving too fast</string>
+    <string name="home_risk_all">All limits</string>
+    <string name="home_risk_of">%1$s of %2$s</string>
+    <string name="home_risk_over">%1$s over limit</string>
+    <string name="home_risk_days">%1$d days to breach</string>
+    <string name="home_risk_day">1 day to breach</string>
+    <string name="home_risk_none">Nothing spent yet</string>
+    <string name="home_risk_used">%1$s%% used · pace %2$s%%</string>
+
+    <string name="notif_title">Notifications</string>
+    <string name="notif_one_a_day">One a day</string>
+    <string name="notif_reminder">Daily log reminder</string>
+    <string name="notif_time">Today, %1$s</string>
+    <string name="notif_no_time">No reminder time set</string>
+    <string name="notif_body">Two minutes: log what you spent today. Streak at %1$d days.</string>
+    <string name="notif_body_logged">Logged today — the nudge stays quiet until tomorrow.</string>
+    <string name="notif_intention">Your intention</string>
+    <string name="notif_no_intention">Not set yet</string>
+    <string name="notif_streak">%1$d-day streak · longest %2$d</string>
+    <string name="notif_streak_freeze"> · a freeze covered yesterday</string>
+    <string name="notif_settings">Change the time or intention</string>
+    <string name="notif_log_now">Log now</string>
+
+    <string name="menu_categories">Categories</string>
+    <string name="menu_settings">Settings</string>
+    <string name="menu_accounts">Accounts</string>
+    <string name="menu_recurring">Recurring</string>
+    <string name="menu_phase_two">Phase 2</string>
+    <string name="forecast_on_track">On track</string>
+    <string name="forecast_over_budget">Over budget</string>
+    <string name="forecast_under_budget">Under budget</string>
+    <string name="home_safe_desc">Safe to spend today %1$s</string>
+    <string name="home_risk_desc">%1$s, %2$s percent used</string>
+</resources>

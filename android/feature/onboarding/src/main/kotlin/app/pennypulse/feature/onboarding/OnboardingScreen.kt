@@ -85,7 +85,7 @@ fun OnboardingContent(
                 horizontalArrangement = Arrangement.spacedBy((-3).dp),
             ) {
                 Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onBack), contentAlignment = Alignment.Center) {
-                    TablerIcon("arrow-left", size = 18.dp, contentDescription = "Back")
+                    TablerIcon("arrow-left", size = 18.dp, contentDescription = stringResource(R.string.back))
                 }
                 BasicText(
                     stringResource(R.string.onboarding_step_of, state.step, OnboardingUiState.STEP_COUNT_TOTAL),

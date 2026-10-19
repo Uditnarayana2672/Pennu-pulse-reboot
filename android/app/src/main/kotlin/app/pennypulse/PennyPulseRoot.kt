@@ -1,5 +1,6 @@
 package app.pennypulse
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,18 +26,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import app.pennypulse.core.ui.components.LocalToast
-import app.pennypulse.core.ui.components.PennyCard
 import app.pennypulse.core.ui.components.ProvideIcons
-import app.pennypulse.core.ui.components.RowDivider
 import app.pennypulse.core.ui.components.ToastHost
 import app.pennypulse.core.ui.theme.BorderSpace
 import app.pennypulse.core.ui.theme.PennyTheme
@@ -51,25 +53,28 @@ import app.pennypulse.feature.accounts.AccountsRoute
 import app.pennypulse.feature.add.AddRoute
 import app.pennypulse.feature.budget.BudgetRoute
 import app.pennypulse.feature.categories.CategoriesRoute
+import app.pennypulse.feature.home.HomeActions
+import app.pennypulse.feature.home.HomeRoute
 import app.pennypulse.feature.onboarding.OnboardingRoute
 import app.pennypulse.feature.onboarding.ReplayGuardSheet
 import app.pennypulse.feature.onboarding.WelcomeScreen
 import app.pennypulse.feature.onboarding.lock.AppLockSettingsRoute
 import app.pennypulse.feature.onboarding.lock.LockScreen
 import app.pennypulse.feature.onboarding.lock.SetPinScreen
+import app.pennypulse.feature.records.RecordsRoute
 import app.pennypulse.feature.settings.RestoreRoute
 import app.pennypulse.feature.settings.SettingsRoute
 
 private const val NEW_CATEGORY = "new_category_id"
 private const val NEW_ACCOUNT = "new_account_id"
 
-private data class Tab(val route: String, val label: String, val glyph: String)
+private data class Tab(val route: String, @StringRes val label: Int, val glyph: String)
 
 private val tabs = listOf(
-    Tab(Routes.HOME, "Home", "home"),
-    Tab(Routes.RECORDS, "Records", "receipt-2"),
-    Tab(Routes.BUDGET, "Budget", "target-arrow"),
-    Tab(Routes.ANALYSIS, "Analysis", "chart-histogram"),
+    Tab(Routes.HOME, R.string.nav_home, "home"),
+    Tab(Routes.RECORDS, R.string.nav_records, "receipt-2"),
+    Tab(Routes.BUDGET, R.string.nav_budget, "target-arrow"),
+    Tab(Routes.ANALYSIS, R.string.nav_analysis, "chart-histogram"),
 )
 private val shellRoutes = tabs.map { it.route }.toSet()
 
@@ -124,9 +129,19 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
                         onExit = { nav.popBackStack() },
                     )
                 }
-                shellRoutes.filter { it != Routes.BUDGET }.forEach { r -> composable(r) { ShellPlaceholder(r, nav) } }
+                composable(Routes.HOME) { HomeEntry(nav) }
+                composable(Routes.RECORDS) { RecordsRoute(onLogExpense = { nav.navigate(Routes.ADD) }) }
+                composable(Routes.ANALYSIS) { AnalysisPlaceholder() }
                 composable(Routes.BUDGET) { entry -> BudgetEntry(nav, entry) }
-                composable(Routes.ADD) { entry -> AddEntry(nav, entry) }
+                composable(
+                    "add?catchUp={catchUp}",
+                    arguments = listOf(
+                        navArgument("catchUp") {
+                            type = NavType.BoolType
+                            defaultValue = false
+                        },
+                    ),
+                ) { entry -> AddEntry(nav, entry) }
                 composable(Routes.CATEGORIES_NEW) { entry ->
                     val kind = if (entry.arguments?.getString("kind") == "income") CategoryKind.INCOME else CategoryKind.EXPENSE
                     CategoriesRoute(
@@ -208,6 +223,31 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
     }
 }
 
+@Composable
+private fun HomeEntry(nav: NavHostController) {
+    HomeRoute(
+        HomeActions(
+            onSetBudget = {
+                nav.navigate(Routes.BUDGET) {
+                    launchSingleTop = true
+                    popUpTo(Routes.HOME)
+                }
+            },
+            onLog = { nav.navigate(Routes.ADD) },
+            onLogYesterday = { nav.navigate("add?catchUp=true") },
+            onBudget = {
+                nav.navigate(Routes.BUDGET) {
+                    launchSingleTop = true
+                    popUpTo(Routes.HOME)
+                }
+            },
+            onSettings = { nav.navigate(Routes.SETTINGS) },
+            onCategories = { nav.navigate(Routes.CATEGORIES) },
+            onAccounts = { nav.navigate(Routes.ACCOUNTS) },
+        ),
+    )
+}
+
 /** "New category" hands the created id back through this entry's saved state (S-BU-14). */
 @Composable
 private fun BudgetEntry(nav: NavHostController, entry: NavBackStackEntry) {
@@ -248,45 +288,17 @@ private fun AddEntry(nav: NavHostController, entry: NavBackStackEntry) {
 
 /** Temporary scaffolding so Categories and App lock are reachable until Home's menu (P5) and Settings (P3) exist. */
 @Composable
-private fun ShellPlaceholder(route: String, nav: NavHostController) {
+private fun AnalysisPlaceholder() {
     Column(
         Modifier.fillMaxSize().statusBarsPadding().padding(PennyTheme.spacing.screen),
         verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s12),
     ) {
         BasicText(
-            route.replaceFirstChar(Char::uppercase),
+            stringResource(R.string.nav_analysis),
             style = PennyTheme.type.s24.medium(),
             modifier = Modifier.padding(top = PennyTheme.spacing.s16),
         )
-        BasicText("Arrives in a later prompt.", style = PennyTheme.type.s13.colored(PennyTheme.colors.mutedDim))
-        if (route == Routes.HOME) {
-            PennyCard(Modifier.fillMaxWidth()) {
-                Column {
-                    ScaffoldRow("Settings", "settings") { nav.navigate(Routes.SETTINGS) }
-                    RowDivider()
-                    ScaffoldRow("Accounts", "wallet") { nav.navigate(Routes.ACCOUNTS) }
-                    RowDivider()
-                    ScaffoldRow("Categories", "category") { nav.navigate(Routes.CATEGORIES) }
-                    RowDivider()
-                    ScaffoldRow("App lock", "lock") { nav.navigate(Routes.LOCK_SETTINGS) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ScaffoldRow(label: String, glyph: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(
-            onClick = onClick,
-        ).padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s14),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s12),
-    ) {
-        TablerIcon(glyph, size = 18.dp)
-        BasicText(label, style = PennyTheme.type.s14, modifier = Modifier.weight(1f))
-        TablerIcon("chevron-right", size = 15.dp, tint = PennyTheme.colors.mutedDim)
+        BasicText(stringResource(R.string.analysis_placeholder), style = PennyTheme.type.s13.colored(PennyTheme.colors.mutedDim))
     }
 }
 
@@ -316,7 +328,7 @@ private fun BottomBar(current: String, onNavigate: (String) -> Unit) {
                             indication = null,
                         ) { onNavigate(Routes.ADD) },
                     contentAlignment = Alignment.Center,
-                ) { TablerIcon("plus", size = 22.dp, tint = c.inkOnFill, contentDescription = "Add") }
+                ) { TablerIcon("plus", size = 22.dp, tint = c.inkOnFill, contentDescription = stringResource(R.string.nav_add)) }
             }
             NavItem(tabs[2], current == tabs[2].route, Modifier.weight(1f), onNavigate)
             NavItem(tabs[3], current == tabs[3].route, Modifier.weight(1f), onNavigate)
@@ -338,7 +350,7 @@ private fun NavItem(tab: Tab, selected: Boolean, modifier: Modifier, onNavigate:
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        TablerIcon(tab.glyph, size = 19.dp, tint = tint, contentDescription = tab.label)
-        BasicText(tab.label, style = PennyTheme.type.s95.medium().colored(tint))
+        TablerIcon(tab.glyph, size = 19.dp, tint = tint, contentDescription = stringResource(tab.label))
+        BasicText(stringResource(tab.label), style = PennyTheme.type.s95.medium().colored(tint))
     }
 }

@@ -53,12 +53,14 @@ import app.pennypulse.core.ui.components.PennyChip
 import app.pennypulse.core.ui.components.PennySheet
 import app.pennypulse.core.ui.components.RowDivider
 import app.pennypulse.core.ui.components.TokenIcon
+import app.pennypulse.core.ui.theme.CapFontScale
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
+import app.pennypulse.core.ui.theme.tightLine
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.AddRules
 import app.pennypulse.domain.budget.Instrument
@@ -157,7 +159,7 @@ fun AddContent(state: AddUiState, actions: AddActions) {
     val c = PennyTheme.colors
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-            Header(state.mode, actions)
+            CapFontScale { Header(state.mode, actions) }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 AmountBlock(state)
                 if (state.mode == AddMode.TRANSFER) TransferCards(state, actions) else AccountAndGrid(state, actions)
@@ -230,18 +232,21 @@ private fun Tab(text: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun AmountBlock(state: AddUiState) {
     val c = PennyTheme.colors
-    Column(Modifier.fillMaxWidth().padding(start = PennyTheme.spacing.screen, end = PennyTheme.spacing.screen, top = PennyTheme.spacing.s10)) {
+    val amountDescription = stringResource(R.string.add_amount_desc, Keypad.display(state.expression))
+    Column(Modifier.fillMaxWidth().padding(start = PennyTheme.spacing.screen, end = PennyTheme.spacing.screen, top = PennyTheme.spacing.s16)) {
         BasicText(
             "₹" + Keypad.display(state.expression),
-            style = PennyTheme.type.s42.leading(1.05f).copy(textAlign = TextAlign.End),
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Amount ₹${Keypad.display(state.expression)}" },
+            style = PennyTheme.type.s42.copy(textAlign = TextAlign.End),
+            modifier = Modifier.fillMaxWidth().tightLine(PennyTheme.type.s42, 1.05f).semantics {
+                contentDescription = amountDescription
+            },
             maxLines = 1,
             softWrap = false,
         )
         BasicText(
-            AddRules.whenLine(state.date, state.today, state.timeLabel, if (state.mode == AddMode.TRANSFER) null else state.category?.name),
+            whenLine(state),
             style = PennyTheme.type.s12.colored(c.mutedDim).copy(textAlign = TextAlign.End),
-            modifier = Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s1),
+            modifier = Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s4),
         )
         if (state.capHit) {
             BasicText(
@@ -469,13 +474,15 @@ private fun DetailsPanel(state: AddUiState, actions: AddActions) {
             }
             if (state.showWhy) {
                 RowDivider(color = c.divider)
-                ChipGroup(stringResource(R.string.add_why)) { Why.entries.forEach { w -> PennyChip(w.stored, state.why == w, { actions.onWhy(w) }) } }
+                ChipGroup(stringResource(R.string.add_why)) {
+                    Why.entries.forEach { w -> PennyChip(stringResource(whyLabel(w)), state.why == w, { actions.onWhy(w) }) }
+                }
             }
         }
         if (state.mode != AddMode.TRANSFER) {
             RowDivider(color = c.divider)
             ChipGroup(stringResource(R.string.add_instrument)) {
-                Instrument.entries.forEach { i -> PennyChip(i.label, state.instrument == i, { actions.onInstrument(i) }) }
+                Instrument.entries.forEach { i -> PennyChip(stringResource(instrumentLabel(i)), state.instrument == i, { actions.onInstrument(i) }) }
             }
         }
     }
@@ -566,8 +573,21 @@ private fun SaveButton(state: AddUiState, onSave: () -> Unit) {
     val c = PennyTheme.colors
     val ready = state.save is AddRules.SaveState.Ready && !state.busy
     val label = when (val s = state.save) {
-        is AddRules.SaveState.Ready -> s.label
-        is AddRules.SaveState.Blocked -> s.label
+        is AddRules.SaveState.Ready -> stringResource(
+            when (s.mode) {
+                AddMode.INCOME -> R.string.save_income
+                AddMode.TRANSFER -> R.string.save_transfer
+                AddMode.EXPENSE -> R.string.save_expense
+            },
+            MoneyFormatter.format(s.amount),
+        )
+        is AddRules.SaveState.Blocked -> stringResource(
+            when (s.reason) {
+                AddRules.BlockReason.PickCategory -> R.string.save_pick_category
+                AddRules.BlockReason.EnterAmount -> R.string.save_enter_amount
+                AddRules.BlockReason.PickTwoAccounts -> R.string.save_pick_accounts
+            },
+        )
     }
     val shape = RoundedCornerShape(PennyTheme.radii.r10)
     Box(
@@ -626,7 +646,14 @@ private fun CategorySheet(state: AddUiState, actions: AddActions) {
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
                                     BasicText(cat.name, style = PennyTheme.type.s135.medium())
-                                    if (cat.pinned) TablerIcon("pinned", size = 12.dp, tint = c.mutedDim, contentDescription = "Pinned")
+                                    if (cat.pinned) {
+                                        TablerIcon(
+                                            "pinned",
+                                            size = 12.dp,
+                                            tint = c.mutedDim,
+                                            contentDescription = stringResource(R.string.add_pinned),
+                                        )
+                                    }
                                 }
                                 BasicText(
                                     listOfNotNull(
@@ -709,4 +736,33 @@ private fun AccountRowItem(icon: String?, name: String, balance: String?, select
         BasicText(name, style = PennyTheme.type.s135, modifier = Modifier.weight(1f))
         if (balance != null) BasicText(balance, style = PennyTheme.type.s13.colored(c.muted))
     }
+}
+
+@Composable
+private fun whenLine(state: AddUiState): String {
+    val day = if (state.date == state.today) stringResource(R.string.add_when_today) else app.pennypulse.domain.format.DateLabels.weekdayDayMonth(state.date)
+    val category = state.category?.name.takeIf { state.mode != AddMode.TRANSFER }
+    return if (category ==
+        null
+    ) {
+        stringResource(R.string.add_when, day, state.timeLabel)
+    } else {
+        stringResource(R.string.add_when_category, day, state.timeLabel, category)
+    }
+}
+
+private fun instrumentLabel(i: Instrument): Int = when (i) {
+    Instrument.CASH -> R.string.instrument_cash
+    Instrument.DEBIT_CARD -> R.string.instrument_debit_card
+    Instrument.CREDIT_CARD -> R.string.instrument_credit_card
+    Instrument.UPI -> R.string.instrument_upi
+    Instrument.NETBANKING -> R.string.instrument_netbanking
+    Instrument.AUTO_DEBIT -> R.string.instrument_auto_debit
+}
+
+private fun whyLabel(w: Why): Int = when (w) {
+    Why.PLANNED -> R.string.why_planned
+    Why.IMPULSE -> R.string.why_impulse
+    Why.SOCIAL -> R.string.why_social
+    Why.EMERGENCY -> R.string.why_emergency
 }

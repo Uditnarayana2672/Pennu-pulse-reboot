@@ -9,6 +9,7 @@ import app.pennypulse.domain.repo.IconCatalogRepository
 import app.pennypulse.domain.repo.OnboardingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,9 +32,11 @@ class AppViewModel @Inject constructor(
     val lockSettings: StateFlow<AppLockSettings> = lockRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppLockSettings())
 
     init {
+        // Two independent reads: run them side by side so the start route is not queued behind the icon catalogue (S-NF-1).
         viewModelScope.launch {
-            _resolver.value = IconResolver(icons.all())
+            val catalogue = async { icons.all() }
             _start.value = if (onboarding.profileExists()) Routes.HOME else Routes.WELCOME
+            _resolver.value = IconResolver(catalogue.await())
         }
     }
 }

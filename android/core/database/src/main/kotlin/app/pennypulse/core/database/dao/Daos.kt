@@ -318,6 +318,24 @@ interface TxnDao {
     )
     fun observeSpentByCategory(periodId: String): Flow<List<CategorySpend>>
 
+    /** Every live row of one period, newest first: the Records page (period membership is authoritative, ADR-07). */
+    @Query(
+        """
+        SELECT * FROM txn WHERE budget_period_id = :periodId AND deleted_at IS NULL
+        ORDER BY occurred_on_local DESC, created_at DESC, id
+        """,
+    )
+    suspend fun livePeriod(periodId: String): List<TxnEntity>
+
+    /** The distinct local days a manual, non-transfer row was created in this window (the streak's own definition). */
+    @Query(
+        """
+        SELECT DISTINCT created_on_local FROM txn
+        WHERE source = 'manual' AND direction <> 'transfer' AND created_on_local BETWEEN :from AND :to
+        """,
+    )
+    suspend fun createdDaysBetween(from: String, to: String): List<String>
+
     @Query("SELECT COUNT(*) FROM txn WHERE budget_period_id = :periodId")
     suspend fun periodRowCount(periodId: String): Int
 
@@ -333,6 +351,9 @@ interface HabitLogDao {
     @Query("SELECT * FROM habit_log WHERE user_id = :userId AND local_date = :date")
     suspend fun get(userId: String, date: String): HabitLogEntity?
 
+    @Query("SELECT * FROM habit_log WHERE user_id = :userId AND freeze_used = 1 ORDER BY local_date")
+    suspend fun freezeDays(userId: String): List<HabitLogEntity>
+
     @Update suspend fun update(row: HabitLogEntity)
 
     @Query("SELECT COUNT(*) FROM habit_log")
@@ -343,8 +364,13 @@ interface HabitLogDao {
 interface StreakDao {
     @Insert suspend fun insert(row: StreakEntity)
 
+    @Update suspend fun update(row: StreakEntity)
+
     @Query("SELECT * FROM streak LIMIT 1")
     suspend fun get(): StreakEntity?
+
+    @Query("SELECT * FROM streak LIMIT 1")
+    fun observe(): Flow<StreakEntity?>
 
     @Query("SELECT COUNT(*) FROM streak")
     suspend fun count(): Int

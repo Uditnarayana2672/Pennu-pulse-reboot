@@ -223,7 +223,7 @@ private fun CategoryRow(item: CategoryWithStats, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
                 BasicText(cat.name, style = PennyTheme.type.s135.medium())
-                if (cat.pinned) TablerIcon("pinned", size = 12.dp, tint = c.mutedDim, contentDescription = "Pinned")
+                if (cat.pinned) TablerIcon("pinned", size = 12.dp, tint = c.mutedDim, contentDescription = stringResource(R.string.pinned))
             }
             val meta = listOfNotNull(
                 cat.bucket?.name ?: "Income",

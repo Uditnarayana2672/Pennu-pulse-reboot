@@ -55,6 +55,13 @@ class PeriodService @Inject constructor(private val db: PennyDatabase, private v
                     if (span.id == resolution.carryLimitsInto?.id) carryLimits(template.id, next.id, now)
                     template = next
                 }
+                // D6 carries limits only into the first period of a chain. When the app was closed for months, the period holding today
+                // is the LAST of the chain and would open with no limits ("No budget yet" on Home). It gets the plan as it stood, with no
+                // carried-in (rollover across skipped months is not invented).
+                val target = resolution.toCreate.last()
+                if (resolution.carryLimitsInto != null && resolution.toCreate.size > 1 && target.id != resolution.carryLimitsInto?.id) {
+                    copyLimits(all.last().id, target.id, now)
+                }
                 all = db.budgetPeriodDao().all()
                 planner.assertNoOverlap(all.map { it.span() })
                 return all.first { date in it.span() }
@@ -75,6 +82,13 @@ class PeriodService @Inject constructor(private val db: PennyDatabase, private v
             db.budgetLimitDao().insert(
                 limit.copy(id = ids.newId(), budgetPeriodId = to, carriedInMinor = carry.minor, createdAt = now, updatedAt = now, version = 1),
             )
+        }
+    }
+
+    /** The previous plan's limits without any rollover (used when whole periods were skipped). */
+    private suspend fun copyLimits(from: String, to: String, now: String) {
+        for (limit in db.budgetLimitDao().forPeriod(from)) {
+            db.budgetLimitDao().insert(limit.copy(id = ids.newId(), budgetPeriodId = to, carriedInMinor = 0, createdAt = now, updatedAt = now, version = 1))
         }
     }
 

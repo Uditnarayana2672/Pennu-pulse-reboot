@@ -51,4 +51,26 @@
     <string name="saved_no_limit">No limit on this category</string>
     <string name="transferred_title">Transferred %1$s</string>
     <string name="transferred_sub">%1$s → %2$s · not counted as spending</string>
+    <string name="add_when_today">today</string>
+    <string name="add_when">%1$s, %2$s</string>
+    <string name="add_when_category">%1$s, %2$s · %3$s</string>
+    <string name="add_amount_desc">Amount ₹%1$s</string>
+    <string name="add_pinned">Pinned</string>
+    <string name="add_date_today">Date · today</string>
+    <string name="save_expense">Save %1$s</string>
+    <string name="save_income">Add income %1$s</string>
+    <string name="save_transfer">Transfer %1$s</string>
+    <string name="save_pick_category">Pick a category</string>
+    <string name="save_enter_amount">Enter an amount</string>
+    <string name="save_pick_accounts">Pick two different accounts</string>
+    <string name="instrument_cash">Cash</string>
+    <string name="instrument_debit_card">Debit card</string>
+    <string name="instrument_credit_card">Credit card</string>
+    <string name="instrument_upi">UPI</string>
+    <string name="instrument_netbanking">Netbanking</string>
+    <string name="instrument_auto_debit">Auto-debit</string>
+    <string name="why_planned">planned</string>
+    <string name="why_impulse">impulse</string>
+    <string name="why_social">social</string>
+    <string name="why_emergency">emergency</string>
 </resources>

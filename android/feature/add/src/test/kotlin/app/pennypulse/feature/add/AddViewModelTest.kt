@@ -77,11 +77,11 @@ class AddViewModelTest {
 
     @Test fun theSaveButtonStatesTheReasonUntilAnAmountAndACategoryExist() = runBlocking {
         val vm = model()
-        assertEquals("Pick a category", (vm.await { it.grid.isNotEmpty() }.save as AddRules.SaveState.Blocked).label)
+        assertEquals(AddRules.BlockReason.PickCategory, (vm.await { it.grid.isNotEmpty() }.save as AddRules.SaveState.Blocked).reason)
         vm.pickCategory(categoryId("groceries"))
-        assertEquals("Enter an amount", (vm.await { it.category != null }.save as AddRules.SaveState.Blocked).label)
+        assertEquals(AddRules.BlockReason.EnterAmount, (vm.await { it.category != null }.save as AddRules.SaveState.Blocked).reason)
         type(vm, "260")
-        assertEquals("Save ₹260", (vm.await { it.amount != null }.save as AddRules.SaveState.Ready).label)
+        assertEquals(AddRules.SaveState.Ready(AddMode.EXPENSE, Money(26_000)), vm.await { it.amount != null }.save)
     }
 
     @Test fun theExpressionGrammarIsLive() = runBlocking {
@@ -202,7 +202,7 @@ class AddViewModelTest {
         vm.setMode(AddMode.TRANSFER)
         type(vm, "5000")
         val s = vm.await { it.from != null && it.to != null && it.amount != null }
-        assertEquals("Transfer ₹5,000", (s.save as AddRules.SaveState.Ready).label)
+        assertEquals(AddRules.SaveState.Ready(AddMode.TRANSFER, Money(500_000)), s.save)
         assertTrue(s.from!!.account.id != s.to!!.account.id)
         vm.pickAccount(AddSheet.AccountTo, s.from!!.account.id) // picking the other side's account swaps, never equal
         val swapped = vm.await { it.to?.account?.id == s.from!!.account.id }
@@ -218,5 +218,17 @@ class AddViewModelTest {
         val s = vm.await { it.capHit }
         assertEquals("9999999999", s.expression)
         assertEquals(Money.MAX_ENTRY, s.amount)
+    }
+
+    @Test fun theCatchUpEntryOpensDatedYesterdayWithDetailsOpenAndOnlyOnce() = runBlocking {
+        val handle = SavedStateHandle(mapOf("catchUp" to true))
+        val vm = model(handle)
+        val s = vm.await { it.grid.isNotEmpty() }
+        assertEquals(java.time.LocalDate.parse("2026-08-10"), s.date)
+        assertTrue(s.detailsOpen)
+        vm.setDate(java.time.LocalDate.parse("2026-08-11")) // the user changes it back to today...
+        // ...and a restored page does not re-apply the catch-up preset over what they chose.
+        val restored = model(SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) }))
+        assertEquals(java.time.LocalDate.parse("2026-08-11"), restored.await { it.grid.isNotEmpty() }.date)
     }
 }

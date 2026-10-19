@@ -8,7 +8,6 @@ import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.entity.BudgetLimitEntity
 import app.pennypulse.core.database.entity.BudgetPeriodEntity
 import app.pennypulse.core.database.serializedTransaction
-import app.pennypulse.domain.budget.BoardLimit
 import app.pennypulse.domain.budget.BoardModel
 import app.pennypulse.domain.budget.BoardUnbudgeted
 import app.pennypulse.domain.budget.BudgetBoardBuilder
@@ -97,16 +96,7 @@ class BudgetRepository @Inject constructor(private val db: PennyDatabase, privat
         val categories = db.categoryDao().allLive().associateBy { it.id }
         val limits = db.budgetLimitDao().forPeriod(periodId)
         val spent = db.txnDao().spentByCategory(periodId).associate { it.categoryId to it.spentMinor }
-        val boardLimits = limits.mapNotNull { l ->
-            val c = categories[l.categoryId] ?: return@mapNotNull null
-            BoardLimit(
-                categoryId = c.id, name = c.name, icon = c.icon,
-                bucket = ClosedPeriodFreezer.bucketOf(l, c.defaultBucket?.let(Bucket::parse) ?: Bucket.NEEDS),
-                flexibility = l.flexibilityOverride ?: c.flexibility ?: DEFAULT_FLEX,
-                limit = Money(l.limitMinor), carriedIn = Money(l.carriedInMinor), spent = Money(spent[c.id] ?: 0L),
-                rollover = RolloverMode.parse(l.rollover),
-            )
-        }
+        val boardLimits = db.boardLimits(periodId, categories)
         val limited = limits.map { it.categoryId }.toSet()
         val unbudgeted = categories.values.filter {
             it.kind == "expense" &&
@@ -221,9 +211,5 @@ class BudgetRepository @Inject constructor(private val db: PennyDatabase, privat
         val period = checkNotNull(db.budgetPeriodDao().get(periodId)?.takeIf { it.deletedAt == null }) { "Period not found" }
         if (periods.isClosed(period)) throw ClosedPeriodException()
         return period
-    }
-
-    private companion object {
-        const val DEFAULT_FLEX = 3
     }
 }
