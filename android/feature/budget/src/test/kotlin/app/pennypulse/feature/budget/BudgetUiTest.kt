@@ -32,13 +32,13 @@ class BudgetUiTest {
         rule.onNodeWithText("₹21,000").assertExists()
         rule.onNodeWithText("₹5,250").assertExists()
         rule.onNodeWithText("₹17,823 spent of ₹21,000 · pace 45.2%").assertExists()
-        rule.onNodeWithText("Limits carried from the previous period").assertExists()
+        rule.onNodeWithText("Carried from last period").assertExists()
         rule.onNodeWithText("28 Jul – 27 Aug").assertExists()
     }
 
     @Test fun aFirstPeriodSaysNothingWasCarriedIn() {
         rule.setContent { PhoneFrame { BudgetContent(BudgetUiState(board = BudgetFixtures.board(carried = false)), BudgetActions()) } }
-        rule.onNodeWithText("First period — nothing carried in").assertExists()
+        rule.onNodeWithText("First period · nothing carried in").assertExists()
     }
 
     @Test fun overAllocationIsLabelledAndNeverShownAsANegativeNumber() {
@@ -53,7 +53,7 @@ class BudgetUiTest {
         rule.setContent { PhoneFrame { BudgetContent(BudgetUiState(board = BudgetFixtures.board()), BudgetActions()) } }
         rule.onNodeWithText("BREACHED").assertExists()
         rule.onNodeWithText("₹333 over").assertExists()
-        rule.onNodeWithText("NEEDS · committed").assertExists()
+        rule.onNodeWithText("NEEDS · COMMITTED").assertExists()
     }
 
     @Test fun tappingARowOpensItsLimit() {

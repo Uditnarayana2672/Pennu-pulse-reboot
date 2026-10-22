@@ -3,7 +3,9 @@ package app.pennypulse.feature.budget
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import app.pennypulse.core.ui.preview.PhoneFrame
+import app.pennypulse.core.ui.preview.PreviewTheme
 import app.pennypulse.domain.model.BucketPercentages
+import app.pennypulse.domain.theme.ThemeId
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -38,4 +40,10 @@ class BudgetScreenshotTest {
     @Test fun sheetIncome() = shoot("sheet-income", state.copy(income = IncomeForm("26250", BucketPercentages(50, 30, 20, 0))))
 
     @Test fun sheetIncomeInvalid() = shoot("sheet-income-invalid", state.copy(income = IncomeForm("26250", BucketPercentages(50, 30, 15, 0))))
+
+    @Test fun budgetDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("budget-daylight", state) }
+
+    @Test fun budgetParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("budget-parchment", state) }
+
+    @Test fun budgetRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("budget-royal", state) }
 }

@@ -44,7 +44,7 @@ class RecordsUiTest {
     @Test fun daysAreNewestFirstWithTotalsAndRowsShowMerchantAndWhy() {
         show(base)
         rule.onNodeWithText("Mon 10 Aug").assertExists()
-        rule.onAllNodesWithText("−₹450")[0].assertExists()
+        rule.onAllNodesWithText("−₹450.00")[0].assertExists()
         rule.onNodeWithText("Rasoi Kitchen · impulse").assertExists()
         rule.onNodeWithText("Bombay Shaving").assertExists()
     }

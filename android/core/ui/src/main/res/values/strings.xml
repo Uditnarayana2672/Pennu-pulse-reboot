@@ -5,4 +5,13 @@
     <string name="ui_search_icons">Search icons</string>
     <string name="ui_no_icon_match">No icon matches “%1$s”</string>
     <string name="ui_dismiss">Close</string>
+    <string name="theme_midnight">Midnight</string>
+    <string name="theme_midnight_desc">Your current dark</string>
+    <string name="theme_daylight">Daylight</string>
+    <string name="theme_daylight_desc">Bright, easy on the eyes</string>
+    <string name="theme_parchment">Parchment</string>
+    <string name="theme_parchment_desc">Warm cream and clay</string>
+    <string name="theme_royal">Royal</string>
+    <string name="theme_royal_desc">Espresso, clay and brass</string>
+    <string name="theme_selected">%1$s, selected</string>
 </resources>

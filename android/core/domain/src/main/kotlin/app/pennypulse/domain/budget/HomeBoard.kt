@@ -38,7 +38,7 @@ object HomeBoard {
             null
         } else {
             SafeToSpend.compute(
-                limits.map { FlexInput(it.limit + it.carriedIn, it.spent, BudgetBoardBuilder.isCommitted(it.bucket, it.flexibility)) },
+                limits.map { FlexInput(it.limit + it.carriedIn, it.spent, it.spentToday, BudgetBoardBuilder.isCommitted(it.bucket, it.flexibility)) },
                 clock,
             )
         }

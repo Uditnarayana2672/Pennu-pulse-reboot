@@ -39,7 +39,7 @@ class BackupViewModel @Inject constructor(val coordinator: BackupCoordinator, va
 
 @Composable
 fun RestoreRoute(onBack: () -> Unit, onRestored: () -> Unit, model: BackupViewModel = hiltViewModel()) {
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize()) {
         PennyTopBar(stringResource(R.string.restore_title), onBack)
         BackupPanel(model.coordinator, model.preferences, onRestored, model.authorization, initiallyRestore = true)
     }

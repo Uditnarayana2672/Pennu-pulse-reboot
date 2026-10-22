@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.pennyBorder
@@ -74,6 +75,35 @@ fun PennyTag(
         BasicText(text.uppercase(Locale.ROOT), style = PennyTheme.type.tag.colored(fg), softWrap = false)
     }
 }
+
+/** Which status colour a pill takes: `ok`, `warn` or `bad` from the theme. */
+enum class StatusTone { Ok, Warn, Bad }
+
+/**
+ * The comp's status tag: the tone colour at 17% as the fill, the solid tone colour as the text, 9.5px uppercase, radius 6.
+ * The word is always shown, so the status never rests on colour alone.
+ */
+@Composable
+fun StatusPill(
+    text: String,
+    tone: StatusTone,
+    modifier: Modifier = Modifier,
+) {
+    val c = PennyTheme.colors
+    val color = when (tone) {
+        StatusTone.Ok -> c.ok
+        StatusTone.Warn -> c.warn
+        StatusTone.Bad -> c.bad
+    }
+    val shape = RoundedCornerShape(PennyTheme.radii.r6)
+    Box(modifier.background(color.copy(alpha = PILL_ALPHA), shape).padding(horizontal = PILL_H, vertical = PILL_V)) {
+        BasicText(text.uppercase(Locale.ROOT), style = PennyTheme.type.pill.colored(color), softWrap = false)
+    }
+}
+
+private const val PILL_ALPHA = 0.17f
+private val PILL_H = 7.dp
+private val PILL_V = 3.5.dp
 
 /** A budget status tag whose fill is the ramp colour at [spentTenths] and whose ink is chosen for contrast (S-BU-7). */
 @Composable

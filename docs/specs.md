@@ -220,6 +220,24 @@ One screen, three modes, one atomic save.
 
 ---
 
+## 9b. Analysis
+
+Added 2026-10-23 at the owner's request; this supersedes the out-of-scope note in §13 (D-12) for the charts. Figures are computed in SQL from Room; nothing in the comp's sample data is used.
+
+| ID | Requirement |
+|---|---|
+| S-AN-1 | Analysis uses the same budget period as Budget and Records, with previous/next and the forward cap of C-15. The chosen period and view survive process death |
+| S-AN-2 | **Expense** = sum of live `txn` with `direction='out'` in the period; **Income** = `direction='in'` (refunds are income). **Transfers are excluded everywhere** (their direction is `transfer`). Spending in the EXCLUDED bucket counts: it is real spending. **Total** = income − expense, negative shown with a minus and the `neg` colour |
+| S-AN-3 | Category rollup groups by `COALESCE(category.merged_into_category_id, txn.category_id)` (ADR-11), so a merged category rolls into its target; archived and deleted categories keep their stored name; no category is "No category" |
+| S-AN-4 | Share % is each category's share of the type total in **hundredths of a percent by the largest-remainder method**, so the shares add up to exactly 100.00 |
+| S-AN-5 | Overview ordering is amount descending, ties by name. The donut shows the top 8 and merges the rest into one "Other (n)" slice; the list below shows every category with its bar and share |
+| S-AN-6 | Account Analysis: expense and income per account for the period. A transaction with no account is its own "No account" row, last (C-28). Accounts with no activity are omitted |
+| S-AN-7 | Flow: one value per **day of the period**, zero days included. The calendar is Sun–Sat with leading/trailing blanks, handles 28–31 day periods and periods that straddle two months (the month is named on the first cell and on the 1st), outlines today and dims empty days; amounts are abbreviated (`12.4k`, `1.2L`, `3.4Cr`) so a cell never overflows |
+| S-AN-8 | Heat is five steps relative to the period's own busiest day; an empty day is step 0 |
+| S-AN-9 | Five views from one dropdown (Account Analysis, Expense Overview, Expense Flow, Income Flow, Income Overview); default Expense Overview. Charts are drawn with Compose `Canvas`, take every colour from the theme, carry a text description of their figures, and the lists beside them carry the same data as text |
+| S-AN-10 | States: loading skeleton only if loading outlasts 150 ms; empty period ("Nothing recorded in this period" + Add a transaction); empty income/expense pane; error with retry |
+| S-AN-11 | Aggregation is one SQL `GROUP BY` per figure; the page updates live when a transaction, category or account changes |
+
 ## 10. Backup and restore
 
 | ID | Requirement |
@@ -270,9 +288,9 @@ One screen, three modes, one atomic save.
 
 ## 13. Out of scope for Phase 1
 
-Notifications delivery, the Analysis page's charts, Recurring, AI chat, natural-language and voice entry, SMS/email capture, goals and sinking funds, households and cohorts, credit-card semantics, sub-categories, multi-currency, light theme, iOS, web.
+Notifications delivery, Recurring, AI chat, natural-language and voice entry, SMS/email capture, goals and sinking funds, households and cohorts, credit-card semantics, sub-categories, multi-currency, light theme, iOS, web.
 
-The Analysis tab keeps the comp's locked-placeholder treatment (decision D-12): six blocks showing "Pending decision", "Locked — needs n months of data", or "Blocked — arrives with accounts in Phase 2".
+The Analysis tab's locked-placeholder treatment (decision D-12) is superseded by §9b.
 
 ---
 

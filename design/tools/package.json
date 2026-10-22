@@ -1,0 +1,7 @@
+{
+  "name": "penny-pulse-design-tools",
+  "private": true,
+  "type": "module",
+  "description": "Dev-only: renders design/reference/Penny_Pulse.html to PNG targets (node shoot.mjs). Never shipped.",
+  "devDependencies": { "playwright": "1.49.1" }
+}

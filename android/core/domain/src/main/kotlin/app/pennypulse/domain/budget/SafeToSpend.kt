@@ -6,6 +6,8 @@ import app.pennypulse.domain.money.Money
 data class FlexInput(
     val effectiveLimit: Money,
     val spent: Money,
+    /** Included in [spent]. */
+    val spentToday: Money = Money.ZERO,
     /** Effective flexibility 1, bucket DEBT or bucket EXCLUDED (S-HO-3). */
     val committed: Boolean,
 )
@@ -21,6 +23,10 @@ data class SafeToSpendResult(
     val expectedRemaining: Money,
     /** Positive when ahead of pace, negative when behind. */
     val ahead: Money,
+    /** Flexible spend logged today: shown against [displayed] instead of eating into it. */
+    val spentToday: Money = Money.ZERO,
+    /** [displayed] minus [spentToday]; negative once today's allowance is overspent. */
+    val leftToday: Money = displayed,
 )
 
 object SafeToSpend {
@@ -39,7 +45,15 @@ object SafeToSpend {
             Money(
                 (flex.sumOf { maxOf(0L, it.effectiveLimit.minor - it.spent.minor) } - committedMinor.minor).coerceAtLeast(0L),
             )
-        val uncapped = Money(maxOf(0L, flexibleRemaining.minor / clock.remaining))
+        // Today's allowance is fixed at the start of the day from everything spent on earlier days, so yesterday's overspend
+        // shrinks it and underspend grows it, while spending today leaves it unchanged and is shown against it.
+        val remainingAtDayStart =
+            Money(
+                (flex.sumOf { maxOf(0L, it.effectiveLimit.minor - (it.spent.minor - it.spentToday.minor)) } - committedMinor.minor)
+                    .coerceAtLeast(0L),
+            )
+        val spentToday = Money(flex.sumOf { it.spentToday.minor })
+        val uncapped = Money(maxOf(0L, remainingAtDayStart.minor / clock.remaining))
         val baseline = Money(flexibleTotal.minor / clock.daysInPeriod)
         val cap = Money(baseline.minor * 3 / 2) // floor(1.5 × baseline)
         val expected = Money(Math.floorDiv(2 * flexibleTotal.minor * clock.remaining + clock.daysInPeriod, 2L * clock.daysInPeriod))
@@ -53,6 +67,8 @@ object SafeToSpend {
             flexibleRemaining = flexibleRemaining,
             expectedRemaining = expected,
             ahead = flexibleRemaining - expected,
+            spentToday = spentToday,
+            leftToday = minOf(uncapped, cap) - spentToday,
         )
     }
 }

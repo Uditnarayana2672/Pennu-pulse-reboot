@@ -25,18 +25,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pennypulse.core.ui.components.PennyCard
 import app.pennypulse.core.ui.components.PennyChip
-import app.pennypulse.core.ui.components.PennyLogo
 import app.pennypulse.core.ui.components.PennySwitch
 import app.pennypulse.core.ui.components.PennyTopBar
 import app.pennypulse.core.ui.components.RowDivider
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
+import app.pennypulse.core.ui.theme.heading
 import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.domain.lock.AppLockSettings
@@ -76,25 +77,32 @@ fun PinScreenContent(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.weight(0.8f))
-        if (showLogo) PennyLogo(size = 40.dp)
-        BasicText(title, style = PennyTheme.type.s20.medium(), modifier = Modifier.padding(top = PennyTheme.spacing.s18))
+        if (showLogo) {
+            // The comp's wordmark: 26sp medium in the heading face over an 11sp tracked tagline.
+            BasicText(
+                stringResource(R.string.lock_wordmark),
+                style = PennyTheme.type.s26.medium().heading(PennyTheme.type.headingFamily).copy(letterSpacing = (-0.02).em, textAlign = TextAlign.Center),
+            )
+            BasicText(
+                stringResource(R.string.lock_tagline).uppercase(java.util.Locale.ROOT),
+                style = PennyTheme.type.s11.copy(letterSpacing = 0.14.em).colored(c.muted),
+                modifier = Modifier.padding(top = PennyTheme.spacing.s7),
+            )
+        }
+        BasicText(
+            if (showLogo) stringResource(R.string.lock_unlock_hint) else title,
+            style = if (showLogo) PennyTheme.type.s125.colored(c.muted) else PennyTheme.type.s20.medium(),
+            modifier = Modifier.padding(top = if (showLogo) PennyTheme.spacing.s26 else PennyTheme.spacing.s18),
+        )
         BasicText(
             messageText(state.message) ?: subtitle.orEmpty(),
-            style = PennyTheme.type.s125.colored(
-                if (state.message ==
-                    PinMessage.None
-                ) {
-                    c.mutedDim
-                } else {
-                    c.ink
-                },
-            ).leading(1.45f).copy(textAlign = TextAlign.Center),
+            style = PennyTheme.type.s125.colored(if (state.message == PinMessage.None) c.mutedDim else c.ink).leading(1.45f).copy(textAlign = TextAlign.Center),
             modifier = Modifier.padding(top = PennyTheme.spacing.s8).height(36.dp),
         )
         PinDots(state.digits.length, Modifier.padding(top = PennyTheme.spacing.s12, bottom = PennyTheme.spacing.s22))
         Spacer(Modifier.weight(0.4f))
         PinPad(onDigit, onDelete, onSubmit, state.canSubmit, stringResource(R.string.lock_delete_digit), leading = biometric)
-        Spacer(Modifier.height(PennyTheme.spacing.s16))
+        Spacer(Modifier.height(PennyTheme.spacing.s26))
     }
 }
 
@@ -195,7 +203,7 @@ fun AppLockSettingsContent(
     onHideInRecents: (Boolean) -> Unit,
 ) {
     val c = PennyTheme.colors
-    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(c.bg)) {
         PennyTopBar(stringResource(R.string.lock_settings_title), onBack)
         Column(
             Modifier.verticalScroll(

@@ -16,6 +16,12 @@ object MoneyFormatter {
         return sign(money) + RUPEE + body
     }
 
+    /** Always two decimals, "₹3,852.00": for lists that must line up (Analysis). */
+    fun formatExact(money: Money): String {
+        val abs = absMinor(money)
+        return sign(money) + RUPEE + group(abs / 100) + "." + (abs % 100).toString().padStart(2, '0')
+    }
+
     /** Rounded to whole rupees (half up), like the comp's `fmtR`. */
     fun formatRounded(money: Money): String {
         val abs = absMinor(money)

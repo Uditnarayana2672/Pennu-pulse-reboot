@@ -4,7 +4,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.core.ui.preview.PhoneFrame
+import app.pennypulse.core.ui.preview.PreviewTheme
 import app.pennypulse.domain.budget.AddRules
+import app.pennypulse.domain.theme.ThemeId
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -60,4 +62,10 @@ class RecordsScreenshotTest {
     )
 
     @Test fun sheetTxnConfirmDelete() = shoot("sheet-txn-delete", base.copy(selected = groceryRow, confirmDelete = true))
+
+    @Test fun recordsDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("records-daylight", base) }
+
+    @Test fun recordsParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("records-parchment", base) }
+
+    @Test fun recordsRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("records-royal", base) }
 }

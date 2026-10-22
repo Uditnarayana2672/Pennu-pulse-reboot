@@ -1,0 +1,1072 @@
+<!doctype html>
+<!--
+  !! EVERY number, name, date, account and category in this file is SAMPLE DATA. !!
+  The comp defines LAYOUT, TYPE, COLOUR and BEHAVIOUR only. Never copy a value from it
+  into production code. Each value comes from Room / the user. See design/sample-data-blocklist.txt
+-->
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Penny Pulse</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&display=swap">
+<style>
+/* ============================================================
+   PENNY PULSE — design comp
+   4 themes · 9 screens · MyMoney-style analysis charts
+   Switch theme in Settings. Everything re-skins from :root vars.
+   ============================================================ */
+
+/* ---------- THEME A · MIDNIGHT ---------- */
+:root[data-theme="midnight"]{--ok:#3FBF7F;--warn:#E8A53A;--bad:#E5604F;
+  --bg:#0E0E10; --surf:#17181A; --raised:#22242A;
+  --ink:#F2F2F3; --muted:#8E9099; --dim:#6E7076;
+  --line:rgba(255,255,255,.09); --divider:rgba(255,255,255,.06); --track:rgba(255,255,255,.07);
+  --accent:#F2F2F3; --onAccent:#0E0E10;
+  --c1:#3987e5; --c2:#d95926; --c3:#199e70; --c4:#c98500;
+  --pos:#4ec16a; --neg:#e66767;
+  --grid:#2c2c2a; --axis:#383835;
+  --d1:#b7d3f6; --d2:#9ec5f4; --d3:#86b6ef; --d4:#6da7ec; --d5:#5598e7;
+  --d6:#3987e5; --d7:#2a78d6; --d8:#1c5cab; --d9:#6E7076;
+  --h1:#0d366b; --h2:#184f95; --h3:#256abf; --h4:#3987e5; --h5:#86b6ef;
+  --serif:system-ui,-apple-system,"Segoe UI",sans-serif;
+  --shadow:0 2px 18px rgba(0,0,0,.45);
+  color-scheme:dark;
+}
+/* ---------- THEME B · DAYLIGHT ---------- */
+:root[data-theme="daylight"]{--ok:#2B9A5F;--warn:#D98A14;--bad:#C93C2B;
+  --bg:#F2EFE9; --surf:#FAF8F4; --raised:#FFFFFF;
+  --ink:#1C1B19; --muted:#6B6862; --dim:#918D85;
+  --line:rgba(28,27,25,.11); --divider:rgba(28,27,25,.07); --track:rgba(28,27,25,.08);
+  --accent:#1C1B19; --onAccent:#FAF8F4;
+  --c1:#2a78d6; --c2:#eb6834; --c3:#1baf7a; --c4:#eda100;
+  --pos:#0a7d0a; --neg:#c23434;
+  --grid:#e1e0d9; --axis:#c3c2b7;
+  --d1:#0d366b; --d2:#104281; --d3:#184f95; --d4:#1c5cab; --d5:#256abf;
+  --d6:#2a78d6; --d7:#3987e5; --d8:#5598e7; --d9:#918D85;
+  --h1:#cde2fb; --h2:#9ec5f4; --h3:#6da7ec; --h4:#2a78d6; --h5:#104281;
+  --serif:system-ui,-apple-system,"Segoe UI",sans-serif;
+  --shadow:0 2px 18px rgba(28,27,25,.10);
+  color-scheme:light;
+}
+/* ---------- THEME C · PARCHMENT ---------- */
+:root[data-theme="parchment"]{--ok:#2B9A5F;--warn:#D98A14;--bad:#C93C2B;
+  --bg:#F0EDE4; --surf:#FAF7F0; --raised:#FFFDF8;
+  --ink:#2A211A; --muted:#6B5E52; --dim:#94877A;
+  --line:rgba(42,33,26,.12); --divider:rgba(42,33,26,.08); --track:rgba(42,33,26,.09);
+  --accent:#C4521F; --onAccent:#FAF7F0;
+  --c1:#C4521F; --c2:#018E6F; --c3:#B07D00; --c4:#8E3D7F;
+  --pos:#1C6B4A; --neg:#B03A22;
+  --grid:#E3DCCD; --axis:#C8BEAA;
+  --d1:#7A3410; --d2:#934015; --d3:#A8481A; --d4:#C4521F; --d5:#CE6730;
+  --d6:#D87E4D; --d7:#DE9268; --d8:#E4A684; --d9:#94877A;
+  --h1:#F6E3D8; --h2:#EFCDB9; --h3:#E3A782; --h4:#D1773F; --h5:#8F3D13;
+  --serif:"Fraunces",Georgia,serif;
+  --shadow:0 2px 18px rgba(42,33,26,.10);
+  color-scheme:light;
+}
+/* ---------- THEME D · ROYAL ---------- */
+:root[data-theme="royal"]{--ok:#3FBF7F;--warn:#E8A53A;--bad:#E5604F;
+  --bg:#15100C; --surf:#221B15; --raised:#2D241C;
+  --ink:#F2EBE1; --muted:#A89683; --dim:#7D6E5E;
+  --line:rgba(242,235,225,.10); --divider:rgba(242,235,225,.07); --track:rgba(242,235,225,.08);
+  --accent:#E0703C; --onAccent:#15100C;
+  --c1:#E0703C; --c2:#009E8D; --c3:#BF870F; --c4:#C06AAE;
+  --pos:#4FBF9A; --neg:#EC8A6A;
+  --grid:#352B22; --axis:#42352A;
+  --d1:#F3B394; --d2:#EF9A72; --d3:#E8805A; --d4:#E0703C; --d5:#CE6228;
+  --d6:#B45420; --d7:#9A4B1E; --d8:#7E3C18; --d9:#7D6E5E;
+  --h1:#4A2410; --h2:#6E3617; --h3:#9A4B1E; --h4:#C45C24; --h5:#EF9A72;
+  --serif:"Fraunces",Georgia,serif;
+  --shadow:0 2px 20px rgba(0,0,0,.5);
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  display:flex; justify-content:center; min-height:100vh;
+}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+a{color:inherit;text-decoration:none}
+input,select{font:inherit;color:inherit}
+.num{font-variant-numeric:tabular-nums}
+.serif{font-family:var(--serif)}
+
+/* ---------- phone shell ---------- */
+.phone{
+  width:390px; max-width:100%; min-height:100vh;
+  background:var(--bg); position:relative;
+  display:flex; flex-direction:column;
+  border-left:0.5px solid var(--line); border-right:0.5px solid var(--line);
+}
+@media (max-width:420px){ .phone{border:0} }
+
+.view{flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding-bottom:12px}
+.screen{display:none}
+.screen.active{display:block}
+
+/* ---------- common bits ---------- */
+.topbar{
+  display:flex; align-items:center; justify-content:space-between;
+  background:var(--surf); border-bottom:0.5px solid var(--line);
+  padding:13px 14px; position:sticky; top:0; z-index:20;
+}
+.title{font-size:17px;font-weight:500;font-family:var(--serif);letter-spacing:-.01em}
+.iconbtn{width:38px;height:38px;display:flex;align-items:center;justify-content:center;color:var(--muted);border-radius:10px;position:relative}
+.iconbtn:active{background:var(--track)}
+.dot{position:absolute;top:8px;right:9px;width:6px;height:6px;border-radius:99px;background:var(--c2)}
+
+.wrap{padding:14px}
+.card{background:var(--surf);border:0.5px solid var(--line);border-radius:14px;padding:14px}
+.card+.card{margin-top:12px}
+.h2{margin:0 0 3px;font-size:13.5px;font-weight:500;font-family:var(--serif)}
+.sub{margin:0 0 12px;font-size:11px;color:var(--muted);line-height:1.45}
+.sect{font-size:10px;font-weight:500;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);padding:0 4px 8px}
+.grp{background:var(--surf);border:0.5px solid var(--line);border-radius:13px;overflow:hidden}
+.ic{width:34px;height:34px;border-radius:10px;background:var(--raised);display:flex;align-items:center;justify-content:center;flex:none;color:var(--muted)}
+.ic.sm{width:28px;height:28px;border-radius:8px}
+.bar{display:block;height:7px;border-radius:99px;background:var(--track);overflow:hidden;position:relative}
+.bar>i{display:block;height:100%;border-radius:99px}
+.tag{font-size:9.5px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;padding:3.5px 7px;border-radius:6px;white-space:nowrap}
+.chip{font-size:11px;padding:6px 11px;border-radius:9px;border:0.5px solid var(--line);color:var(--muted);background:none;min-height:32px}
+.chip.on{background:var(--accent);color:var(--onAccent);border-color:var(--accent)}
+.row{display:flex;align-items:center;gap:11px;padding:12px 13px;width:100%;text-align:left;border-top:0.5px solid var(--divider)}
+.row:first-child{border-top:0}
+.sw{width:40px;height:23px;border-radius:99px;background:var(--track);position:relative;flex:none}
+.sw i{position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:99px;background:var(--dim);transition:left .16s ease}
+.sw.on{background:var(--accent)}
+.sw.on i{left:20px;background:var(--onAccent)}
+
+/* period strip */
+.period{display:flex;align-items:center;justify-content:space-between}
+.period .lbl{font-size:14px;font-weight:500;font-family:var(--serif);min-width:120px;text-align:center}
+.stat3{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:center;gap:10px;margin-top:12px}
+.stat3 .k{font-size:9.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.stat3 .v{font-size:14.5px;font-weight:500}
+.vr{width:0.5px;height:26px;background:var(--line)}
+
+/* ---------- bottom nav ---------- */
+.nav{
+  display:grid;grid-template-columns:repeat(5,1fr);align-items:end;
+  background:var(--surf);border-top:0.5px solid var(--line);
+  padding:8px 0 max(12px,env(safe-area-inset-bottom));
+  position:sticky;bottom:0;z-index:30;
+}
+.nav button{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:9.5px;color:var(--dim);padding:4px 0}
+.nav button.on{color:var(--accent)}
+.nav .fab{margin-top:-18px}
+.nav .fab span{
+  width:50px;height:50px;border-radius:99px;background:var(--accent);color:var(--onAccent);
+  display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow);
+}
+
+/* ---------- analysis ---------- */
+.anpick{
+  width:100%;display:flex;align-items:center;justify-content:center;gap:8px;
+  padding:13px 18px;border:1px solid var(--accent);border-radius:11px;
+  font-size:12.5px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);
+  background:var(--surf);
+}
+.anmenu{margin-top:8px;background:var(--surf);border:0.5px solid var(--line);border-radius:12px;overflow:hidden;display:none}
+.anmenu.open{display:block}
+.anmenu button{display:block;width:100%;text-align:left;padding:12px 15px;font-size:12.5px;border-top:0.5px solid var(--divider)}
+.anmenu button:first-child{border-top:0}
+.anmenu button.on{background:var(--track);color:var(--accent)}
+.pane{display:none}
+.pane.active{display:block}
+
+.donutwrap{display:flex;align-items:center;gap:14px}
+.donut{width:150px;height:150px;border-radius:99px;flex:none;position:relative;display:flex;align-items:center;justify-content:center}
+.donut::after{content:"";position:absolute;width:76px;height:76px;border-radius:99px;background:var(--surf)}
+.donut em{position:relative;z-index:1;font-style:normal;font-size:11.5px;color:var(--muted)}
+.legend{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.legend span{display:flex;align-items:center;gap:7px;font-size:10.5px;color:var(--muted);line-height:1.25}
+.legend i{width:9px;height:9px;border-radius:2px;flex:none}
+.legend b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.catrow{display:flex;align-items:center;gap:11px;padding:11px 0;border-top:0.5px solid var(--divider)}
+.catrow:first-child{border-top:0}
+.catrow .meta{flex:1;min-width:0}
+.catrow .nm{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.catrow .pc{font-size:11.5px;color:var(--muted);width:48px;text-align:right;flex:none}
+
+.calgrid{display:grid;grid-template-columns:repeat(7,1fr);border-top:0.5px solid var(--divider);border-left:0.5px solid var(--divider)}
+.calgrid>div{min-height:42px;border-right:0.5px solid var(--divider);border-bottom:0.5px solid var(--divider);padding:4px 5px}
+.calgrid .d{font-size:9.5px;color:var(--dim)}
+.calgrid .a{font-size:9.5px;margin-top:2px;line-height:1.2}
+.calhead{display:grid;grid-template-columns:repeat(7,1fr);font-size:9.5px;color:var(--muted);text-align:center;padding:6px 0}
+
+/* ---------- add ---------- */
+.tile{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;height:58px;padding:8px 9px;border-radius:12px;background:var(--surf);border:0.5px solid var(--line);color:var(--muted);text-align:left}
+.tile.on{background:var(--accent);border-color:var(--accent);color:var(--onAccent)}
+.tile b{font-size:10.5px;font-weight:500}
+.key{padding:14px 0;text-align:center;font-size:20px;color:var(--ink);user-select:none}
+.key.op{font-size:17px;color:var(--muted)}
+.key:active{background:var(--track)}
+.seg{display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--bg)}
+.seg button{padding:7px 13px;border-radius:9px;font-size:12.5px;color:var(--dim)}
+.seg button.on{background:var(--raised);color:var(--ink)}
+
+/* ---------- lock ---------- */
+.pk{height:62px;border-radius:16px;font-size:24px;background:var(--surf);border:0.5px solid var(--line);color:var(--ink)}
+.pk.bare{background:none;border-color:transparent;color:var(--muted);font-size:16px}
+.pd{width:13px;height:13px;border-radius:99px;border:1.5px solid var(--muted)}
+.pd.f{background:var(--accent);border-color:var(--accent)}
+
+.toast{
+  position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:60;
+  background:var(--raised);border:0.5px solid var(--line);border-radius:12px;
+  padding:11px 15px;box-shadow:var(--shadow);max-width:330px;opacity:0;pointer-events:none;transition:opacity .2s
+}
+.toast.show{opacity:1}
+.toast b{display:block;font-size:12.5px;font-weight:500}
+.toast span{display:block;font-size:10.5px;color:var(--muted);margin-top:2px}
+</style>
+</head>
+<body>
+
+<div class="phone">
+<div class="view" id="view">
+
+<!-- ================= HOME ================= -->
+<section class="screen active" id="s-home">
+  <div class="topbar">
+    <div>
+      <div class="title">Penny Pulse</div>
+      <div style="font-size:10px;color:var(--muted);margin-top:1px">28 Jul &ndash; 27 Aug</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:4px">
+      <span style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;padding:5px 9px;border-radius:99px;border:0.5px solid var(--line)">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--c2)" stroke-width="2"><path d="M12 22c4 0 7-2.7 7-6.5 0-4-3-5.5-3-9.5-2.5 1-3.5 3-3.5 5C10 9 9 7 9 4 6.5 6 5 9.5 5 13c0 4.6 3 9 7 9z"/></svg>
+        <b class="num" style="font-weight:500">14</b>
+      </span>
+      <button class="iconbtn" aria-label="Notifications"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7"/><path d="M10.5 20a2 2 0 0 0 3 0"/></svg><span class="dot"></span></button>
+      <button class="iconbtn" aria-label="Settings" onclick="go('settings')"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg></button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="card" style="padding:18px 16px 15px">
+      <div style="font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:7px">Safe to spend today</div>
+      <div class="num" style="font-size:42px;font-weight:500;letter-spacing:-.025em;line-height:1">&#8377;1,180</div>
+      <div style="display:flex;align-items:center;gap:7px;margin-top:9px;font-size:11.5px;color:var(--muted)">
+        <span>Baseline &#8377;1,460/day</span><span style="color:var(--dim)">&middot;</span><span style="color:var(--neg)">&#8377;4,200 behind pace</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:7px;margin-top:11px;padding:8px 10px;border-radius:9px;background:var(--track);font-size:10.5px;color:var(--muted)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" style="flex:none"><path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6z"/><path d="M9.5 12l2 2 3.5-4"/></svg>
+        Capped at 1.5&#215; baseline &middot; &#8377;310 held back
+      </div>
+      <div style="margin-top:14px">
+        <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-bottom:6px"><span>Day 19 of 31 &middot; 12 left</span><span class="num">&#8377;14,160 flexible left</span></div>
+        <div class="bar" style="height:5px"><i style="width:58%;background:var(--accent)"></i></div>
+      </div>
+    </div>
+
+    <button class="card" style="display:flex;align-items:center;gap:11px;width:100%;padding:12px 13px" onclick="go('add')">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--c2)" stroke-width="1.8" style="flex:none"><path d="M12 22c4 0 7-2.7 7-6.5 0-4-3-5.5-3-9.5-2.5 1-3.5 3-3.5 5C10 9 9 7 9 4 6.5 6 5 9.5 5 13c0 4.6 3 9 7 9z"/></svg>
+      <span style="flex:1;text-align:left">
+        <b style="display:block;font-size:12.5px;font-weight:500">Nothing logged today</b>
+        <span style="display:block;font-size:10.5px;color:var(--muted);margin-top:2px">Keep the 14-day streak alive &middot; never miss twice</span>
+      </span>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--dim)" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:11px">
+        <h2 class="h2" style="margin:0">Month-end forecast</h2>
+        <span class="tag" style="background:var(--neg);color:var(--onAccent)">Over budget</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:7px;font-size:11.5px">
+        <div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Spent so far</span><span class="num">&#8377;1,31,490</span></div>
+        <div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Projected total</span><span class="num">&#8377;2,14,500</span></div>
+        <div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Budgeted</span><span class="num">&#8377;1,45,000</span></div>
+        <div style="display:flex;justify-content:space-between;padding-top:7px;border-top:0.5px solid var(--divider)"><span style="color:var(--muted)">Variance</span><span class="num" style="color:var(--neg);font-weight:500">+&#8377;69,500</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <h2 class="h2" style="margin:0">Moving too fast</h2>
+        <button style="font-size:10.5px;color:var(--muted)" onclick="go('budget')">All limits &#8250;</button>
+      </div>
+      <div id="atrisk" style="display:flex;flex-direction:column;gap:13px"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= RECORDS ================= -->
+<section class="screen" id="s-records">
+  <div class="topbar" style="display:block">
+    <div class="period">
+      <button class="iconbtn" aria-label="Previous"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span class="lbl">28 Jul &ndash; 27 Aug</span>
+      <button class="iconbtn" aria-label="Next"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <div class="stat3">
+      <div><div class="k">Expense</div><div class="v num">&#8377;1,31,490</div></div><div class="vr"></div>
+      <div><div class="k">Income</div><div class="v num" style="color:var(--pos)">&#8377;3,852</div></div><div class="vr"></div>
+      <div><div class="k">Net</div><div class="v num" style="color:var(--neg)">&#8722;&#8377;1,27,638</div></div>
+    </div>
+    <div style="font-size:10.5px;color:var(--dim);margin-top:10px">64 transactions &middot; logged on 17 of 19 days so far</div>
+  </div>
+  <div class="wrap" id="recdays"></div>
+</section>
+
+<!-- ================= ADD ================= -->
+<section class="screen" id="s-add">
+  <div class="topbar">
+    <button class="iconbtn" aria-label="Close" onclick="go('home')"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div class="seg" id="addmode">
+      <button class="on" onclick="addMode(this,'out')">Expense</button>
+      <button onclick="addMode(this,'in')">Income</button>
+      <button onclick="addMode(this,'tr')">Transfer</button>
+    </div>
+    <span style="width:38px"></span>
+  </div>
+
+  <div style="padding:20px 16px 14px;text-align:center">
+    <div class="num" id="amt" style="font-size:44px;font-weight:500;letter-spacing:-.03em;line-height:1">&#8377;0</div>
+    <div style="font-size:11.5px;color:var(--muted);margin-top:7px" id="amtsub">today &middot; pick a category</div>
+  </div>
+
+  <div style="padding:0 14px 12px">
+    <button style="width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:11px;background:var(--surf);border:0.5px solid var(--line)">
+      <span class="ic sm"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 9l9-5 9 5M5 9v10h14V9M9 19v-5h6v5"/></svg></span>
+      <span style="flex:1;text-align:left">
+        <span style="display:block;font-size:9.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)">Paid from</span>
+        <span style="display:block;font-size:12.5px;margin-top:1px">HDFC</span>
+      </span>
+      <span class="num" style="font-size:11.5px;color:var(--muted)">&#8377;12,400</span>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--dim)" stroke-width="1.8"><path d="M5 9l7 7 7-7"/></svg>
+    </button>
+  </div>
+
+  <div style="padding:0 14px 12px;display:grid;grid-template-columns:repeat(4,1fr);gap:7px" id="catgrid"></div>
+
+  <div style="padding:0 14px 12px">
+    <button style="width:100%;display:flex;align-items:center;gap:9px;padding:10px 2px;color:var(--muted);font-size:11.5px">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>
+      <span style="flex:1;text-align:left">Add details &mdash; date, merchant, note</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--dim)" stroke-width="1.8"><path d="M5 9l7 7 7-7"/></svg>
+    </button>
+    <div style="font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);margin:4px 0 7px">Why this want</div>
+    <div style="display:flex;gap:7px;flex-wrap:wrap" id="whychips"></div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);border-top:0.5px solid var(--line)" id="keypad"></div>
+  <div style="padding:10px 14px 16px">
+    <button style="width:100%;padding:14px;border-radius:11px;font-size:15px;font-weight:500;background:var(--accent);color:var(--onAccent)" id="savebtn" onclick="saveTxn()">Pick a category</button>
+  </div>
+</section>
+
+<!-- ================= BUDGET ================= -->
+<section class="screen" id="s-budget">
+  <div class="topbar">
+    <span class="title">Budget</span>
+    <div style="display:flex;align-items:center">
+      <button class="iconbtn" aria-label="Previous"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span style="font-size:12px;color:var(--muted);min-width:98px;text-align:center">28 Jul &ndash; 27 Aug</span>
+      <button class="iconbtn" aria-label="Next"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <button class="card" style="width:100%;text-align:left">
+      <div class="stat3" style="margin-top:0">
+        <div><div class="k">Income</div><div class="v num">&#8377;1,45,000</div></div><div class="vr"></div>
+        <div><div class="k">Allocated</div><div class="v num">&#8377;1,27,500</div></div><div class="vr"></div>
+        <div><div class="k">Unallocated</div><div class="v num">&#8377;17,500</div></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:11px;border-top:0.5px solid var(--divider)">
+        <span style="font-size:10.5px;color:var(--muted)">&#8377;1,31,490 spent of &#8377;1,27,500 &middot; pace 58%</span>
+        <span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--accent)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h4l10-10-4-4L4 16z"/></svg>Edit</span>
+      </div>
+    </button>
+
+    <div style="display:flex;justify-content:space-between;align-items:baseline;padding:16px 3px 9px">
+      <span style="font-size:11.5px;font-weight:500">Budgeted categories</span>
+      <span style="font-size:10px;color:var(--dim)">Carried from last period</span>
+    </div>
+    <div id="budrows" style="display:flex;flex-direction:column;gap:9px"></div>
+
+    <div style="font-size:11.5px;font-weight:500;padding:18px 3px 9px">Not budgeted this month</div>
+    <div class="grp">
+      <button class="row"><span class="ic sm"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l1.8 4.5L18 9l-4.2 1.5L12 15l-1.8-4.5L6 9l4.2-1.5z"/></svg></span><span style="flex:1"><b style="display:block;font-size:12.5px;font-weight:400">Personal care</b><span style="display:block;font-size:10px;color:var(--muted);margin-top:1px">&#8377;1,840 spent with no limit</span></span><span style="font-size:11px;color:var(--accent)">Set limit</span></button>
+      <button class="row"><span class="ic sm"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h7a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4z"/><path d="M20 5h-7a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h7z"/></svg></span><span style="flex:1"><b style="display:block;font-size:12.5px;font-weight:400">Education</b><span style="display:block;font-size:10px;color:var(--muted);margin-top:1px">Nothing spent, no limit</span></span><span style="font-size:11px;color:var(--accent)">Set limit</span></button>
+    </div>
+    <button style="width:100%;display:flex;align-items:center;justify-content:center;gap:6px;margin-top:11px;padding:12px;border-radius:11px;border:0.5px dashed var(--line);font-size:12px;color:var(--muted)" onclick="go('categories')">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>New category
+    </button>
+  </div>
+</section>
+
+<!-- ================= ANALYSIS ================= -->
+<section class="screen" id="s-analysis">
+  <div class="topbar" style="display:block">
+    <div class="period">
+      <button class="iconbtn" aria-label="Previous"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span class="lbl">August 2026</span>
+      <button class="iconbtn" aria-label="Next"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <div class="stat3">
+      <div><div class="k">Expense</div><div class="v num" style="color:var(--neg)">&#8377;1,31,490.46</div></div><div class="vr"></div>
+      <div><div class="k">Income</div><div class="v num" style="color:var(--pos)">&#8377;3,852.00</div></div><div class="vr"></div>
+      <div><div class="k">Total</div><div class="v num" style="color:var(--neg)">&#8722;&#8377;1,27,638.46</div></div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <button class="anpick" onclick="toggleAnMenu()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 9l7 7 7-7"/></svg><span id="anlabel">Expense Overview</span></button>
+    <div class="anmenu" id="anmenu">
+      <button onclick="setPane('acct',this)">Account Analysis</button>
+      <button class="on" onclick="setPane('exov',this)">Expense Overview</button>
+      <button onclick="setPane('exfl',this)">Expense Flow</button>
+      <button onclick="setPane('infl',this)">Income Flow</button>
+      <button onclick="setPane('inov',this)">Income Overview</button>
+    </div>
+
+    <!-- ACCOUNT ANALYSIS -->
+    <div class="pane" id="p-acct" style="margin-top:14px">
+      <div class="card">
+        <div style="display:flex;justify-content:flex-end;gap:14px;font-size:10.5px;color:var(--muted);margin-bottom:10px">
+          <span style="display:flex;align-items:center;gap:5px"><i style="width:9px;height:9px;border-radius:2px;background:var(--neg);display:inline-block"></i>Expense</span>
+          <span style="display:flex;align-items:center;gap:5px"><i style="width:9px;height:9px;border-radius:2px;background:var(--pos);display:inline-block"></i>Income</span>
+        </div>
+        <div id="acctchart"></div>
+      </div>
+      <div class="card" id="acctlist"></div>
+    </div>
+
+    <!-- EXPENSE OVERVIEW -->
+    <div class="pane active" id="p-exov" style="margin-top:14px">
+      <div class="card">
+        <div class="donutwrap">
+          <div class="donut" id="exdonut"><em>Expenses</em></div>
+          <div class="legend" id="exlegend"></div>
+        </div>
+      </div>
+      <div class="card" id="exlist"></div>
+    </div>
+
+    <!-- EXPENSE FLOW -->
+    <div class="pane" id="p-exfl" style="margin-top:14px">
+      <div class="card"><div id="exflow"></div></div>
+      <div class="card">
+        <div style="font-size:12.5px;font-weight:500;font-family:var(--serif);margin-bottom:8px">August 2026</div>
+        <div class="calhead"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+        <div class="calgrid" id="excal"></div>
+      </div>
+    </div>
+
+    <!-- INCOME FLOW -->
+    <div class="pane" id="p-infl" style="margin-top:14px">
+      <div class="card"><div id="inflow"></div></div>
+      <div class="card">
+        <div style="font-size:12.5px;font-weight:500;font-family:var(--serif);margin-bottom:8px">August 2026</div>
+        <div class="calhead"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+        <div class="calgrid" id="incal"></div>
+      </div>
+    </div>
+
+    <!-- INCOME OVERVIEW -->
+    <div class="pane" id="p-inov" style="margin-top:14px">
+      <div class="card">
+        <div class="donutwrap">
+          <div class="donut" id="indonut"><em>Incomes</em></div>
+          <div class="legend" id="inlegend"></div>
+        </div>
+      </div>
+      <div class="card" id="inlist"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= CATEGORIES ================= -->
+<section class="screen" id="s-categories">
+  <div class="topbar">
+    <div style="display:flex;align-items:center;gap:4px">
+      <button class="iconbtn" aria-label="Back" onclick="go('settings')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span class="title">Categories</span>
+    </div>
+    <button style="display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:9px;background:var(--accent);color:var(--onAccent);font-size:12px;font-weight:500">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>New
+    </button>
+  </div>
+  <div class="wrap">
+    <div class="seg" style="border:0.5px solid var(--line);background:var(--surf)">
+      <button class="on" style="flex:1" onclick="catTab(this,0)">Expense</button>
+      <button style="flex:1" onclick="catTab(this,1)">Income</button>
+    </div>
+    <div style="font-size:10.5px;color:var(--dim);padding:11px 3px 12px" id="catcount">12 active &middot; 2 archived &middot; sprawl is what kills a category set</div>
+    <div class="grp" id="catlist"></div>
+  </div>
+</section>
+
+<!-- ================= ACCOUNTS ================= -->
+<section class="screen" id="s-accounts">
+  <div class="topbar">
+    <div style="display:flex;align-items:center;gap:4px">
+      <button class="iconbtn" aria-label="Back" onclick="go('settings')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span class="title">Accounts</span>
+    </div>
+    <button style="display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:9px;background:var(--accent);color:var(--onAccent);font-size:12px;font-weight:500">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>New
+    </button>
+  </div>
+  <div class="wrap">
+    <div class="card" style="padding:17px 16px">
+      <div style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px">Across all accounts</div>
+      <div class="num" style="font-size:32px;font-weight:500;letter-spacing:-.02em;line-height:1">&#8377;17,68,900</div>
+      <div style="font-size:10.5px;color:var(--dim);margin-top:7px">5 accounts &middot; your own estimates, never synced</div>
+    </div>
+    <div class="grp" style="margin-top:12px" id="acctrows"></div>
+    <p style="margin:12px 4px 0;font-size:10.5px;color:var(--dim);line-height:1.55">Balances are yours to maintain &mdash; nothing here connects to a bank. Logging an expense moves the account you paid from; your budget limits are untouched by which account you used.</p>
+  </div>
+</section>
+
+<!-- ================= SETTINGS ================= -->
+<section class="screen" id="s-settings">
+  <div class="topbar">
+    <div style="display:flex;align-items:center;gap:4px">
+      <button class="iconbtn" aria-label="Back" onclick="go('home')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span class="title">Settings</span>
+    </div>
+  </div>
+  <div class="wrap">
+
+    <div class="sect" style="padding-top:2px">Appearance</div>
+    <div class="grp">
+      <div style="padding:14px 13px">
+        <div style="font-size:12.5px;margin-bottom:4px">Theme</div>
+        <div style="font-size:10.5px;color:var(--muted);margin-bottom:12px">Changes the whole app, instantly.</div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:9px" id="themegrid"></div>
+      </div>
+      <button class="row" onclick="go('categories')"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span style="flex:1;font-size:12.5px">Categories</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--dim)" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button class="row" onclick="go('accounts')"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.7"><path d="M3 9l9-5 9 5M5 9v10h14V9"/></svg><span style="flex:1;font-size:12.5px">Accounts</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--dim)" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+
+    <div class="sect" style="padding-top:20px">Profile</div>
+    <div class="grp">
+      <div class="row"><span style="flex:1;font-size:12.5px">Name</span><input value="Udit" aria-label="Name" style="background:none;border:0;outline:none;font-size:12.5px;text-align:right;width:130px"></div>
+      <div class="row"><span style="flex:1;font-size:12.5px">Monthly income</span><input class="num" value="145000" aria-label="Monthly income" style="background:none;border:0;outline:none;font-size:12.5px;text-align:right;width:130px"></div>
+      <button class="row"><span style="flex:1;font-size:12.5px">Salary date</span><span style="font-size:12px;color:var(--muted)">Day 28 of each month</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--dim)" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button>
+      <div class="row"><span style="flex:1;font-size:12.5px">Timezone</span><span style="font-size:12px;color:var(--muted)">Asia/Kolkata</span></div>
+      <div class="row"><span style="flex:1;font-size:12.5px">Currency</span><span style="font-size:12px;color:var(--muted)">INR</span></div>
+    </div>
+
+    <div class="sect" style="padding-top:20px">The one daily nudge</div>
+    <div class="grp">
+      <div class="row"><span style="flex:1;font-size:12.5px">Remind me at</span><span class="num" style="font-size:12px;color:var(--muted)">21:30</span></div>
+      <div class="row" style="display:block"><div style="font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);margin-bottom:5px">Implementation intention</div><div style="font-size:12px;line-height:1.45">After I lock my phone for the night, I log my spending.</div></div>
+      <div class="row"><span style="flex:1;font-size:12.5px">Quiet hours</span><span class="num" style="font-size:12px;color:var(--muted)">23:00 &ndash; 08:00</span></div>
+    </div>
+    <p style="margin:9px 4px 0;font-size:10.5px;color:var(--dim);line-height:1.5">Exactly one notification a day, across the whole product. Later features share this slot rather than adding one.</p>
+
+    <div class="sect" style="padding-top:20px">Security</div>
+    <div class="grp">
+      <div class="row"><span style="flex:1;font-size:12.5px">App lock</span><button class="sw on" role="switch" aria-checked="true" aria-label="App lock" onclick="this.classList.toggle('on')"><i></i></button></div>
+      <div class="row"><span style="flex:1;font-size:12.5px">Unlock with biometrics</span><button class="sw on" role="switch" aria-checked="true" aria-label="Biometrics" onclick="this.classList.toggle('on')"><i></i></button></div>
+      <button class="row" onclick="go('lock')"><span style="flex:1;font-size:12.5px">Preview lock screen</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--dim)" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button>
+      <div class="row"><span style="flex:1;font-size:12.5px">Lock after</span><span style="font-size:12px;color:var(--muted)">1 minute</span></div>
+      <div class="row"><span style="flex:1;font-size:12.5px">Hide in app switcher</span><button class="sw" role="switch" aria-checked="false" aria-label="Hide in app switcher" onclick="this.classList.toggle('on')"><i></i></button></div>
+    </div>
+
+    <div class="sect" style="padding-top:20px">Your data</div>
+    <div class="grp">
+      <div style="padding:13px">
+        <div style="display:flex;align-items:center;gap:10px">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.7"><path d="M12 3l8 14H4z"/><path d="M8 17l-4 4h16l-4-4"/></svg>
+          <span style="flex:1;font-size:12.5px">Back up to Google Drive</span>
+          <button class="sw on" role="switch" aria-checked="true" aria-label="Drive backup" onclick="this.classList.toggle('on')"><i></i></button>
+        </div>
+        <div style="font-size:10.5px;color:var(--dim);margin-top:7px;padding-left:27px">Last backup today, 03:12 &middot; encrypted with your passphrase</div>
+        <div style="display:flex;gap:7px;margin-top:10px;padding-left:27px"><button class="chip">Back up now</button><button class="chip">Restore</button></div>
+      </div>
+      <button class="row"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.7"><path d="M12 3v12M8 11l4 4 4-4M4 19h16"/></svg><span style="flex:1;font-size:12.5px">Export JSON</span></button>
+      <button class="row"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.7"><path d="M5 3h9l5 5v13H5z"/><path d="M11 11h2v2h-2zM11 15h2v2h-2z"/></svg><span style="flex:1;font-size:12.5px">Export CSV</span></button>
+      <button class="row"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--neg)" stroke-width="1.7"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><span style="flex:1"><b style="display:block;font-size:12.5px;font-weight:400;color:var(--neg)">Delete all my data</b><span style="display:block;font-size:10px;color:var(--dim);margin-top:1px">Two steps, on purpose</span></span></button>
+    </div>
+    <p style="margin:9px 4px 24px;font-size:10.5px;color:var(--dim);line-height:1.5">Nothing leaves this phone unless Drive backup is on. There is no account and no server.</p>
+  </div>
+</section>
+
+<!-- ================= LOCK ================= -->
+<section class="screen" id="s-lock">
+  <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:0 28px">
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding-top:40px">
+      <div style="text-align:center">
+        <div class="serif" style="font-size:26px;font-weight:500;letter-spacing:-.02em">Penny Pulse</div>
+        <div style="font-size:11px;color:var(--muted);letter-spacing:.14em;text-transform:uppercase;margin-top:7px">Every rupee has a pulse</div>
+      </div>
+      <div style="font-size:12.5px;color:var(--muted);margin-top:14px">Enter your PIN to unlock</div>
+      <div style="display:flex;gap:14px"><span class="pd f"></span><span class="pd f"></span><span class="pd f"></span><span class="pd"></span></div>
+      <button style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--accent);padding:8px 4px">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 10.5a3 3 0 0 1 6 0M8.5 15c1-1 2-1.5 3.5-1.5s2.5.5 3.5 1.5"/></svg>
+        Use fingerprint instead
+      </button>
+    </div>
+    <div style="width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:11px;padding-bottom:26px">
+      <button class="pk num">1</button><button class="pk num">2</button><button class="pk num">3</button>
+      <button class="pk num">4</button><button class="pk num">5</button><button class="pk num">6</button>
+      <button class="pk num">7</button><button class="pk num">8</button><button class="pk num">9</button>
+      <button class="pk bare" onclick="go('home')">Cancel</button><button class="pk num">0</button><button class="pk bare" aria-label="Delete">&#9003;</button>
+    </div>
+  </div>
+</section>
+
+</div><!-- /view -->
+
+<nav class="nav" id="nav">
+  <button class="on" data-s="home" onclick="go('home')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/></svg>Home</button>
+  <button data-s="records" onclick="go('records')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>Records</button>
+  <button class="fab" data-s="add" onclick="go('add')" aria-label="Add"><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg></span></button>
+  <button data-s="budget" onclick="go('budget')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/></svg>Budget</button>
+  <button data-s="analysis" onclick="go('analysis')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 19V10M10 19V5M16 19v-6M22 19H2"/></svg>Analysis</button>
+</nav>
+</div>
+
+<div class="toast" id="toast"><b id="tt"></b><span id="ts"></span></div>
+
+<script>
+/* ===================== DATA ===================== */
+var THEMES=[
+  {k:'midnight', n:'Midnight', d:'Your current dark', bg:'#0E0E10', s:'#17181A', a:'#F2F2F3'},
+  {k:'daylight', n:'Daylight', d:'Bright, easy on the eyes', bg:'#F2EFE9', s:'#FAF8F4', a:'#1C1B19'},
+  {k:'parchment',n:'Parchment',d:'Warm cream and clay', bg:'#F0EDE4', s:'#FAF7F0', a:'#C4521F'},
+  {k:'royal', n:'Royal', d:'Espresso, clay and brass', bg:'#15100C', s:'#221B15', a:'#E0703C'}
+];
+
+var ICON={
+  food:'<path d="M7 3v8M5 3v4a2 2 0 0 0 4 0V3M17 3c-1.5 2-2 4-2 6h4c0-2-.5-4-2-6zM7 11v10M17 9v12"/>',
+  basket:'<path d="M4 7h16l-1.5 12.5a1 1 0 0 1-1 .5H6.5a1 1 0 0 1-1-.5z"/><path d="M9 4l1.5 3M15 4l-1.5 3"/>',
+  bus:'<rect x="2" y="7" width="20" height="12" rx="2"/><path d="M7 19v2M17 19v2M6 11h4"/>',
+  home:'<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/>',
+  bolt:'<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+  heart:'<path d="M19 8.5c0 5-7 10-7 10s-7-5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 8.5z"/>',
+  spark:'<path d="M12 3l1.8 4.5L18 9l-4.2 1.5L12 15l-1.8-4.5L6 9l4.2-1.5z"/>',
+  cart:'<path d="M6 7h12l1.5 12.5a1 1 0 0 1-1 1.5H5.5a1 1 0 0 1-1-1.5z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/>',
+  film:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 12h18"/>',
+  book:'<path d="M4 5h7a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4z"/><path d="M20 5h-7a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h7z"/>',
+  receipt:'<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  dots:'<circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/>',
+  users:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5"/><path d="M16 11a3 3 0 1 0-1-5.8"/><path d="M18 20c0-2.2-.8-3.7-2-4.6"/>',
+  phone:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
+  bank:'<path d="M3 9l9-5 9 5M5 9v10h14V9M9 19v-5h6v5"/>',
+  cash:'<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
+  card:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
+  pig:'<path d="M3 9a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v1h2v4h-2v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="17.5" cy="12" r="1.1" fill="currentColor"/>',
+  gift:'<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M3 12h18M12 8v13"/><path d="M12 8S10 3 7.5 4.5 9 8 12 8zM12 8s2-5 4.5-3.5S15 8 12 8z"/>',
+  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'
+};
+function svg(k,sz){return '<svg width="'+(sz||17)+'" height="'+(sz||17)+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">'+(ICON[k]||ICON.dots)+'</svg>';}
+function inr(n,dec){var s=Math.abs(n).toLocaleString('en-IN',{minimumFractionDigits:dec?2:0,maximumFractionDigits:dec?2:0});return (n<0?'-₹':'₹')+s;}
+function k(n){return n>=1000?(n/1000).toFixed(1)+'k':(''+n);}
+
+/* Expense categories — matches the real August data */
+var EXP=[
+ {n:'Remitences',       v:82400.00, p:62.67, i:'users'},
+ {n:'chitti monthly EMI',v:12000.00, p:9.13,  i:'receipt'},
+ {n:'Accomodation',     v:8500.00,  p:6.46,  i:'home'},
+ {n:'MONEY VIEW EMI',   v:5591.00,  p:4.25,  i:'receipt'},
+ {n:'Lunch+snacks',     v:5050.25,  p:3.84,  i:'food'},
+ {n:'Mobile recharge',  v:3200.00,  p:2.43,  i:'phone'},
+ {n:'Outside food',     v:2980.50,  p:2.27,  i:'food'},
+ {n:'HDFC Bank EMI',    v:2850.00,  p:2.17,  i:'receipt'},
+ {n:'AI',               v:2400.00,  p:1.83,  i:'spark'},
+ {n:'Movies and Entertainment',v:1890.00,p:1.44,i:'film'},
+ {n:'Education',        v:1500.00,  p:1.14,  i:'book'},
+ {n:'Clothing',         v:1180.00,  p:0.90,  i:'cart'},
+ {n:'Food',             v:980.71,   p:0.75,  i:'food'},
+ {n:'Fruits and eggs',  v:480.00,   p:0.37,  i:'basket'},
+ {n:'Miscellaneous Shopping',v:320.00,p:0.24, i:'cart'},
+ {n:'Transportation',   v:168.00,   p:0.13,  i:'bus'}
+];
+var INC=[
+ {n:'Grants', v:2000.00, p:51.92, i:'gift'},
+ {n:'Refunds',v:1852.00, p:48.08, i:'receipt'}
+];
+var ACCT=[
+ {n:'Bank Balance', i:'bank', exp:116705.00, inc:3852.00},
+ {n:'Savings',      i:'pig',  exp:0,         inc:0},
+ {n:'cash',         i:'cash', exp:70.00,     inc:0},
+ {n:'credit card',  i:'card', exp:14715.46,  inc:0},
+ {n:'slice savings',i:'pig',  exp:0,         inc:0}
+];
+/* daily totals, 1..31 August */
+var EXD=[27700,2300,753,3600,72100,0,216,2800,374,2600,8200,262,524,80,94,2000,1200,664,32.3,482,367,1200,50,162,258,0,617.7,0,2000,732,0];
+var IND=[250,242,0,0,2000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1360,0,0,0,0,0,0,0,0,0];
+
+/* ===================== NAV ===================== */
+function go(s){
+  document.querySelectorAll('.screen').forEach(function(e){e.classList.remove('active')});
+  document.getElementById('s-'+s).classList.add('active');
+  document.querySelectorAll('#nav button').forEach(function(b){b.classList.toggle('on',b.dataset.s===s)});
+  document.getElementById('nav').style.display = (s==='lock') ? 'none' : 'grid';
+  document.getElementById('view').scrollTop=0;
+  window.scrollTo(0,0);
+}
+function toast(t,s){
+  var el=document.getElementById('toast');
+  document.getElementById('tt').textContent=t;
+  document.getElementById('ts').textContent=s||'';
+  el.classList.add('show'); clearTimeout(window._tt);
+  window._tt=setTimeout(function(){el.classList.remove('show')},2600);
+}
+
+/* ===================== THEME ===================== */
+function setTheme(k){
+  document.documentElement.setAttribute('data-theme',k);
+  paintThemeGrid();
+  drawAll();
+  var t=THEMES.filter(function(x){return x.k===k})[0];
+  toast(t.n+' theme applied','The whole app follows this palette');
+}
+function paintThemeGrid(){
+  var cur=document.documentElement.getAttribute('data-theme');
+  document.getElementById('themegrid').innerHTML=THEMES.map(function(t){
+    var on=t.k===cur;
+    return '<button onclick="setTheme(\''+t.k+'\')" style="text-align:left;border:1.5px solid '+(on?'var(--accent)':'var(--line)')+';border-radius:12px;overflow:hidden;background:var(--bg)">'
+      +'<span style="display:block;background:'+t.bg+';padding:11px 11px 9px">'
+        +'<span style="display:flex;gap:4px">'
+          +'<i style="width:15px;height:15px;border-radius:4px;background:'+t.a+';display:block"></i>'
+          +'<i style="width:15px;height:15px;border-radius:4px;background:'+t.s+';display:block;border:0.5px solid rgba(128,128,128,.35)"></i>'
+        +'</span>'
+      +'</span>'
+      +'<span style="display:block;padding:8px 10px 10px">'
+        +'<b style="display:block;font-size:12px;font-weight:500">'+t.n+(on?' &#10003;':'')+'</b>'
+        +'<span style="display:block;font-size:9.5px;color:var(--muted);margin-top:2px">'+t.d+'</span>'
+      +'</span></button>';
+  }).join('');
+}
+
+/* ===================== HOME ===================== */
+function drawAtRisk(){
+  var rows=[
+    {n:'Lunch+snacks',i:'food', sp:5050, li:4000, note:'₹1,050 over limit', pace:'126% used · pace 58%', br:true},
+    {n:'Clothing',    i:'cart', sp:1180, li:1400, note:'4 days to breach',     pace:'84% used · pace 58%', br:false},
+    {n:'Outside food',i:'food', sp:2980, li:3500, note:'5 days to breach',     pace:'85% used · pace 58%', br:false}
+  ];
+  document.getElementById('atrisk').innerHTML=rows.map(function(r){
+    var w=Math.min(100,r.sp/r.li*100);
+    var fill=r.br?'repeating-linear-gradient(115deg,var(--neg) 0 3px,var(--track) 3px 6px)':'var(--accent)';
+    return '<div>'
+      +'<div style="display:flex;align-items:center;gap:9px;margin-bottom:6px">'
+        +'<span class="ic sm">'+svg(r.i,14)+'</span>'
+        +'<span style="flex:1;font-size:12.5px">'+r.n+'</span>'
+        +'<span class="num" style="font-size:11px;color:var(--muted)">'+inr(r.sp)+' of '+inr(r.li)+'</span>'
+      +'</div>'
+      +'<div class="bar" style="height:6px"><i style="width:'+w+'%;background:'+fill+'"></i>'
+        +'<span style="position:absolute;top:-3px;bottom:-3px;left:58%;width:1.5px;background:var(--muted)"></span></div>'
+      +'<div style="display:flex;justify-content:space-between;margin-top:5px;font-size:10px;color:var(--muted)">'
+        +'<span'+(r.br?' style="color:var(--neg)"':'')+'>'+r.note+'</span><span>'+r.pace+'</span></div>'
+    +'</div>';
+  }).join('');
+}
+
+/* ===================== RECORDS ===================== */
+var RECDAYS=[
+ {d:'Today · Tue 19 Aug', tot:'−₹32.30', rows:[
+   {n:'Transportation',i:'bus',s:'Auto · planned',a:'−₹32.30'}
+ ]},
+ {d:'Mon 18 Aug', tot:'−₹664.00', rows:[
+   {n:'Outside food',i:'food',s:'Swiggy · impulse',a:'−₹420.00'},
+   {n:'Fruits and eggs',i:'basket',s:'Local market',a:'−₹244.00'}
+ ]},
+ {d:'Sun 17 Aug', tot:'−₹1,200.00', rows:[
+   {n:'Movies and Entertainment',i:'film',s:'PVR Cinemas · social',a:'−₹1,200.00'}
+ ]},
+ {d:'Sat 16 Aug', tot:'−₹2,000.00', rows:[
+   {n:'Transfer',i:'dots',s:'Bank Balance → cash · not spending',a:'₹2,000.00',mut:true}
+ ]},
+ {d:'Mon 11 Aug', tot:'−₹8,200.00', rows:[
+   {n:'chitti monthly EMI',i:'receipt',s:'Monthly chit',a:'−₹6,000.00'},
+   {n:'Mobile recharge',i:'phone',s:'Jio · planned',a:'−₹2,200.00'}
+ ]}
+];
+function drawRecords(){
+  document.getElementById('recdays').innerHTML=RECDAYS.map(function(g){
+    return '<section style="margin-bottom:14px">'
+      +'<div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 3px 7px">'
+        +'<span style="font-size:11.5px;font-weight:500">'+g.d+'</span>'
+        +'<span class="num" style="font-size:11px;color:var(--muted)">'+g.tot+'</span></div>'
+      +'<div class="grp">'+g.rows.map(function(r){
+        return '<button class="row">'
+          +'<span class="ic">'+svg(r.i)+'</span>'
+          +'<span style="flex:1;min-width:0">'
+            +'<b style="display:block;font-size:12.5px;font-weight:400'+(r.mut?';color:var(--muted)':'')+'">'+r.n+'</b>'
+            +'<span style="display:block;font-size:10.5px;color:var(--'+(r.mut?'dim':'muted')+');margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+r.s+'</span>'
+          +'</span>'
+          +'<span class="num" style="font-size:13.5px'+(r.mut?';color:var(--muted)':'')+'">'+r.a+'</span>'
+        +'</button>';
+      }).join('')+'</div></section>';
+  }).join('');
+}
+
+/* ===================== ADD ===================== */
+var ADD={expr:'',cat:null,mode:'out'};
+var ADDCATS=[
+ {n:'Lunch',i:'food'},{n:'Grocery',i:'basket'},{n:'Travel',i:'bus'},{n:'Rent',i:'home'},
+ {n:'Bills',i:'bolt'},{n:'Health',i:'heart'},{n:'Personal',i:'spark'},{n:'Clothing',i:'cart'},
+ {n:'Movies',i:'film'},{n:'Learn',i:'book'},{n:'EMI',i:'receipt'},{n:'Others',i:'dots'}
+];
+function drawAdd(){
+  document.getElementById('catgrid').innerHTML=ADDCATS.map(function(c,x){
+    return '<button class="tile'+(ADD.cat===x?' on':'')+'" onclick="pickCat('+x+')">'+svg(c.i)+'<b>'+c.n+'</b></button>';
+  }).join('');
+  document.getElementById('whychips').innerHTML=['planned','impulse','social','emergency'].map(function(w,x){
+    return '<button class="chip'+(x===0?' on':'')+'" onclick="pickWhy(this)">'+w+'</button>';
+  }).join('');
+  var keys=[['1'],['2'],['3'],['del','⌫'],['4'],['5'],['6'],['-','−'],['7'],['8'],['9'],['+'],['.'],['0'],['00'],['=']];
+  document.getElementById('keypad').innerHTML=keys.map(function(kv){
+    var op=/^[0-9.]|00/.test(kv[0])?'':' op';
+    return '<button class="key'+op+'" onclick="press(\''+kv[0]+'\')">'+(kv[1]||kv[0])+'</button>';
+  }).join('');
+  renderAmt();
+}
+function addMode(b,m){ADD.mode=m;document.querySelectorAll('#addmode button').forEach(function(x){x.classList.remove('on')});b.classList.add('on');renderAmt();}
+function pickCat(x){ADD.cat=x;drawAdd();}
+function pickWhy(b){document.querySelectorAll('#whychips .chip').forEach(function(x){x.classList.remove('on')});b.classList.add('on');}
+function press(x){
+  if(x==='del'){ADD.expr=ADD.expr.slice(0,-1);}
+  else if(x==='='){ADD.expr=String(evalExpr(ADD.expr)||'');}
+  else if((x==='+'||x==='-')&&(!ADD.expr||/[+\-]$/.test(ADD.expr))){}
+  else if(x==='.'&&/\.\d*$/.test(ADD.expr.split(/[+\-]/).pop())){}
+  else{ADD.expr+=x;}
+  renderAmt();
+}
+function evalExpr(e){
+  if(!e)return 0;
+  var parts=e.replace(/[+\-]$/,'').split(/([+\-])/),t=0,op='+';
+  parts.forEach(function(p){ if(p==='+'||p==='-'){op=p;} else if(p!==''){t = op==='+'? t+parseFloat(p) : t-parseFloat(p);} });
+  return isNaN(t)?0:t;
+}
+function renderAmt(){
+  var v=evalExpr(ADD.expr);
+  document.getElementById('amt').innerHTML='₹'+(ADD.expr? ADD.expr.replace(/-/g,' − ').replace(/\+/g,' + ') : '0');
+  var c=ADD.cat!==null?ADDCATS[ADD.cat].n:null;
+  document.getElementById('amtsub').textContent='today'+(c?' · '+c:' · pick a category');
+  var ready=v>0&&ADD.cat!==null;
+  var b=document.getElementById('savebtn');
+  b.textContent=ready?((ADD.mode==='in'?'Add income ':ADD.mode==='tr'?'Transfer ':'Save ')+inr(v,false)):(ADD.cat===null?'Pick a category':'Enter an amount');
+  b.style.background=ready?'var(--accent)':'var(--track)';
+  b.style.color=ready?'var(--onAccent)':'var(--dim)';
+}
+function saveTxn(){
+  var v=evalExpr(ADD.expr);
+  if(!(v>0)||ADD.cat===null)return;
+  toast('Saved · '+ADDCATS[ADD.cat].n+' '+inr(v,false),'HDFC · streak 15');
+  ADD.expr='';ADD.cat=null;drawAdd();go('home');
+}
+
+/* ===================== BUDGET ===================== */
+var BUD=[
+ {n:'Remitences',i:'users',b:'Needs · committed',sp:82400,li:82400},
+ {n:'chitti monthly EMI',i:'receipt',b:'Needs · committed',sp:12000,li:12000},
+ {n:'Accomodation',i:'home',b:'Needs · committed',sp:8500,li:8500},
+ {n:'Lunch+snacks',i:'food',b:'Needs · flex 3',sp:5050,li:4000},
+ {n:'Outside food',i:'food',b:'Wants · flex 4',sp:2980,li:3500},
+ {n:'Mobile recharge',i:'phone',b:'Needs · flex 2',sp:3200,li:3200},
+ {n:'Clothing',i:'cart',b:'Wants · flex 5',sp:1180,li:2500}
+];
+var PACE=58; /* % of the period elapsed */
+function budStatus(r){
+  var pct=r.sp/r.li*100;
+  if(r.sp>r.li) return {t:'Breached',c:'bad',w:100};
+  if(pct>=90) return {t:'Over pace',c:'bad',w:pct};
+  if(pct>PACE) return {t:'Over pace',c:'warn',w:pct};
+  if(pct<PACE-15) return {t:'Under pace',c:'ok',w:pct};
+  return {t:'On pace',c:'ok',w:pct};
+}
+function drawBudget(){
+  document.getElementById('budrows').innerHTML=BUD.map(function(r){
+    var st=budStatus(r), rem=r.li-r.sp, over=rem<0;
+    /* gradient is anchored to the FULL track, so a short fill only shows the green end */
+    var grad='linear-gradient(90deg,var(--ok) 0%,var(--warn) 62%,var(--bad) 100%)';
+    var size=(10000/Math.max(st.w,1)).toFixed(1)+'% 100%';
+    return '<button class="card" style="width:100%;text-align:left;padding:13px 13px 11px">'
+      +'<div style="display:flex;align-items:center;gap:10px;margin-bottom:11px">'
+        +'<span class="ic sm">'+svg(r.i,15)+'</span>'
+        +'<span style="flex:1;min-width:0"><b style="display:block;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+r.n+'</b>'
+          +'<span style="display:block;font-size:9px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);margin-top:2px">'+r.b+'</span></span>'
+        +'<span class="tag" style="background:color-mix(in srgb,var(--'+st.c+') 17%,transparent);color:var(--'+st.c+')">'+st.t+'</span>'
+      +'</div>'
+      +'<div style="position:relative;padding:3px 0">'
+        +'<div class="bar" style="height:4px"><i style="width:'+st.w.toFixed(1)+'%;background:'+grad+';background-size:'+size+'"></i></div>'
+        +'<span style="position:absolute;top:0;bottom:0;left:'+PACE+'%;width:1.5px;border-radius:2px;background:var(--ink);opacity:.55"></span>'
+      +'</div>'
+      +'<div style="display:flex;justify-content:space-between;margin-top:7px;font-size:10.5px">'
+        +'<span class="num" style="color:var(--muted)">'+inr(r.sp)+' spent of '+inr(r.li)+'</span>'
+        +'<span class="num" style="color:var(--'+(over?'bad':'muted')+')">'+(over?inr(-rem)+' over':inr(rem)+' left')+'</span></div>'
+    +'</button>';
+  }).join('');
+}
+
+/* ===================== CATEGORIES ===================== */
+function drawCats(tab){
+  var list = tab? [
+    {n:'Grants',i:'gift',m:'Income',s:'1 txn · ₹2,000'},
+    {n:'Refunds',i:'receipt',m:'Income',s:'3 txns · ₹1,852'},
+    {n:'Salary',i:'bank',m:'Income',s:'Never used'}
+  ] : EXP.slice(0,10).map(function(c){
+    return {n:c.n,i:c.i,m:(c.p>5?'NEEDS':'WANTS')+' · flex '+(c.p>5?2:4),s:inr(c.v)+' this month'};
+  });
+  document.getElementById('catcount').textContent = tab? '3 active · 0 archived · sprawl is what kills a category set'
+                                                       : '16 active · 2 archived · sprawl is what kills a category set';
+  document.getElementById('catlist').innerHTML=list.map(function(c){
+    return '<button class="row">'
+      +'<span class="ic">'+svg(c.i)+'</span>'
+      +'<span style="flex:1;min-width:0"><b style="display:block;font-size:12.5px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+c.n+'</b>'
+      +'<span style="display:block;font-size:10px;color:var(--muted);margin-top:1px">'+c.m+'</span></span>'
+      +'<span class="num" style="font-size:10.5px;color:var(--muted);text-align:right">'+c.s+'</span>'
+    +'</button>';
+  }).join('');
+}
+function catTab(b,t){document.querySelectorAll('#s-categories .seg button').forEach(function(x){x.classList.remove('on')});b.classList.add('on');drawCats(t);}
+
+/* ===================== ACCOUNTS ===================== */
+function drawAccounts(){
+  var bal=[1240000,386000,500,-14715,92500];
+  document.getElementById('acctrows').innerHTML=ACCT.map(function(a,x){
+    var n=a.exp>0?Math.round(a.exp/900):0;
+    return '<button class="row">'
+      +'<span class="ic">'+svg(a.i)+'</span>'
+      +'<span style="flex:1;min-width:0"><b style="display:block;font-size:13px;font-weight:400">'+a.n+'</b>'
+      +'<span style="display:block;font-size:10.5px;color:var(--'+(n?'muted':'dim')+');margin-top:1px">'+(n?n+' transactions logged here':'Nothing logged here yet')+'</span></span>'
+      +'<span class="num" style="font-size:13.5px'+(bal[x]<0?';color:var(--neg)':'')+'">'+inr(bal[x])+'</span>'
+    +'</button>';
+  }).join('');
+}
+
+/* ===================== ANALYSIS ===================== */
+function toggleAnMenu(){document.getElementById('anmenu').classList.toggle('open');}
+function setPane(p,b){
+  document.querySelectorAll('.pane').forEach(function(e){e.classList.remove('active')});
+  document.getElementById('p-'+p).classList.add('active');
+  document.querySelectorAll('#anmenu button').forEach(function(x){x.classList.remove('on')});
+  b.classList.add('on');
+  document.getElementById('anlabel').textContent=b.textContent;
+  document.getElementById('anmenu').classList.remove('open');
+}
+
+function dcol(i){return 'var(--d'+Math.min(9,i+1)+')';}
+
+function drawDonut(el,legEl,items,listEl,isIncome){
+  var top = items.length>8 ? items.slice(0,8) : items;
+  var restV = items.slice(8).reduce(function(s,x){return s+x.v},0);
+  var restP = items.slice(8).reduce(function(s,x){return s+x.p},0);
+  var slices = top.map(function(x,i){return {n:x.n,p:x.p,c:dcol(i)}});
+  if(restV>0) slices.push({n:'Other ('+(items.length-8)+')',p:restP,c:'var(--d9)'});
+
+  var acc=0, stops=[];
+  slices.forEach(function(s){ stops.push(s.c+' '+acc.toFixed(2)+'% '+(acc+s.p).toFixed(2)+'%'); acc+=s.p; });
+  if(acc<100) stops.push('var(--d9) '+acc.toFixed(2)+'% 100%');
+  document.getElementById(el).style.background='conic-gradient('+stops.join(',')+')';
+
+  document.getElementById(legEl).innerHTML=slices.map(function(s){
+    return '<span><i style="background:'+s.c+'"></i><b>'+s.n+'</b></span>';
+  }).join('');
+
+  document.getElementById(listEl).innerHTML=items.map(function(x,i){
+    var c = i<8 ? dcol(i) : 'var(--d9)';
+    return '<div class="catrow">'
+      +'<span class="ic">'+svg(x.i)+'</span>'
+      +'<span class="meta"><b class="nm">'+x.n+'</b>'
+        +'<span class="bar" style="height:6px;margin-top:6px"><i style="width:'+Math.max(2,x.p)+'%;background:'+c+'"></i></span></span>'
+      +'<span class="num" style="font-size:11.5px;color:var(--'+(isIncome?'pos':'neg')+');white-space:nowrap">'+(isIncome?'+':'−')+'₹'+x.v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})+'</span>'
+      +'<span class="pc num">'+x.p.toFixed(2)+'%</span>'
+    +'</div>';
+  }).join('');
+}
+
+function drawAcctChart(){
+  var max=Math.max.apply(null,ACCT.map(function(a){return Math.max(a.exp,a.inc)}));
+  var W=326,H=150,padL=56,n=ACCT.length,gw=(W-padL)/n,top=12;
+  var s='<svg viewBox="0 0 '+W+' '+(H+34)+'" width="100%" height="'+(H+34)+'" role="img" aria-label="Expense and income by account">';
+  [0,.25,.5,.75,1].forEach(function(f){
+    var y=H-f*(H-top);
+    s+='<line x1="'+padL+'" y1="'+y.toFixed(1)+'" x2="'+W+'" y2="'+y.toFixed(1)+'" stroke="var(--grid)" stroke-width="1"/>';
+    if(f===0||f===1) s+='<text x="'+(padL-6)+'" y="'+(y+3).toFixed(1)+'" font-size="9" fill="var(--dim)" text-anchor="end" font-family="system-ui,sans-serif">'+inr(Math.round(max*f))+'</text>';
+  });
+  s+='<line x1="'+padL+'" y1="'+H+'" x2="'+W+'" y2="'+H+'" stroke="var(--axis)" stroke-width="1"/>';
+  ACCT.forEach(function(a,i){
+    var cx=padL+i*gw+gw/2;
+    var he=Math.max(a.exp>0?2:0,a.exp/max*(H-top)), hi=Math.max(a.inc>0?2:0,a.inc/max*(H-top));
+    s+='<rect x="'+(cx-12).toFixed(1)+'" y="'+(H-he).toFixed(1)+'" width="11" height="'+he.toFixed(1)+'" rx="2.5" fill="var(--neg)"/>';
+    s+='<rect x="'+(cx+1).toFixed(1)+'" y="'+(H-hi).toFixed(1)+'" width="11" height="'+hi.toFixed(1)+'" rx="2.5" fill="var(--pos)"/>';
+    var nm=a.n.length>8?a.n.slice(0,7)+'…':a.n;
+    s+='<text x="'+cx.toFixed(1)+'" y="'+(H+15)+'" font-size="8.5" fill="var(--muted)" text-anchor="middle" font-family="system-ui,sans-serif">'+nm+'</text>';
+  });
+  s+='</svg>';
+  document.getElementById('acctchart').innerHTML=s;
+
+  document.getElementById('acctlist').innerHTML=ACCT.map(function(a){
+    return '<div class="catrow">'
+      +'<span class="ic">'+svg(a.i)+'</span>'
+      +'<span class="meta"><b class="nm">'+a.n+'</b>'
+      +'<span style="display:block;font-size:10px;color:var(--dim);margin-top:3px">This period</span></span>'
+      +'<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">'
+        +'<span class="num" style="font-size:10.5px;padding:3px 7px;border-radius:7px;border:0.5px solid var(--neg);color:var(--neg)">−₹'+a.exp.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})+'</span>'
+        +'<span class="num" style="font-size:10.5px;padding:3px 7px;border-radius:7px;border:0.5px solid var(--pos);color:var(--pos)">₹'+a.inc.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})+'</span>'
+      +'</span>'
+    +'</div>';
+  }).join('');
+}
+
+function drawFlow(elId,data,colorVar,neg){
+  var W=326,H=150,padL=58,padR=6;
+  var max=Math.max.apply(null,data)||1;
+  var step=(W-padL-padR)/(data.length-1);
+  var pts=data.map(function(v,i){ return [padL+i*step, H-(v/max)*(H-14)]; });
+  var d=pts.map(function(p,i){return (i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)}).join(' ');
+  var s='<svg viewBox="0 0 '+W+' '+(H+26)+'" width="100%" height="'+(H+26)+'" role="img" aria-label="Daily flow across the month">';
+  [0,.33,.66,1].forEach(function(f){
+    var y=H-f*(H-14);
+    s+='<line x1="'+padL+'" y1="'+y.toFixed(1)+'" x2="'+W+'" y2="'+y.toFixed(1)+'" stroke="var(--grid)" stroke-width="1"/>';
+    s+='<text x="'+(padL-6)+'" y="'+(y+3).toFixed(1)+'" font-size="9" fill="var(--dim)" text-anchor="end" font-family="system-ui,sans-serif">'+(neg&&f>0?'−':'')+'₹'+Math.round(max*f).toLocaleString('en-IN')+'</text>';
+  });
+  s+='<path d="'+d+'" fill="none" stroke="var('+colorVar+')" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+  pts.forEach(function(p){ s+='<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="2.4" fill="var(--surf)" stroke="var('+colorVar+')" stroke-width="1.5"/>'; });
+  [0,8,15,23,30].forEach(function(i,n){
+    var anc = n===0?'start' : (n===4?'end':'middle');
+    s+='<text x="'+pts[i][0].toFixed(1)+'" y="'+(H+16)+'" font-size="9" fill="var(--muted)" text-anchor="'+anc+'" font-family="system-ui,sans-serif">Aug '+(i+1)+'</text>';
+  });
+  s+='</svg>';
+  document.getElementById(elId).innerHTML=s;
+}
+
+function drawCal(elId,data,neg){
+  var first=6; /* 1 Aug 2026 is a Saturday */
+  var h='';
+  for(var i=0;i<first;i++) h+='<div></div>';
+  for(var d=1;d<=31;d++){
+    var v=data[d-1];
+    var txt = v? (neg?'−':'')+k(Math.round(v*10)/10) : '·';
+    var col = v? (neg?'var(--neg)':'var(--pos)') : 'var(--dim)';
+    h+='<div><div class="d">'+d+'</div><div class="a num" style="color:'+col+'">'+txt+'</div></div>';
+  }
+  var rem=(first+31)%7; if(rem) for(var j=0;j<7-rem;j++) h+='<div></div>';
+  document.getElementById(elId).innerHTML=h;
+}
+
+/* ===================== BOOT ===================== */
+function drawAll(){
+  paintThemeGrid();
+  drawAtRisk(); drawRecords(); drawAdd(); drawBudget(); drawCats(0); drawAccounts();
+  drawDonut('exdonut','exlegend',EXP,'exlist',false);
+  drawDonut('indonut','inlegend',INC,'inlist',true);
+  drawAcctChart();
+  drawFlow('exflow',EXD,'--neg',true);
+  drawFlow('inflow',IND,'--pos',false);
+  drawCal('excal',EXD,true);
+  drawCal('incal',IND,false);
+}
+drawAll();
+</script>
+</body>
+</html>

@@ -63,5 +63,5 @@ class ComponentScreenshotTest {
 
     @Test fun iconPicker() = shoot("icon-picker") { IconPickerPreview() }
 
-    @Test fun barFillEnumIsStable() = org.junit.Assert.assertEquals(listOf(BarFill.Plain, BarFill.Ramp), BarFill.entries)
+    @Test fun barFillEnumIsStable() = org.junit.Assert.assertEquals(listOf(BarFill.Plain, BarFill.Hatch, BarFill.Ramp), BarFill.entries)
 }

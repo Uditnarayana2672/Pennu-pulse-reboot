@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Penny Pulse mark (core/ui Logo.kt) on the 108dp adaptive-icon grid; everything sits inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M30.25,56.5 L40.25,56.5 L47.75,37.75 L57.75,70.25 L64.63,56.5 L77.75,56.5"
+        android:strokeColor="#F2F2F3"
+        android:strokeWidth="7.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+</vector>

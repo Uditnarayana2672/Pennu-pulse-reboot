@@ -13,6 +13,8 @@
     <string name="home_baseline">Baseline %1$s/day</string>
     <string name="home_ahead">%1$s ahead of pace</string>
     <string name="home_behind">%1$s behind pace</string>
+    <string name="home_spent_today">Spent today %1$s of %2$s · %3$s left</string>
+    <string name="home_spent_today_over">Spent today %1$s of %2$s · %3$s over</string>
     <string name="home_capped">Capped at 1.5× baseline · %1$s held back</string>
     <string name="home_day_of">Day %1$d of %2$d · %3$d left</string>
     <string name="home_flexible_left">%1$s flexible left</string>

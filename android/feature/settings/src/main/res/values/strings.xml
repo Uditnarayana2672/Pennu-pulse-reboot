@@ -15,10 +15,7 @@
     <string name="nudge_note">Exactly one notification a day, across the whole product. Later features share this slot rather than adding one.</string>
     <string name="appearance">Appearance &amp; navigation</string>
     <string name="theme">Theme</string>
-    <string name="system">System</string>
-    <string name="dark">Dark</string>
-    <string name="light">Light</string>
-    <string name="theme_note">Light theme lands in 1.1 — the setting is stored on your profile, so it follows you across devices.</string>
+    <string name="theme_note">Changes the whole app, instantly.</string>
     <string name="categories">Categories</string>
     <string name="accounts">Accounts</string>
     <string name="replay">Replay onboarding</string>

@@ -10,6 +10,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.pennypulse.core.ui.R
+import app.pennypulse.domain.theme.ThemeId
 import kotlin.math.roundToInt
 
 /*
@@ -35,6 +37,8 @@ import kotlin.math.roundToInt
 
 @Immutable
 data class PennyColors(
+    val themeId: ThemeId = ThemeId.MIDNIGHT,
+    val isDark: Boolean = true,
     val bg: Color = Color(0xFF0E0E10),
     val bgDeep: Color = Color(0xFF08080A),
     val surface: Color = Color(0xFF17181A),
@@ -45,7 +49,7 @@ data class PennyColors(
     val mutedDim: Color = Color(0xFF6E7076),
     val mutedBright: Color = Color(0xFFA8AAB0),
     val dot: Color = Color(0xFF3A3B40),
-    /** rgba(255,255,255,.09): the standard 0.5px border. */
+    /** The standard 0.5px border (comp `--line`). */
     val hairline: Color = Color(0x17FFFFFF),
     /** .12 chip border and frame border. */
     val hairlineMedium: Color = Color(0x1FFFFFFF),
@@ -53,7 +57,7 @@ data class PennyColors(
     val hairlineStrong: Color = Color(0x24FFFFFF),
     /** .18 dashed "Others" tile border. */
     val hairlineDashed: Color = Color(0x2EFFFFFF),
-    /** .06 row separators. */
+    /** Row separators (comp `--divider`). */
     val divider: Color = Color(0x0FFFFFFF),
     /** .07 header / nav separators. */
     val dividerSoft: Color = Color(0x12FFFFFF),
@@ -69,11 +73,185 @@ data class PennyColors(
     val paceMarker: Color = Color(0x80FFFFFF),
     /** rgba(4,4,6,.66) sheet scrim. */
     val overlay: Color = Color(0xA8040406),
+    // Roles introduced by the four-theme comp.
+    val track: Color = Color(0x12FFFFFF),
+    val accent: Color = Color(0xFFF2F2F3),
+    val onAccent: Color = Color(0xFF0E0E10),
+    val c1: Color = Color(0xFF3987E5),
+    val c2: Color = Color(0xFFD95926),
+    val c3: Color = Color(0xFF199E70),
+    val c4: Color = Color(0xFFC98500),
+    val pos: Color = Color(0xFF4EC16A),
+    val neg: Color = Color(0xFFE66767),
+    val ok: Color = Color(0xFF3FBF7F),
+    val warn: Color = Color(0xFFE8A53A),
+    val bad: Color = Color(0xFFE5604F),
+    val grid: Color = Color(0xFF2C2C2A),
+    val axis: Color = Color(0xFF383835),
+    /** Donut ramp d1..d9; the last entry is the "Other" slice. */
+    val donut: List<Color> = PennyPalettes.midnight.donut,
+    /** Heat ramp h1..h5, lightest intensity first. */
+    val heat: List<Color> = PennyPalettes.midnight.heat,
+    val shadow: Color = Color(0x73000000),
 )
+
+/** The comp's four theme blocks, ported 1:1 from `:root[data-theme=…]` in design/reference/Penny_Pulse.html. */
+object PennyPalettes {
+    fun of(id: ThemeId): PennyColors =
+        when (id) {
+            ThemeId.MIDNIGHT -> midnight
+            ThemeId.DAYLIGHT -> daylight
+            ThemeId.PARCHMENT -> parchment
+            ThemeId.ROYAL -> royal
+        }
+
+    /**
+     * Builds the roles the older screens already use from the comp's tokens: tints are the theme's own ink at the comp's alphas,
+     * so a theme only has to state its palette once.
+     */
+    @Suppress("LongParameterList")
+    private fun palette(
+        id: ThemeId,
+        dark: Boolean,
+        bg: Long,
+        surf: Long,
+        raised: Long,
+        ink: Long,
+        muted: Long,
+        dim: Long,
+        line: Long,
+        track: Long,
+        accent: Long,
+        onAccent: Long,
+        c: List<Long>,
+        pos: Long,
+        neg: Long,
+        sem: List<Long>,
+        grid: Long,
+        axis: Long,
+        d: List<Long>,
+        h: List<Long>,
+        shadow: Long,
+        divider: Long,
+    ): PennyColors {
+        val inkC = Color(ink)
+        val bgC = Color(bg)
+        return PennyColors(
+            themeId = id,
+            isDark = dark,
+            bg = bgC,
+            bgDeep = if (dark) lerp(bgC, Color.Black, 0.43f) else bgC,
+            surface = Color(surf),
+            surfaceRaised = Color(raised),
+            ink = inkC,
+            inkOnFill = Color(onAccent),
+            muted = Color(muted),
+            mutedDim = Color(dim),
+            mutedBright = lerp(Color(muted), inkC, 0.25f),
+            dot = lerp(bgC, inkC, 0.15f),
+            hairline = Color(line),
+            hairlineMedium = inkC.copy(alpha = 0.12f),
+            hairlineStrong = inkC.copy(alpha = 0.14f),
+            hairlineDashed = inkC.copy(alpha = 0.18f),
+            divider = Color(divider),
+            dividerSoft = inkC.copy(alpha = 0.07f),
+            fillSubtle = inkC.copy(alpha = 0.05f),
+            fillSelected = inkC.copy(alpha = 0.06f),
+            fillSelectedStrong = inkC.copy(alpha = 0.07f),
+            handle = inkC.copy(alpha = 0.16f),
+            paceMarker = inkC.copy(alpha = 0.55f),
+            overlay = Color(0xA8040406),
+            track = Color(track),
+            accent = Color(accent),
+            onAccent = Color(onAccent),
+            c1 = Color(c[0]),
+            c2 = Color(c[1]),
+            c3 = Color(c[2]),
+            c4 = Color(c[3]),
+            pos = Color(pos),
+            neg = Color(neg),
+            ok = Color(sem[0]),
+            warn = Color(sem[1]),
+            bad = Color(sem[2]),
+            grid = Color(grid),
+            axis = Color(axis),
+            donut = d.map(::Color),
+            heat = h.map(::Color),
+            shadow = Color(shadow),
+        )
+    }
+
+    val midnight: PennyColors by lazy {
+        palette(
+            ThemeId.MIDNIGHT, dark = true,
+            bg = 0xFF0E0E10, surf = 0xFF17181A, raised = 0xFF22242A,
+            ink = 0xFFF2F2F3, muted = 0xFF8E9099, dim = 0xFF6E7076,
+            line = 0x17FFFFFF, track = 0x12FFFFFF, divider = 0x0FFFFFFF,
+            accent = 0xFFF2F2F3, onAccent = 0xFF0E0E10,
+            c = listOf(0xFF3987E5, 0xFFD95926, 0xFF199E70, 0xFFC98500),
+            pos = 0xFF4EC16A, neg = 0xFFE66767,
+            sem = listOf(0xFF3FBF7F, 0xFFE8A53A, 0xFFE5604F),
+            grid = 0xFF2C2C2A, axis = 0xFF383835,
+            d = listOf(0xFFB7D3F6, 0xFF9EC5F4, 0xFF86B6EF, 0xFF6DA7EC, 0xFF5598E7, 0xFF3987E5, 0xFF2A78D6, 0xFF1C5CAB, 0xFF6E7076),
+            h = listOf(0xFF0D366B, 0xFF184F95, 0xFF256ABF, 0xFF3987E5, 0xFF86B6EF),
+            shadow = 0x73000000,
+        )
+    }
+    val daylight: PennyColors by lazy {
+        palette(
+            ThemeId.DAYLIGHT, dark = false,
+            bg = 0xFFF2EFE9, surf = 0xFFFAF8F4, raised = 0xFFFFFFFF,
+            ink = 0xFF1C1B19, muted = 0xFF6B6862, dim = 0xFF918D85,
+            line = 0x1C1C1B19, track = 0x141C1B19, divider = 0x121C1B19,
+            accent = 0xFF1C1B19, onAccent = 0xFFFAF8F4,
+            c = listOf(0xFF2A78D6, 0xFFEB6834, 0xFF1BAF7A, 0xFFEDA100),
+            pos = 0xFF0A7D0A, neg = 0xFFC23434,
+            sem = listOf(0xFF2B9A5F, 0xFFD98A14, 0xFFC93C2B),
+            grid = 0xFFE1E0D9, axis = 0xFFC3C2B7,
+            d = listOf(0xFF0D366B, 0xFF104281, 0xFF184F95, 0xFF1C5CAB, 0xFF256ABF, 0xFF2A78D6, 0xFF3987E5, 0xFF5598E7, 0xFF918D85),
+            h = listOf(0xFFCDE2FB, 0xFF9EC5F4, 0xFF6DA7EC, 0xFF2A78D6, 0xFF104281),
+            shadow = 0x1A1C1B19,
+        )
+    }
+    val parchment: PennyColors by lazy {
+        palette(
+            ThemeId.PARCHMENT, dark = false,
+            bg = 0xFFF0EDE4, surf = 0xFFFAF7F0, raised = 0xFFFFFDF8,
+            ink = 0xFF2A211A, muted = 0xFF6B5E52, dim = 0xFF94877A,
+            line = 0x1F2A211A, track = 0x172A211A, divider = 0x142A211A,
+            accent = 0xFFC4521F, onAccent = 0xFFFAF7F0,
+            c = listOf(0xFFC4521F, 0xFF018E6F, 0xFFB07D00, 0xFF8E3D7F),
+            pos = 0xFF1C6B4A, neg = 0xFFB03A22,
+            sem = listOf(0xFF2B9A5F, 0xFFD98A14, 0xFFC93C2B),
+            grid = 0xFFE3DCCD, axis = 0xFFC8BEAA,
+            d = listOf(0xFF7A3410, 0xFF934015, 0xFFA8481A, 0xFFC4521F, 0xFFCE6730, 0xFFD87E4D, 0xFFDE9268, 0xFFE4A684, 0xFF94877A),
+            h = listOf(0xFFF6E3D8, 0xFFEFCDB9, 0xFFE3A782, 0xFFD1773F, 0xFF8F3D13),
+            shadow = 0x1A2A211A,
+        )
+    }
+    val royal: PennyColors by lazy {
+        palette(
+            ThemeId.ROYAL, dark = true,
+            bg = 0xFF15100C, surf = 0xFF221B15, raised = 0xFF2D241C,
+            ink = 0xFFF2EBE1, muted = 0xFFA89683, dim = 0xFF7D6E5E,
+            line = 0x1AF2EBE1, track = 0x14F2EBE1, divider = 0x12F2EBE1,
+            accent = 0xFFE0703C, onAccent = 0xFF15100C,
+            c = listOf(0xFFE0703C, 0xFF009E8D, 0xFFBF870F, 0xFFC06AAE),
+            pos = 0xFF4FBF9A, neg = 0xFFEC8A6A,
+            sem = listOf(0xFF3FBF7F, 0xFFE8A53A, 0xFFE5604F),
+            grid = 0xFF352B22, axis = 0xFF42352A,
+            d = listOf(0xFFF3B394, 0xFFEF9A72, 0xFFE8805A, 0xFFE0703C, 0xFFCE6228, 0xFFB45420, 0xFF9A4B1E, 0xFF7E3C18, 0xFF7D6E5E),
+            h = listOf(0xFF4A2410, 0xFF6E3617, 0xFF9A4B1E, 0xFFC45C24, 0xFFEF9A72),
+            shadow = 0x80000000,
+        )
+    }
+}
 
 /** Corner radii in dp (the comp's px). 10 and 99 (pill) dominate. */
 @Immutable
 data class PennyRadii(
+    val r4: Dp = 4.dp,
+    val r6: Dp = 6.dp,
     val r7: Dp = 7.dp,
     val r8: Dp = 8.dp,
     val r9: Dp = 9.dp,
@@ -104,9 +282,11 @@ data class PennySpacing(
     val s12: Dp = 12.dp,
     val s13: Dp = 13.dp,
     val s14: Dp = 14.dp,
+    val s15: Dp = 15.dp,
     val s16: Dp = 16.dp,
     val s18: Dp = 18.dp,
     val s20: Dp = 20.dp,
+    val s21: Dp = 21.dp,
     val s22: Dp = 22.dp,
     val s24: Dp = 24.dp,
     val s26: Dp = 26.dp,
@@ -117,6 +297,12 @@ data class PennySpacing(
 /** The 0.5px border of the comp, as a density-independent hairline. Never use 1.dp for a card border. */
 val HairlineWidth: Dp = Dp.Hairline
 
+/** The 1px accent outline of the Analysis pane picker. */
+val AccentBorderWidth: Dp = 1.dp
+
+/** The 1.5px selected-state border of the theme picker cards. */
+val SelectedBorderWidth: Dp = 1.5.dp
+
 private val InstrumentSans =
     FontFamily(
         Font(R.font.instrument_sans, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
@@ -124,11 +310,22 @@ private val InstrumentSans =
         Font(R.font.instrument_sans, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
     )
 
+private val Fraunces =
+    FontFamily(
+        Font(R.font.fraunces, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+        Font(R.font.fraunces, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+        Font(R.font.fraunces, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
+    )
+
 private const val LINE_HEIGHT_RATIO = 1.22f
 
 /** One TextStyle per size step used in the comp (px -> sp). Weight defaults to 400; use [medium] / [semibold]. */
 @Immutable
 class PennyTypography internal constructor(private val c: PennyColors) {
+    /** Fraunces in Parchment and Royal, Instrument Sans elsewhere: headings and the wordmark only. */
+    val headingFamily: FontFamily =
+        if (c.themeId == ThemeId.PARCHMENT || c.themeId == ThemeId.ROYAL) Fraunces else InstrumentSans
+
     private fun s(
         size: Float,
         spacingEm: Float = 0f,
@@ -146,6 +343,7 @@ class PennyTypography internal constructor(private val c: PennyColors) {
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Top, LineHeightStyle.Trim.None),
     )
 
+    val s9 = s(9f)
     val s95 = s(9.5f)
     val s10 = s(10f)
     val s105 = s(10.5f)
@@ -156,6 +354,7 @@ class PennyTypography internal constructor(private val c: PennyColors) {
     val s13 = s(13f)
     val s135 = s(13.5f)
     val s14 = s(14f)
+    val s145 = s(14.5f)
     val s15 = s(15f)
     val s16 = s(16f)
     val s17 = s(17f)
@@ -168,6 +367,7 @@ class PennyTypography internal constructor(private val c: PennyColors) {
     val s36 = s(36f, -0.02f)
     val s38 = s(38f, -0.02f)
     val s42 = s(42f, -0.03f)
+    val s44 = s(44f, -0.03f)
     val s52 = s(52f, -0.03f)
 
     /** Uppercase section label: 10.5px, .06em tracking, muted. */
@@ -177,9 +377,15 @@ class PennyTypography internal constructor(private val c: PennyColors) {
     val chip = s(10.5f, 0.04f).copy(fontWeight = FontWeight.Medium)
     val tag = s(10.5f, 0.05f).copy(fontWeight = FontWeight.Medium)
 
+    /** The status pill of the four-theme comp: 9.5px, 500, .05em. */
+    val pill = s(9.5f, 0.05f).copy(fontWeight = FontWeight.Medium)
+
     /** The hero "safe to spend" figure: 52px, 500, -.03em, line-height 1.05. */
     val hero = s(52f, -0.03f, 54.6.sp).copy(fontWeight = FontWeight.Medium)
 }
+
+/** Applies the theme's heading family (Fraunces in Parchment and Royal) to a style from [PennyTypography]. */
+fun TextStyle.heading(family: FontFamily): TextStyle = copy(fontFamily = family)
 
 fun TextStyle.medium(): TextStyle = copy(fontWeight = FontWeight.Medium)
 
@@ -231,10 +437,11 @@ object PennyTheme {
         get() = LocalType.current
 }
 
-/** Dark only in Phase 1 (S-SE-4: the light token set lands in 1.1; `profile.theme` is stored already). */
+/** [themeId] picks one of the four comp palettes; the choice is stored by the app and never follows the system setting. */
 @Composable
 fun PennyTheme(
-    colors: PennyColors = PennyColors(),
+    themeId: ThemeId = ThemeId.MIDNIGHT,
+    colors: PennyColors = PennyPalettes.of(themeId),
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(

@@ -6,6 +6,8 @@ import app.pennypulse.core.data.accounts.AccountWithBalance
 import app.pennypulse.core.database.entity.AccountEntity
 import app.pennypulse.core.ui.preview.DevIcons
 import app.pennypulse.core.ui.preview.PhoneFrame
+import app.pennypulse.core.ui.preview.PreviewTheme
+import app.pennypulse.domain.theme.ThemeId
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -66,4 +68,10 @@ class AccountsScreenshotTest {
         "sheet-account-blocked",
         state.copy(form = AccountForm(account.id, account.name, error = "12 transactions still point at it")),
     )
+
+    @Test fun accountsDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("accounts-daylight", state) }
+
+    @Test fun accountsParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("accounts-parchment", state) }
+
+    @Test fun accountsRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("accounts-royal", state) }
 }

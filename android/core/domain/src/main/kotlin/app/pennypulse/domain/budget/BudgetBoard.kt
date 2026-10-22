@@ -17,6 +17,8 @@ data class BoardLimit(
     val carriedIn: Money,
     val spent: Money,
     val rollover: RolloverMode,
+    /** The part of [spent] that occurred on the as-of day; safe-to-spend holds its figure steady through the day with it. */
+    val spentToday: Money = Money.ZERO,
 )
 
 /** An expense category without a limit in the viewed period (S-BU-12). */

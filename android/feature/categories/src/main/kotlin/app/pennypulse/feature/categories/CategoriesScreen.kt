@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -141,7 +140,7 @@ fun CategoriesRoute(
 fun CategoriesContent(state: CategoriesUiState, actions: CategoriesActions) {
     val c = PennyTheme.colors
     Box(Modifier.fillMaxSize().background(c.bg)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize()) {
             PennyTopBar(stringResource(R.string.categories_title), actions.onBack) {
                 OutlineAction(stringResource(R.string.categories_new), "plus", actions.onNew)
             }
@@ -149,15 +148,15 @@ fun CategoriesContent(state: CategoriesUiState, actions: CategoriesActions) {
                 labels = listOf(stringResource(R.string.categories_tab_expense), stringResource(R.string.categories_tab_income)),
                 selectedIndex = if (state.kind == CategoryKind.EXPENSE) 0 else 1,
                 onSelect = { actions.onSelectKind(if (it == 0) CategoryKind.EXPENSE else CategoryKind.INCOME) },
-                modifier = Modifier.padding(horizontal = PennyTheme.spacing.screen),
+                modifier = Modifier.padding(start = PennyTheme.spacing.s14, end = PennyTheme.spacing.s14, top = PennyTheme.spacing.s14),
             )
             val (active, archived) = state.counts
             BasicText(
                 stringResource(R.string.categories_counts, active, archived),
                 style = PennyTheme.type.s11.colored(c.mutedDim),
                 modifier = Modifier.padding(
-                    start = PennyTheme.spacing.screen,
-                    end = PennyTheme.spacing.screen,
+                    start = PennyTheme.spacing.s14,
+                    end = PennyTheme.spacing.s14,
                     top = PennyTheme.spacing.s10,
                     bottom = PennyTheme.spacing.s2,
                 ),
@@ -168,15 +167,15 @@ fun CategoriesContent(state: CategoriesUiState, actions: CategoriesActions) {
                 ).verticalScroll(
                     rememberScrollState(),
                 ).padding(
-                    start = PennyTheme.spacing.screen,
-                    end = PennyTheme.spacing.screen,
+                    start = PennyTheme.spacing.s14,
+                    end = PennyTheme.spacing.s14,
                     top = PennyTheme.spacing.s4,
                     bottom = PennyTheme.spacing.s20,
                 ),
             ) {
                 if (state.emptyOfActive) EmptyActive(state.kind, actions.onNew)
                 if (state.items.isNotEmpty()) {
-                    PennyCard(Modifier.fillMaxWidth()) {
+                    PennyCard(Modifier.fillMaxWidth(), radius = PennyTheme.radii.r13) {
                         Column {
                             state.items.forEachIndexed { i, item ->
                                 RowDivider() // the comp gives every row, the first included, a top border
@@ -222,7 +221,7 @@ private fun CategoryRow(item: CategoryWithStats, onClick: () -> Unit) {
         IconTile(glyph = "", size = 34.dp, radius = PennyTheme.radii.r10, content = { TokenIcon(cat.icon, size = 17.dp) })
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
-                BasicText(cat.name, style = PennyTheme.type.s135.medium())
+                BasicText(cat.name, style = PennyTheme.type.s125)
                 if (cat.pinned) TablerIcon("pinned", size = 12.dp, tint = c.mutedDim, contentDescription = stringResource(R.string.pinned))
             }
             val meta = listOfNotNull(
@@ -232,7 +231,7 @@ private fun CategoryRow(item: CategoryWithStats, onClick: () -> Unit) {
                 },
                 if (cat.system) "system" else null,
             ).joinToString(" · ")
-            BasicText(meta, style = PennyTheme.type.s105.colored(c.mutedDim), modifier = Modifier.padding(top = PennyTheme.spacing.s2))
+            BasicText(meta, style = PennyTheme.type.s105.colored(c.muted), modifier = Modifier.padding(top = PennyTheme.spacing.s1))
         }
         BasicText(statsText(item), style = PennyTheme.type.s105.colored(c.muted))
     }

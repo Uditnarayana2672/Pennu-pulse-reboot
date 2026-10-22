@@ -7,6 +7,10 @@
           {
             "type": "command",
             "command": "grep -rlE '^import (android|androidx)' android/core/domain/src 2>/dev/null && echo 'BOUNDARY VIOLATION: :core:domain must not import Android' && exit 2 || exit 0"
+          },
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && out=$(bash scripts/check-no-sample-data.sh 2>&1 && bash tools/check_tokens.sh 2>&1) || { echo \"$out\" >&2; exit 2; }"
           }
         ]
       }

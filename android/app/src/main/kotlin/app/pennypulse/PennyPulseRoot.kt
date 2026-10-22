@@ -1,6 +1,7 @@
 package app.pennypulse
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -10,11 +11,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,9 +26,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
@@ -44,13 +52,12 @@ import app.pennypulse.core.ui.theme.BorderSpace
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
-import app.pennypulse.core.ui.theme.medium
-import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.onboarding.DataCounts
 import app.pennypulse.feature.accounts.AccountsRoute
 import app.pennypulse.feature.add.AddRoute
+import app.pennypulse.feature.analysis.AnalysisRoute
 import app.pennypulse.feature.budget.BudgetRoute
 import app.pennypulse.feature.categories.CategoriesRoute
 import app.pennypulse.feature.home.HomeActions
@@ -85,7 +92,8 @@ private val shellRoutes = tabs.map { it.route }.toSet()
  */
 @Composable
 fun PennyPulseRoot(appViewModel: AppViewModel) {
-    PennyTheme {
+    val theme by appViewModel.theme.collectAsStateWithLifecycle()
+    PennyTheme(theme) {
         val locked by appViewModel.lock.locked.collectAsStateWithLifecycle()
         val start by appViewModel.startRoute.collectAsStateWithLifecycle()
         val icons by appViewModel.iconResolver.collectAsStateWithLifecycle()
@@ -131,7 +139,7 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
                 }
                 composable(Routes.HOME) { HomeEntry(nav) }
                 composable(Routes.RECORDS) { RecordsRoute(onLogExpense = { nav.navigate(Routes.ADD) }) }
-                composable(Routes.ANALYSIS) { AnalysisPlaceholder() }
+                composable(Routes.ANALYSIS) { AnalysisRoute(onAddTransaction = { nav.navigate(Routes.ADD) }) }
                 composable(Routes.BUDGET) { entry -> BudgetEntry(nav, entry) }
                 composable(
                     "add?catchUp={catchUp}",
@@ -286,71 +294,60 @@ private fun AddEntry(nav: NavHostController, entry: NavBackStackEntry) {
     )
 }
 
-/** Temporary scaffolding so Categories and App lock are reachable until Home's menu (P5) and Settings (P3) exist. */
-@Composable
-private fun AnalysisPlaceholder() {
-    Column(
-        Modifier.fillMaxSize().statusBarsPadding().padding(PennyTheme.spacing.screen),
-        verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s12),
-    ) {
-        BasicText(
-            stringResource(R.string.nav_analysis),
-            style = PennyTheme.type.s24.medium(),
-            modifier = Modifier.padding(top = PennyTheme.spacing.s16),
-        )
-        BasicText(stringResource(R.string.analysis_placeholder), style = PennyTheme.type.s13.colored(PennyTheme.colors.mutedDim))
-    }
-}
-
 @Composable
 private fun BottomBar(current: String, onNavigate: (String) -> Unit) {
     val c = PennyTheme.colors
-    Column(Modifier.fillMaxWidth().background(c.bg)) {
-        Box(Modifier.fillMaxWidth().size(width = 1.dp, height = BorderSpace).background(c.dividerSoft))
-        Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 10.dp, end = 10.dp, top = 9.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            NavItem(tabs[0], current == tabs[0].route, Modifier.weight(1f), onNavigate)
-            NavItem(tabs[1], current == tabs[1].route, Modifier.weight(1f), onNavigate)
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                val shape = RoundedCornerShape(PennyTheme.radii.r16)
-                Box(
-                    Modifier
-                        .size(46.dp)
-                        .shadow(10.dp, shape, ambientColor = c.bgDeep, spotColor = c.bgDeep)
-                        .background(c.ink, shape)
-                        .pennyBorder(c.ink, shape)
-                        .clickable(
-                            interactionSource = remember {
-                                MutableInteractionSource()
-                            },
-                            indication = null,
-                        ) { onNavigate(Routes.ADD) },
-                    contentAlignment = Alignment.Center,
-                ) { TablerIcon("plus", size = 22.dp, tint = c.inkOnFill, contentDescription = stringResource(R.string.nav_add)) }
+    Row(
+        Modifier.fillMaxWidth().background(c.surface)
+            .drawBehind { drawLine(c.hairline, Offset(0f, BorderSpace.toPx() / 2), Offset(size.width, BorderSpace.toPx() / 2), BorderSpace.toPx()) }
+            .navigationBarsPadding().padding(top = 8.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        NavItem(tabs[0], current == tabs[0].route, Modifier.weight(1f), onNavigate)
+        NavItem(tabs[1], current == tabs[1].route, Modifier.weight(1f), onNavigate)
+        // The comp's raised 50dp circle: 18dp above the bar's content line, accent fill, soft shadow.
+        Box(Modifier.weight(1f), contentAlignment = Alignment.BottomCenter) {
+            Box(
+                Modifier
+                    .offset(y = (-18).dp)
+                    .shadow(10.dp, CircleShape, ambientColor = c.shadow, spotColor = c.shadow)
+                    .size(50.dp)
+                    .background(c.accent, CircleShape)
+                    .clickable(role = Role.Button, onClick = { onNavigate(Routes.ADD) }),
+                contentAlignment = Alignment.Center,
+            ) {
+                val addLabel = stringResource(R.string.nav_add)
+                // The comp's plus path (M12 5v14M5 12h14, stroke 2.2 in a 24 box) drawn exactly, so it sits dead centre in the circle;
+                // the icon font's plus glyph is not centred in its advance box.
+                Canvas(Modifier.size(24.dp).semantics { contentDescription = addLabel }) {
+                    val u = size.width / 24f
+                    val w = 2.2f * u
+                    drawLine(c.onAccent, Offset(12f * u, 5f * u), Offset(12f * u, 19f * u), w, StrokeCap.Round)
+                    drawLine(c.onAccent, Offset(5f * u, 12f * u), Offset(19f * u, 12f * u), w, StrokeCap.Round)
+                }
             }
-            NavItem(tabs[2], current == tabs[2].route, Modifier.weight(1f), onNavigate)
-            NavItem(tabs[3], current == tabs[3].route, Modifier.weight(1f), onNavigate)
         }
+        NavItem(tabs[2], current == tabs[2].route, Modifier.weight(1f), onNavigate)
+        NavItem(tabs[3], current == tabs[3].route, Modifier.weight(1f), onNavigate)
     }
 }
 
 @Composable
 private fun NavItem(tab: Tab, selected: Boolean, modifier: Modifier, onNavigate: (String) -> Unit) {
     val c = PennyTheme.colors
-    val tint = if (selected) c.ink else c.ink.copy(alpha = 0.4f)
+    val tint = if (selected) c.accent else c.mutedDim
     Column(
-        modifier.clickable(
+        modifier.heightIn(min = 48.dp).clickable(
             interactionSource = remember {
                 MutableInteractionSource()
             },
             indication = null,
+            role = Role.Tab,
         ) { onNavigate(tab.route) }.padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom),
     ) {
-        TablerIcon(tab.glyph, size = 19.dp, tint = tint, contentDescription = stringResource(tab.label))
-        BasicText(stringResource(tab.label), style = PennyTheme.type.s95.medium().colored(tint))
+        TablerIcon(tab.glyph, size = 20.dp, tint = tint, contentDescription = stringResource(tab.label))
+        BasicText(stringResource(tab.label), style = PennyTheme.type.s95.colored(tint))
     }
 }

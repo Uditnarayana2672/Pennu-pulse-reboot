@@ -4,11 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pennypulse.core.backup.BackupCoordinator
 import app.pennypulse.core.backup.BackupPreferences
+import app.pennypulse.core.data.ThemeStore
 import app.pennypulse.core.data.export.DataExporter
 import app.pennypulse.core.data.settings.SalaryDateService
 import app.pennypulse.core.data.settings.SettingsRepository
 import app.pennypulse.core.database.entity.ProfileEntity
 import app.pennypulse.domain.repo.AppLockRepository
+import app.pennypulse.domain.theme.ThemeId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
 import javax.inject.Inject
@@ -28,7 +30,14 @@ class SettingsViewModel @Inject constructor(
     private val lock: AppLockRepository,
     val backups: BackupCoordinator,
     val preferences: BackupPreferences,
+    private val themes: ThemeStore,
 ) : ViewModel() {
+    val theme = themes.theme.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeId.MIDNIGHT)
+
+    fun setTheme(id: ThemeId) {
+        viewModelScope.launch { themes.set(id) }
+    }
+
     val profile = repository.profile.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val backup = preferences.state
     val error = MutableStateFlow<String?>(null)

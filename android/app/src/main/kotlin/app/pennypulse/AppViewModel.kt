@@ -2,11 +2,13 @@ package app.pennypulse
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.pennypulse.core.data.ThemeStore
 import app.pennypulse.core.ui.components.IconResolver
 import app.pennypulse.domain.lock.AppLockSettings
 import app.pennypulse.domain.repo.AppLockRepository
 import app.pennypulse.domain.repo.IconCatalogRepository
 import app.pennypulse.domain.repo.OnboardingRepository
+import app.pennypulse.domain.theme.ThemeId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.async
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /** Where the app starts (architecture D3): no profile means Welcome, otherwise the shell. */
 @HiltViewModel
@@ -24,7 +27,10 @@ class AppViewModel @Inject constructor(
     private val icons: IconCatalogRepository,
     lockRepo: AppLockRepository,
     val lock: AppLockCoordinator,
+    themeStore: ThemeStore,
 ) : ViewModel() {
+    /** The chosen theme. The small DataStore read is awaited once so the first frame is already in the right theme, never a flash of Midnight. */
+    val theme: StateFlow<ThemeId> = themeStore.theme.stateIn(viewModelScope, SharingStarted.Eagerly, runBlocking { themeStore.current() })
     private val _start = MutableStateFlow<String?>(null)
     val startRoute: StateFlow<String?> = _start.asStateFlow()
     private val _resolver = MutableStateFlow(IconResolver.Empty)

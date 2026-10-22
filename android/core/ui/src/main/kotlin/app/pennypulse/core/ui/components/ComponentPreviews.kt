@@ -69,9 +69,8 @@ internal fun ProgressBarsPreview() =
     PreviewFrame {
         BasicText("Ramp with pace marker", style = PennyTheme.type.label)
         listOf(0, 330, 520, 800, 920, 1000).forEach { PaceProgressBar(it, paceTenths = 452, fill = BarFill.Ramp) }
-        BasicText("Plain ink and breach hatch", style = PennyTheme.type.label)
+        BasicText("Plain ink", style = PennyTheme.type.label)
         PaceProgressBar(400, paceTenths = 452)
-        PaceProgressBar(1000, paceTenths = 452, breach = true)
         BasicText("Empty (no limit)", style = PennyTheme.type.label)
         PaceProgressBar(0, paceTenths = null, fill = BarFill.Ramp)
     }

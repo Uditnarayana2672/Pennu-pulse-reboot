@@ -15,17 +15,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pennypulse.core.data.accounts.AccountWithBalance
@@ -35,6 +32,7 @@ import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
+import app.pennypulse.core.ui.theme.tightLine
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import java.math.BigInteger
@@ -80,32 +78,43 @@ class AccountsActions(
 fun AccountsContent(state: AccountsUiState, actions: AccountsActions) {
     val c = PennyTheme.colors
     val s = PennyTheme.spacing
-    val footerRadius = PennyTheme.radii.r12
     ProvideIcons(IconResolver(state.catalog)) {
         Box(Modifier.fillMaxSize().background(c.bg)) {
-            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Column(Modifier.fillMaxSize()) {
                 PennyTopBar(stringResource(R.string.accounts_title), actions.back) {
                     OutlineAction(stringResource(R.string.new_action), "plus", { if (!state.busy) actions.new() })
                 }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = s.screen).padding(bottom = s.s20)) {
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(s.s14),
+                    verticalArrangement = Arrangement.spacedBy(s.s12),
+                ) {
                     val active = state.items.filterNot { it.account.isArchived }
-                    Column(Modifier.padding(top = s.s7, bottom = s.s16)) {
-                        FieldLabel(stringResource(R.string.across_accounts), bottomSpace = 0.dp)
-                        val total = active.fold(BigInteger.ZERO) { sum, item -> sum + BigInteger.valueOf(item.balanceMinor) }
-                        // Aggregate in an unbounded integer so multiple valid accounts cannot overflow the header.
-                        BasicText(formatTotal(total), style = PennyTheme.type.s38.medium().leading(1.05f), modifier = Modifier.padding(top = s.s6))
-                        BasicText(
-                            stringResource(R.string.account_count, active.size),
-                            style = PennyTheme.type.s115.colored(c.mutedDim),
-                            modifier = Modifier.padding(top = s.s7),
-                        )
+                    PennyCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(start = s.s16, end = s.s16, top = s.s18, bottom = s.s15)) {
+                            BasicText(
+                                stringResource(R.string.across_accounts).uppercase(java.util.Locale.ROOT),
+                                style = PennyTheme.type.s105.copy(letterSpacing = 0.08.em).colored(c.muted),
+                            )
+                            val total = active.fold(BigInteger.ZERO) { sum, item -> sum + BigInteger.valueOf(item.balanceMinor) }
+                            // Aggregate in an unbounded integer so multiple valid accounts cannot overflow the header.
+                            BasicText(
+                                formatTotal(total),
+                                style = PennyTheme.type.s38.medium().copy(letterSpacing = (-0.02).em),
+                                modifier = Modifier.padding(top = s.s7).tightLine(PennyTheme.type.s38, 1.05f),
+                            )
+                            BasicText(
+                                stringResource(R.string.account_count, active.size),
+                                style = PennyTheme.type.s115.colored(c.muted),
+                                modifier = Modifier.padding(top = s.s6),
+                            )
+                        }
                     }
                     state.loadError?.let { BasicText(it.ifBlank { stringResource(R.string.action_failed) }, style = PennyTheme.type.s125) }
                     if (state.items.isEmpty()) {
                         BasicText(stringResource(R.string.empty_accounts), style = PennyTheme.type.s135, modifier = Modifier.padding(vertical = s.s12))
                         PennyButton(stringResource(R.string.add_account), actions.new, enabled = !state.busy)
                     } else {
-                        PennyCard(Modifier.fillMaxWidth()) {
+                        PennyCard(Modifier.fillMaxWidth(), radius = PennyTheme.radii.r13) {
                             Column {
                                 state.items.sortedBy { it.account.isArchived }.forEachIndexed { index, item ->
                                     if (index > 0) RowDivider()
@@ -116,16 +125,8 @@ fun AccountsContent(state: AccountsUiState, actions: AccountsActions) {
                     }
                     BasicText(
                         stringResource(R.string.accounts_footer),
-                        style = PennyTheme.type.s115.colored(c.mutedDim).leading(1.5f),
-                        modifier = Modifier.padding(top = s.s12).fillMaxWidth()
-                            .drawBehind {
-                                drawRoundRect(
-                                    color = c.hairlineStrong,
-                                    cornerRadius = CornerRadius(footerRadius.toPx()),
-                                    style = Stroke(width = 0.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(s.s4.toPx(), s.s4.toPx()))),
-                                )
-                            }
-                            .padding(horizontal = s.s13, vertical = s.s12),
+                        style = PennyTheme.type.s115.colored(c.muted).leading(1.5f),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = s.s4),
                     )
                 }
             }
@@ -154,7 +155,7 @@ private fun AccountRow(item: AccountWithBalance, click: () -> Unit) {
     ) {
         IconTile(glyph = "", size = 34.dp, radius = PennyTheme.radii.r10, content = { TokenIcon(item.account.icon ?: "tabler:dots") })
         Column(Modifier.weight(1f)) {
-            BasicText(item.account.name, style = PennyTheme.type.s135.medium())
+            BasicText(item.account.name, style = PennyTheme.type.s125)
             BasicText(
                 if (item.account.isArchived) {
                     stringResource(R.string.archived)
@@ -165,11 +166,14 @@ private fun AccountRow(item: AccountWithBalance, click: () -> Unit) {
                 } else {
                     stringResource(R.string.transaction_count, item.transactionCount)
                 },
-                style = PennyTheme.type.s105.colored(c.mutedDim),
-                modifier = Modifier.padding(top = s.s2),
+                style = PennyTheme.type.s105.colored(c.muted),
+                modifier = Modifier.padding(top = s.s1),
             )
         }
-        BasicText(MoneyFormatter.format(Money(item.balanceMinor)), style = PennyTheme.type.s14)
+        BasicText(
+            MoneyFormatter.format(Money(item.balanceMinor)),
+            style = PennyTheme.type.s135.colored(if (item.balanceMinor < 0) c.neg else c.ink),
+        )
     }
 }
 

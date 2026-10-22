@@ -3,7 +3,9 @@ package app.pennypulse.feature.home
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import app.pennypulse.core.ui.preview.PhoneFrame
+import app.pennypulse.core.ui.preview.PreviewTheme
 import app.pennypulse.domain.budget.HomeState
+import app.pennypulse.domain.theme.ThemeId
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -52,4 +54,10 @@ class HomeScreenshotTest {
         "home-catchup",
         state(HomeFixtures.model(streak = HomeFixtures.streak(missedYesterday = true))),
     )
+
+    @Test fun homeDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("home-daylight", state(HomeFixtures.forced(HomeState.Ready))) }
+
+    @Test fun homeParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("home-parchment", state(HomeFixtures.forced(HomeState.Ready))) }
+
+    @Test fun homeRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("home-royal", state(HomeFixtures.forced(HomeState.Ready))) }
 }

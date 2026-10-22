@@ -13,6 +13,6 @@ object DateLabels {
     /** "Tue 11 Aug". */
     fun weekdayDayMonth(d: LocalDate) = "${weekdays[d.dayOfWeek.value - 1]} ${dayMonth(d)}"
 
-    /** "28 Jul – 27 Aug" (the period label). */
+    /** The period label: "<day> <month> – <day> <month>". */
     fun range(start: LocalDate, end: LocalDate) = "${dayMonth(start)} – ${dayMonth(end)}"
 }

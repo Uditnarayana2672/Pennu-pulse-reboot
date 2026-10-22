@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -23,17 +24,25 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 enum class BarFill {
-    /** Solid ink: the Home "moving too fast" bars and the period progress bar. */
+    /** Solid `accent`: the Home period progress bar and "moving too fast" rows still under their limit. */
     Plain,
 
-    /** The green-to-red ramp, stretched over the whole track: the Budget rows. */
+    /** `neg` stripes on the track at 115 degrees: a Home row that has passed its limit. */
+    Hatch,
+
+    /** `ok` to `warn` (62%) to `bad`, stretched over the whole track so a short fill shows only the green end: the Budget rows. */
     Ramp,
 }
 
+private const val WARN_STOP = 0.62f
+private const val HATCH_DP = 3
+private const val HATCH_ANGLE = 115.0
+
 /**
- * A 3px bar with an optional pace marker (S-BU-5). [fillTenths] is the share of the track filled, in tenths of
- * a percent (452 = 45.2%). A breach draws the ink/dim hatch instead of a solid fill, so meaning never rests on colour alone.
- * Colour never carries meaning alone (S-NF-3): [description] feeds TalkBack.
+ * The budget bar of the comp: a 4dp track in the theme's `track` colour with an optional 1.5dp pace tick that overhangs it by 3dp.
+ * [fillTenths] is the share of the track filled, in tenths of a percent (452 = 45.2%). The ramp is anchored to the full track
+ * and clipped to the fill. Colour never carries meaning alone (S-NF-3): the row's status word and its "over" figure say the same,
+ * and [description] feeds TalkBack.
  */
 @Composable
 fun PaceProgressBar(
@@ -41,12 +50,12 @@ fun PaceProgressBar(
     modifier: Modifier = Modifier,
     paceTenths: Int? = null,
     fill: BarFill = BarFill.Plain,
-    breach: Boolean = false,
-    height: Dp = 3.dp,
+    height: Dp = 4.dp,
+    markerColor: Color? = null,
     description: String? = null,
 ) {
     val colors = PennyTheme.colors
-    val markerOverhang = 3.dp
+    val markerOverhang = if (paceTenths != null) 3.dp else 0.dp
     val a11y = description?.let { Modifier.semantics { contentDescription = it } } ?: Modifier
     Box(modifier.fillMaxWidth().height(height + markerOverhang * 2).then(a11y)) {
         Canvas(Modifier.fillMaxWidth().height(height + markerOverhang * 2)) {
@@ -54,42 +63,40 @@ fun PaceProgressBar(
             val top = markerOverhang.toPx()
             val trackW = size.width
             val radius = CornerRadius(h / 2f, h / 2f)
-            drawRoundRect(colors.hairline, Offset(0f, top), Size(trackW, h), radius)
+            drawRoundRect(colors.track, Offset(0f, top), Size(trackW, h), radius)
             val w = trackW * fillTenths.coerceIn(0, 1000) / 1000f
             if (w > 0f) {
                 val clip = Path().apply { addRoundRect(RoundRect(0f, top, w, top + h, radius)) }
                 clipPath(clip) {
                     val brush =
-                        when {
-                            breach -> {
-                                val period = 6.dp.toPx()
-                                val a = Math.toRadians(115.0)
-                                val dx = (sin(a) * period).toFloat()
-                                val dy = (-cos(a) * period).toFloat()
-                                Brush.linearGradient(
-                                    0f to colors.ink,
-                                    0.5f to colors.ink,
-                                    0.5f to colors.mutedDim,
-                                    1f to colors.mutedDim,
-                                    start = Offset(0f, top),
-                                    end = Offset(dx, top + dy),
-                                    tileMode = TileMode.Repeated,
-                                )
-                            }
-                            fill == BarFill.Ramp ->
+                        when (fill) {
+                            BarFill.Ramp ->
                                 Brush.horizontalGradient(
-                                    colorStops = RampColors.gradient.toTypedArray(),
+                                    colorStops = arrayOf(0f to colors.ok, WARN_STOP to colors.warn, 1f to colors.bad),
                                     startX = 0f,
                                     endX = trackW,
                                 )
-                            else -> Brush.linearGradient(listOf(colors.ink, colors.ink))
+                            BarFill.Hatch -> {
+                                val period = HATCH_DP.dp.toPx() * 2
+                                val a = Math.toRadians(HATCH_ANGLE)
+                                Brush.linearGradient(
+                                    0f to colors.neg,
+                                    0.5f to colors.neg,
+                                    0.5f to colors.track,
+                                    1f to colors.track,
+                                    start = Offset(0f, top),
+                                    end = Offset((sin(a) * period).toFloat(), top + (-cos(a) * period).toFloat()),
+                                    tileMode = TileMode.Repeated,
+                                )
+                            }
+                            BarFill.Plain -> Brush.linearGradient(listOf(colors.accent, colors.accent))
                         }
                     drawRect(brush, Offset(0f, top), Size(w, h))
                 }
             }
             if (paceTenths != null) {
                 val x = trackW * paceTenths.coerceIn(0, 1000) / 1000f
-                drawRect(colors.paceMarker, Offset(x, 0f), Size(1.5.dp.toPx(), h + markerOverhang.toPx() * 2))
+                drawRect(markerColor ?: colors.paceMarker, Offset(x, 0f), Size(1.5.dp.toPx(), h + markerOverhang.toPx() * 2))
             }
         }
     }

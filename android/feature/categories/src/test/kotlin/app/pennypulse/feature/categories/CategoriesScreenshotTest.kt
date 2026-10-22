@@ -5,8 +5,10 @@ import androidx.compose.ui.test.onRoot
 import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.core.ui.preview.DevIcons
 import app.pennypulse.core.ui.preview.PhoneFrame
+import app.pennypulse.core.ui.preview.PreviewTheme
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.CategoryKind
+import app.pennypulse.domain.theme.ThemeId
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -120,4 +122,10 @@ class CategoriesScreenshotTest {
             ),
         ),
     )
+
+    @Test fun categoriesDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("categories-daylight", list) }
+
+    @Test fun categoriesParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("categories-parchment", list) }
+
+    @Test fun categoriesRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("categories-royal", list) }
 }

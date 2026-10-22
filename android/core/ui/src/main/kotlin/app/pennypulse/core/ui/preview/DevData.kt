@@ -151,12 +151,27 @@ object DevData {
  */
 @Composable
 fun PhoneFrame(content: @Composable () -> Unit) {
-    PennyTheme {
+    PennyTheme(PreviewTheme.current) {
         ProvideIcons(DevIcons.resolver) {
             Column(Modifier.size(width = 390.dp, height = 844.dp).background(PennyTheme.colors.bg)) {
                 Spacer(Modifier.fillMaxWidth().height(36.dp))
                 Box(Modifier.weight(1f).fillMaxWidth()) { content() }
             }
+        }
+    }
+}
+
+/** Test-only switch for the theme [PhoneFrame] renders in, so one screenshot test can be repeated per theme. */
+object PreviewTheme {
+    @Volatile var current: app.pennypulse.domain.theme.ThemeId = app.pennypulse.domain.theme.ThemeId.MIDNIGHT
+
+    /** Runs [block] with [id] as the frame's theme, then restores the default. */
+    fun <T> with(id: app.pennypulse.domain.theme.ThemeId, block: () -> T): T {
+        current = id
+        try {
+            return block()
+        } finally {
+            current = app.pennypulse.domain.theme.ThemeId.MIDNIGHT
         }
     }
 }

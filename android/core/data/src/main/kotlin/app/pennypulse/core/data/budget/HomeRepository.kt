@@ -35,7 +35,7 @@ class HomeRepository @Inject constructor(private val db: PennyDatabase, private 
         val period = db.budgetPeriodDao().covering(today.toString())
         val model = period?.let {
             val span = PeriodSpan(it.id, LocalDate.parse(it.startsOn), LocalDate.parse(it.endsOn))
-            HomeBoard.build(span, today, db.boardLimits(it.id, db.categoryDao().allLive().associateBy { c -> c.id }), snapshot)
+            HomeBoard.build(span, today, db.boardLimits(it.id, db.categoryDao().allLive().associateBy { c -> c.id }, today.toString()), snapshot)
         }
         return HomeData(
             model = model?.takeIf { profile != null } ?: model?.copy(state = HomeState.NoBudget),

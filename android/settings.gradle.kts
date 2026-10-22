@@ -26,5 +26,6 @@ include(
     ":feature:budget",
     ":feature:add",
     ":feature:records",
+    ":feature:analysis",
     ":feature:home",
 )

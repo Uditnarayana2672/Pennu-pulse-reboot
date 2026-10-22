@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="analysis_prev_period">Previous period</string>
+    <string name="analysis_next_period">Next period</string>
+    <string name="analysis_expense">Expense</string>
+    <string name="analysis_income">Income</string>
+    <string name="analysis_total">Total</string>
+    <string name="analysis_pane_account">Account Analysis</string>
+    <string name="analysis_pane_expense_overview">Expense Overview</string>
+    <string name="analysis_pane_expense_flow">Expense Flow</string>
+    <string name="analysis_pane_income_flow">Income Flow</string>
+    <string name="analysis_pane_income_overview">Income Overview</string>
+    <string name="analysis_pane_picker">Choose a view, currently %1$s</string>
+    <string name="analysis_expenses_centre">Expenses</string>
+    <string name="analysis_incomes_centre">Incomes</string>
+    <string name="analysis_other">Other (%1$d)</string>
+    <string name="analysis_no_category">No category</string>
+    <string name="analysis_no_account">No account</string>
+    <string name="analysis_this_period">This period</string>
+    <string name="analysis_series_expense">Expense per day</string>
+    <string name="analysis_series_income">Income per day</string>
+    <string name="analysis_weekday_sun">Sun</string>
+    <string name="analysis_weekday_mon">Mon</string>
+    <string name="analysis_weekday_tue">Tue</string>
+    <string name="analysis_weekday_wed">Wed</string>
+    <string name="analysis_weekday_thu">Thu</string>
+    <string name="analysis_weekday_fri">Fri</string>
+    <string name="analysis_weekday_sat">Sat</string>
+    <string name="analysis_empty_title">Nothing recorded in this period</string>
+    <string name="analysis_empty_body">Charts appear as soon as you log an expense or income.</string>
+    <string name="analysis_empty_action">Add a transaction</string>
+    <string name="analysis_error_title">Couldn\'t load Analysis</string>
+    <string name="analysis_error_action">Try again</string>
+    <string name="analysis_cd_donut">%1$s by category: %2$s</string>
+    <string name="analysis_cd_slice">%1$s %2$s, %3$s</string>
+    <string name="analysis_cd_accounts">Expense and income by account: %1$s</string>
+    <string name="analysis_cd_account">%1$s, expense %2$s, income %3$s</string>
+    <string name="analysis_cd_flow">%1$s per day, highest %2$s on %3$s, total %4$s</string>
+    <string name="analysis_cd_flow_empty">%1$s per day: nothing recorded</string>
+    <string name="analysis_cd_calendar_day">%1$s, %2$s</string>
+</resources>

@@ -51,6 +51,12 @@ object DataProviders {
             context.preferencesDataStoreFile("app_lock")
         }
 
+    @Provides @Singleton @ThemeDataStore
+    fun themeDataStore(@ApplicationContext context: Context): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) {
+            context.preferencesDataStoreFile("theme")
+        }
+
     @Provides @Singleton
     fun appLock(store: DataStore<Preferences>, clock: Clock): AppLockRepository = PreferencesAppLockRepository(store, clock)
 }

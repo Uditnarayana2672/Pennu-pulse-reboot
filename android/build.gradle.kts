@@ -36,3 +36,13 @@ detekt {
     )
     parallel = true
 }
+
+// Design guards, part of ./gradlew check: sample data from the comp must not reach production code, and :feature:* / :app use tokens only.
+val designGuards =
+    listOf("check-no-sample-data" to "scripts/check-no-sample-data.sh", "checkTokens" to "tools/check_tokens.sh").map { (taskName, script) ->
+        tasks.register<Exec>(taskName) {
+            workingDir = rootDir.parentFile
+            commandLine("bash", script)
+        }
+    }
+tasks.register("check") { dependsOn(designGuards) }

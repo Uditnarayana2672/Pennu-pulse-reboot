@@ -73,6 +73,10 @@ interface CategoryDao {
     @Query("SELECT * FROM category WHERE deleted_at IS NULL")
     suspend fun allLive(): List<CategoryEntity>
 
+    /** Every category including deleted ones: history keeps the name it was logged under. */
+    @Query("SELECT * FROM category")
+    suspend fun everything(): List<CategoryEntity>
+
     @Query(
         "SELECT COALESCE(MAX(sort_order), 0) FROM category WHERE kind = :kind AND deleted_at IS NULL " +
             "AND COALESCE(template_key, '') NOT LIKE 'unaccounted\\_%' ESCAPE '\\'",
@@ -141,6 +145,10 @@ interface AccountDao {
 
     @Query("SELECT * FROM account WHERE deleted_at IS NULL ORDER BY is_archived, sort_order, rowid")
     suspend fun allLive(): List<AccountEntity>
+
+    /** Every account including deleted ones: history keeps the name it was logged under. */
+    @Query("SELECT * FROM account")
+    suspend fun everything(): List<AccountEntity>
 
     @Query("SELECT COUNT(*) FROM account")
     suspend fun count(): Int
@@ -254,6 +262,13 @@ abstract class BudgetLimitDao {
 
 data class CategorySpend(val categoryId: String, val spentMinor: Long)
 
+/** Analysis aggregates. [categoryId] is already resolved through `merged_into_category_id`; null means no category. */
+data class CategoryAmount(val categoryId: String?, val totalMinor: Long)
+
+data class AccountAmount(val accountId: String?, val expenseMinor: Long, val incomeMinor: Long)
+
+data class DayAmount(val day: String, val totalMinor: Long)
+
 @Dao
 interface TxnDao {
     @Insert suspend fun insert(txn: TxnEntity)
@@ -275,6 +290,55 @@ interface TxnDao {
         """,
     )
     suspend fun spentByCategory(periodId: String): List<CategorySpend>
+
+    /** [spentByCategory] restricted to one local day: what safe-to-spend shows as spent today. */
+    @Query(
+        """
+        SELECT category_id AS categoryId, SUM(amount_minor) AS spentMinor
+        FROM txn
+        WHERE budget_period_id = :periodId AND occurred_on_local = :day AND deleted_at IS NULL AND direction = 'out' AND is_excluded = 0
+        GROUP BY category_id
+        """,
+    )
+    suspend fun spentOnDayByCategory(periodId: String, day: String): List<CategorySpend>
+
+    /**
+     * Analysis: per-category totals of one direction (`out` or `in`) in one period. Transfers have their own direction and never
+     * match; excluded-bucket spending is real spending and counts. A merged category rolls into its target (ADR-11).
+     */
+    @Query(
+        """
+        SELECT COALESCE(c.merged_into_category_id, t.category_id) AS categoryId, SUM(t.amount_minor) AS totalMinor
+        FROM txn t LEFT JOIN category c ON c.id = t.category_id
+        WHERE t.budget_period_id = :periodId AND t.deleted_at IS NULL AND t.direction = :direction
+        GROUP BY COALESCE(c.merged_into_category_id, t.category_id)
+        """,
+    )
+    suspend fun analysisByCategory(periodId: String, direction: String): List<CategoryAmount>
+
+    /** Analysis: expense and income per account in one period; a null account is its own row (C-28). */
+    @Query(
+        """
+        SELECT account_id AS accountId,
+               COALESCE(SUM(CASE WHEN direction = 'out' THEN amount_minor END), 0) AS expenseMinor,
+               COALESCE(SUM(CASE WHEN direction = 'in' THEN amount_minor END), 0) AS incomeMinor
+        FROM txn
+        WHERE budget_period_id = :periodId AND deleted_at IS NULL AND direction IN ('out', 'in')
+        GROUP BY account_id
+        """,
+    )
+    suspend fun analysisByAccount(periodId: String): List<AccountAmount>
+
+    /** Analysis: one total per local day that has activity of [direction]. */
+    @Query(
+        """
+        SELECT occurred_on_local AS day, SUM(amount_minor) AS totalMinor
+        FROM txn
+        WHERE budget_period_id = :periodId AND deleted_at IS NULL AND direction = :direction
+        GROUP BY occurred_on_local
+        """,
+    )
+    suspend fun analysisByDay(periodId: String, direction: String): List<DayAmount>
 
     /** Creation dates of manual transactions, deleted ones included: they drive the streak (S-HO-9, S-HO-13). */
     @Query("SELECT DISTINCT created_on_local FROM txn WHERE source = 'manual' AND direction <> 'transfer' ORDER BY created_on_local")

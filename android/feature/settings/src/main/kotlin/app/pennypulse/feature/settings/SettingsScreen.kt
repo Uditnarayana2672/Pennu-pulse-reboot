@@ -29,6 +29,7 @@ import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.onboarding.DataCounts
+import app.pennypulse.domain.theme.ThemeId
 import java.math.BigDecimal
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -47,6 +48,7 @@ fun SettingsRoute(
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val theme by viewModel.theme.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -69,7 +71,7 @@ fun SettingsRoute(
     profile?.let { p ->
         SettingsScreen(
             p, onBack, onCategories, onAccounts, onReplay, onAppLock, busy, error, viewModel::update, viewModel::salaryDay,
-            viewModel::export, viewModel::delete, viewModel::counts, backupContent = {
+            viewModel::export, viewModel::delete, viewModel::counts, theme = theme, onTheme = viewModel::setTheme, backupContent = {
                 BackupPanel(viewModel.backups, viewModel.preferences, onRestored = onRestored)
             },
         )
@@ -93,6 +95,8 @@ fun SettingsScreen(
     onExport: (Boolean) -> Unit,
     onDelete: (String, Boolean) -> Unit,
     counts: suspend () -> DataCounts,
+    theme: ThemeId = ThemeId.MIDNIGHT,
+    onTheme: (ThemeId) -> Unit = {},
     backupContent: @Composable () -> Unit = {},
     initialSheet: String? = null,
 ) {
@@ -109,14 +113,31 @@ fun SettingsScreen(
         sheet = field
     }
     Box(Modifier.fillMaxSize().imePadding()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize()) {
             PennyTopBar(stringResource(R.string.settings_title), onBack)
             Column(
                 Modifier.weight(
                     1f,
-                ).verticalScroll(rememberScrollState()).padding(horizontal = PennyTheme.spacing.screen).padding(bottom = PennyTheme.spacing.s20),
+                ).verticalScroll(
+                    rememberScrollState(),
+                ).padding(start = PennyTheme.spacing.s14, end = PennyTheme.spacing.s14, top = PennyTheme.spacing.s14, bottom = PennyTheme.spacing.s20),
             ) {
-                SettingsSection(stringResource(R.string.profile), first = true) {
+                SettingsSection(stringResource(R.string.appearance), first = true) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s14)) {
+                        BasicText(stringResource(R.string.theme), style = PennyTheme.type.s125)
+                        BasicText(
+                            stringResource(R.string.theme_note),
+                            style = PennyTheme.type.s105.colored(PennyTheme.colors.muted),
+                            modifier = Modifier.padding(top = PennyTheme.spacing.s4, bottom = PennyTheme.spacing.s12),
+                        )
+                        ThemePicker(theme, onTheme)
+                    }
+                    SettingsNavigation(stringResource(R.string.categories), "category", onCategories)
+                    SettingsNavigation(stringResource(R.string.accounts), "wallet", onAccounts)
+                    SettingsNavigation(stringResource(R.string.replay), "refresh", onReplay)
+                    SettingsNavigation(stringResource(R.string.app_lock), "lock", onAppLock)
+                }
+                SettingsSection(stringResource(R.string.profile)) {
                     SettingsRow(stringResource(R.string.name), profile.displayName ?: stringResource(R.string.not_set), inputRow = true) {
                         edit("name", profile.displayName.orEmpty())
                     }
@@ -154,26 +175,6 @@ fun SettingsScreen(
                         )
                     }
                     SettingsNote(stringResource(R.string.nudge_note))
-                }
-                SettingsSection(stringResource(R.string.appearance)) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s12),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        BasicText(
-                            stringResource(R.string.theme),
-                            style = PennyTheme.type.s12.colored(PennyTheme.colors.mutedDim),
-                            modifier = Modifier.weight(1f),
-                        )
-                        listOf("system" to R.string.system, "dark" to R.string.dark, "light" to R.string.light).forEach { (theme, label) ->
-                            PennyChip(stringResource(label), selected = profile.theme == theme, onClick = { onUpdate { it.copy(theme = theme) } })
-                        }
-                    }
-                    SettingsNote(stringResource(R.string.theme_note))
-                    SettingsNavigation(stringResource(R.string.categories), "category", onCategories)
-                    SettingsNavigation(stringResource(R.string.accounts), "wallet", onAccounts)
-                    SettingsNavigation(stringResource(R.string.replay), "refresh", onReplay)
-                    SettingsNavigation(stringResource(R.string.app_lock), "lock", onAppLock)
                 }
                 backupContent()
                 FieldLabel(stringResource(R.string.your_data), Modifier.padding(top = PennyTheme.spacing.s20))
@@ -271,7 +272,7 @@ fun SettingsScreen(
 @Composable
 fun SettingsSection(title: String, first: Boolean = false, content: @Composable () -> Unit) {
     FieldLabel(title, Modifier.padding(top = if (first) 0.dp else PennyTheme.spacing.s20), bottomSpace = PennyTheme.spacing.s9)
-    PennyCard(Modifier.fillMaxWidth()) { Column { content() } }
+    PennyCard(Modifier.fillMaxWidth(), radius = PennyTheme.radii.r13) { Column { content() } }
 }
 
 @Composable
@@ -289,8 +290,20 @@ fun SettingsRow(label: String, value: String, inputRow: Boolean = false, onClick
         ).padding(horizontal = PennyTheme.spacing.s13, vertical = if (inputRow) PennyTheme.spacing.s13 else PennyTheme.spacing.s12),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BasicText(label, style = PennyTheme.type.s12.colored(PennyTheme.colors.mutedDim), modifier = Modifier.width(104.dp))
-        BasicText(value, style = PennyTheme.type.s135.copy(textAlign = TextAlign.End), modifier = Modifier.weight(1f).padding(end = PennyTheme.spacing.s3))
+        BasicText(label, style = PennyTheme.type.s125, modifier = Modifier.width(104.dp))
+        BasicText(
+            value,
+            style = PennyTheme.type.s125.colored(
+                if (inputRow ||
+                    onClick != null
+                ) {
+                    PennyTheme.colors.ink
+                } else {
+                    PennyTheme.colors.muted
+                },
+            ).copy(textAlign = TextAlign.End),
+            modifier = Modifier.weight(1f).padding(end = PennyTheme.spacing.s3),
+        )
     }
 }
 
@@ -304,8 +317,8 @@ fun SettingsNavigation(label: String, glyph: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10),
     ) {
-        TablerIcon(glyph, size = 16.dp, tint = PennyTheme.colors.mutedBright)
-        BasicText(label, style = PennyTheme.type.s135, modifier = Modifier.weight(1f))
+        TablerIcon(glyph, size = 17.dp, tint = PennyTheme.colors.muted)
+        BasicText(label, style = PennyTheme.type.s125, modifier = Modifier.weight(1f))
         TablerIcon("chevron-right", size = 15.dp, tint = PennyTheme.colors.mutedDim)
     }
 }

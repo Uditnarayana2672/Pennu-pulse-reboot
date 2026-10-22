@@ -40,8 +40,10 @@ class HomeUiTest {
         rule.onNodeWithText("₹36,834").assertExists()
         rule.onNodeWithText("+₹15,834").assertExists()
         rule.onNodeWithText("OVER BUDGET").assertExists()
-        rule.onNodeWithText("₹333 over limit · 111.5% used · pace 45.2%").assertExists()
-        rule.onNodeWithText("₹55 over limit · 110.5% used · pace 45.2%").assertExists()
+        rule.onNodeWithText("₹333 over limit").assertExists()
+        rule.onNodeWithText("111.5% used · pace 45.2%").assertExists()
+        rule.onNodeWithText("₹55 over limit").assertExists()
+        rule.onNodeWithText("110.5% used · pace 45.2%").assertExists()
         rule.onNodeWithText("All limits").assertExists()
     }
 

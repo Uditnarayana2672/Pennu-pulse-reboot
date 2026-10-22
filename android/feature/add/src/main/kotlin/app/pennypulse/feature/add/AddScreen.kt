@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +29,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pennypulse.core.data.accounts.AccountWithBalance
@@ -50,9 +51,12 @@ import app.pennypulse.core.ui.components.IconTile
 import app.pennypulse.core.ui.components.LocalToast
 import app.pennypulse.core.ui.components.PennyCard
 import app.pennypulse.core.ui.components.PennyChip
+import app.pennypulse.core.ui.components.PennyHeaderBar
 import app.pennypulse.core.ui.components.PennySheet
 import app.pennypulse.core.ui.components.RowDivider
+import app.pennypulse.core.ui.components.Segmented
 import app.pennypulse.core.ui.components.TokenIcon
+import app.pennypulse.core.ui.theme.BorderSpace
 import app.pennypulse.core.ui.theme.CapFontScale
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
@@ -158,7 +162,7 @@ internal fun toastText(s: SaveSummary, string: (Int, Array<Any>) -> String): Pai
 fun AddContent(state: AddUiState, actions: AddActions) {
     val c = PennyTheme.colors
     Box(Modifier.fillMaxSize().background(c.bg)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+        Column(Modifier.fillMaxSize().imePadding()) {
             CapFontScale { Header(state.mode, actions) }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 AmountBlock(state)
@@ -187,45 +191,20 @@ fun AddContent(state: AddUiState, actions: AddActions) {
 
 @Composable
 private fun Header(mode: AddMode, actions: AddActions) {
-    val c = PennyTheme.colors
-    // The comp's header is as tall as its tab pill; the 48dp touch targets overflow the row instead of stretching the page.
-    Row(
-        Modifier.fillMaxWidth().padding(
-            start = PennyTheme.spacing.screen,
-            end = PennyTheme.spacing.screen,
-            top = PennyTheme.spacing.s10,
-            bottom = PennyTheme.spacing.s12,
+    val modes = listOf(AddMode.EXPENSE, AddMode.INCOME, AddMode.TRANSFER)
+    PennyHeaderBar {
+        // The 38dp icon button of the comp; its 48dp touch target overflows.
+        Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.requiredSize(48.dp).clickable(role = Role.Button, onClick = actions.onClose), contentAlignment = Alignment.Center) {
+                TablerIcon("x", size = 19.dp, tint = PennyTheme.colors.muted, contentDescription = stringResource(R.string.add_close))
+            }
+        }
+        Segmented(
+            listOf(stringResource(R.string.add_tab_expense), stringResource(R.string.add_tab_income), stringResource(R.string.add_tab_transfer)),
+            modes.indexOf(mode),
+            { actions.onMode(modes[it]) },
         )
-            .height(27.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Box(Modifier.requiredSize(48.dp).clickable(role = Role.Button, onClick = actions.onClose), contentAlignment = Alignment.CenterStart) {
-            TablerIcon("x", size = 19.dp, contentDescription = stringResource(R.string.add_close))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s2)) {
-            Tab(stringResource(R.string.add_tab_expense), mode == AddMode.EXPENSE) { actions.onMode(AddMode.EXPENSE) }
-            Tab(stringResource(R.string.add_tab_income), mode == AddMode.INCOME) { actions.onMode(AddMode.INCOME) }
-            Tab(stringResource(R.string.add_tab_transfer), mode == AddMode.TRANSFER) { actions.onMode(AddMode.TRANSFER) }
-        }
-        Box(Modifier.width(19.dp))
-    }
-    RowDivider(color = c.dividerSoft)
-}
-
-@Composable
-private fun Tab(text: String, selected: Boolean, onClick: () -> Unit) {
-    val c = PennyTheme.colors
-    Box(
-        Modifier.requiredHeight(48.dp).clickable(role = Role.Tab, onClick = onClick).semantics { this.contentDescription = text },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.background(if (selected) c.surfaceRaised else Color.Transparent, RoundedCornerShape(PennyTheme.radii.r9))
-                .padding(horizontal = PennyTheme.spacing.s10, vertical = PennyTheme.spacing.s5),
-        ) {
-            BasicText(text, style = PennyTheme.type.s12.colored(if (selected) c.ink else c.mutedDim))
-        }
+        Box(Modifier.width(38.dp))
     }
 }
 
@@ -233,11 +212,19 @@ private fun Tab(text: String, selected: Boolean, onClick: () -> Unit) {
 private fun AmountBlock(state: AddUiState) {
     val c = PennyTheme.colors
     val amountDescription = stringResource(R.string.add_amount_desc, Keypad.display(state.expression))
-    Column(Modifier.fillMaxWidth().padding(start = PennyTheme.spacing.screen, end = PennyTheme.spacing.screen, top = PennyTheme.spacing.s16)) {
+    Column(
+        Modifier.fillMaxWidth().padding(
+            start = PennyTheme.spacing.s16,
+            end = PennyTheme.spacing.s16,
+            top = PennyTheme.spacing.s20,
+            bottom = PennyTheme.spacing.s14,
+        ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         BasicText(
             "₹" + Keypad.display(state.expression),
-            style = PennyTheme.type.s42.copy(textAlign = TextAlign.End),
-            modifier = Modifier.fillMaxWidth().tightLine(PennyTheme.type.s42, 1.05f).semantics {
+            style = PennyTheme.type.s44.medium().copy(textAlign = TextAlign.Center, letterSpacing = AMOUNT_TRACKING.em),
+            modifier = Modifier.fillMaxWidth().tightLine(PennyTheme.type.s44, 1f).semantics {
                 contentDescription = amountDescription
             },
             maxLines = 1,
@@ -245,50 +232,54 @@ private fun AmountBlock(state: AddUiState) {
         )
         BasicText(
             whenLine(state),
-            style = PennyTheme.type.s12.colored(c.mutedDim).copy(textAlign = TextAlign.End),
-            modifier = Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s4),
+            style = PennyTheme.type.s115.colored(c.muted).copy(textAlign = TextAlign.Center),
+            modifier = Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s7),
         )
         if (state.capHit) {
             BasicText(
                 stringResource(R.string.add_amount_limit),
-                style = PennyTheme.type.s115.colored(c.ink).copy(textAlign = TextAlign.End),
+                style = PennyTheme.type.s115.colored(c.ink).copy(textAlign = TextAlign.Center),
                 modifier = Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s4),
             )
         }
     }
 }
 
+private const val AMOUNT_TRACKING = -0.03f
+
 @Composable
 private fun AccountAndGrid(state: AddUiState, actions: AddActions) {
     val c = PennyTheme.colors
     val a = state.account
-    Column(Modifier.padding(horizontal = PennyTheme.spacing.screen)) {
+    val shape = RoundedCornerShape(PennyTheme.radii.r11)
+    Column(Modifier.padding(start = PennyTheme.spacing.s14, end = PennyTheme.spacing.s14, bottom = PennyTheme.spacing.s12)) {
         Row(
-            Modifier.padding(top = PennyTheme.spacing.s14).fillMaxWidth()
-                .background(c.surface, RoundedCornerShape(PennyTheme.radii.r12)).pennyBorder(c.hairline, RoundedCornerShape(PennyTheme.radii.r12))
+            Modifier.fillMaxWidth().background(c.surface, shape).pennyBorder(c.hairline, shape)
                 .clickable(role = Role.Button) { actions.onOpenSheet(AddSheet.AccountPaid) }
-                .padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s12),
+                .padding(horizontal = PennyTheme.spacing.s12, vertical = PennyTheme.spacing.s10),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s11),
+            horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10),
         ) {
-            AccountGlyph(a?.account?.icon, 18.dp)
+            IconTile(glyph = "", size = 28.dp, radius = PennyTheme.radii.r8, content = { AccountGlyph(a?.account?.icon, 16.dp) })
             Column(Modifier.weight(1f)) {
                 BasicText(
                     stringResource(if (state.mode == AddMode.INCOME) R.string.add_into else R.string.add_paid_from).uppercase(Locale.ROOT),
-                    style = PennyTheme.type.s10.copy(letterSpacing = PennyTheme.type.label.letterSpacing).colored(c.mutedDim),
+                    style = PennyTheme.type.s95.copy(letterSpacing = CAPS_TRACKING.em).colored(c.muted),
                 )
                 BasicText(
                     a?.account?.name ?: stringResource(R.string.add_pick_account),
-                    style = PennyTheme.type.s14,
-                    modifier = Modifier.padding(top = PennyTheme.spacing.s2),
+                    style = PennyTheme.type.s125,
+                    modifier = Modifier.padding(top = PennyTheme.spacing.s1),
                 )
             }
-            if (a != null) BasicText(MoneyFormatter.formatRounded(Money(a.balanceMinor)), style = PennyTheme.type.s125.colored(c.muted))
+            if (a != null) BasicText(MoneyFormatter.formatRounded(Money(a.balanceMinor)), style = PennyTheme.type.s115.colored(c.muted))
             TablerIcon("chevron-down", size = 15.dp, tint = c.mutedDim)
         }
         CategoryGrid(state, actions)
     }
 }
+
+private const val CAPS_TRACKING = 0.07f
 
 @Composable
 private fun AccountGlyph(icon: String?, size: androidx.compose.ui.unit.Dp) {
@@ -298,15 +289,15 @@ private fun AccountGlyph(icon: String?, size: androidx.compose.ui.unit.Dp) {
 @Composable
 private fun CategoryGrid(state: AddUiState, actions: AddActions) {
     val tiles = state.grid.map<Category, @Composable (Modifier) -> Unit> { cat ->
-        { m -> Tile(cat.shortLabel ?: cat.name, cat.icon, cat.id == state.category?.id, dashed = false, modifier = m) { actions.onCategory(cat.id) } }
+        { m -> Tile(cat.shortLabel ?: cat.name, cat.icon, cat.id == state.category?.id, modifier = m) { actions.onCategory(cat.id) } }
     } + listOf<@Composable (Modifier) -> Unit>({ m ->
-        Tile(stringResource(R.string.add_others), "tabler:dots", state.categoryInOthers, dashed = true, modifier = m) {
+        Tile(stringResource(R.string.add_others), "tabler:dots", state.categoryInOthers, modifier = m) {
             actions.onOpenSheet(AddSheet.Categories)
         }
     })
-    Column(Modifier.padding(top = PennyTheme.spacing.s10), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
+    Column(Modifier.padding(top = PennyTheme.spacing.s12), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7)) {
         tiles.chunked(4).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7)) {
                 row.forEach { tile -> tile(Modifier.weight(1f)) }
                 repeat(4 - row.size) { Box(Modifier.weight(1f)) }
             }
@@ -315,31 +306,21 @@ private fun CategoryGrid(state: AddUiState, actions: AddActions) {
 }
 
 @Composable
-private fun Tile(label: String, icon: String, selected: Boolean, dashed: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun Tile(label: String, icon: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = PennyTheme.colors
     val shape = RoundedCornerShape(PennyTheme.radii.r12)
-    val fg = if (selected) c.inkOnFill else c.ink
+    val fg = if (selected) c.onAccent else c.muted
     Column(
-        // The comp's CSS says 58px but the rendered reference tiles are 77dp tall (the grid stretches them); the reference wins.
-        modifier.height(77.dp)
-            .background(if (selected) c.ink else c.surface, shape)
-            .pennyBorder(
-                if (selected) {
-                    c.ink
-                } else if (dashed) {
-                    c.hairlineDashed
-                } else {
-                    c.hairline
-                },
-                shape,
-            )
+        modifier.height(58.dp)
+            .background(if (selected) c.accent else c.surface, shape)
+            .pennyBorder(if (selected) c.accent else c.hairline, shape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { this.contentDescription = label }
-            .padding(horizontal = PennyTheme.spacing.s10, vertical = PennyTheme.spacing.s9),
+            .padding(horizontal = PennyTheme.spacing.s9, vertical = PennyTheme.spacing.s8),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        TokenIcon(icon, size = 18.dp, tint = fg)
-        BasicText(label, style = PennyTheme.type.s11.medium().colored(if (selected) c.inkOnFill else c.muted), maxLines = 1)
+        TokenIcon(icon, size = 17.dp, tint = fg)
+        BasicText(label, style = PennyTheme.type.s105.medium().colored(fg), maxLines = 1)
     }
 }
 
@@ -410,21 +391,25 @@ private fun TransferCard(label: String, account: AccountWithBalance?, amount: Mo
 @Composable
 private fun DetailsToggle(state: AddUiState, actions: AddActions) {
     val c = PennyTheme.colors
-    val shape = RoundedCornerShape(PennyTheme.radii.r10)
     val label = if (state.detailsOpen) {
         stringResource(R.string.add_details)
     } else {
         state.merchant.ifEmpty { state.note }.ifEmpty { stringResource(R.string.add_details_collapsed) }
     }
     Row(
-        Modifier.padding(start = PennyTheme.spacing.screen, end = PennyTheme.spacing.screen, top = PennyTheme.spacing.s14).fillMaxWidth()
-            .pennyBorder(c.hairline, shape).clickable(role = Role.Button, onClick = actions.onToggleDetails)
-            .heightIn(min = 48.dp).padding(horizontal = PennyTheme.spacing.s12),
+        Modifier.padding(
+            start = PennyTheme.spacing.s14,
+            end = PennyTheme.spacing.s14,
+            top = PennyTheme.spacing.s2,
+            bottom = PennyTheme.spacing.s12,
+        ).fillMaxWidth()
+            .clickable(role = Role.Button, onClick = actions.onToggleDetails)
+            .heightIn(min = 48.dp).padding(horizontal = PennyTheme.spacing.s2),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8),
+        horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9),
     ) {
-        TablerIcon(if (state.detailsOpen) "minus" else "plus", size = 15.dp, tint = c.mutedDim)
-        BasicText(label, style = PennyTheme.type.s13.colored(c.mutedDim), modifier = Modifier.weight(1f), maxLines = 1)
+        TablerIcon(if (state.detailsOpen) "minus" else "plus", size = 15.dp, tint = c.muted)
+        BasicText(label, style = PennyTheme.type.s115.colored(c.muted), modifier = Modifier.weight(1f), maxLines = 1)
         TablerIcon("chevron-down", size = 14.dp, tint = c.mutedDim)
     }
 }
@@ -535,9 +520,11 @@ private val keyRows = listOf(
 @Composable
 private fun Keypad(onKey: (String) -> Unit) {
     val c = PennyTheme.colors
-    Column(Modifier.fillMaxWidth().background(c.hairline).padding(top = 0.5.dp), verticalArrangement = Arrangement.spacedBy(0.5.dp)) {
+    Column(
+        Modifier.fillMaxWidth().drawBehind { drawLine(c.hairline, Offset(0f, 0f), Offset(size.width, 0f), BorderSpace.toPx()) }.padding(top = BorderSpace),
+    ) {
         keyRows.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(0.5.dp)) {
+            Row {
                 row.forEach { key ->
                     val operator = key in setOf("del", "-", "+", "=")
                     val label = when (key) {
@@ -552,14 +539,14 @@ private fun Keypad(onKey: (String) -> Unit) {
                         else -> key
                     }
                     Box(
-                        Modifier.weight(1f).height(49.dp).background(c.bg).clickable(role = Role.Button) { onKey(key) }
+                        Modifier.weight(1f).height(52.dp).clickable(role = Role.Button) { onKey(key) }
                             .semantics { contentDescription = description },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (key == "del") {
                             TablerIcon("backspace", size = 19.dp, tint = c.muted)
                         } else {
-                            BasicText(label, style = (if (operator) PennyTheme.type.s17 else PennyTheme.type.s19).colored(if (operator) c.muted else c.ink))
+                            BasicText(label, style = (if (operator) PennyTheme.type.s17 else PennyTheme.type.s20).colored(if (operator) c.muted else c.ink))
                         }
                     }
                 }
@@ -589,25 +576,25 @@ private fun SaveButton(state: AddUiState, onSave: () -> Unit) {
             },
         )
     }
-    val shape = RoundedCornerShape(PennyTheme.radii.r10)
+    val shape = RoundedCornerShape(PennyTheme.radii.r11)
     Box(
-        // The comp's 22px bottom padding stands in for the home indicator: keep it, or the real inset when that is larger.
+        // The comp's 16px bottom padding stands in for the home indicator: keep it, or the real inset when that is larger.
         Modifier.padding(
-            start = PennyTheme.spacing.screen,
-            end = PennyTheme.spacing.screen,
-            top = PennyTheme.spacing.s12,
-            bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().coerceAtLeast(PennyTheme.spacing.s22),
+            start = PennyTheme.spacing.s14,
+            end = PennyTheme.spacing.s14,
+            top = PennyTheme.spacing.s10,
+            bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().coerceAtLeast(PennyTheme.spacing.s16),
         ),
     ) {
         Box(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .background(if (ready) c.ink else c.fillSubtle, shape)
-                .pennyBorder(if (ready) c.ink else c.hairline, shape)
+                .background(if (ready) c.accent else c.fillSubtle, shape)
+                .pennyBorder(if (ready) c.accent else c.hairline, shape)
                 .clickable(enabled = ready, role = Role.Button, onClick = onSave)
                 .padding(PennyTheme.spacing.s14),
             contentAlignment = Alignment.Center,
         ) {
-            BasicText(label, style = PennyTheme.type.s15.medium().colored(if (ready) c.inkOnFill else c.mutedDim))
+            BasicText(label, style = PennyTheme.type.s15.medium().colored(if (ready) c.onAccent else c.mutedDim))
         }
     }
 }

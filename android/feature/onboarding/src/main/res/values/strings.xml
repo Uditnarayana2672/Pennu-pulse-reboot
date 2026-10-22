@@ -37,6 +37,9 @@
     <string name="replay_cancel">Keep my budget</string>
 
     <!-- App lock (S-ON-8, S-SE-9) -->
+    <string name="lock_wordmark">Penny Pulse</string>
+    <string name="lock_tagline">Every rupee has a pulse</string>
+    <string name="lock_unlock_hint">Enter your PIN to unlock</string>
     <string name="lock_title">Enter your PIN</string>
     <string name="lock_biometric">Use fingerprint or face</string>
     <string name="lock_wrong_pin">Wrong PIN. %1$d tries before a pause.</string>

@@ -1,0 +1,32 @@
+# Strings that exist ONLY as sample data in Penny_Pulse.html.
+# None of these may appear in production Kotlin (src/main). Previews/tests may use them.
+# One fixed string per line. Extend this file whenever you meet a new sample value in the comp.
+1,31,490
+131490
+1,27,500
+127500
+1,45,000
+145000
+17,500
+17500
+1,27,638
+116,705
+82,400
+82400
+12,000 EMI
+Remitences
+chitti monthly EMI
+Accomodation
+Lunch+snacks
+Outside food
+Mobile recharge
+Clothing
+Bank Balance
+slice savings
+Grants
+Refunds
+28 Jul
+27 Aug
+August 2026
+Welcome back, Udit
+streak 15

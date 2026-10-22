@@ -8,17 +8,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -43,12 +38,14 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pennypulse.core.ui.components.ButtonStyle
 import app.pennypulse.core.ui.components.FieldLabel
+import app.pennypulse.core.ui.components.HeaderStat
 import app.pennypulse.core.ui.components.IconTile
 import app.pennypulse.core.ui.components.LocalToast
 import app.pennypulse.core.ui.components.PennyButton
 import app.pennypulse.core.ui.components.PennyCard
 import app.pennypulse.core.ui.components.PennyChip
 import app.pennypulse.core.ui.components.PennySheet
+import app.pennypulse.core.ui.components.PennyStatHeader
 import app.pennypulse.core.ui.components.PennyTextField
 import app.pennypulse.core.ui.components.RowDivider
 import app.pennypulse.core.ui.components.TokenIcon
@@ -59,13 +56,12 @@ import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
-import app.pennypulse.core.ui.theme.semibold
 import app.pennypulse.domain.budget.DayGroup
 import app.pennypulse.domain.budget.RecordRow
-import app.pennypulse.domain.budget.RecordsSummary
 import app.pennypulse.domain.budget.Why
 import app.pennypulse.domain.format.DateLabels
 import app.pennypulse.domain.model.Bucket
+import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import java.time.LocalDate
 import java.time.ZoneId
@@ -132,20 +128,12 @@ fun RecordsRoute(onLogExpense: () -> Unit, viewModel: RecordsViewModel = hiltVie
 fun RecordsContent(state: RecordsUiState, actions: RecordsActions) {
     val c = PennyTheme.colors
     Box(Modifier.fillMaxSize().background(c.bg)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize()) {
             val data = state.data
             CapFontScale { Header(data, actions) }
             if (data != null) {
-                CapFontScale { SummaryCard(data.model.summary) }
-                SubLine(data.model.summary)
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState())
-                        .padding(
-                            start = PennyTheme.spacing.screen,
-                            end = PennyTheme.spacing.screen,
-                            top = PennyTheme.spacing.s4,
-                            bottom = PennyTheme.spacing.s20,
-                        ),
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(PennyTheme.spacing.s14),
                 ) {
                     if (data.model.isEmpty) Empty(actions.onLogExpense)
                     data.model.days.forEach { DayBlock(it, actions.onOpen) }
@@ -161,79 +149,38 @@ fun RecordsContent(state: RecordsUiState, actions: RecordsActions) {
 @Composable
 private fun Header(data: app.pennypulse.core.data.budget.RecordsData?, actions: RecordsActions) {
     val c = PennyTheme.colors
-    // As tall as the comp's 32px bell row; the 48dp chevron targets overflow it.
-    Box(
-        Modifier.fillMaxWidth().padding(
-            horizontal = PennyTheme.spacing.screen,
-        ).padding(top = PennyTheme.spacing.s10, bottom = PennyTheme.spacing.s12).height(32.dp),
-    ) {
-        BasicText(stringResource(R.string.records_title), style = PennyTheme.type.s16.semibold(), modifier = Modifier.align(Alignment.CenterStart))
-        Row(
-            Modifier.align(Alignment.Center),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9),
-        ) {
-            Chevron("chevron-left", stringResource(R.string.records_prev_period), data?.hasPrevious == true, actions.onPrevious)
-            BasicText(
-                data?.let { DateLabels.range(it.span.startsOn, it.span.endsOn) } ?: "—",
-                style = PennyTheme.type.s12.colored(c.mutedBright),
-                modifier = Modifier.width(104.dp),
-                softWrap = false,
-                maxLines = 1,
-            )
-            Chevron("chevron-right", stringResource(R.string.records_next_period), data?.hasNext == true, actions.onNext)
+    val s = data?.model?.summary
+    val footer = s?.let {
+        if (it.transactionCount == 1) {
+            stringResource(R.string.records_count_one, it.loggedDays, it.elapsedDays)
+        } else {
+            stringResource(R.string.records_count, it.transactionCount, it.loggedDays, it.elapsedDays)
         }
     }
-}
-
-@Composable
-private fun Chevron(glyph: String, description: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(Modifier.requiredSize(48.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        TablerIcon(glyph, size = 17.dp, tint = if (enabled) PennyTheme.colors.mutedBright else PennyTheme.colors.dot, contentDescription = description)
-    }
-}
-
-@Composable
-private fun SummaryCard(s: RecordsSummary) {
-    val c = PennyTheme.colors
-    PennyCard(Modifier.padding(horizontal = PennyTheme.spacing.screen).fillMaxWidth()) {
-        Row(Modifier.height(IntrinsicSize.Min)) {
-            Cell(stringResource(R.string.records_expense), MoneyFormatter.formatRounded(s.expense), Modifier.weight(1f))
-            Box(Modifier.width(0.5.dp).fillMaxSize().background(c.hairline))
-            Cell(stringResource(R.string.records_income), MoneyFormatter.formatRounded(s.income), Modifier.weight(1f))
-            Box(Modifier.width(0.5.dp).fillMaxSize().background(c.hairline))
-            Cell(stringResource(R.string.records_net), MoneyFormatter.formatRounded(s.net), Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun Cell(label: String, value: String, modifier: Modifier) {
-    Column(modifier.padding(horizontal = PennyTheme.spacing.s12, vertical = PennyTheme.spacing.s11)) {
-        BasicText(
-            label.uppercase(Locale.ROOT),
-            style = PennyTheme.type.s10.copy(letterSpacing = PennyTheme.type.label.letterSpacing).colored(PennyTheme.colors.mutedDim),
-        )
-        BasicText(value, style = PennyTheme.type.s15, modifier = Modifier.padding(top = PennyTheme.spacing.s3))
-    }
-}
-
-@Composable
-private fun SubLine(s: RecordsSummary) {
-    val text = if (s.transactionCount == 1) {
-        stringResource(R.string.records_count_one, s.loggedDays, s.elapsedDays)
-    } else {
-        stringResource(R.string.records_count, s.transactionCount, s.loggedDays, s.elapsedDays)
-    }
-    BasicText(
-        text,
-        style = PennyTheme.type.s11.colored(PennyTheme.colors.mutedDim),
-        modifier = Modifier.padding(
-            start = PennyTheme.spacing.screen,
-            end = PennyTheme.spacing.screen,
-            top = PennyTheme.spacing.s8,
-            bottom = PennyTheme.spacing.s4,
+    PennyStatHeader(
+        periodLabel = data?.let { DateLabels.range(it.span.startsOn, it.span.endsOn) } ?: "—",
+        hasPrevious = data?.hasPrevious == true,
+        hasNext = data?.hasNext == true,
+        onPrevious = actions.onPrevious,
+        onNext = actions.onNext,
+        previousDescription = stringResource(R.string.records_prev_period),
+        nextDescription = stringResource(R.string.records_next_period),
+        stats = listOf(
+            HeaderStat(stringResource(R.string.records_expense), MoneyFormatter.formatRounded(s?.expense ?: Money.ZERO), c.ink),
+            HeaderStat(stringResource(R.string.records_income), MoneyFormatter.formatRounded(s?.income ?: Money.ZERO), c.pos),
+            HeaderStat(
+                stringResource(R.string.records_net),
+                MoneyFormatter.formatRounded(s?.net ?: Money.ZERO),
+                if (s?.net?.isNegative ==
+                    true
+                ) {
+                    c.neg
+                } else {
+                    c.pos
+                },
+            ),
         ),
+        footer = footer,
     )
 }
 
@@ -258,20 +205,16 @@ private fun Empty(onLog: () -> Unit) {
 @Composable
 private fun DayBlock(day: DayGroup, onOpen: (String) -> Unit) {
     val c = PennyTheme.colors
-    Column(Modifier.padding(bottom = PennyTheme.spacing.s6)) {
+    Column(Modifier.padding(bottom = PennyTheme.spacing.s14)) {
         Row(
-            Modifier.fillMaxWidth().padding(
-                start = PennyTheme.spacing.s2,
-                end = PennyTheme.spacing.s2,
-                top = PennyTheme.spacing.s12,
-                bottom = PennyTheme.spacing.s7,
-            ),
+            Modifier.fillMaxWidth().padding(start = PennyTheme.spacing.s3, end = PennyTheme.spacing.s3, bottom = PennyTheme.spacing.s7),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
         ) {
-            BasicText(dayLabel(day), style = PennyTheme.type.s115.colored(c.mutedBright))
-            BasicText(dayTotals(day), style = PennyTheme.type.s115.colored(c.mutedDim))
+            BasicText(dayLabel(day), style = PennyTheme.type.s115.medium())
+            BasicText(dayTotals(day), style = PennyTheme.type.s11.colored(c.muted))
         }
-        PennyCard(Modifier.fillMaxWidth()) {
+        PennyCard(Modifier.fillMaxWidth(), radius = PennyTheme.radii.r13) {
             Column {
                 day.rows.forEachIndexed { i, row ->
                     if (i > 0) RowDivider()
@@ -284,8 +227,8 @@ private fun DayBlock(day: DayGroup, onOpen: (String) -> Unit) {
 
 private fun dayTotals(day: DayGroup): String =
     listOfNotNull(
-        day.expense.takeIf { it.minor > 0 }?.let { "−" + MoneyFormatter.format(it) },
-        day.income.takeIf { it.minor > 0 }?.let { "+" + MoneyFormatter.format(it) },
+        day.expense.takeIf { it.minor > 0 }?.let { "−" + MoneyFormatter.formatExact(it) },
+        day.income.takeIf { it.minor > 0 }?.let { "+" + MoneyFormatter.formatExact(it) },
     ).joinToString("   ")
 
 @Composable
@@ -294,7 +237,7 @@ private fun TxnRow(row: RecordRow, onClick: () -> Unit) {
     val t = row.txn
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s11),
+            .padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s12),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s11),
     ) {
@@ -306,13 +249,13 @@ private fun TxnRow(row: RecordRow, onClick: () -> Unit) {
             content = if (row.isTransfer) null else ({ TokenIcon(t.categoryIcon ?: "tabler:dots", size = 17.dp) }),
         )
         Column(Modifier.weight(1f)) {
-            BasicText(rowTitle(row), style = PennyTheme.type.s135.medium(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(rowTitle(row), style = PennyTheme.type.s125, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicText(
                 rowSub(row),
-                style = PennyTheme.type.s11.colored(c.mutedDim),
+                style = PennyTheme.type.s105.colored(c.muted),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = PennyTheme.spacing.s2),
+                modifier = Modifier.padding(top = PennyTheme.spacing.s1),
             )
         }
         val description = stringResource(
@@ -324,13 +267,13 @@ private fun TxnRow(row: RecordRow, onClick: () -> Unit) {
             MoneyFormatter.format(t.amount),
         )
         val text = when {
-            row.isTransfer -> MoneyFormatter.format(t.amount)
-            t.direction == "in" -> "+" + MoneyFormatter.format(t.amount)
-            else -> "−" + MoneyFormatter.format(t.amount)
+            row.isTransfer -> MoneyFormatter.formatExact(t.amount)
+            t.direction == "in" -> "+" + MoneyFormatter.formatExact(t.amount)
+            else -> "−" + MoneyFormatter.formatExact(t.amount)
         }
         BasicText(
             text,
-            style = PennyTheme.type.s14.colored(if (row.isTransfer) c.muted else c.ink),
+            style = PennyTheme.type.s135.colored(if (row.isTransfer) c.muted else c.ink),
             modifier = Modifier.semantics { contentDescription = description },
         )
     }

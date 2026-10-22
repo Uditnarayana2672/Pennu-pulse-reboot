@@ -6,12 +6,14 @@ import app.pennypulse.core.data.accounts.AccountWithBalance
 import app.pennypulse.core.database.entity.AccountEntity
 import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.core.ui.preview.PhoneFrame
+import app.pennypulse.core.ui.preview.PreviewTheme
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.AddRules
 import app.pennypulse.domain.budget.Why
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.theme.ThemeId
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.LocalDate
 import org.junit.Rule
@@ -90,4 +92,10 @@ class AddScreenshotTest {
     @Test fun sheetAccount() = shoot("sheet-acct", base(category = cat("food")).copy(sheet = AddSheet.AccountPaid))
 
     @Test fun sheetAccountTransfer() = shoot("sheet-acct-from", base(AddMode.TRANSFER, "5000").copy(sheet = AddSheet.AccountFrom))
+
+    @Test fun addDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("add-daylight", base()) }
+
+    @Test fun addParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("add-parchment", base()) }
+
+    @Test fun addRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("add-royal", base()) }
 }

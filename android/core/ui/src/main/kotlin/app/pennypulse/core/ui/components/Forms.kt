@@ -22,14 +22,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -37,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import app.pennypulse.core.ui.R
+import app.pennypulse.core.ui.theme.HairlineWidth
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
@@ -235,26 +244,22 @@ fun ChoiceTile(
 }
 
 /**
- * Page header: back arrow, 16sp semibold title, trailing actions (Categories, Accounts, Settings).
- * The comp's header is 10 + 32 + 12 = 54dp with the arrow at x=16 and the title at x=44. The touch targets are 48dp, so the
- * row is laid out as 2 + 48 + 4 and the back target starts 15dp left of the arrow (the arrow stays centred in it) and the
- * title is pulled back by the same overlap: pixel-identical, with a 48dp target.
+ * Page header of the comp's `.topbar`: a `surface` bar with a hairline under it, a chevron back button (38dp, 48dp target),
+ * the 17sp medium title in the theme's heading face, and trailing actions (New, Categories, Accounts, Settings).
  */
 @Composable
 fun PennyTopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
-    Row(
-        modifier.fillMaxWidth().padding(start = if (onBack != null) 1.dp else PennyTheme.spacing.screen, end = PennyTheme.spacing.screen)
-            .padding(top = PennyTheme.spacing.s2, bottom = PennyTheme.spacing.s5),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((-5).dp)) {
-            if (onBack != null) {
-                Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onBack), contentAlignment = Alignment.Center) {
-                    TablerIcon("arrow-left", size = 18.dp, contentDescription = stringResource(R.string.ui_back))
-                }
-            }
-            BasicText(title, style = PennyTheme.type.s16.semibold().copy(letterSpacing = (-0.01).em))
+    PennyHeaderBar(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s4)) {
+            if (onBack != null) HeaderChevron("chevron-left", stringResource(R.string.ui_back), enabled = true, onClick = onBack)
+            BasicText(
+                title,
+                style = PennyTheme.type.s17.semibold().copy(
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = PennyTheme.type.headingFamily,
+                    letterSpacing = (-0.01).em,
+                ),
+            )
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -264,24 +269,22 @@ fun PennyTopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modif
     }
 }
 
-/** "＋ New": 12sp, radius 9, `hairlineStrong` border (Categories header). */
+/** "＋ New": the comp's solid accent button, 12sp medium, radius 9, 7/12 padding; the touch target is 48dp. */
 @Composable
 fun OutlineAction(text: String, glyph: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = PennyTheme.colors
     val shape = RoundedCornerShape(PennyTheme.radii.r9)
     Row(
         modifier.defaultMinSize(minHeight = 48.dp).clickable(role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.pennyBorder(
-                PennyTheme.colors.hairlineStrong,
-                shape,
-            ).padding(horizontal = PennyTheme.spacing.s11, vertical = PennyTheme.spacing.s8),
+            Modifier.background(c.accent, shape).padding(horizontal = PennyTheme.spacing.s12, vertical = PennyTheme.spacing.s7),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
+            horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s5),
         ) {
-            if (glyph != null) TablerIcon(glyph, size = 14.dp, tint = PennyTheme.colors.ink)
-            BasicText(text, style = PennyTheme.type.s12)
+            if (glyph != null) TablerIcon(glyph, size = 14.dp, tint = c.onAccent)
+            BasicText(text, style = PennyTheme.type.s12.medium().colored(c.onAccent))
         }
     }
 }
@@ -307,20 +310,35 @@ fun SquareIconButton(glyph: String, contentDescription: String, onClick: () -> U
     }
 }
 
-/** Dashed-border "Add a …" row used at the foot of pickers. */
+/** The comp's dashed "New …" button: 0.5px dashed hairline, radius 11, 12sp muted label with a plus, centred. */
 @Composable
 fun AddRow(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(PennyTheme.radii.r11)
+    val c = PennyTheme.colors
+    val radius = PennyTheme.radii.r11
+    val shape = RoundedCornerShape(radius)
     Row(
-        modifier.fillMaxWidth().heightIn(min = 48.dp).pennyBorder(PennyTheme.colors.hairlineStrong, shape).clickable(role = Role.Button, onClick = onClick)
+        modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).clickable(role = Role.Button, onClick = onClick)
+            .drawBehind {
+                val w = HairlineWidth.toPx().coerceAtLeast(1f)
+                val dash = PathEffect.dashPathEffect(floatArrayOf(DASH.dp.toPx(), DASH.dp.toPx()))
+                drawRoundRect(
+                    c.hairline,
+                    topLeft = Offset(w / 2, w / 2),
+                    size = Size(size.width - w, size.height - w),
+                    cornerRadius = CornerRadius(radius.toPx()),
+                    style = Stroke(w, pathEffect = dash),
+                )
+            }
             .padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s12),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9),
+        horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6, Alignment.CenterHorizontally),
     ) {
-        TablerIcon("plus", size = 16.dp)
-        BasicText(text, style = PennyTheme.type.s13)
+        TablerIcon("plus", size = 14.dp, tint = c.muted)
+        BasicText(text, style = PennyTheme.type.s12.colored(c.muted))
     }
 }
+
+private const val DASH = 3
 
 /** An on/off switch in the app's monochrome language: ink track when on, raised surface when off. 48dp touch target. */
 @Composable
