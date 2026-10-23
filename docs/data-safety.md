@@ -20,8 +20,10 @@ Google's data-safety guidance treats data a user sends to their *own* storage th
 |---|---|
 | `INTERNET` | Optional encrypted backup to the user's Google Drive |
 | `USE_BIOMETRIC` / `USE_FINGERPRINT` (via androidx.biometric) | Optional app-lock unlock |
+| `POST_NOTIFICATIONS` | The optional daily "log your expenses" reminder; requested only when a reminder time is saved |
+| `RECEIVE_BOOT_COMPLETED` | Re-arming that reminder after the phone restarts |
 
-No location, contacts, SMS, notification-listener or storage permissions are requested.
+No location, contacts, SMS, exact-alarm, notification-listener or storage permissions are requested. The reminder is a local alarm: nothing is sent to a server.
 
 ## Third-party SDKs
 

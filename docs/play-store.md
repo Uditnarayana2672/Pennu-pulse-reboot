@@ -70,11 +70,14 @@ Full description draft:
 - **Content rating:** complete the IARC questionnaire (finance utility, no user interaction → expected "Everyone").
 - **Target audience:** 18+ (a finance app; avoids the Families policy).
 - **Financial features declaration:** Penny Pulse is a personal budgeting tool; it does not lend, process payments or trade.
-- **Permissions:** the app declares only INTERNET (Drive backup); libraries add biometric and similar normal permissions to the
-  merged manifest. None of them needs a Play permissions declaration.
+- **Permissions:** INTERNET (Drive backup), POST_NOTIFICATIONS (the daily "Remind me at" notification, asked for only when the
+  person sets a reminder) and RECEIVE_BOOT_COMPLETED (re-arming that reminder after a restart); libraries add biometric and similar
+  normal permissions. None of them needs a Play permissions declaration (no exact-alarm, location, SMS or storage permissions).
 
 ## 7. Release
 1. Internal testing track → upload the `.aab`, add yourself, install from the Play link, smoke-test.
+   Testers' Google accounts must also be **Test users** on the Google Cloud consent screen while it is in *Testing* (max 100), or
+   Drive backup fails for them; or publish the consent screen (`drive.appdata` is non-sensitive, so no Google verification).
 2. Closed testing → at least 12 testers for 14 days (new personal accounts).
 3. Apply for production → staged rollout (e.g. 20%) → 100%.
 4. For every later upload raise `versionCode` in `android/app/build.gradle.kts` (and `versionName`).
