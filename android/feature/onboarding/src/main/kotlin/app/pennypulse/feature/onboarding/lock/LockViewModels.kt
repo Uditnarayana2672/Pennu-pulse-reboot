@@ -1,5 +1,6 @@
 package app.pennypulse.feature.onboarding.lock
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pennypulse.domain.lock.AppLockSettings
@@ -113,12 +114,17 @@ class LockViewModel @Inject constructor(private val repo: AppLockRepository, pri
     }
 }
 
+/** Which PIN the set-PIN screen is asking for. Changing a PIN starts by proving the current one. */
+enum class PinStage { CURRENT, NEW, CONFIRM }
+
 @HiltViewModel
-class SetPinViewModel @Inject constructor(private val repo: AppLockRepository) : ViewModel() {
+class SetPinViewModel @Inject constructor(private val repo: AppLockRepository, private val clock: Clock, saved: SavedStateHandle) : ViewModel() {
+    /** True for Settings' "Change PIN"; false when the lock is first turned on. */
+    val changing: Boolean = saved.get<Boolean>(ARG_CHANGE) ?: false
     private val _state = MutableStateFlow(PinEntryState())
     val state: StateFlow<PinEntryState> = _state.asStateFlow()
-    private val _confirming = MutableStateFlow(false)
-    val confirming: StateFlow<Boolean> = _confirming.asStateFlow()
+    private val _stage = MutableStateFlow(if (changing) PinStage.CURRENT else PinStage.NEW)
+    val stage: StateFlow<PinStage> = _stage.asStateFlow()
     private var first: String? = null
     private val done = Channel<Unit>(Channel.BUFFERED)
     val doneEvents = done.receiveAsFlow()
@@ -129,22 +135,58 @@ class SetPinViewModel @Inject constructor(private val repo: AppLockRepository) :
 
     fun submit() {
         val pin = _state.value.digits
-        if (!PinHasher.isValidPin(pin)) return
-        val firstPin = first
-        if (firstPin == null) {
-            first = pin
-            _confirming.value = true
-            _state.value = PinEntryState()
-        } else if (firstPin == pin) {
-            viewModelScope.launch {
-                repo.enable(pin)
-                done.send(Unit)
+        when (_stage.value) {
+            PinStage.CURRENT -> verifyCurrent(pin)
+            PinStage.NEW -> if (PinHasher.isValidPin(pin)) {
+                first = pin
+                _stage.value = PinStage.CONFIRM
+                _state.value = PinEntryState()
             }
-        } else {
-            first = null
-            _confirming.value = false
-            _state.value = PinEntryState(message = PinMessage.Mismatch)
+            PinStage.CONFIRM -> if (PinHasher.isValidPin(pin)) {
+                if (first == pin) {
+                    viewModelScope.launch {
+                        repo.enable(pin)
+                        done.send(Unit)
+                    }
+                } else {
+                    first = null
+                    _stage.value = PinStage.NEW
+                    _state.value = PinEntryState(message = PinMessage.Mismatch)
+                }
+            }
         }
+    }
+
+    // The same attempt counter and pause as the lock screen, so "Change PIN" is not a way around them.
+    private fun verifyCurrent(pin: String) {
+        if (pin.length < PinHasher.MIN_LENGTH) return
+        viewModelScope.launch {
+            val paused = PinAttemptPolicy.remaining(repo.current(), Instant.now(clock))
+            if (!paused.isZero) {
+                _state.value = PinEntryState(message = PinMessage.Paused(paused.seconds.toInt() + 1))
+                return@launch
+            }
+            if (repo.verify(pin)) {
+                _stage.value = PinStage.NEW
+                _state.value = PinEntryState()
+            } else {
+                val s = repo.current()
+                val now = PinAttemptPolicy.remaining(s, Instant.now(clock))
+                _state.value = PinEntryState(
+                    message = if (!now.isZero) {
+                        PinMessage.Paused(now.seconds.toInt() + 1)
+                    } else {
+                        PinMessage.Wrong(
+                            PinAttemptPolicy.FREE_ATTEMPTS - s.failedAttempts,
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    companion object {
+        const val ARG_CHANGE = "change"
     }
 }
 

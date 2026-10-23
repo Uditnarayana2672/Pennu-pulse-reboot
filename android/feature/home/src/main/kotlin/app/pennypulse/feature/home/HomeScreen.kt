@@ -46,6 +46,8 @@ import app.pennypulse.core.ui.components.PennyHeaderBar
 import app.pennypulse.core.ui.components.PennySheet
 import app.pennypulse.core.ui.components.RowDivider
 import app.pennypulse.core.ui.components.TokenIcon
+import app.pennypulse.core.ui.components.TourStep
+import app.pennypulse.core.ui.components.tourTarget
 import app.pennypulse.core.ui.theme.CapFontScale
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
@@ -141,7 +143,10 @@ private fun Header(data: HomeData?, actions: HomeActions) {
             val streak = model?.streak
             if (streak != null && streak.current > 0) StreakChip(streak.current)
             HeaderButton("bell", stringResource(R.string.home_bell), dot = data?.loggedToday == false) { actions.onOpenSheet(HomeSheet.Bell) }
-            HeaderButton("dots-vertical", stringResource(R.string.home_menu)) { actions.onOpenSheet(HomeSheet.Menu) }
+            HeaderButton("settings", stringResource(R.string.menu_settings), Modifier.tourTarget(TourStep.SETTINGS), onClick = actions.onSettings)
+            HeaderButton("dots-vertical", stringResource(R.string.home_menu), Modifier.tourTarget(TourStep.MENU)) {
+                actions.onOpenSheet(HomeSheet.Menu)
+            }
         }
     }
 }
@@ -164,9 +169,9 @@ private fun StreakChip(days: Int) {
 
 /** The comp's 38dp icon button (19dp glyph, `muted`), with an optional 6dp `c2` dot; the touch target is 48dp. */
 @Composable
-private fun HeaderButton(glyph: String, description: String, dot: Boolean = false, onClick: () -> Unit) {
+private fun HeaderButton(glyph: String, description: String, modifier: Modifier = Modifier, dot: Boolean = false, onClick: () -> Unit) {
     val c = PennyTheme.colors
-    Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.size(38.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.requiredSize(48.dp).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
             TablerIcon(glyph, size = 19.dp, tint = c.muted, contentDescription = description)
         }
@@ -578,14 +583,13 @@ fun BellSheet(data: HomeData, actions: HomeActions) {
     }
 }
 
-/** The comp's ⋮ menu: Categories, Settings, Accounts, and Recurring shown as Phase 2 and not tappable. */
+/** The ⋮ menu: Categories and Accounts, and Recurring shown as Phase 2 and not tappable. Settings has its own header button. */
 @Composable
 fun MenuSheet(actions: HomeActions) {
     val c = PennyTheme.colors
     PennySheet(onDismiss = actions.onCloseSheet) {
         Column(Modifier.padding(bottom = PennyTheme.spacing.s26)) {
             MenuRow("category", stringResource(R.string.menu_categories), actions.onCategories)
-            MenuRow("settings", stringResource(R.string.menu_settings), actions.onSettings)
             MenuRow("wallet", stringResource(R.string.menu_accounts), actions.onAccounts)
             RowDivider(color = c.dividerSoft)
             Row(

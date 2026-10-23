@@ -11,6 +11,7 @@
     <!-- Steps (S-ON-2..4) -->
     <string name="onboarding_step_of">Step %1$d of %2$d</string>
     <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_skip">Skip</string>
     <string name="onboarding_create">Create my budget</string>
     <string name="onboarding_income_title">What comes in, and when?</string>
     <string name="onboarding_income_body">Your salary date becomes the start of every budget month — the 1st is a bank\'s idea of a month, not yours.</string>
@@ -49,6 +50,9 @@
     <string name="lock_delete_digit">Delete</string>
     <string name="lock_set_title">Choose a PIN</string>
     <string name="lock_confirm_title">Enter it again</string>
+    <string name="lock_current_title">Enter your current PIN</string>
+    <string name="lock_current_hint">To change your PIN, first prove it is you.</string>
+    <string name="lock_new_title">Choose a new PIN</string>
     <string name="lock_set_hint">4 to 8 digits. It never leaves this phone.</string>
     <string name="lock_mismatch">The two PINs differ. Start again.</string>
     <string name="lock_settings_title">App lock</string>

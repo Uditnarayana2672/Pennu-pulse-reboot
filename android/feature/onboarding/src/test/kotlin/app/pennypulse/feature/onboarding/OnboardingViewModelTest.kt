@@ -304,4 +304,44 @@ class OnboardingViewModelTest {
         assertEquals(CategoryKind.EXPENSE, food.kind)
         assertEquals(Bucket.WANTS, food.bucket)
     }
+
+    @Test fun skipOnStepTwoWithNothingChosenCreatesEveryStarterWithNoLimits() = runTest(dispatcher) {
+        val repo = FakeOnboardingRepo()
+        val v = vm(repo)
+        advanceUntilIdle()
+        v.setIncome("26250")
+        v.next()
+        v.skip()
+        advanceUntilIdle()
+        val plan = repo.created.single()
+        assertTrue(plan.limits.isEmpty())
+        assertEquals(v.state.value.choices.size, plan.categories.count { it.template.kind == CategoryKind.EXPENSE && !it.template.isHidden })
+        assertIs<OnboardingEvent.Created>(v.eventFlow.first())
+    }
+
+    @Test fun skipOnStepThreeKeepsTheChosenCategoriesAndDropsTheAmounts() = runTest(dispatcher) {
+        val repo = FakeOnboardingRepo()
+        val v = vm(repo)
+        advanceUntilIdle()
+        v.setIncome("26250")
+        v.next()
+        v.toggle("food")
+        v.next()
+        v.setLimit("food", "8000")
+        v.skip()
+        advanceUntilIdle()
+        val plan = repo.created.single()
+        assertTrue(plan.limits.isEmpty())
+        assertEquals(listOf("food"), plan.categories.filter { it.template.kind == CategoryKind.EXPENSE && !it.template.isHidden }.map { it.template.key })
+    }
+
+    @Test fun skipDoesNothingOnStepOne() = runTest(dispatcher) {
+        val repo = FakeOnboardingRepo()
+        val v = vm(repo)
+        advanceUntilIdle()
+        v.setIncome("26250")
+        v.skip()
+        advanceUntilIdle()
+        assertTrue(repo.created.isEmpty())
+    }
 }

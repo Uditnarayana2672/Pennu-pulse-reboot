@@ -1,5 +1,6 @@
 package app.pennypulse
 
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
@@ -45,7 +46,26 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+        handleOpen(intent)
         setContent { PennyPulseRoot(appViewModel) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleOpen(intent)
+    }
+
+    /** The reminder notification opens the + page (behind the lock screen when the lock is on). */
+    private fun handleOpen(intent: Intent?) {
+        if (intent?.getStringExtra(EXTRA_OPEN) == OPEN_ADD) {
+            appViewModel.requestOpen(Routes.ADD)
+            intent.removeExtra(EXTRA_OPEN)
+        }
+    }
+
+    companion object {
+        const val EXTRA_OPEN = "open"
+        const val OPEN_ADD = "add"
     }
 
     /** The window and system bars follow the chosen theme: dark icons on the light themes, light icons on the dark ones. */

@@ -72,4 +72,14 @@
     <string name="drive_forbidden">Google Drive refused the request. Check that the Drive API is enabled and your account is a test user.</string>
     <string name="drive_offline">Couldn\'t reach Google Drive. Check your connection and try again.</string>
     <string name="drive_failed">Backup failed</string>
+    <string name="replay_tour">Replay app tour</string>
+    <string name="reminder_sheet_sub">One notification a day to log what you spent</string>
+    <string name="reminder_every_day">Every day at %1$s</string>
+    <string name="reminder_hour">Hour</string>
+    <string name="reminder_minute">Minute</string>
+    <string name="reminder_in_quiet">This time is inside your quiet hours, so the reminder will stay silent. Pick another time or change quiet hours.</string>
+    <string name="reminder_denied">Notifications are off for Penny Pulse, so the reminder cannot appear. Turn them on in system settings.</string>
+    <string name="reminder_open_settings">Open notification settings</string>
+    <string name="reminder_off">Turn reminder off</string>
+    <string name="backup_toggle_waiting">Automatic backup turns on once your Google account is connected.</string>
 </resources>

@@ -175,6 +175,23 @@ class OnboardingViewModel @Inject constructor(
         if (s.step < OnboardingUiState.STEP_COUNT_VISIBLE) mutate { it.copy(step = it.step + 1, more = null) } else create()
     }
 
+    /**
+     * "Skip" on step 2 or 3: create the budget now with no limits. On step 2 with nothing picked, every starter category is
+     * created so the + page has something to offer; limits can be set later from Budget.
+     */
+    fun skip() {
+        val s = _state.value
+        if (s.step < 2 || s.creating || s.templates.isEmpty() || OnboardingRules.parseIncome(s.incomeText) == null) return
+        mutate {
+            it.copy(
+                selected = if (it.step == 2 && it.selected.isEmpty()) it.choices.map { c -> c.key }.toSet() else it.selected,
+                limitTexts = emptyMap(),
+                more = null,
+            )
+        }
+        create()
+    }
+
     private fun create() {
         val s = _state.value
         if (s.creating) return // double tap

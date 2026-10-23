@@ -144,6 +144,7 @@ fun PennySheet(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    TourBlocker()
     val c = PennyTheme.colors
     val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.86f
     val dismissLabel = stringResource(R.string.ui_dismiss)

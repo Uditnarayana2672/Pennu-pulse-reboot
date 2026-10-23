@@ -71,6 +71,8 @@ fun BackupPanel(
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var preview by remember { mutableStateOf<RestorePreview?>(null) }
     var enableAfterConsent by rememberSaveable { mutableStateOf(false) }
+    // The person asked for automatic backup but it is not on yet (passphrase or Google connection still missing): say so under the switch.
+    var wantedOn by rememberSaveable { mutableStateOf(false) }
 
     fun run(action: suspend () -> Unit) {
         if (busy) return
@@ -162,6 +164,7 @@ fun BackupPanel(
             BasicText(stringResource(R.string.backup_enabled), style = PennyTheme.type.s135, modifier = Modifier.weight(1f))
             PennySwitch(state.enabled, { enable ->
                 if (!busy) {
+                    wantedOn = enable
                     if (!enable) {
                         coordinator.setEnabled(false)
                     } else if (!preferences.hasPassphrase()) {
@@ -173,6 +176,10 @@ fun BackupPanel(
                     }
                 }
             }, contentDescription = stringResource(R.string.backup_enabled))
+        }
+        if (wantedOn && !state.enabled) {
+            SettingsNote(stringResource(R.string.backup_toggle_waiting))
+            error?.let { SettingsNote(it) }
         }
         SettingsNavigation(stringResource(R.string.connect_google), "brand-google", { if (!busy) connect() })
         SettingsNavigation(stringResource(R.string.passphrase), "key", {
@@ -194,7 +201,7 @@ fun BackupPanel(
             panel = "restore"
             run { snapshots = coordinator.listSnapshots() }
         })
-        error?.let { SettingsNote(it) }
+        if (!(wantedOn && !state.enabled)) error?.let { SettingsNote(it) }
         if (busy) SettingsNote(stringResource(R.string.working))
     }
 

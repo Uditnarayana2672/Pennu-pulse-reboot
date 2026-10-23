@@ -56,6 +56,8 @@ import app.pennypulse.core.ui.components.StatDivider
 import app.pennypulse.core.ui.components.StatusPill
 import app.pennypulse.core.ui.components.StatusTone
 import app.pennypulse.core.ui.components.TokenIcon
+import app.pennypulse.core.ui.components.TourStep
+import app.pennypulse.core.ui.components.tourTarget
 import app.pennypulse.core.ui.theme.CapFontScale
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
@@ -156,8 +158,10 @@ fun BudgetContent(state: BudgetUiState, actions: BudgetActions) {
                     SectionHeader(board.model.header.carriedFromPrevious)
                     if (board.model.rows.isEmpty()) EmptyRows()
                     Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s21)) {
-                        board.model.rows.forEach {
-                            BudgetRowCard(it, board.model.header.pace.tenths, enabled = !board.closed) { actions.onOpenLimit(it.limit.categoryId) }
+                        board.model.rows.forEachIndexed { i, row ->
+                            Box(if (i == 0) Modifier.tourTarget(TourStep.BUDGET, priority = 2) else Modifier) {
+                                BudgetRowCard(row, board.model.header.pace.tenths, enabled = !board.closed) { actions.onOpenLimit(row.limit.categoryId) }
+                            }
                         }
                     }
                     if (board.model.unbudgeted.isNotEmpty() || !board.closed) {
@@ -420,7 +424,8 @@ private fun Unbudgeted(items: List<BoardUnbudgeted>, closed: Boolean, actions: B
                 items.forEachIndexed { i, item ->
                     if (i > 0) RowDivider()
                     Row(
-                        Modifier.fillMaxWidth().clickable(enabled = !closed, role = Role.Button) { actions.onOpenLimit(item.categoryId) }
+                        Modifier.fillMaxWidth().then(if (i == 0) Modifier.tourTarget(TourStep.BUDGET, priority = 1) else Modifier)
+                            .clickable(enabled = !closed, role = Role.Button) { actions.onOpenLimit(item.categoryId) }
                             .padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s12),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s11),

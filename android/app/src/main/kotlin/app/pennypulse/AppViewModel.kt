@@ -3,6 +3,7 @@ package app.pennypulse
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pennypulse.core.data.ThemeStore
+import app.pennypulse.core.data.TourStore
 import app.pennypulse.core.ui.components.IconResolver
 import app.pennypulse.domain.lock.AppLockSettings
 import app.pennypulse.domain.repo.AppLockRepository
@@ -28,7 +29,36 @@ class AppViewModel @Inject constructor(
     lockRepo: AppLockRepository,
     val lock: AppLockCoordinator,
     themeStore: ThemeStore,
+    private val tour: TourStore,
 ) : ViewModel() {
+    /** The saved tour step: [TOUR_LOADING] until DataStore answers, then null (not started), a step name, or [TourStore.DONE]. */
+    val tourStep: StateFlow<String?> = tour.step.stateIn(viewModelScope, SharingStarted.Eagerly, TOUR_LOADING)
+    val settingsIntroSeen: StateFlow<Boolean> = tour.settingsIntroSeen.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    private val _open = MutableStateFlow<String?>(null)
+
+    /** A screen a notification asked for, consumed once the app is unlocked. */
+    val openRequest: StateFlow<String?> = _open.asStateFlow()
+
+    fun requestOpen(route: String) {
+        _open.value = route
+    }
+
+    fun openHandled() {
+        _open.value = null
+    }
+
+    fun setTourStep(step: String) {
+        viewModelScope.launch { tour.setStep(step) }
+    }
+
+    fun settingsIntroDone() {
+        viewModelScope.launch { tour.setSettingsIntroSeen() }
+    }
+
+    fun replayTour() {
+        viewModelScope.launch { tour.restart() }
+    }
+
     /** The chosen theme. The small DataStore read is awaited once so the first frame is already in the right theme, never a flash of Midnight. */
     val theme: StateFlow<ThemeId> = themeStore.theme.stateIn(viewModelScope, SharingStarted.Eagerly, runBlocking { themeStore.current() })
     private val _start = MutableStateFlow<String?>(null)
@@ -47,6 +77,8 @@ class AppViewModel @Inject constructor(
     }
 }
 
+const val TOUR_LOADING = "loading"
+
 object Routes {
     const val WELCOME = "welcome"
     const val ONBOARDING = "onboarding"
@@ -63,5 +95,5 @@ object Routes {
     const val ACCOUNTS = "accounts"
     const val RESTORE = "restore"
     const val REPLAY = "replay"
-    const val SET_PIN = "set-pin"
+    const val SET_PIN = "set-pin?change={change}"
 }

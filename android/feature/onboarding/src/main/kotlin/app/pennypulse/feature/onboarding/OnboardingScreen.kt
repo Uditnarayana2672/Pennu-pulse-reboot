@@ -76,6 +76,7 @@ class OnboardingActions(
     val onCreateCustom: () -> Unit = {},
     val onLimit: (key: String, text: String) -> Unit = { _, _ -> },
     val onUseSuggested: () -> Unit = {},
+    val onSkip: () -> Unit = {},
 )
 
 /** Stateful entry: wires the ViewModel and routes its one-shot events. */
@@ -106,6 +107,7 @@ fun OnboardingRoute(onCreated: (firstCategoryId: String) -> Unit, onExit: () -> 
             onCreateCustom = viewModel::createCustom,
             onLimit = viewModel::setLimit,
             onUseSuggested = viewModel::useSuggested,
+            onSkip = viewModel::skip,
         ),
     )
 }
@@ -131,6 +133,13 @@ fun OnboardingContent(state: OnboardingUiState, actions: OnboardingActions = Onb
                         stringResource(R.string.onboarding_step_of, state.step, OnboardingUiState.STEP_COUNT_TOTAL),
                         style = PennyTheme.type.s115.colored(c.mutedDim),
                     )
+                }
+                if (state.step >= 2 && !state.creating) {
+                    Box(
+                        Modifier.align(Alignment.TopEnd).padding(end = PennyTheme.spacing.s4).size(width = 72.dp, height = 40.dp)
+                            .clickable(role = Role.Button, onClick = actions.onSkip),
+                        contentAlignment = Alignment.Center,
+                    ) { BasicText(stringResource(R.string.onboarding_skip), style = PennyTheme.type.s125.colored(c.muted)) }
                 }
                 ProgressTrack(
                     state.step.toFloat() / OnboardingUiState.STEP_COUNT_TOTAL,

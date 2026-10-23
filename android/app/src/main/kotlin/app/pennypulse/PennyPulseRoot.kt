@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -46,8 +48,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.pennypulse.core.ui.components.LocalToast
+import app.pennypulse.core.ui.components.LocalTour
 import app.pennypulse.core.ui.components.ProvideIcons
 import app.pennypulse.core.ui.components.ToastHost
+import app.pennypulse.core.ui.components.TourOverlay
+import app.pennypulse.core.ui.components.TourState
+import app.pennypulse.core.ui.components.TourStep
+import app.pennypulse.core.ui.components.tourTarget
 import app.pennypulse.core.ui.theme.BorderSpace
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
@@ -68,6 +75,7 @@ import app.pennypulse.feature.onboarding.WelcomeScreen
 import app.pennypulse.feature.onboarding.lock.AppLockSettingsRoute
 import app.pennypulse.feature.onboarding.lock.LockScreen
 import app.pennypulse.feature.onboarding.lock.SetPinScreen
+import app.pennypulse.feature.onboarding.lock.SetPinViewModel
 import app.pennypulse.feature.records.RecordsRoute
 import app.pennypulse.feature.settings.RestoreRoute
 import app.pennypulse.feature.settings.SettingsRoute
@@ -117,6 +125,33 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
     val toast = LocalToast.current
     val context = LocalContext.current
     val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: start
+    val tour = remember { TourState() }
+    val director = rememberTourDirector(tour, nav, route, appViewModel)
+    val open by appViewModel.openRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(open, route) {
+        // A reminder tap opens the + page, but never in the middle of Welcome/onboarding.
+        if (open != null && route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) {
+            nav.navigate(requireNotNull(open)) { launchSingleTop = true }
+            appViewModel.openHandled()
+        }
+    }
+    CompositionLocalProvider(LocalTour provides tour) {
+        Box(Modifier.fillMaxSize()) {
+            AppNavContent(nav, start, route, appViewModel, toast, context)
+            TourOverlay(tour, { director.copy(it) }, director::next, director::skip)
+        }
+    }
+}
+
+@Composable
+private fun AppNavContent(
+    nav: NavHostController,
+    start: String,
+    route: String,
+    appViewModel: AppViewModel,
+    toast: app.pennypulse.core.ui.components.ToastController,
+    context: android.content.Context,
+) {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             NavHost(nav, startDestination = start) {
@@ -180,6 +215,10 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
                         onAppLock = { nav.navigate(Routes.LOCK_SETTINGS) },
                         onDeleted = { nav.navigate(Routes.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } } },
                         onRestored = { nav.navigate(Routes.HOME) { popUpTo(nav.graph.id) { inclusive = true } } },
+                        onReplayTour = {
+                            appViewModel.replayTour()
+                            nav.navigate(Routes.HOME) { popUpTo(Routes.HOME) { inclusive = false } }
+                        },
                     )
                 }
                 composable(Routes.ACCOUNTS) { AccountsRoute(onBack = { nav.popBackStack() }) }
@@ -208,15 +247,7 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
                     }
                 }
                 composable(Routes.CATEGORIES) { CategoriesRoute(onBack = { nav.popBackStack() }) }
-                composable(Routes.LOCK_SETTINGS) {
-                    AppLockSettingsRoute(onBack = { nav.popBackStack() }, onSetPin = { nav.navigate(Routes.SET_PIN) })
-                }
-                composable(Routes.SET_PIN) {
-                    SetPinScreen(onDone = {
-                        nav.popBackStack()
-                        toast.show(context.getString(R.string.lock_on_title), context.getString(R.string.lock_on_sub))
-                    })
-                }
+                lockRoutes(nav, toast, context)
             }
         }
         // The comp hides the bottom bar on the + page (its `showNav` list excludes 'add').
@@ -228,6 +259,42 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
                 }
             }
         }
+    }
+}
+
+/** App-lock settings and the set/change-PIN screen. */
+private fun NavGraphBuilder.lockRoutes(
+    nav: NavHostController,
+    toast: app.pennypulse.core.ui.components.ToastController,
+    context: android.content.Context,
+) {
+    composable(Routes.LOCK_SETTINGS) {
+        AppLockSettingsRoute(
+            onBack = { nav.popBackStack() },
+            onSetPin = { nav.navigate("set-pin") },
+            onChangePin = { nav.navigate("set-pin?change=true") },
+        )
+    }
+    composable(
+        Routes.SET_PIN,
+        arguments = listOf(
+            navArgument(SetPinViewModel.ARG_CHANGE) {
+                type = NavType.BoolType
+                defaultValue = false
+            },
+        ),
+    ) {
+        SetPinScreen(
+            onDone = { changed ->
+                nav.popBackStack()
+                if (changed) {
+                    toast.show(context.getString(R.string.pin_changed_title), context.getString(R.string.pin_changed_sub))
+                } else {
+                    toast.show(context.getString(R.string.lock_on_title), context.getString(R.string.lock_on_sub))
+                }
+            },
+            onCancel = { nav.popBackStack() },
+        )
     }
 }
 
@@ -304,12 +371,13 @@ private fun BottomBar(current: String, onNavigate: (String) -> Unit) {
         verticalAlignment = Alignment.Bottom,
     ) {
         NavItem(tabs[0], current == tabs[0].route, Modifier.weight(1f), onNavigate)
-        NavItem(tabs[1], current == tabs[1].route, Modifier.weight(1f), onNavigate)
+        NavItem(tabs[1], current == tabs[1].route, Modifier.weight(1f).tourTarget(TourStep.RECORDS), onNavigate)
         // The comp's raised 50dp circle: 18dp above the bar's content line, accent fill, soft shadow.
         Box(Modifier.weight(1f), contentAlignment = Alignment.BottomCenter) {
             Box(
                 Modifier
                     .offset(y = (-18).dp)
+                    .tourTarget(TourStep.ADD)
                     .shadow(10.dp, CircleShape, ambientColor = c.shadow, spotColor = c.shadow)
                     .size(50.dp)
                     .background(c.accent, CircleShape)
@@ -327,8 +395,8 @@ private fun BottomBar(current: String, onNavigate: (String) -> Unit) {
                 }
             }
         }
-        NavItem(tabs[2], current == tabs[2].route, Modifier.weight(1f), onNavigate)
-        NavItem(tabs[3], current == tabs[3].route, Modifier.weight(1f), onNavigate)
+        NavItem(tabs[2], current == tabs[2].route, Modifier.weight(1f).tourTarget(TourStep.BUDGET), onNavigate)
+        NavItem(tabs[3], current == tabs[3].route, Modifier.weight(1f).tourTarget(TourStep.ANALYSIS), onNavigate)
     }
 }
 

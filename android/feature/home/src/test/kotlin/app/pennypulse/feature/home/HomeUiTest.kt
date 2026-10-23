@@ -10,6 +10,7 @@ import app.pennypulse.core.ui.preview.PhoneFrame
 import app.pennypulse.domain.budget.HomeModel
 import app.pennypulse.domain.budget.HomeState
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -125,14 +126,25 @@ class HomeUiTest {
         rule.onNodeWithText("Logged today — the nudge stays quiet until tomorrow.").assertExists()
     }
 
-    @Test fun theMenuListsCategoriesSettingsAccountsAndARecurringStubForPhaseTwo() {
+    @Test fun theMenuListsCategoriesAccountsAndARecurringStubForPhaseTwo() {
         var categories = false
         show(HomeFixtures.model(), HomeSheet.Menu, actions = HomeActions(onCategories = { categories = true }))
-        rule.onNodeWithText("Settings").assertExists()
+        assertTrue(rule.onAllNodesWithText("Settings").fetchSemanticsNodes().isEmpty()) // Settings has its own header button now
         rule.onNodeWithText("Accounts").assertExists()
         rule.onNodeWithText("PHASE 2").assertExists()
         rule.onNodeWithText("Recurring").performClick() // not tappable: nothing happens
         rule.onNodeWithText("Categories").performClick()
         assertEquals(true, categories)
+    }
+
+    @Test fun settingsSitsInTheHeaderBetweenTheBellAndTheMenu() {
+        var settings = 0
+        show(HomeFixtures.model(), actions = HomeActions(onSettings = { settings++ }))
+        val bell = rule.onNodeWithContentDescription("Notifications").fetchSemanticsNode().boundsInRoot.left
+        val gear = rule.onNodeWithContentDescription("Settings").fetchSemanticsNode().boundsInRoot.left
+        val menu = rule.onNodeWithContentDescription("More").fetchSemanticsNode().boundsInRoot.left
+        assertTrue(bell < gear && gear < menu)
+        rule.onNodeWithContentDescription("Settings").performClick()
+        assertEquals(1, settings)
     }
 }

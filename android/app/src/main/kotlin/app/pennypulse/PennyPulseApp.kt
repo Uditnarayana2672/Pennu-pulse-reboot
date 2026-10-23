@@ -8,12 +8,16 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import app.pennypulse.core.backup.BackupCoordinator
+import app.pennypulse.core.data.settings.SettingsRepository
 import app.pennypulse.core.database.PennyDatabase
+import app.pennypulse.domain.reminder.ReminderPlanner
+import app.pennypulse.domain.reminder.ReminderScheduler
 import dagger.hilt.android.HiltAndroidApp
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @HiltAndroidApp
@@ -29,6 +33,10 @@ class PennyPulseApp :
 
     @Inject lateinit var lock: AppLockCoordinator
 
+    @Inject lateinit var settings: SettingsRepository
+
+    @Inject lateinit var reminders: ReminderScheduler
+
     override fun onCreate() {
         super.onCreate()
         ProcessLifecycleOwner.get().lifecycle.addObserver(lock)
@@ -38,6 +46,8 @@ class PennyPulseApp :
         CoroutineScope(Dispatchers.Default).launch {
             backup.schedule()
             scheduleStreakRollover()
+            // Re-arm the daily reminder on every launch: cheap, idempotent, and repairs an alarm the system dropped.
+            reminders.schedule(ReminderPlanner.parse(settings.profile.first()?.notifyTimeLocal))
         }
     }
 

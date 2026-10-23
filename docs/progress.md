@@ -331,6 +331,15 @@ Decisions taken (by the assistant, to confirm): §6 #40, #41, #43, #44, #46, #47
 - On the API 37 emulator with the owner's Google account signed in, "Connect Google account" fails server-side with `UNREGISTERED_ON_API_CONSOLE`: no Android OAuth client exists for `app.pennypulse` + the debug SHA-1 (§6 #26 is still open). Nothing in the code can fix that. The owner has to complete `drive-setup.md` steps 1–2.
 - App fixes: Google's real failure is now shown (it used to say "connection was cancelled"), mapped to plain messages (`describeDriveFailure`, `DriveFailureMessageTest`). "Back up now" asks for a passphrase and then connects first, where it used to fail with "consent is required".
 
+### Owner requests: tour, reminder, Change PIN, onboarding skip (2026-10-23)
+- **App tour** (`AppTour.kt` script, `core/ui/.../Tour.kt` engine, progress in `TourStore`): Home ⚙ → Settings themes → ⋮ → + → Budget → Records → Analysis, each auto-opened where the owner asked. Spotlight with a themed tooltip (theme tokens only); the spotlighted control stays live, everything else is blocked; any `PennySheet` hides it. Next/Skip on every step, progress survives restarts, "Replay app tour" in Settings. The first Settings visit shows the theme tip on its own once. Verified on the API 37 emulator end to end (Daylight theme).
+- **Settings** moved to a header button between the bell and ⋮; removed from the ⋮ menu (`settingsSitsInTheHeaderBetweenTheBellAndTheMenu`).
+- **Daily reminder**: "Remind me at" is now an hour/5-minute picker; saving asks for POST_NOTIFICATIONS on Android 13+; `AlarmReminderScheduler` arms a 10-minute-window alarm (no exact-alarm permission), `ReminderReceiver` posts one notification (fixed id, S-G-8), respects quiet hours, re-arms after reboot/update/time change and on every launch; tapping it opens +. Verified on the emulator: set 20:40, posted 20:43, re-armed for the next day. `ReminderPlannerTest`. Not recorded in `notification_ledger` (still Phase 2).
+- **Change PIN** now asks for the current PIN first (same attempt counter/pause as the lock screen), has a back button, and toasts "PIN changed" (`ChangePinTest`). Before, it skipped straight to "Choose a PIN" with no way back.
+- **Onboarding Skip** on steps 2 and 3: creates the budget with no limits (all starters if nothing was picked on step 2).
+- **Backup toggle**: still cannot turn on until the Google Cloud Android OAuth client exists (§ "Drive backup diagnosis"); it now says so under the switch instead of silently staying off.
+- Known: Back while a sheet is open leaves the app (sheets have no BackHandler; pre-existing).
+
 ## 8. Handover — what is left before Phase 1 is truly shipped, and where Phase 2 starts
 
 **Before shipping (nothing here needs code unless it finds a bug)**

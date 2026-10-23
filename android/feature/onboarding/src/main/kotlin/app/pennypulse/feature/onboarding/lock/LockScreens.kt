@@ -3,6 +3,7 @@ package app.pennypulse.feature.onboarding.lock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
@@ -70,12 +72,21 @@ fun PinScreenContent(
     onSubmit: () -> Unit,
     showLogo: Boolean,
     biometric: (@Composable () -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
 ) {
     val c = PennyTheme.colors
     Column(
         Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding().padding(horizontal = PennyTheme.spacing.s24),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (onBack != null) {
+            Box(Modifier.fillMaxWidth()) {
+                Box(
+                    Modifier.size(48.dp).clickable(role = Role.Button, onClick = onBack),
+                    contentAlignment = Alignment.Center,
+                ) { TablerIcon("arrow-left", size = 18.dp, contentDescription = stringResource(R.string.back)) }
+            }
+        }
         Spacer(Modifier.weight(0.8f))
         if (showLogo) {
             // The comp's wordmark: 26sp medium in the heading face over an 11sp tracked tagline.
@@ -157,26 +168,36 @@ fun LockScreen(onUnlocked: () -> Unit, viewModel: LockViewModel = hiltViewModel(
     )
 }
 
-/** Choose a PIN, then enter it again. */
+/** Choose a PIN, then enter it again. When changing it, the current PIN comes first. Back cancels without changing anything. */
 @Composable
-fun SetPinScreen(onDone: () -> Unit, viewModel: SetPinViewModel = hiltViewModel()) {
+fun SetPinScreen(onDone: (changed: Boolean) -> Unit, onCancel: () -> Unit, viewModel: SetPinViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val confirming by viewModel.confirming.collectAsStateWithLifecycle()
-    LaunchedEffect(viewModel) { viewModel.doneEvents.collect { onDone() } }
+    val stage by viewModel.stage.collectAsStateWithLifecycle()
+    LaunchedEffect(viewModel) { viewModel.doneEvents.collect { onDone(viewModel.changing) } }
     PinScreenContent(
-        title = if (confirming) stringResource(R.string.lock_confirm_title) else stringResource(R.string.lock_set_title),
-        subtitle = stringResource(R.string.lock_set_hint),
+        title = when (stage) {
+            PinStage.CURRENT -> stringResource(R.string.lock_current_title)
+            PinStage.NEW -> stringResource(if (viewModel.changing) R.string.lock_new_title else R.string.lock_set_title)
+            PinStage.CONFIRM -> stringResource(R.string.lock_confirm_title)
+        },
+        subtitle = stringResource(if (stage == PinStage.CURRENT) R.string.lock_current_hint else R.string.lock_set_hint),
         state = state,
         onDigit = viewModel::digit,
         onDelete = viewModel::delete,
         onSubmit = viewModel::submit,
         showLogo = false,
+        onBack = onCancel,
     )
 }
 
 /** App-lock controls (S-SE-9): enable / change PIN, biometric, auto-lock delay, hide in recents. Hosted by Settings from Prompt 3. */
 @Composable
-fun AppLockSettingsRoute(onBack: () -> Unit, onSetPin: () -> Unit, viewModel: AppLockSettingsViewModel = hiltViewModel()) {
+fun AppLockSettingsRoute(
+    onBack: () -> Unit,
+    onSetPin: () -> Unit,
+    onChangePin: () -> Unit = onSetPin,
+    viewModel: AppLockSettingsViewModel = hiltViewModel(),
+) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     AppLockSettingsContent(
@@ -184,7 +205,7 @@ fun AppLockSettingsRoute(onBack: () -> Unit, onSetPin: () -> Unit, viewModel: Ap
         biometricAvailable = BiometricGate.isAvailable(context),
         onBack = onBack,
         onToggleLock = { on -> if (on) onSetPin() else viewModel.disable() },
-        onChangePin = onSetPin,
+        onChangePin = onChangePin,
         onBiometric = viewModel::setBiometric,
         onDelay = viewModel::setDelay,
         onHideInRecents = viewModel::setHideInRecents,

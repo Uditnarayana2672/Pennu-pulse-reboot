@@ -9,10 +9,13 @@ import app.pennypulse.core.data.export.DataExporter
 import app.pennypulse.core.data.settings.SalaryDateService
 import app.pennypulse.core.data.settings.SettingsRepository
 import app.pennypulse.core.database.entity.ProfileEntity
+import app.pennypulse.domain.reminder.ReminderPlanner
+import app.pennypulse.domain.reminder.ReminderScheduler
 import app.pennypulse.domain.repo.AppLockRepository
 import app.pennypulse.domain.theme.ThemeId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
+import java.time.LocalTime
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -31,6 +34,7 @@ class SettingsViewModel @Inject constructor(
     val backups: BackupCoordinator,
     val preferences: BackupPreferences,
     private val themes: ThemeStore,
+    private val reminders: ReminderScheduler,
 ) : ViewModel() {
     val theme = themes.theme.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeId.MIDNIGHT)
 
@@ -46,6 +50,12 @@ class SettingsViewModel @Inject constructor(
     val events = outgoing.receiveAsFlow()
 
     fun update(transform: (ProfileEntity) -> ProfileEntity) = run { repository.edit(transform) }
+
+    /** Saves "Remind me at" and arms (or cancels) the daily notification. */
+    fun setReminder(at: LocalTime?) = run {
+        repository.edit { it.copy(notifyTimeLocal = at?.let(ReminderPlanner::store)) }
+        reminders.schedule(at)
+    }
     fun salaryDay(day: Int) = run {
         salary.updateSalaryDate(day)
         outgoing.send(SettingsEvent.Saved)

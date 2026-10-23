@@ -21,6 +21,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pennypulse.core.database.entity.ProfileEntity
 import app.pennypulse.core.ui.components.*
+import app.pennypulse.core.ui.components.TourStep
+import app.pennypulse.core.ui.components.tourTarget
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
@@ -29,8 +31,10 @@ import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.onboarding.DataCounts
+import app.pennypulse.domain.reminder.ReminderPlanner
 import app.pennypulse.domain.theme.ThemeId
 import java.math.BigDecimal
+import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -43,6 +47,7 @@ fun SettingsRoute(
     onAppLock: () -> Unit,
     onDeleted: () -> Unit,
     onRestored: () -> Unit,
+    onReplayTour: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
@@ -71,7 +76,8 @@ fun SettingsRoute(
     profile?.let { p ->
         SettingsScreen(
             p, onBack, onCategories, onAccounts, onReplay, onAppLock, busy, error, viewModel::update, viewModel::salaryDay,
-            viewModel::export, viewModel::delete, viewModel::counts, theme = theme, onTheme = viewModel::setTheme, backupContent = {
+            viewModel::export, viewModel::delete, viewModel::counts, theme = theme, onTheme = viewModel::setTheme, onReplayTour = onReplayTour,
+            onReminder = viewModel::setReminder, backupContent = {
                 BackupPanel(viewModel.backups, viewModel.preferences, onRestored = onRestored)
             },
         )
@@ -97,6 +103,8 @@ fun SettingsScreen(
     counts: suspend () -> DataCounts,
     theme: ThemeId = ThemeId.MIDNIGHT,
     onTheme: (ThemeId) -> Unit = {},
+    onReplayTour: () -> Unit = {},
+    onReminder: (LocalTime?) -> Unit = {},
     backupContent: @Composable () -> Unit = {},
     initialSheet: String? = null,
 ) {
@@ -123,7 +131,10 @@ fun SettingsScreen(
                 ).padding(start = PennyTheme.spacing.s14, end = PennyTheme.spacing.s14, top = PennyTheme.spacing.s14, bottom = PennyTheme.spacing.s20),
             ) {
                 SettingsSection(stringResource(R.string.appearance), first = true) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s14)) {
+                    Column(
+                        Modifier.fillMaxWidth().tourTarget(TourStep.THEMES)
+                            .padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s14),
+                    ) {
                         BasicText(stringResource(R.string.theme), style = PennyTheme.type.s125)
                         BasicText(
                             stringResource(R.string.theme_note),
@@ -135,6 +146,7 @@ fun SettingsScreen(
                     SettingsNavigation(stringResource(R.string.categories), "category", onCategories)
                     SettingsNavigation(stringResource(R.string.accounts), "wallet", onAccounts)
                     SettingsNavigation(stringResource(R.string.replay), "refresh", onReplay)
+                    SettingsNavigation(stringResource(R.string.replay_tour), "help-circle", onReplayTour)
                     SettingsNavigation(stringResource(R.string.app_lock), "lock", onAppLock)
                 }
                 SettingsSection(stringResource(R.string.profile)) {
@@ -155,8 +167,9 @@ fun SettingsScreen(
                     SettingsRow(stringResource(R.string.currency), profile.preferredCurrencyCode)
                 }
                 SettingsSection(stringResource(R.string.nudge)) {
-                    SettingsRow(stringResource(R.string.reminder), profile.notifyTimeLocal ?: stringResource(R.string.not_set)) {
-                        edit("reminder", profile.notifyTimeLocal.orEmpty())
+                    val reminderAt = ReminderPlanner.parse(profile.notifyTimeLocal)
+                    SettingsRow(stringResource(R.string.reminder), reminderAt?.let(ReminderPlanner::label) ?: stringResource(R.string.not_set)) {
+                        sheet = "reminder"
                     }
                     SettingsRow(stringResource(R.string.quiet_start), profile.quietHoursStartLocal ?: stringResource(R.string.not_set)) {
                         edit(
@@ -203,6 +216,16 @@ fun SettingsScreen(
                     sheet = null
                 }
             })
+            "reminder" -> ReminderSheet(
+                initial = ReminderPlanner.parse(profile.notifyTimeLocal),
+                quietStart = ReminderPlanner.parse(profile.quietHoursStartLocal),
+                quietEnd = ReminderPlanner.parse(profile.quietHoursEndLocal),
+                onSave = {
+                    onReminder(it)
+                    sheet = null
+                },
+                onDismiss = { if (!busy) sheet = null },
+            )
             "delete" -> DeleteDataSheet(
                 deleteCounts, confirm, { confirm = it }, removeDrive, { removeDrive = it }, busy, error,
                 onConfirm = { onDelete(confirm, removeDrive) }, onDismiss = { if (!busy) sheet = null },
