@@ -5,6 +5,7 @@ import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.model.CategoryTemplate
+import app.pennypulse.domain.onboarding.CustomNameError
 import app.pennypulse.domain.onboarding.DataCounts
 import app.pennypulse.domain.onboarding.OnboardingPlan
 import app.pennypulse.domain.onboarding.OnboardingRules
@@ -31,9 +32,15 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
+/** DevData has only starters; the catalogue also holds non-starters that "Others" offers. */
+internal val fuel = CategoryTemplate(
+    "fuel", CategoryKind.EXPENSE, "Fuel", "Fuel", "tabler:fuel", "#F76B15", Bucket.NEEDS, 3, null, 20, isStarter = false,
+)
+internal val catalogue = DevData.templates + fuel
+
 private class FakeOnboardingRepo(var failCreate: Boolean = false) : OnboardingRepository {
     val created = mutableListOf<OnboardingPlan>()
-    override suspend fun templates(): List<CategoryTemplate> = DevData.templates
+    override suspend fun templates(): List<CategoryTemplate> = catalogue
     override suspend fun counts() = DataCounts(0, 0, 0, 0)
     override suspend fun profileExists() = false
     override suspend fun create(plan: OnboardingPlan) {
@@ -57,15 +64,24 @@ class OnboardingViewModelTest {
     private fun vm(repo: FakeOnboardingRepo = FakeOnboardingRepo(), saved: SavedStateHandle = SavedStateHandle()) =
         OnboardingViewModel(repo, clock, { "id-${++n}" }, saved)
 
-    @Test fun startsOnStepOneWithTheCompsTenDefaultCategoriesAndSalaryDay28() = runTest(dispatcher) {
+    @Test fun startsOnStepOneWithNothingChosenAndSalaryOnTheFirst() = runTest(dispatcher) {
         val v = vm()
         advanceUntilIdle()
         val s = v.state.value
         assertEquals(1, s.step)
-        assertEquals(28, s.salaryDay)
-        assertEquals(10, s.selected.size)
-        assertEquals(12, s.choices.size)
+        assertEquals(1, s.salaryDay)
+        assertTrue(s.selected.isEmpty())
+        assertEquals(11, s.choices.size)
+        assertTrue(s.choices.none { it.key == "other" })
         assertFalse(s.canContinue) // no income yet
+    }
+
+    /** Income, step 2, the comp's sample selection, step 3. */
+    private fun OnboardingViewModel.toStepThree() {
+        setIncome("26250")
+        next()
+        OnboardingRules.COMP_SEED_SELECTION.filter { it != "other" }.forEach(::toggle)
+        next()
     }
 
     @Test fun continueIsEnabledOnlyOnceIncomeIsPositive() = runTest(dispatcher) {
@@ -90,7 +106,6 @@ class OnboardingViewModelTest {
         v.setIncome("26250")
         v.next()
         assertEquals(2, v.state.value.step)
-        OnboardingRules.DEFAULT_SELECTED.forEach(v::toggle)
         assertTrue(v.state.value.selected.isEmpty())
         assertFalse(v.state.value.canContinue)
         v.next()
@@ -99,12 +114,12 @@ class OnboardingViewModelTest {
         assertTrue(v.state.value.canContinue)
     }
 
-    @Test fun counterReadsHowManyOfTwelveAreChosen() = runTest(dispatcher) {
+    @Test fun counterReadsHowManyAreChosen() = runTest(dispatcher) {
         val v = vm()
         advanceUntilIdle()
-        assertEquals("10 of 12 chosen", v.state.value.counter)
+        assertEquals("0 of 11 chosen", v.state.value.counter)
         v.toggle("emi_loans")
-        assertEquals("11 of 12 chosen", v.state.value.counter)
+        assertEquals("1 of 11 chosen", v.state.value.counter)
     }
 
     // S-ON-5
@@ -112,9 +127,7 @@ class OnboardingViewModelTest {
         val repo = FakeOnboardingRepo()
         val v = vm(repo)
         advanceUntilIdle()
-        v.setIncome("26250")
-        v.next()
-        v.next()
+        v.toStepThree()
         assertEquals(3, v.state.value.step)
         v.back()
         v.back()
@@ -135,9 +148,7 @@ class OnboardingViewModelTest {
         val repo = FakeOnboardingRepo()
         val v = vm(repo)
         advanceUntilIdle()
-        v.setIncome("26250")
-        v.next()
-        v.next()
+        v.toStepThree()
         v.next()
         advanceUntilIdle()
         assertEquals(1, repo.created.size)
@@ -145,7 +156,7 @@ class OnboardingViewModelTest {
         assertIs<OnboardingEvent.Created>(ev)
         val plan = repo.created.single()
         assertEquals(plan.firstCategoryId, ev.firstCategoryId)
-        assertEquals(10, plan.limits.size)
+        assertTrue(plan.limits.isEmpty()) // every amount left blank: categories, no limits
         assertEquals(2_625_000, plan.income.minor)
     }
 
@@ -153,9 +164,7 @@ class OnboardingViewModelTest {
         val repo = FakeOnboardingRepo()
         val v = vm(repo)
         advanceUntilIdle()
-        v.setIncome("26250")
-        v.next()
-        v.next()
+        v.toStepThree()
         v.next()
         v.next()
         v.next()
@@ -167,9 +176,7 @@ class OnboardingViewModelTest {
         val repo = FakeOnboardingRepo(failCreate = true)
         val v = vm(repo)
         advanceUntilIdle()
-        v.setIncome("26250")
-        v.next()
-        v.next()
+        v.toStepThree()
         v.next()
         advanceUntilIdle()
         val s = v.state.value
@@ -212,11 +219,11 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
         v.setIncome("26250")
         assertNull(v.state.value.preview)
-        v.next()
-        v.next()
+        v.toStepThree()
         val p = assertNotNull(v.state.value.preview)
-        assertEquals(2_100_000, p.allocated.minor)
-        assertEquals(525_000, p.unallocated.minor)
+        assertEquals(0, p.allocated.minor) // nothing pre-filled
+        assertEquals(2_625_000, p.unallocated.minor)
+        assertEquals(602_679, v.state.value.suggestion["rent_housing"]?.minor)
     }
 
     @Test fun choosingADebtCategoryMovesThePreviewTo40_30_20_10() = runTest(dispatcher) {
@@ -227,6 +234,69 @@ class OnboardingViewModelTest {
         v.next()
         v.next()
         assertEquals(10, v.state.value.preview!!.percentages.debt)
+    }
+
+    @Test fun amountsTheUserTypesBecomeTheLimits() = runTest(dispatcher) {
+        val repo = FakeOnboardingRepo()
+        val v = vm(repo)
+        advanceUntilIdle()
+        v.toStepThree()
+        v.setLimit("food", "8,000")
+        v.setLimit("rent_housing", "12000")
+        assertEquals(2_000_000, v.state.value.preview!!.allocated.minor)
+        v.next()
+        advanceUntilIdle()
+        assertEquals(setOf(800_000L, 1_200_000L), repo.created.single().limits.map { it.limit.minor }.toSet())
+    }
+
+    @Test fun useSuggestedFillsEveryFieldWithTheSplit() = runTest(dispatcher) {
+        val v = vm()
+        advanceUntilIdle()
+        v.toStepThree()
+        v.useSuggested()
+        assertEquals("6026", v.state.value.limitTexts["rent_housing"])
+    }
+
+    @Test fun othersAddsACatalogueCategoryAlreadyChosen() = runTest(dispatcher) {
+        val v = vm()
+        advanceUntilIdle()
+        v.openMore()
+        assertEquals(listOf("fuel"), v.state.value.moreChoices.map { it.key }) // never "other"
+        v.addFromCatalogue("fuel")
+        assertTrue("fuel" in v.state.value.selected)
+        assertTrue(v.state.value.choices.any { it.key == "fuel" })
+        assertTrue(v.state.value.moreChoices.isEmpty())
+    }
+
+    @Test fun othersCreatesANamedCategoryAndRejectsDuplicates() = runTest(dispatcher) {
+        val v = vm()
+        advanceUntilIdle()
+        v.openMore()
+        v.setNewName("Food")
+        v.createCustom()
+        assertEquals(CustomNameError.DUPLICATE, v.state.value.more?.nameError)
+        v.setNewName("Chitti")
+        v.setNewBucket(Bucket.DEBT)
+        v.createCustom()
+        val chitti = v.state.value.choices.single { it.name == "Chitti" }
+        assertTrue(chitti.isCustom && chitti.key in v.state.value.selected)
+        assertEquals(Bucket.DEBT, chitti.bucket)
+        assertEquals("", v.state.value.more?.name)
+    }
+
+    @Test fun customCategoriesAndAmountsSurviveProcessDeath() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val first = vm(saved = saved)
+        advanceUntilIdle()
+        first.openMore()
+        first.setNewName("Chitti")
+        first.createCustom()
+        val key = first.state.value.custom.single().key
+        first.setLimit(key, "5000")
+        val restored = vm(saved = saved)
+        advanceUntilIdle()
+        assertEquals("Chitti", restored.state.value.custom.single().name)
+        assertEquals("5000", restored.state.value.limitTexts[key])
     }
 
     @Test fun categoryTemplatesUsedInTheTestsAreExpenseStarters() {

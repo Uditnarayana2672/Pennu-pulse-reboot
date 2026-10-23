@@ -6,6 +6,7 @@ import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
+import app.pennypulse.domain.onboarding.OnboardingRules
 import app.pennypulse.domain.onboarding.PlannedLimit
 import app.pennypulse.domain.onboarding.ReplayDecision
 import app.pennypulse.domain.onboarding.ReplayGuard
@@ -45,6 +46,19 @@ class OnboardingRepositoryTest {
         val c = repo.counts()
         assertEquals(0, c.transactions + c.categories + c.periods + c.limits)
         assertEquals(false, repo.profileExists())
+    }
+
+    // The launch-time streak rollover ran before onboarding and left a streak row; "Create my budget" then failed on its primary key.
+    @Test fun createSucceedsAfterTheStreakRolloverRanOnAFreshInstall() = runUnit {
+        db.streakDao().insert(app.pennypulse.core.database.entity.StreakEntity(userId = LocalUser.ID, updatedAt = "2026-08-10T00:00:00Z"))
+        onboard(db)
+        assertEquals(1, db.streakDao().count())
+        assertTrue(repo.profileExists())
+    }
+
+    @Test fun theStreakRolloverWritesNothingBeforeOnboarding() = runUnit {
+        app.pennypulse.core.data.budget.StreakService(db, clock, SeqIds("s")).rollover()
+        assertEquals(0, db.streakDao().count())
     }
 
     @Test fun createWritesProfileCategoriesPeriodLimitsAndStreakInOneGo() = runUnit {
@@ -94,7 +108,12 @@ class OnboardingRepositoryTest {
     }
 
     @Test fun aFailureAnywhereRollsBackEveryRow() {
-        val plan = OnboardingPlanner(clock, SeqIds("f")).plan(OnboardingDraft(Money(2_625_000), 28), runBlocking { repo.templates() })
+        val plan = OnboardingPlanner(clock, SeqIds("f")).plan(
+            OnboardingDraft(Money(2_625_000), 28, OnboardingRules.COMP_SEED_SELECTION),
+            runBlocking {
+                repo.templates()
+            },
+        )
         val income = plan.categories.first { it.template.kind == CategoryKind.INCOME }
         val poisoned = plan.copy(limits = plan.limits + PlannedLimit("bad", income.id, Money(1)))
         assertFailsWith<Throwable> { runBlocking { repo.create(poisoned) } }
@@ -106,7 +125,12 @@ class OnboardingRepositoryTest {
 
     @Test fun aSecondBudgetIsRefusedInsideTheTransaction() {
         onboard(db)
-        val again = OnboardingPlanner(clock, SeqIds("again")).plan(OnboardingDraft(Money(1), 5), runBlocking { repo.templates() })
+        val again = OnboardingPlanner(clock, SeqIds("again")).plan(
+            OnboardingDraft(Money(1), 5, OnboardingRules.COMP_SEED_SELECTION),
+            runBlocking {
+                repo.templates()
+            },
+        )
         assertFailsWith<IllegalStateException> { runBlocking { repo.create(again) } }
         assertEquals(1, runBlocking { repo.counts().periods })
     }
@@ -133,7 +157,7 @@ class OnboardingRepositoryTest {
             m.clearCategories()
         }
         assertEquals(ReplayDecision.ReplayWithoutData, ReplayGuard.decide(repo.profileExists(), repo.counts()))
-        onboard(db, ids = SeqIds("r"), clock = later, draft = OnboardingDraft(Money(3_000_000), 5))
+        onboard(db, ids = SeqIds("r"), clock = later, draft = OnboardingDraft(Money(3_000_000), 5, OnboardingRules.COMP_SEED_SELECTION))
         val p = db.profileDao().get()!!
         assertEquals(firstStamp, p.onboardingFirstCompletedAt)
         assertTrue(p.onboardingCompletedAt!! > firstStamp!!)

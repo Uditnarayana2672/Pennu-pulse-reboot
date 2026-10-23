@@ -17,20 +17,24 @@ import app.pennypulse.domain.model.CategoryStats
 import app.pennypulse.domain.model.CategoryTemplate
 import app.pennypulse.domain.model.CategoryWithStats
 import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.onboarding.CustomNameError
 import app.pennypulse.domain.onboarding.DataCounts
 import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
 import app.pennypulse.domain.onboarding.OnboardingRules
 import app.pennypulse.domain.onboarding.ReplayDecision
 import app.pennypulse.domain.onboarding.ReplayGuard
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The 30 deployed templates the tests need (key, name, bucket, flex, share, order, starter). */
@@ -134,7 +138,7 @@ internal object Templates {
 class OnboardingPlannerTest {
     private var n = 0
     private val planner = OnboardingPlanner(clockAt("2026-08-11")) { "id-${++n}" }
-    private val draft = OnboardingDraft(incomeMinor = Money(2_625_000), salaryDay = 28)
+    private val draft = OnboardingDraft(incomeMinor = Money(2_625_000), salaryDay = 28, selectedKeys = OnboardingRules.COMP_SEED_SELECTION)
 
     @Test fun planReproducesTheCompSeedPeriodAndTenLimits() {
         val plan = planner.plan(draft, Templates.all)
@@ -208,7 +212,7 @@ class OnboardingPlannerTest {
 }
 
 class OnboardingRulesTest {
-    private val ok = OnboardingDraft(Money.rupees(26_250), 28)
+    private val ok = OnboardingDraft(Money.rupees(26_250), 28, OnboardingRules.COMP_SEED_SELECTION)
 
     @Test fun step1NeedsPositiveIncomeAndASalaryDayFromOneTo28() {
         assertTrue(OnboardingRules.step1Valid(ok))
@@ -224,26 +228,73 @@ class OnboardingRulesTest {
         assertFalse(OnboardingRules.step2Valid(ok.copy(selectedKeys = emptySet())))
     }
 
-    @Test fun twelveChoicesAreOfferedAndTheSilentSystemCategoryIsNot() {
+    @Test fun elevenChoicesAreOfferedWithoutOtherOrTheSilentSystemCategory() {
         val choices = OnboardingRules.choices(Templates.all)
-        assertEquals(12, choices.size)
-        assertTrue(choices.none { it.key == "unaccounted_out" || it.kind == CategoryKind.INCOME || !it.isStarter })
+        assertEquals(11, choices.size)
+        assertTrue(choices.none { it.key == "other" || it.key == "unaccounted_out" || it.kind == CategoryKind.INCOME || !it.isStarter })
     }
 
-    @Test fun counterReadsNofTwelveChosen() = assertEquals(
-        "10 of 12 chosen",
+    @Test fun counterReadsNofMChosen() = assertEquals(
+        "9 of 11 chosen",
         OnboardingRules.counter(ok, OnboardingRules.choices(Templates.all)),
     )
 
-    @Test fun defaultSelectionIsTenOfTwelveWithEmiAndEducationOff() {
-        assertEquals(10, OnboardingRules.DEFAULT_SELECTED.size)
-        assertTrue("emi_loans" !in OnboardingRules.DEFAULT_SELECTED && "education" !in OnboardingRules.DEFAULT_SELECTED)
+    @Test fun aNewDraftStartsWithNothingChosenAndSalaryOnTheFirst() {
+        val d = OnboardingDraft()
+        assertTrue(d.selectedKeys.isEmpty())
+        assertEquals(1, d.salaryDay)
+        assertFalse(OnboardingRules.step2Valid(d))
     }
 
     @Test fun previewMatchesTheCompWhenIncomeIs26250() {
         val p = OnboardingRules.preview(ok, Templates.all)
         assertEquals(2_100_000, p.allocated.minor)
         assertEquals(525_000, p.unallocated.minor)
+    }
+
+    @Test fun userAmountsReplaceTheSuggestionAndBlankMeansZero() {
+        val d = ok.copy(selectedKeys = setOf("food", "rent_housing"), limits = mapOf("food" to Money.rupees(8_000)))
+        val p = OnboardingRules.preview(d, Templates.all)
+        assertEquals(listOf(800_000L, 0L), p.rows.map { it.limit.minor })
+        assertEquals(800_000, p.allocated.minor)
+        assertEquals(1_825_000, p.unallocated.minor)
+    }
+
+    @Test fun theOthersSheetOffersOnlyWhatIsNotOnScreen() {
+        val extra = Templates.all.first { !it.isStarter && it.kind == CategoryKind.EXPENSE }
+        val before = OnboardingRules.moreChoices(Templates.all, ok)
+        assertTrue(extra in before)
+        assertTrue(before.none { it.isStarter && it.key != "other" })
+        val after = ok.copy(addedKeys = setOf(extra.key))
+        assertTrue(extra !in OnboardingRules.moreChoices(Templates.all, after))
+        assertTrue(extra in OnboardingRules.choices(Templates.all, after))
+    }
+
+    @Test fun aCustomCategoryNeedsAFreshNonBlankName() {
+        assertEquals(CustomNameError.BLANK, OnboardingRules.customNameError("  ", Templates.all, ok))
+        assertEquals(CustomNameError.DUPLICATE, OnboardingRules.customNameError(" food ", Templates.all, ok))
+        assertNull(OnboardingRules.customNameError("Chitti", Templates.all, ok))
+    }
+}
+
+class OnboardingPlannerUserLimitsTest {
+    private var n = 0
+    private val planner = OnboardingPlanner(Clock.fixed(Instant.parse("2026-08-11T06:30:00Z"), ZoneId.of("Asia/Kolkata"))) { "u${++n}" }
+
+    @Test fun onlyCategoriesWithAnAmountGetALimitAndCustomOnesAreCreated() {
+        val custom = OnboardingRules.customTemplate("custom:1", "Chitti", Bucket.DEBT, 1000)
+        val draft = OnboardingDraft(
+            incomeMinor = Money.rupees(50_000),
+            salaryDay = 1,
+            selectedKeys = setOf("food", "rent_housing", "custom:1"),
+            custom = listOf(custom),
+            limits = mapOf("food" to Money.rupees(8_000), "custom:1" to Money.rupees(5_000)),
+        )
+        val plan = planner.plan(draft, Templates.all)
+        assertEquals(2, plan.limits.size)
+        assertTrue(plan.categories.any { it.template.isCustom && it.template.name == "Chitti" })
+        assertEquals(10, plan.percentages.debt)
+        assertEquals("2026-08-01", plan.period.startsOn.toString())
     }
 }
 

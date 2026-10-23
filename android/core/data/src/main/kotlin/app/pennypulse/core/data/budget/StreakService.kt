@@ -27,6 +27,8 @@ class StreakService @Inject constructor(private val db: PennyDatabase, private v
 
     /** Evaluate through yesterday, persist, and return the snapshot (null when the clock went backwards: nothing was written). */
     suspend fun rollover(): StreakSnapshot? = db.serializedTransaction {
+        // Nothing to roll before onboarding: the row is created with the profile (S-ON-5).
+        if (db.profileDao().count() == 0) return@serializedTransaction null
         val dates = db.txnDao().manualCreatedDates().map(LocalDate::parse).toSet()
         val existing = db.streakDao().get()
         val evaluatedThrough = existing?.updatedAt?.let { Instant.parse(it).atZone(clock.zone).toLocalDate().minusDays(1) }

@@ -7,6 +7,7 @@ import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlan
 import app.pennypulse.domain.onboarding.OnboardingPlanner
+import app.pennypulse.domain.onboarding.OnboardingRules
 import app.pennypulse.domain.repo.IdGenerator
 import java.time.Clock
 import java.time.LocalDate
@@ -30,7 +31,7 @@ fun onboard(
     db: PennyDatabase,
     ids: IdGenerator = SeqIds("o"),
     clock: Clock = clockOn("2026-08-11"),
-    draft: OnboardingDraft = OnboardingDraft(Money(2_625_000), 28),
+    draft: OnboardingDraft = OnboardingDraft(Money(2_625_000), 28, OnboardingRules.COMP_SEED_SELECTION),
 ): OnboardingPlan =
     runBlocking {
         val repo = RoomOnboardingRepository(db, clock)

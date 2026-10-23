@@ -2,7 +2,10 @@ package app.pennypulse.domain.onboarding
 
 import app.pennypulse.domain.budget.AllocationInput
 import app.pennypulse.domain.budget.AllocationPlan
+import app.pennypulse.domain.budget.AllocationRow
 import app.pennypulse.domain.budget.BucketAllocator
+import app.pennypulse.domain.category.NameNormalizer
+import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.BucketPercentages
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.model.CategoryTemplate
@@ -18,16 +21,27 @@ import java.time.LocalDate
 data class OnboardingDraft(
     val incomeMinor: Money? = null,
     val salaryDay: Int = OnboardingRules.DEFAULT_SALARY_DAY,
-    val selectedKeys: Set<String> = OnboardingRules.DEFAULT_SELECTED.toSet(),
+    val selectedKeys: Set<String> = emptySet(),
+    /** Catalogue categories added from "Others" (not starters): offered as tiles alongside the starters. */
+    val addedKeys: Set<String> = emptySet(),
+    /** Categories the user named themselves; keys start with [CategoryTemplate.CUSTOM_PREFIX]. */
+    val custom: List<CategoryTemplate> = emptyList(),
+    /** The amount the user set per category on step 3; a missing key means no limit. Null means "use the suggested split". */
+    val limits: Map<String, Money>? = null,
 )
 
 object OnboardingRules {
-    const val DEFAULT_SALARY_DAY = 28
+    const val DEFAULT_SALARY_DAY = 1
 
-    /** The comp's initial selection: ten of the twelve, EMI and Education left off. */
-    val DEFAULT_SELECTED = listOf(
+    /** The comp's sample selection, kept for tests and fixtures only: the app starts with nothing selected. */
+    val COMP_SEED_SELECTION = setOf(
         "food", "groceries", "transport", "rent_housing", "bills", "health", "personal_care", "shopping", "entertainment", "other",
     )
+
+    /** Never offered as a tile: users pick a real category from "Others" or create their own instead. */
+    private const val OTHER_KEY = "other"
+
+    private fun offerable(t: CategoryTemplate) = t.kind == CategoryKind.EXPENSE && !t.isHidden && t.key != OTHER_KEY
 
     /** S-ON-2: monthly income above zero, salary date 1..28. */
     fun step1Valid(draft: OnboardingDraft) = (draft.incomeMinor?.minor ?: 0L) > 0 && draft.salaryDay in PeriodPlanner.SALARY_DAY_RANGE
@@ -50,24 +64,73 @@ object OnboardingRules {
     /** S-ON-3: at least one expense category. */
     fun step2Valid(draft: OnboardingDraft) = draft.selectedKeys.isNotEmpty()
 
-    /** The 12 expense starters shown as tiles; `unaccounted_out` is created silently and never offered (S-ON-3). */
-    fun choices(templates: List<CategoryTemplate>): List<CategoryTemplate> =
-        templates.filter { it.kind == CategoryKind.EXPENSE && it.isStarter && !it.isHidden }.sortedBy { it.sortOrder }
+    /**
+     * The tiles on step 2: the expense starters (except Other), then anything added from "Others", then the user's own.
+     * `unaccounted_out` is created silently and never offered (S-ON-3).
+     */
+    fun choices(templates: List<CategoryTemplate>, draft: OnboardingDraft = OnboardingDraft()): List<CategoryTemplate> =
+        templates.filter { offerable(it) && (it.isStarter || it.key in draft.addedKeys) }.sortedBy { it.sortOrder } + draft.custom
 
-    /** "n of 12 chosen". */
+    /** What "Others" offers: catalogue expense categories not already on screen. */
+    fun moreChoices(templates: List<CategoryTemplate>, draft: OnboardingDraft): List<CategoryTemplate> {
+        val shown = choices(templates, draft).map { it.key }.toSet()
+        return templates.filter { offerable(it) && it.key !in shown }.sortedBy { it.sortOrder }
+    }
+
+    /** A new category's name: trimmed, non-blank, and not the name of any expense category already offered or added. */
+    fun customNameError(name: String, templates: List<CategoryTemplate>, draft: OnboardingDraft): CustomNameError? {
+        val n = NameNormalizer.normalize(name)
+        return when {
+            n.isEmpty() -> CustomNameError.BLANK
+            (templates.filter { it.kind == CategoryKind.EXPENSE } + draft.custom).any { NameNormalizer.normalize(it.name) == n } ->
+                CustomNameError.DUPLICATE
+            else -> null
+        }
+    }
+
+    fun customTemplate(key: String, name: String, bucket: Bucket, sortOrder: Int): CategoryTemplate = CategoryTemplate(
+        key = key,
+        kind = CategoryKind.EXPENSE,
+        name = name.trim(),
+        shortLabel = name.trim(),
+        icon = CategoryTemplate.CUSTOM_ICON,
+        colour = CategoryTemplate.CUSTOM_COLOUR,
+        bucket = bucket,
+        flexibility = CategoryTemplate.CUSTOM_FLEXIBILITY,
+        suggestedSharePct = null,
+        sortOrder = sortOrder,
+        isStarter = false,
+    )
+
+    /** "n of m chosen". */
     fun counter(
         draft: OnboardingDraft,
         choices: List<CategoryTemplate>,
     ) = "${draft.selectedKeys.count { k -> choices.any { it.key == k } }} of ${choices.size} chosen"
 
-    fun allocationInputs(draft: OnboardingDraft, templates: List<CategoryTemplate>): List<AllocationInput> =
-        choices(templates).filter { it.key in draft.selectedKeys }
-            .map { AllocationInput(it.key, it.name, requireNotNull(it.bucket), it.suggestedSharePct ?: 0) }
+    /** Every expense category the user picked, starters or not, in tile order. */
+    fun chosen(draft: OnboardingDraft, templates: List<CategoryTemplate>): List<CategoryTemplate> =
+        (templates.filter { it.kind == CategoryKind.EXPENSE && !it.isHidden }.sortedBy { it.sortOrder } + draft.custom)
+            .filter { it.key in draft.selectedKeys }
 
-    /** Step 3 preview (S-ON-4). */
-    fun preview(draft: OnboardingDraft, templates: List<CategoryTemplate>): AllocationPlan =
+    fun allocationInputs(draft: OnboardingDraft, templates: List<CategoryTemplate>): List<AllocationInput> =
+        chosen(draft, templates).map { AllocationInput(it.key, it.name, requireNotNull(it.bucket), it.suggestedSharePct ?: 0) }
+
+    /** The suggested split (S-ON-4): the placeholder of each amount field on step 3, and what "Use suggested amounts" fills in. */
+    fun suggested(draft: OnboardingDraft, templates: List<CategoryTemplate>): AllocationPlan =
         BucketAllocator.allocate(draft.incomeMinor ?: Money.ZERO, allocationInputs(draft, templates))
+
+    /** Step 3: one row per chosen category with the amount the user set (zero when blank), or the suggested split when [OnboardingDraft.limits] is null. */
+    fun preview(draft: OnboardingDraft, templates: List<CategoryTemplate>): AllocationPlan {
+        val suggestion = suggested(draft, templates)
+        val limits = draft.limits ?: return suggestion
+        val rows = chosen(draft, templates).map { AllocationRow(it.key, it.name, requireNotNull(it.bucket), limits[it.key] ?: Money.ZERO) }
+        val allocated = Money(rows.sumOf { it.limit.minor })
+        return AllocationPlan(suggestion.percentages, rows, allocated, (draft.incomeMinor ?: Money.ZERO) - allocated)
+    }
 }
+
+enum class CustomNameError { BLANK, DUPLICATE }
 
 data class PlannedCategory(val id: String, val template: CategoryTemplate, val pinned: Boolean)
 
@@ -95,8 +158,7 @@ class OnboardingPlanner(private val clock: Clock, private val ids: IdGenerator) 
         require(OnboardingRules.step1Valid(draft)) { "income and salary date are required" }
         require(OnboardingRules.step2Valid(draft)) { "choose at least one category" }
         val income = requireNotNull(draft.incomeMinor)
-        val choices = OnboardingRules.choices(templates)
-        val chosen = choices.filter { it.key in draft.selectedKeys }
+        val chosen = OnboardingRules.chosen(draft, templates)
         require(chosen.isNotEmpty()) { "none of the chosen categories exist" }
 
         // Chosen expense categories, then every income starter and the silent system pair (S-ON-3).
@@ -108,7 +170,8 @@ class OnboardingPlanner(private val clock: Clock, private val ids: IdGenerator) 
         val idByKey = planned.associate { it.template.key to it.id }
 
         val allocation = OnboardingRules.preview(draft, templates)
-        val limits = allocation.rows.map { PlannedLimit(ids.newId(), idByKey.getValue(it.key), it.limit) }
+        // A blank amount means no limit yet: the category is created, the limit row is not.
+        val limits = allocation.rows.filter { it.limit.minor > 0 }.map { PlannedLimit(ids.newId(), idByKey.getValue(it.key), it.limit) }
 
         val today = LocalDate.now(clock)
         val period = periods.firstPeriod(ids.newId(), draft.salaryDay, today)

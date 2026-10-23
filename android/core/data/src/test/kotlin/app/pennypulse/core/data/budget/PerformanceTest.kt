@@ -13,6 +13,7 @@ import app.pennypulse.core.database.entity.TxnEntity
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
+import app.pennypulse.domain.onboarding.OnboardingRules
 import java.io.File
 import java.time.LocalDate
 import kotlin.system.measureTimeMillis
@@ -43,7 +44,7 @@ class PerformanceTest {
         kotlinx.coroutines.runBlocking {
             val ids = SeqIds("o")
             val repo = RoomOnboardingRepository(db, clock)
-            repo.create(OnboardingPlanner(clock, ids).plan(OnboardingDraft(Money(2_625_000), 28), repo.templates()))
+            repo.create(OnboardingPlanner(clock, ids).plan(OnboardingDraft(Money(2_625_000), 28, OnboardingRules.COMP_SEED_SELECTION), repo.templates()))
             val current = db.budgetPeriodDao().all().single()
             val limits = db.budgetLimitDao().forPeriod(current.id)
             val periods = mutableListOf(current)

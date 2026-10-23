@@ -7,6 +7,7 @@ import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.core.ui.preview.PhoneFrame
 import app.pennypulse.domain.lock.AppLockSettings
 import app.pennypulse.domain.lock.AutoLockDelay
+import app.pennypulse.domain.onboarding.OnboardingRules
 import app.pennypulse.feature.onboarding.lock.AppLockSettingsContent
 import app.pennypulse.feature.onboarding.lock.PinEntryState
 import app.pennypulse.feature.onboarding.lock.PinMessage
@@ -31,9 +32,14 @@ class OnboardingScreenshotTest {
         rule.onRoot().captureRoboImage("src/test/screenshots/$name.png")
     }
 
-    private val seed = OnboardingUiState(incomeText = "26250", salaryDay = 28, templates = DevData.templates)
+    private val seed = OnboardingUiState(
+        incomeText = "26250",
+        salaryDay = 28,
+        templates = DevData.templates,
+        selected = OnboardingRules.COMP_SEED_SELECTION - "other",
+    )
 
-    private fun content(state: OnboardingUiState): @Composable () -> Unit = { OnboardingContent(state, {}, {}, {}, {}, {}) }
+    private fun content(state: OnboardingUiState): @Composable () -> Unit = { OnboardingContent(state) }
 
     @Test fun welcome() = shoot("welcome") { WelcomeScreen({}, {}) }
 
@@ -47,6 +53,8 @@ class OnboardingScreenshotTest {
         "onboarding-3-debt",
         content(seed.copy(step = 3, selected = seed.selected + "emi_loans")),
     )
+
+    @Test fun step2OthersSheet() = shoot("onboarding-2-others", content(seed.copy(step = 2, templates = catalogue, more = MoreSheetState())))
 
     @Test fun step1Empty() = shoot("onboarding-1-empty", content(OnboardingUiState(templates = DevData.templates)))
 

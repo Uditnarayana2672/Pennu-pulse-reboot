@@ -10,11 +10,13 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.core.ui.preview.PhoneFrame
 import app.pennypulse.domain.lock.AppLockSettings
 import app.pennypulse.domain.lock.AutoLockDelay
 import app.pennypulse.domain.onboarding.DataCounts
+import app.pennypulse.domain.onboarding.OnboardingRules
 import app.pennypulse.feature.onboarding.lock.AppLockSettingsContent
 import app.pennypulse.feature.onboarding.lock.PinEntryState
 import app.pennypulse.feature.onboarding.lock.PinMessage
@@ -32,7 +34,11 @@ import org.robolectric.annotation.Config
 class OnboardingUiTest {
     @get:Rule val rule = createComposeRule()
 
-    private val base = OnboardingUiState(incomeText = "26250", templates = DevData.templates)
+    private val base = OnboardingUiState(
+        incomeText = "26250",
+        templates = DevData.templates,
+        selected = OnboardingRules.COMP_SEED_SELECTION - "other",
+    )
 
     private fun content(
         state: OnboardingUiState,
@@ -41,7 +47,14 @@ class OnboardingUiTest {
         onDay: (Int) -> Unit = {},
         onToggle: (String) -> Unit = {},
         onContinue: () -> Unit = {},
-    ) = rule.setContent { PhoneFrame { OnboardingContent(state, onBack, onIncome, onDay, onToggle, onContinue) } }
+        actions: OnboardingActions = OnboardingActions(onBack, onIncome, onDay, onToggle, onContinue),
+    ) = rule.setContent { PhoneFrame { OnboardingContent(state, actions) } }
+
+    @Test fun stepOneAsksForTheSalaryInWords() {
+        content(OnboardingUiState(templates = DevData.templates))
+        rule.onNodeWithText("Let us know your salary").assertIsDisplayed()
+        rule.onNodeWithText("Each budget month starts on day 1.").assertIsDisplayed()
+    }
 
     @Test fun stepOneShowsTheSalaryDateCopyAndAllTwentyEightDays() {
         content(base)
@@ -85,11 +98,27 @@ class OnboardingUiTest {
         assertEquals(1, back)
     }
 
-    @Test fun stepTwoShowsTwelveTilesAndTheCounter() {
+    @Test fun stepTwoShowsElevenTilesOthersAndTheCounterButNotOther() {
         content(base.copy(step = 2))
-        assertEquals(12, DevData.templates.count { it.kind == app.pennypulse.domain.model.CategoryKind.EXPENSE })
-        rule.onNodeWithText("10 of 12 chosen").assertIsDisplayed()
-        listOf("Food", "Groceries", "EMI & Loans", "Education").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        rule.onNodeWithText("9 of 11 chosen").assertIsDisplayed()
+        listOf("Food", "Groceries", "EMI & Loans", "Education", "Others").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        assertTrue(rule.onAllNodesWithText("Other").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun tappingOthersOpensTheSheet() {
+        var opened = 0
+        content(base.copy(step = 2), actions = OnboardingActions(onOpenMore = { opened++ }))
+        rule.onNodeWithText("Others").performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test fun theOthersSheetListsTheRestAndOffersANewCategory() {
+        var added: String? = null
+        content(base.copy(step = 2, templates = catalogue, more = MoreSheetState()), actions = OnboardingActions(onAddFromCatalogue = { added = it }))
+        rule.onNodeWithText("More categories").assertIsDisplayed()
+        rule.onNodeWithText("Fuel").performClick()
+        assertEquals("fuel", added)
+        rule.onNodeWithText("Add category").assertIsNotEnabled()
     }
 
     @Test fun tappingATileReportsItsTemplateKey() {
@@ -101,17 +130,29 @@ class OnboardingUiTest {
 
     @Test fun stepTwoWithNothingChosenDisablesContinue() {
         content(base.copy(step = 2, selected = emptySet()))
-        rule.onNodeWithText("0 of 12 chosen").assertIsDisplayed()
+        rule.onNodeWithText("0 of 11 chosen").assertIsDisplayed()
         rule.onNodeWithText("Continue").assertIsNotEnabled()
     }
 
-    @Test fun stepThreeShowsTheComputedRowsTotalsAndTheCreateButton() {
+    @Test fun stepThreeShowsEmptyAmountFieldsWithSuggestionsAndTheCreateButton() {
         content(base.copy(step = 3))
-        rule.onNodeWithText("A budget, already filled in.").assertIsDisplayed()
-        rule.onNodeWithText("₹5,906").assertIsDisplayed() // rent
-        rule.onNodeWithText("₹21,000").assertExists() // below the fold: the page scrolls
-        rule.onNodeWithText("₹5,250").assertExists()
+        rule.onNodeWithText("Set your budget.").assertIsDisplayed()
+        rule.onNodeWithText("₹6,027").assertIsDisplayed() // rent's suggestion, as a placeholder
+        rule.onNodeWithText("₹26,250").assertExists() // nothing allocated yet: all of it unallocated
         rule.onNodeWithText("Create my budget").assertIsEnabled()
+    }
+
+    @Test fun typingAnAmountReportsItsCategory() {
+        var seen: Pair<String, String>? = null
+        content(base.copy(step = 3), actions = OnboardingActions(onLimit = { k, t -> seen = k to t }))
+        rule.onNodeWithContentDescription("Monthly budget for Food").performTextInput("8000")
+        assertEquals("food" to "8000", seen)
+    }
+
+    @Test fun typedAmountsAddUpInTheTotals() {
+        content(base.copy(step = 3, limitTexts = mapOf("food" to "8000", "rent_housing" to "12000")))
+        rule.onNodeWithText("₹20,000").assertExists()
+        rule.onNodeWithText("₹6,250").assertExists()
     }
 
     @Test fun stepThreeExplainsAnEmptyFutureBucket() {
@@ -119,11 +160,11 @@ class OnboardingUiTest {
         rule.onNodeWithText("Your FUTURE bucket has nothing behind it yet — that is the point of showing it on day one.").assertExists()
     }
 
-    @Test fun stepThreeWithADebtCategoryUsesTheDebtSplitCopy() {
-        content(base.copy(step = 3, selected = base.selected + "emi_loans"))
-        rule.onNodeWithText(
-            "Split 40/30/20/10 across Needs, Wants, Future and Debt, then shared inside each bucket. Change anything — nothing is saved yet.",
-        ).assertExists()
+    @Test fun useSuggestedReportsAClick() {
+        var n = 0
+        content(base.copy(step = 3), actions = OnboardingActions(onUseSuggested = { n++ }))
+        rule.onNodeWithText("Use suggested amounts").performClick()
+        assertEquals(1, n)
     }
 
     @Test fun createIsDisabledWhileCreating() {

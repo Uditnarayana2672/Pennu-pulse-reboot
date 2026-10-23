@@ -85,7 +85,7 @@ class RoomOnboardingRepository @Inject constructor(private val db: PennyDatabase
                     flexibility = t.flexibility.takeIf { t.kind == CategoryKind.EXPENSE },
                     isPinned = pc.pinned,
                     isSystem = t.isSystem,
-                    templateKey = t.key,
+                    templateKey = t.key.takeUnless { t.isCustom },
                     sortOrder = t.sortOrder,
                     createdAt = now,
                     updatedAt = now,
@@ -123,13 +123,13 @@ class RoomOnboardingRepository @Inject constructor(private val db: PennyDatabase
                 ),
             )
         }
-        db.streakDao().insert(
-            StreakEntity(
-                userId = LocalUser.ID,
-                freezesResetOn = YearMonth.from(plan.profile.completedAt.atZone(clock.zone)).atDay(1).toString(),
-                updatedAt = now,
-            ),
+        // The launch-time rollover may already have written a streak row before any profile existed: start it afresh, not twice.
+        val streak = StreakEntity(
+            userId = LocalUser.ID,
+            freezesResetOn = YearMonth.from(plan.profile.completedAt.atZone(clock.zone)).atDay(1).toString(),
+            updatedAt = now,
         )
+        if (db.streakDao().get() == null) db.streakDao().insert(streak) else db.streakDao().update(streak)
     }
 
     override suspend fun deleteAllData() = db.serializedTransaction { db.maintenanceDao().clearAllUserData() }

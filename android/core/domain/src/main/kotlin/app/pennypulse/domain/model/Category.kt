@@ -53,10 +53,18 @@ data class CategoryTemplate(
     /** Created silently, never offered as a choice. */
     val isHidden: Boolean get() = key.startsWith("unaccounted_")
 
+    /** Named by the user at onboarding: saved with no template_key. */
+    val isCustom: Boolean get() = key.startsWith(CUSTOM_PREFIX)
+
     companion object {
         val SYSTEM_KEYS = setOf("other", "other_income", "unaccounted_out", "unaccounted_in")
 
         /** Pinned at onboarding, as in the comp: Food and Groceries (expense), Salary (income). */
         val PINNED_KEYS = setOf("food", "groceries", "salary")
+
+        const val CUSTOM_PREFIX = "custom:"
+        const val CUSTOM_ICON = "tabler:dots"
+        const val CUSTOM_COLOUR = "#889096"
+        const val CUSTOM_FLEXIBILITY = 3
     }
 }

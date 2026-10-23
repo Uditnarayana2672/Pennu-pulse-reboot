@@ -4,8 +4,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pennypulse.domain.budget.AllocationPlan
+import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.CategoryTemplate
 import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.onboarding.CustomNameError
 import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
 import app.pennypulse.domain.onboarding.OnboardingRules
@@ -22,17 +24,34 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** The "Others" sheet on step 2: the rest of the catalogue plus a "create your own" form. */
+data class MoreSheetState(val name: String = "", val bucket: Bucket = Bucket.NEEDS, val nameError: CustomNameError? = null)
+
 data class OnboardingUiState(
     val step: Int = 1,
     val incomeText: String = "",
     val salaryDay: Int = OnboardingRules.DEFAULT_SALARY_DAY,
-    val selected: Set<String> = OnboardingRules.DEFAULT_SELECTED.toSet(),
+    val selected: Set<String> = emptySet(),
+    val added: Set<String> = emptySet(),
+    val custom: List<CategoryTemplate> = emptyList(),
+    /** Step 3's amount fields, as typed, by category key. */
+    val limitTexts: Map<String, String> = emptyMap(),
     val templates: List<CategoryTemplate> = emptyList(),
+    val more: MoreSheetState? = null,
     val creating: Boolean = false,
     val error: String? = null,
 ) {
-    val draft: OnboardingDraft get() = OnboardingDraft(OnboardingRules.parseIncome(incomeText), salaryDay, selected)
-    val choices: List<CategoryTemplate> get() = OnboardingRules.choices(templates)
+    val draft: OnboardingDraft
+        get() = OnboardingDraft(
+            incomeMinor = OnboardingRules.parseIncome(incomeText),
+            salaryDay = salaryDay,
+            selectedKeys = selected,
+            addedKeys = added,
+            custom = custom,
+            limits = limitTexts.mapNotNull { (k, v) -> OnboardingRules.parseIncome(v)?.let { k to it } }.toMap(),
+        )
+    val choices: List<CategoryTemplate> get() = OnboardingRules.choices(templates, draft)
+    val moreChoices: List<CategoryTemplate> get() = OnboardingRules.moreChoices(templates, draft)
     val counter: String get() = OnboardingRules.counter(draft, choices)
     val canContinue: Boolean
         get() = when (step) {
@@ -48,6 +67,10 @@ data class OnboardingUiState(
     } else {
         null
     }
+
+    /** The suggested amount per category: the grey placeholder of each field on step 3. */
+    val suggestion: Map<String, Money>
+        get() = if (preview == null) emptyMap() else OnboardingRules.suggested(draft, templates).rows.associate { it.key to it.limit }
 
     companion object {
         /** The comp counts four steps; step 4 (log one expense) has no screen of its own (S-ON-6). */
@@ -80,7 +103,10 @@ class OnboardingViewModel @Inject constructor(
             step = saved["step"] ?: 1,
             incomeText = saved["income"] ?: "",
             salaryDay = saved["day"] ?: OnboardingRules.DEFAULT_SALARY_DAY,
-            selected = saved.get<ArrayList<String>>("selected")?.toSet() ?: OnboardingRules.DEFAULT_SELECTED.toSet(),
+            selected = saved.get<ArrayList<String>>("selected")?.toSet() ?: emptySet(),
+            added = saved.get<ArrayList<String>>("added")?.toSet() ?: emptySet(),
+            custom = saved.get<ArrayList<String>>("custom")?.mapNotNull(::decodeCustom) ?: emptyList(),
+            limitTexts = saved.get<HashMap<String, String>>("limits") ?: emptyMap(),
         ),
     )
     val state: StateFlow<OnboardingUiState> = _state.asStateFlow()
@@ -98,6 +124,9 @@ class OnboardingViewModel @Inject constructor(
             saved["income"] = it.incomeText
             saved["day"] = it.salaryDay
             saved["selected"] = ArrayList(it.selected)
+            saved["added"] = ArrayList(it.added)
+            saved["custom"] = ArrayList(it.custom.map(::encodeCustom))
+            saved["limits"] = HashMap(it.limitTexts)
         }
     }
 
@@ -107,16 +136,43 @@ class OnboardingViewModel @Inject constructor(
 
     fun toggle(key: String) = mutate { s -> s.copy(selected = if (key in s.selected) s.selected - key else s.selected + key) }
 
+    fun openMore() = mutate { it.copy(more = MoreSheetState()) }
+
+    fun closeMore() = mutate { it.copy(more = null) }
+
+    /** A catalogue category from "Others": it joins the tiles, already chosen. */
+    fun addFromCatalogue(key: String) = mutate { it.copy(added = it.added + key, selected = it.selected + key) }
+
+    fun setNewName(name: String) = mutate { s -> s.copy(more = s.more?.copy(name = name, nameError = null)) }
+
+    fun setNewBucket(bucket: Bucket) = mutate { s -> s.copy(more = s.more?.copy(bucket = bucket)) }
+
+    fun createCustom() = mutate { s ->
+        val more = s.more ?: return@mutate s
+        val err = OnboardingRules.customNameError(more.name, s.templates, s.draft)
+        if (err != null) return@mutate s.copy(more = more.copy(nameError = err))
+        val key = CategoryTemplate.CUSTOM_PREFIX + ids.newId()
+        val t = OnboardingRules.customTemplate(key, more.name, more.bucket, CUSTOM_SORT_BASE + s.custom.size)
+        s.copy(custom = s.custom + t, selected = s.selected + key, more = MoreSheetState(bucket = more.bucket))
+    }
+
+    fun setLimit(key: String, raw: String) = mutate { it.copy(limitTexts = it.limitTexts + (key to OnboardingRules.sanitizeIncomeInput(raw))) }
+
+    /** Fills every amount field with the suggested split. */
+    fun useSuggested() = mutate { s ->
+        s.copy(limitTexts = s.limitTexts + s.suggestion.mapValues { (_, m) -> (m.minor / PAISE_PER_RUPEE).toString() })
+    }
+
     fun back() {
         val s = _state.value
         if (s.creating) return
-        if (s.step <= 1) events.trySend(OnboardingEvent.Exit) else mutate { it.copy(step = it.step - 1) }
+        if (s.step <= 1) events.trySend(OnboardingEvent.Exit) else mutate { it.copy(step = it.step - 1, more = null) }
     }
 
     fun next() {
         val s = _state.value
         if (!s.canContinue) return
-        if (s.step < OnboardingUiState.STEP_COUNT_VISIBLE) mutate { it.copy(step = it.step + 1) } else create()
+        if (s.step < OnboardingUiState.STEP_COUNT_VISIBLE) mutate { it.copy(step = it.step + 1, more = null) } else create()
     }
 
     private fun create() {
@@ -136,4 +192,19 @@ class OnboardingViewModel @Inject constructor(
 
     /** For tests and the previews. */
     fun incomeMoney(): Money? = _state.value.draft.incomeMinor
+
+    private companion object {
+        const val CUSTOM_SORT_BASE = 1000
+        const val PAISE_PER_RUPEE = 100L
+        const val SEP = '\u001F'
+
+        fun encodeCustom(t: CategoryTemplate) = listOf(t.key, t.name, requireNotNull(t.bucket).name, t.sortOrder).joinToString("$SEP")
+
+        fun decodeCustom(s: String): CategoryTemplate? {
+            val p = s.split(SEP)
+            if (p.size != 4) return null
+            val bucket = runCatching { Bucket.valueOf(p[2]) }.getOrNull() ?: return null
+            return OnboardingRules.customTemplate(p[0], p[1], bucket, p[3].toIntOrNull() ?: CUSTOM_SORT_BASE)
+        }
+    }
 }
