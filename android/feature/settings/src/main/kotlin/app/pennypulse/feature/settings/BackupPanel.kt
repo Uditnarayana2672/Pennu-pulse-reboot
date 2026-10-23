@@ -27,6 +27,8 @@ import app.pennypulse.core.ui.components.*
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.colored
 import com.google.android.gms.common.AccountPicker
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.security.SecureRandom
 import javax.inject.Inject
@@ -80,7 +82,7 @@ fun BackupPanel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
-                error = failure.message ?: "Operation failed"
+                error = describeDriveFailure(context, failure)
             } finally {
                 busy = false
             }
@@ -101,11 +103,19 @@ fun BackupPanel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
-                error = failure.message
+                error = describeDriveFailure(context, failure)
             }
         } else {
             enableAfterConsent = false
-            error = "Google Drive connection was cancelled"
+            // Google returns its failure in the result intent: surface that, not a generic "cancelled".
+            error = result.data?.let { data ->
+                try {
+                    authorization.parseResult(data)
+                    null
+                } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
+                    describeDriveFailure(context, failure)
+                }
+            } ?: context.getString(R.string.drive_cancelled)
         }
     }
     fun connectSelectedAccount() = run {
@@ -172,7 +182,14 @@ fun BackupPanel(
                 panel = "passphrase"
             }
         })
-        SettingsNavigation(stringResource(R.string.backup_now), "cloud-upload", { run { coordinator.backUpNow() } })
+        SettingsNavigation(stringResource(R.string.backup_now), "cloud-upload", {
+            when {
+                busy -> Unit
+                !preferences.hasPassphrase() -> panel = "passphrase"
+                !state.authorized -> connect() // nothing to back up to yet: connect first instead of failing
+                else -> run { coordinator.backUpNow() }
+            }
+        })
         SettingsNavigation(stringResource(R.string.restore), "download", {
             panel = "restore"
             run { snapshots = coordinator.listSnapshots() }
@@ -313,3 +330,18 @@ private fun BackupSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) 
         PennySheet(onDismiss) { content() }
     }
 }
+
+/** A Drive or Google sign-in failure in words the person can act on. */
+internal fun describeDriveFailure(context: Context, failure: Throwable): String {
+    val text = generateSequence(failure) { it.cause }.mapNotNull { it.message }.joinToString(" ")
+    return when {
+        "UNREGISTERED_ON_API_CONSOLE" in text || (failure as? ApiException)?.statusCode == CommonStatusCodes.DEVELOPER_ERROR ->
+            context.getString(R.string.drive_unregistered)
+        failure is NeedsDriveConsentException -> context.getString(R.string.drive_needs_connect)
+        failure is DriveHttpException && failure.statusCode == HTTP_FORBIDDEN -> context.getString(R.string.drive_forbidden)
+        failure is java.io.IOException && failure !is DriveHttpException -> context.getString(R.string.drive_offline)
+        else -> failure.message ?: context.getString(R.string.drive_failed)
+    }
+}
+
+private const val HTTP_FORBIDDEN = 403

@@ -55,6 +55,9 @@ Snapshots are hidden inside `appDataFolder` and do not appear in the ordinary My
 
 ## Troubleshooting
 
+- **"Google rejected this copy of the app…"** in Settings (logcat: `UNREGISTERED_ON_API_CONSOLE` / "This android application is not registered to use OAuth2.0"): step 2 is missing or does not match. The Android OAuth client must have package `app.pennypulse` and the SHA-1 of the certificate that signed the *installed* APK. Check it with `keytool -list -v -keystore ~/.android/debug.keystore -storepass android` (debug) or `./gradlew :app:signingReport`. Seen on 2026-10-23 with the debug APK, SHA-1 `93:19:EE:95:1D:5B:D0:FE:A0:DA:34:BC:EA:B1:72:1B:D6:99:39:15`.
+- **Emulator only:** if logcat shows `Connectivity error` / `[7] Network error` while ping works, the emulator's DNS is broken. Restart it with `-dns-server 8.8.8.8`.
+
 - Authorization errors: check the **installed** signing certificate, exact package name, selected Cloud project, Drive API enablement and testing-user list. An unsigned release has no fingerprint; registering only debug will not authorize a differently signed release.
 - Consent needed during a daily job: open Settings and reconnect; workers cannot show a consent dialog.
 - Lost or wrong passphrase: there is no server recovery. Older snapshots may need a previous passphrase if you changed it.
