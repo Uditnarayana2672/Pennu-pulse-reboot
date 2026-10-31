@@ -45,11 +45,42 @@ class PeriodPlannerTest {
     }
 
     // C-10
-    @Test fun salaryDayAbove28IsRejectedButRecurringAllowsUpTo31() {
+    @Test fun salaryDay29And30AreRejectedButLastDayAndRecurringUpTo31AreAllowed() {
         assertFailsWith<IllegalArgumentException> { planner.firstPeriodStart(29, d("2026-08-11")) }
+        assertFailsWith<IllegalArgumentException> { planner.firstPeriodStart(30, d("2026-08-11")) }
         assertFailsWith<IllegalArgumentException> { planner.firstPeriodStart(0, d("2026-08-11")) }
+        assertTrue(PeriodPlanner.isValidSalaryDay(PeriodPlanner.LAST_DAY))
         assertTrue(31 in PeriodPlanner.RECURRING_DAY_RANGE)
         assertFalse(31 in PeriodPlanner.SALARY_DAY_RANGE)
+    }
+
+    @Test fun lastDaySalaryLandsOnEachMonthsFinalDay() {
+        val last = PeriodPlanner.LAST_DAY
+        assertEquals(d("2026-07-31"), planner.firstPeriodStart(last, d("2026-08-11")))
+        assertEquals(d("2026-08-31"), planner.firstPeriodStart(last, d("2026-08-31")))
+        assertEquals(d("2026-02-28"), planner.firstPeriodStart(last, d("2026-03-15")))
+        assertEquals(d("2028-02-29"), planner.firstPeriodStart(last, d("2028-03-01")))
+        val p = planner.firstPeriod("p", last, d("2026-08-11"))
+        assertEquals(d("2026-07-31"), p.startsOn)
+        assertEquals(d("2026-08-30"), p.endsOn)
+    }
+
+    @Test fun lastDayPeriodsChainThroughShortMonthsWithoutGapsOrOverlap() {
+        val last = PeriodPlanner.LAST_DAY
+        var p = planner.firstPeriod("p0", last, d("2026-01-10"))
+        assertEquals(d("2025-12-31"), p.startsOn)
+        val starts = mutableListOf(p.startsOn)
+        repeat(5) { i ->
+            p = planner.periodAfter(p, "p${i + 1}", last)
+            starts += p.startsOn
+        }
+        assertEquals(
+            listOf("2025-12-31", "2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31").map(::d),
+            starts,
+        )
+        val back = planner.periodBefore(PeriodSpan("mar", d("2026-03-31"), d("2026-04-29")), "feb", last)
+        assertEquals(d("2026-02-28"), back.startsOn)
+        assertEquals(d("2026-03-30"), back.endsOn)
     }
 
     @Test fun periodAfterAndBeforeAreContiguous() {

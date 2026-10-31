@@ -31,6 +31,7 @@ import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.onboarding.DataCounts
+import app.pennypulse.domain.period.PeriodPlanner
 import app.pennypulse.domain.reminder.ReminderPlanner
 import app.pennypulse.domain.theme.ThemeId
 import java.math.BigDecimal
@@ -162,7 +163,12 @@ fun SettingsScreen(
                             ).toPlainString(),
                         )
                     }
-                    SettingsRow(stringResource(R.string.salary), stringResource(R.string.salary_value, profile.monthStartDay)) { sheet = "salary" }
+                    val salaryValue = if (profile.monthStartDay == PeriodPlanner.LAST_DAY) {
+                        stringResource(R.string.salary_value_last_day)
+                    } else {
+                        stringResource(R.string.salary_value, profile.monthStartDay)
+                    }
+                    SettingsRow(stringResource(R.string.salary), salaryValue) { sheet = "salary" }
                     SettingsRow(stringResource(R.string.timezone), profile.timezone)
                     SettingsRow(stringResource(R.string.currency), profile.preferredCurrencyCode)
                 }
@@ -417,26 +423,12 @@ fun SalaryDateSheet(day: Int, onDismiss: () -> Unit, onSelect: (Int) -> Unit) {
             )
         }
         RowDivider(color = PennyTheme.colors.dividerSoft)
-        Column(
+        SalaryDayGrid(
+            day,
+            onSelect,
             Modifier.padding(horizontal = PennyTheme.spacing.s20)
                 .padding(top = PennyTheme.spacing.s14, bottom = PennyTheme.spacing.s26),
-            verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
-        ) {
-            for (week in (1..28).chunked(7)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
-                    for (value in week) {
-                        ChoiceCell(
-                            value.toString(),
-                            value == day,
-                            { onSelect(value) },
-                            Modifier.weight(1f),
-                            height = 40.dp,
-                            radius = PennyTheme.radii.r10,
-                            description = stringResource(R.string.salary_day_description, value),
-                        )
-                    }
-                }
-            }
-        }
+            cellHeight = 40.dp,
+        )
     }
 }

@@ -60,6 +60,7 @@ import app.pennypulse.domain.model.CategoryTemplate
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.onboarding.CustomNameError
+import app.pennypulse.domain.period.PeriodPlanner
 
 /** Every callback the onboarding screen raises. Defaults are no-ops so tests and previews pass only what they need. */
 class OnboardingActions(
@@ -230,7 +231,11 @@ private fun StepIncome(state: OnboardingUiState, onIncome: (String) -> Unit, onS
         FieldLabel(stringResource(R.string.onboarding_salary_label), bottomSpace = PennyTheme.spacing.s9)
         SalaryDayGrid(state.salaryDay, onSalaryDay)
         BasicText(
-            stringResource(R.string.onboarding_salary_note, state.salaryDay),
+            if (state.salaryDay == PeriodPlanner.LAST_DAY) {
+                stringResource(R.string.onboarding_salary_note_last_day)
+            } else {
+                stringResource(R.string.onboarding_salary_note, state.salaryDay)
+            },
             style = PennyTheme.type.s115.colored(PennyTheme.colors.mutedDim),
             modifier = Modifier.padding(top = PennyTheme.spacing.s10),
         )

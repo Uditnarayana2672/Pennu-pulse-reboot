@@ -20,6 +20,11 @@ TABLES = PHASE1 + PHASE2
 SEED = ['currency', 'colour_swatch', 'icon_pack', 'icon_asset', 'category_template', 'analysis_block']
 # Columns dropped on purpose, each with its reason recorded in docs/migrations/PORT_NOTES.md
 DROP_COLUMNS = {('icon_asset', 'keywords')}  # text[] -> child table icon_asset_keyword (F'3)
+# CHECK bodies replaced on purpose, each with its reason recorded in docs/migrations/PORT_NOTES.md
+CHECK_OVERRIDES = {
+    # 31 = "last day of every month" (Room v2, MIGRATION_1_2)
+    ('profile', 'profile_month_start_day_check'): '((month_start_day >= 1) AND (month_start_day <= 28)) OR (month_start_day = 31)',
+}
 
 
 def camel(s):
@@ -64,7 +69,7 @@ def parse_table(t):
         item = ' '.join(item.split())
         if item.startswith('CONSTRAINT'):
             cm = re.match(r'CONSTRAINT (\w+) CHECK \((.*)\)$', item)
-            checks.append((cm.group(1), cm.group(2)))
+            checks.append((cm.group(1), CHECK_OVERRIDES.get((t, cm.group(1)), cm.group(2))))
             continue
         cm = re.match(r'(\w+) (.+)$', item)
         name, rest = cm.group(1), cm.group(2)

@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import app.pennypulse.core.database.entity.ProfileEntity
 import app.pennypulse.core.ui.preview.PhoneFrame
 import app.pennypulse.domain.onboarding.DataCounts
+import app.pennypulse.domain.period.PeriodPlanner
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -50,11 +51,14 @@ class SettingsUiTest {
         rule.onRoot().captureRoboImage("src/test/screenshots/sheet-del.png")
     }
 
-    @Test fun salaryPickerContainsOnlyDaysOneThroughTwentyEight() {
-        screen("salary")
+    @Test fun salaryPickerOffersDaysOneThroughTwentyEightAndTheLastDay() {
+        var picked = 0
+        rule.setContent { PhoneFrame { SalaryDateSheet(1, onDismiss = {}, onSelect = { picked = it }) } }
         rule.onNodeWithContentDescription("Day 1 of the month").assertExists()
         rule.onNodeWithContentDescription("Day 28 of the month").assertExists()
         rule.onNodeWithContentDescription("Day 29 of the month").assertDoesNotExist()
+        rule.onNodeWithText("Last day of the month").performClick()
+        assertEquals(PeriodPlanner.LAST_DAY, picked)
     }
 
     @Test fun destructiveActionRequiresExactConfirmationAndDisablesWhileBusy() {

@@ -52,6 +52,7 @@ import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.core.ui.theme.semibold
+import app.pennypulse.domain.period.PeriodPlanner
 import java.util.Locale
 
 /** Section label above a field: 10.5px uppercase, .06em tracking, `mutedDim`. */
@@ -188,11 +189,19 @@ fun FlexibilityRow(value: Int, onSelect: (Int) -> Unit, modifier: Modifier = Mod
     }
 }
 
-/** The 28-cell salary-date grid (S-ON-2, S-SE-2): 7 columns, 38px cells, radius 10, 6px gaps. */
+/**
+ * The salary-date grid (S-ON-2, S-SE-2): 28 cells in 7 columns, radius 10, 6px gaps, then one full-width
+ * "Last day of the month" cell that selects [PeriodPlanner.LAST_DAY].
+ */
 @Composable
-fun SalaryDayGrid(selectedDay: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun SalaryDayGrid(
+    selectedDay: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    cellHeight: Dp = 38.dp,
+) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
-        for (week in (1..28).chunked(7)) {
+        for (week in PeriodPlanner.SALARY_DAY_RANGE.chunked(7)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
                 for (day in week) {
                     ChoiceCell(
@@ -200,13 +209,21 @@ fun SalaryDayGrid(selectedDay: Int, onSelect: (Int) -> Unit, modifier: Modifier 
                         selected = day == selectedDay,
                         onClick = { onSelect(day) },
                         modifier = Modifier.weight(1f),
-                        height = 38.dp,
+                        height = cellHeight,
                         radius = PennyTheme.radii.r10,
-                        description = "Day $day of the month",
+                        description = stringResource(R.string.ui_salary_day, day),
                     )
                 }
             }
         }
+        ChoiceCell(
+            stringResource(R.string.ui_salary_last_day),
+            selected = selectedDay == PeriodPlanner.LAST_DAY,
+            onClick = { onSelect(PeriodPlanner.LAST_DAY) },
+            modifier = Modifier.fillMaxWidth(),
+            height = cellHeight,
+            radius = PennyTheme.radii.r10,
+        )
     }
 }
 

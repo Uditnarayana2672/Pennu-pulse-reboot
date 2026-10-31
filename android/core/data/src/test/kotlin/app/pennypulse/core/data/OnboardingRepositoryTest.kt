@@ -193,7 +193,7 @@ class OnboardingRepositoryTest {
                 db.profileDao().insert(
                     ProfileEntity(
                         userId = LocalUser.ID,
-                        monthStartDay = 31,
+                        monthStartDay = 30,
                         createdAt = "2026-08-11T00:00:00Z",
                         updatedAt = "2026-08-11T00:00:00Z",
                     ),

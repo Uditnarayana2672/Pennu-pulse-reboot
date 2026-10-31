@@ -19,6 +19,7 @@
     <string name="onboarding_income_hint">Let us know your salary</string>
     <string name="onboarding_salary_label">Salary date</string>
     <string name="onboarding_salary_note">Each budget month starts on day %1$d.</string>
+    <string name="onboarding_salary_note_last_day">Each budget month starts on the last day of the month.</string>
     <string name="onboarding_categories_title">What do you spend on?</string>
     <string name="onboarding_categories_body">Pick at least one. You can add, rename, merge or archive later — sprawl is what kills a category set.</string>
     <string name="onboarding_categories_label">Categories to start with</string>

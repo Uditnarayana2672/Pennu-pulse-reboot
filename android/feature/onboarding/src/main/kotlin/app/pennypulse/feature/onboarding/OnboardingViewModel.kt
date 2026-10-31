@@ -11,6 +11,7 @@ import app.pennypulse.domain.onboarding.CustomNameError
 import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
 import app.pennypulse.domain.onboarding.OnboardingRules
+import app.pennypulse.domain.period.PeriodPlanner
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.repo.OnboardingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -132,7 +133,7 @@ class OnboardingViewModel @Inject constructor(
 
     fun setIncome(raw: String) = mutate { it.copy(incomeText = OnboardingRules.sanitizeIncomeInput(raw), error = null) }
 
-    fun setSalaryDay(day: Int) = mutate { it.copy(salaryDay = day.coerceIn(1, 28)) }
+    fun setSalaryDay(day: Int) = mutate { it.copy(salaryDay = if (PeriodPlanner.isValidSalaryDay(day)) day else day.coerceIn(1, 28)) }
 
     fun toggle(key: String) = mutate { s -> s.copy(selected = if (key in s.selected) s.selected - key else s.selected + key) }
 

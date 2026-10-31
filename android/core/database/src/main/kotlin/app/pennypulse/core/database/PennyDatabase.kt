@@ -87,15 +87,15 @@ abstract class PennyDatabase : RoomDatabase() {
     abstract fun phase2(): Phase2Daos
 
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         const val FILE_NAME = "penny_pulse.db"
         const val SEED_ASSET = "penny_seed.sql"
 
         /**
          * One entry per version bump, appended and NEVER edited once shipped (CLAUDE.md rule 8). Each needs a
-         * migration test and a committed schemas/<version>.json. Empty while VERSION == 1.
+         * migration test and a committed schemas/<version>.json.
          */
-        val MIGRATIONS: Array<Migration> = emptyArray()
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
 
         fun build(
             context: Context,

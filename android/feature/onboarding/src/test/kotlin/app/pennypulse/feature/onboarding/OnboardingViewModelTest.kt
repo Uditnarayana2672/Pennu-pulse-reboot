@@ -9,6 +9,7 @@ import app.pennypulse.domain.onboarding.CustomNameError
 import app.pennypulse.domain.onboarding.DataCounts
 import app.pennypulse.domain.onboarding.OnboardingPlan
 import app.pennypulse.domain.onboarding.OnboardingRules
+import app.pennypulse.domain.period.PeriodPlanner
 import app.pennypulse.domain.repo.OnboardingRepository
 import java.time.Clock
 import java.time.LocalDate
@@ -206,12 +207,14 @@ class OnboardingViewModelTest {
         assertTrue("emi_loans" in s.selected)
     }
 
-    @Test fun salaryDayIsClampedToOneThroughTwentyEight() = runTest(dispatcher) {
+    @Test fun salaryDayIsClampedToOneThroughTwentyEightUnlessItIsTheLastDay() = runTest(dispatcher) {
         val v = vm()
-        v.setSalaryDay(31)
+        v.setSalaryDay(30)
         assertEquals(28, v.state.value.salaryDay)
         v.setSalaryDay(0)
         assertEquals(1, v.state.value.salaryDay)
+        v.setSalaryDay(PeriodPlanner.LAST_DAY)
+        assertEquals(PeriodPlanner.LAST_DAY, v.state.value.salaryDay)
     }
 
     @Test fun previewAppearsOnlyOnStepThreeAndMatchesTheCompFigures() = runTest(dispatcher) {

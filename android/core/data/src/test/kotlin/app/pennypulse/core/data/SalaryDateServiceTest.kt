@@ -3,6 +3,7 @@ package app.pennypulse.core.data
 import app.pennypulse.core.data.settings.SalaryDateService
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.domain.period.PeriodOverlapException
+import app.pennypulse.domain.period.PeriodPlanner
 import app.pennypulse.domain.repo.IdGenerator
 import kotlin.test.*
 import org.junit.After
@@ -54,6 +55,19 @@ class SalaryDateServiceTest {
         assertEquals(next.startsOn, db.profileDao().get()!!.monthStartDayEffectiveFrom)
     }
 
+    @Test fun changingToLastDay_stretchesOpenPeriodToTheMonthsLastDay() = runUnit {
+        val open = db.budgetPeriodDao().all().single()
+        service.updateSalaryDate(PeriodPlanner.LAST_DAY)
+        val periods = db.budgetPeriodDao().all()
+        val stretched = periods.single { it.id == open.id }
+        assertEquals("2026-07-28", stretched.startsOn)
+        assertEquals("2026-08-30", stretched.endsOn)
+        val next = periods.single { it.id != open.id }
+        assertEquals("2026-08-31", next.startsOn)
+        assertEquals("2026-09-29", next.endsOn)
+        assertEquals(PeriodPlanner.LAST_DAY, db.profileDao().get()!!.monthStartDay)
+    }
+
     @Test fun salaryDayLaterThisMonth_doesNotShortenTheExistingOpenPeriod() = runUnit {
         val original = db.budgetPeriodDao().all().single()
         service.updateSalaryDate(15)
@@ -78,7 +92,7 @@ class SalaryDateServiceTest {
         val profile = db.profileDao().get()
         val periods = db.budgetPeriodDao().all()
         val limits = db.budgetLimitDao().forPeriod(periods.single().id)
-        for (day in listOf(-1, 0, 29, 31)) {
+        for (day in listOf(-1, 0, 29, 30, 32)) {
             assertFailsWith<IllegalArgumentException> { service.updateSalaryDate(day) }
             assertEquals(profile, db.profileDao().get())
             assertEquals(periods, db.budgetPeriodDao().all())

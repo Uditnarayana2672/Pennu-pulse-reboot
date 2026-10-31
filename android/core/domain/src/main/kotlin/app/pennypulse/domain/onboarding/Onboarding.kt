@@ -43,8 +43,8 @@ object OnboardingRules {
 
     private fun offerable(t: CategoryTemplate) = t.kind == CategoryKind.EXPENSE && !t.isHidden && t.key != OTHER_KEY
 
-    /** S-ON-2: monthly income above zero, salary date 1..28. */
-    fun step1Valid(draft: OnboardingDraft) = (draft.incomeMinor?.minor ?: 0L) > 0 && draft.salaryDay in PeriodPlanner.SALARY_DAY_RANGE
+    /** S-ON-2: monthly income above zero, salary date 1..28 or the last day of the month. */
+    fun step1Valid(draft: OnboardingDraft) = (draft.incomeMinor?.minor ?: 0L) > 0 && PeriodPlanner.isValidSalaryDay(draft.salaryDay)
 
     /** Keeps digits and at most one decimal point with two decimals: what a rupee amount field may hold. */
     fun sanitizeIncomeInput(raw: String): String {

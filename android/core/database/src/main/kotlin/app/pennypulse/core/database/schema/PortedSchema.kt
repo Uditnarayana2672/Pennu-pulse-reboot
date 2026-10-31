@@ -54,7 +54,7 @@ object PortedSchema {
     version INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (user_id),
     FOREIGN KEY (preferred_currency_code) REFERENCES currency(code),
-    CONSTRAINT profile_month_start_day_check CHECK (((month_start_day >= 1) AND (month_start_day <= 28))),
+    CONSTRAINT profile_month_start_day_check CHECK (((month_start_day >= 1) AND (month_start_day <= 28)) OR (month_start_day = 31)),
     CONSTRAINT profile_monthly_income_minor_check CHECK ((monthly_income_minor >= 0)),
     CONSTRAINT profile_role_check CHECK ((role IN ('user', 'admin'))),
     CONSTRAINT profile_theme_check CHECK ((theme IN ('system', 'light', 'dark'))),

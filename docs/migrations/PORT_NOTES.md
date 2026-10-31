@@ -16,6 +16,7 @@ by `SchemaFidelityTest`. The generator is `tools/gen_room.py`; the authority is 
 | 9 | 140 RLS policies | dropped | F'4 |
 | 10 | `boolean` | `INTEGER` 0/1 | SQLite 3.18 has no TRUE/FALSE keywords |
 | 11 | `uuid`, `timestamptz`, `date`, `time`, `jsonb`, `numeric`, `char(n)` | `TEXT` (+ `length = n` CHECK for `char(n)`) | F'3 |
+| 12 | `profile_month_start_day_check`: `month_start_day BETWEEN 1 AND 28` | `… <= 28) OR (month_start_day = 31)` (`CHECK_OVERRIDES` in `gen_room.py`; Room v2, `MIGRATION_1_2`) | 31 means "last day of every month" (C-10). The Supabase table still says 1–28 and needs the same change before any sync |
 
 ## Differences between the spec text and the deployed dump
 * Architecture ADR-08 / Part G call the Phase 2 table `notification_log` with `UNIQUE(local_date)`. The deployed table is

@@ -32,8 +32,9 @@ sealed interface PeriodResolution {
 data class SalaryChangePlan(val stretchedOpen: PeriodSpan, val next: PeriodSpan)
 
 /**
- * Period maths. Salary date is 1..28 (S-G-2, C-10) so every month has one. All dates are local
- * dates; "today" comes from the injected [clock] (CLAUDE.md rule 5).
+ * Period maths. Salary date is 1..28 or [LAST_DAY] (S-G-2, C-10) so every month has one; [LAST_DAY] lands on
+ * the 28th, 29th, 30th or 31st depending on the month. All dates are local dates; "today" comes from the
+ * injected [clock] (CLAUDE.md rule 5).
  */
 class PeriodPlanner(private val clock: Clock) {
     fun today(): LocalDate = LocalDate.now(clock)
@@ -44,9 +45,8 @@ class PeriodPlanner(private val clock: Clock) {
         today: LocalDate = today(),
     ): LocalDate {
         requireSalaryDay(salaryDay)
-        val thisMonth = YearMonth.from(today)
-        val ym = if (today.dayOfMonth >= salaryDay) thisMonth else thisMonth.minusMonths(1)
-        return ym.atDay(salaryDay)
+        val thisMonth = salaryDate(YearMonth.from(today), salaryDay)
+        return if (!today.isBefore(thisMonth)) thisMonth else salaryDate(YearMonth.from(today).minusMonths(1), salaryDay)
     }
 
     /** The day before the next occurrence of [salaryDay] strictly after [start]. */
@@ -90,16 +90,16 @@ class PeriodPlanner(private val clock: Clock) {
         salaryDay: Int,
     ): LocalDate {
         requireSalaryDay(salaryDay)
-        val candidate = YearMonth.from(date).atDay(salaryDay)
-        return if (candidate.isAfter(date)) candidate else YearMonth.from(date).plusMonths(1).atDay(salaryDay)
+        val candidate = salaryDate(YearMonth.from(date), salaryDay)
+        return if (candidate.isAfter(date)) candidate else salaryDate(YearMonth.from(date).plusMonths(1), salaryDay)
     }
 
     private fun previousOccurrenceOnOrBefore(
         date: LocalDate,
         salaryDay: Int,
     ): LocalDate {
-        val candidate = YearMonth.from(date).atDay(salaryDay)
-        return if (!candidate.isAfter(date)) candidate else YearMonth.from(date).minusMonths(1).atDay(salaryDay)
+        val candidate = salaryDate(YearMonth.from(date), salaryDay)
+        return if (!candidate.isAfter(date)) candidate else salaryDate(YearMonth.from(date).minusMonths(1), salaryDay)
     }
 
     fun periodFor(
@@ -183,10 +183,21 @@ class PeriodPlanner(private val clock: Clock) {
         }
     }
 
-    private fun requireSalaryDay(day: Int) = require(day in SALARY_DAY_RANGE) { "salary date must be 1..28, was $day" }
+    private fun requireSalaryDay(day: Int) = require(isValidSalaryDay(day)) { "salary date must be 1..28 or $LAST_DAY, was $day" }
 
     companion object {
         val SALARY_DAY_RANGE = 1..28
+
+        /** Stored salary day meaning "the last day of every month" (31 Jan, 28/29 Feb, 30 Apr, ...). */
+        const val LAST_DAY = 31
+
+        fun isValidSalaryDay(day: Int) = day in SALARY_DAY_RANGE || day == LAST_DAY
+
+        /** The salary date in [month]: [LAST_DAY] is clamped to the month's length. */
+        fun salaryDate(
+            month: YearMonth,
+            salaryDay: Int,
+        ): LocalDate = month.atDay(minOf(salaryDay, month.lengthOfMonth()))
 
         /** Phase 2 recurring items allow 1..31 plus "last day" (C-10): do not reuse SALARY_DAY_RANGE there. */
         val RECURRING_DAY_RANGE = 1..31

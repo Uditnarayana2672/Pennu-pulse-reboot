@@ -611,12 +611,14 @@ class AccountHabitAndPhaseTwoTests {
         runBlocking { d.habitLogDao().insert(base.copy(freezeUsed = true)) }
     }
 
-    @Test fun profileRejectsSalaryDateAbove28AndAnUnknownTheme() =
+    @Test fun profileRejectsSalaryDate29And30AndAnUnknownTheme() =
         runUnit {
             val p =
                 app.pennypulse.core.database.entity
                     .ProfileEntity(userId = UID, createdAt = NOW, updatedAt = NOW)
             assertFailsWith<SQLiteConstraintException> { d.profileDao().insert(p.copy(monthStartDay = 29)) }
+            assertFailsWith<SQLiteConstraintException> { d.profileDao().insert(p.copy(monthStartDay = 30)) }
+            assertFailsWith<SQLiteConstraintException> { d.profileDao().insert(p.copy(monthStartDay = 32)) }
             assertFailsWith<SQLiteConstraintException> { d.profileDao().insert(p.copy(theme = "sepia")) }
             d.profileDao().insert(p.copy(monthStartDay = 28, theme = "system"))
             assertEquals("system", d.profileDao().get()!!.theme)

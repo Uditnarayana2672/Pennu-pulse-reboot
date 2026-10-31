@@ -17,7 +17,7 @@ Requirement IDs are `S-<page>-<n>`. `prompt.md` accepts a milestone only when ev
 | ID | Rule |
 |---|---|
 | S-G-1 | Currency is INR only. All money is `Long` minor units (paise). `₹` formatting uses the `en-IN` locale (lakh/crore grouping) through one `MoneyFormatter` |
-| S-G-2 | A budget period runs salary-date to salary-date, not calendar month. Salary date is 1–28 |
+| S-G-2 | A budget period runs salary-date to salary-date, not calendar month. Salary date is 1–28 or "last day of the month" (stored as 31, clamped to 28/29/30/31) |
 | S-G-3 | Five buckets exist: `NEEDS`, `WANTS`, `FUTURE`, `DEBT`, `EXCLUDED`. Only the first four are user-selectable in Phase 1 |
 | S-G-4 | A transaction owns its bucket at write time. Changing a category's default affects future entries only, unless the user explicitly opts into "rewrite past" |
 | S-G-5 | Account balances are **derived** (opening anchor + signed transactions), never stored. They are always presented as the user's own estimate, never as fact |
@@ -37,7 +37,7 @@ Replaces the comp's email/password/Google/Facebook login, which does not apply w
 | ID | Requirement |
 |---|---|
 | S-ON-1 | **Welcome** (first launch only): "Start fresh" or "Restore from Google Drive". Google sign-in appears only on the restore path |
-| S-ON-2 | **Step 1 — income and salary date.** Monthly income > 0; salary date 1–28, presented as a 28-cell grid. Copy: "Your salary date becomes the start of every budget month — the 1st is a bank's idea of a month, not yours" |
+| S-ON-2 | **Step 1 — income and salary date.** Monthly income > 0; salary date 1–28 or the last day of the month, presented as a 28-cell grid plus a full-width "Last day of the month" cell. Copy: "Your salary date becomes the start of every budget month — the 1st is a bank's idea of a month, not yours" |
 | S-ON-3 | **Step 2 — categories to start with.** 12 expense templates as toggle tiles; counter "n of 12 chosen"; at least 1 required. The 4 income templates are always created and are not shown as choices |
 | S-ON-4 | **Step 3 — budget preview.** 50/30/20 across NEEDS/WANTS/FUTURE, or **40/30/20/10** when any DEBT category is selected. Within a bucket, the target is split by each template's `suggested_share_pct`, using largest-remainder rounding so the parts sum exactly (C-04). A bucket with no selected categories contributes its whole target to Unallocated and is not redistributed (C-05). Shows Allocated, Unallocated, and the note about the empty FUTURE bucket |
 | S-ON-5 | **Nothing is written until step 3's "Create my budget".** Backing out at any earlier point leaves no rows. One transaction creates profile, categories, first period and limits |
@@ -103,7 +103,7 @@ Rent and EMI seed at flexibility 1 deliberately, so safe-to-spend treats them as
 | ID | Requirement |
 |---|---|
 | S-SE-1 | **Profile**: name, monthly income baseline, salary date, timezone (display only), currency (INR, fixed) |
-| S-SE-2 | **Salary date change**: 1–28 picker. Copy: "Closed months are never re-dated; the current one stretches to meet the new date." Implemented as one transaction that stretches the open period without shortening its original date range and starts the next on the new date, asserting no overlap before commit (C-09) |
+| S-SE-2 | **Salary date change**: the same 1–28 + "Last day of the month" picker. Copy: "Closed months are never re-dated; the current one stretches to meet the new date." Implemented as one transaction that stretches the open period without shortening its original date range and starts the next on the new date, asserting no overlap before commit (C-09) |
 | S-SE-3 | **The one daily nudge**: reminder time, implementation-intention text, and **quiet hours** (`profile.quiet_hours_start_local` / `_end_local`, which the deployed schema already carries — D-17). Copy: "Exactly one notification a day, across the whole product. Later features share this slot rather than adding one" |
 | S-SE-4 | **Appearance**: `profile.theme` is `system \| light \| dark` — three values, defaulting to `system`. Light ships in 1.1; the setting is stored now and the token layer makes it a swap, not a rewrite |
 | S-SE-5 | Shortcuts to Categories and Accounts; **Replay onboarding** (with the S-ON-9 guard) |

@@ -17,7 +17,7 @@ class SalaryDateService @Inject constructor(private val db: PennyDatabase, priva
     private val periods = PeriodService(db, clock, ids)
 
     suspend fun updateSalaryDate(newDay: Int) = db.serializedTransaction {
-        require(newDay in 1..28) { "Salary date must be 1–28" }
+        require(PeriodPlanner.isValidSalaryDay(newDay)) { "Salary date must be 1–28 or the last day of the month" }
         val profile = requireNotNull(db.profileDao().get()) { "Create a budget first" }
         if (newDay == profile.monthStartDay) return@serializedTransaction
         val planner = PeriodPlanner(clock)
