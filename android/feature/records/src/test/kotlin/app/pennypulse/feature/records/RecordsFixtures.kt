@@ -42,7 +42,8 @@ object RecordsFixtures {
             id = "t$i", direction = if (income) "in" else "out", transferRole = null, amount = Money.rupees(rupees), occurredOn = day, occurredAt = stamp,
             createdOn = day, createdAt = stamp, source = "manual", isExcluded = false, categoryId = key, categoryName = template.name,
             categoryIcon = template.icon,
-            bucket = template.bucket?.name, why = details[i]?.second, merchant = details[i]?.first, note = null, accountId = null, accountName = null,
+            bucket = template.bucket?.name, note = details[i]?.first, accountId = if (i % 3 == 0) "hdfc" else null,
+            accountName = if (i % 3 == 0) "HDFC" else null,
             peerAccountName = null, version = 1,
         )
     }
@@ -56,7 +57,7 @@ object RecordsFixtures {
                 500,
             ),
             today, Instant.parse("2026-08-11T12:40:00Z"), today, Instant.parse("2026-08-11T12:40:00Z"), "transfer", true,
-            null, null, null, null, null, null, null, "hdfc", "HDFC", "Cash", 1,
+            null, null, null, null, null, "hdfc", "HDFC", "Cash", 1,
         ),
         RecordTxn(
             "tr2", "transfer", "to",
@@ -64,7 +65,7 @@ object RecordsFixtures {
                 500,
             ),
             today, Instant.parse("2026-08-11T12:40:00Z"), today, Instant.parse("2026-08-11T12:40:00Z"), "transfer", true,
-            null, null, null, null, null, null, null, "cash", "Cash", "HDFC", 1,
+            null, null, null, null, null, "cash", "Cash", "HDFC", 1,
         ),
     )
 }

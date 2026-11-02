@@ -9,8 +9,6 @@ import app.pennypulse.core.ui.preview.PhoneFrame
 import app.pennypulse.core.ui.preview.PreviewTheme
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.AddRules
-import app.pennypulse.domain.budget.Why
-import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.theme.ThemeId
@@ -62,9 +60,7 @@ class AddScreenshotTest {
         mode = mode, expression = expression, amount = Money(expression.toLongOrNull()?.times(100) ?: 0).takeIf { it.minor > 0 },
         grid = AddRules.entryGrid((if (mode == AddMode.INCOME) DevData.incomeCategories else DevData.expenseCategories)),
         picker = AddRules.picker(if (mode == AddMode.INCOME) DevData.incomeCategories else DevData.expenseCategories),
-        category = category, accounts = accounts, account = hdfc, from = hdfc, to = cash, date = today, today = today, timeLabel = "6:10 pm",
-        effectiveBucket = category?.bucket,
-        showWhy = category?.bucket == Bucket.WANTS,
+        category = category, accounts = accounts, account = hdfc, from = hdfc, to = cash, date = today, today = today, open = true,
     ).let {
         it.copy(save = AddRules.saveState(mode, it.amount, category != null, hdfc.account.id, cash.account.id))
     }
@@ -82,10 +78,16 @@ class AddScreenshotTest {
 
     @Test fun addTransfer() = shoot("add-transfer", base(AddMode.TRANSFER, "5000"))
 
-    @Test fun addDetails() = shoot(
-        "add-details",
-        base(expression = "260", category = cat("food")).copy(detailsOpen = true, merchant = "Chai Point", why = Why.IMPULSE),
-    )
+    /** P7: Edit is the same logger, prefilled, with a title in place of the tabs (target `logger-edit`). */
+    private val edit get() = base(expression = "6000", category = cat("emi_loans")).copy(editing = true, date = today.minusDays(2), note = "Rent share")
+
+    @Test fun loggerEdit() = shoot("logger-edit", edit)
+
+    @Test fun loggerEditDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("logger-edit-daylight", edit) }
+
+    @Test fun loggerEditParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("logger-edit-parchment", edit) }
+
+    @Test fun loggerEditRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("logger-edit-royal", edit) }
 
     @Test fun sheetCategories() = shoot("sheet-catpick", base().copy(sheet = AddSheet.Categories))
 

@@ -222,8 +222,9 @@ fun PennyStatHeader(
 }
 
 /**
- * The comp's `.seg`: a `bg`-coloured, radius-11 track with 3dp padding holding 2dp-spaced options; the selected one is raised
- * (`surfaceRaised`, radius 9) and the others are `mutedDim`. Each option's touch target is 48dp tall and overflows the track.
+ * The comp's `.seg`: a [track]-coloured (`bg`; `surface` in the logger's top bar), radius-11 track with 3dp padding holding 2dp-spaced
+ * options; the selected one is raised (`surfaceRaised`, radius 9) and the others are `mutedDim`. Each option's touch target is 48dp
+ * tall and overflows the track.
  */
 @Composable
 fun Segmented(
@@ -231,10 +232,11 @@ fun Segmented(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    track: Color = PennyTheme.colors.bg,
 ) {
     val c = PennyTheme.colors
     Row(
-        modifier.background(c.bg, androidx.compose.foundation.shape.RoundedCornerShape(PennyTheme.radii.r11)).padding(PennyTheme.spacing.s3),
+        modifier.background(track, androidx.compose.foundation.shape.RoundedCornerShape(PennyTheme.radii.r11)).padding(PennyTheme.spacing.s3),
         horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s2),
     ) {
         options.forEachIndexed { i, text ->

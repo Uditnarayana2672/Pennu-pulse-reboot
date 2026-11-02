@@ -93,6 +93,10 @@ data class PennyColors(
     /** Heat ramp h1..h5, lightest intensity first. */
     val heat: List<Color> = PennyPalettes.midnight.heat,
     val shadow: Color = Color(0x73000000),
+    /** The P7 sheets' and dialogs' backdrop (`.ov-bg`: rgba(0,0,0,.55)), the same in every theme. */
+    val scrim: Color = Color(0x8C000000),
+    /** Text on a filled `bad` button (`.btn-danger`: #fff), the same in every theme. */
+    val onBad: Color = Color.White,
 )
 
 /** The comp's four theme blocks, ported 1:1 from `:root[data-theme=…]` in design/reference/Penny_Pulse.html. */
@@ -261,6 +265,8 @@ data class PennyRadii(
     val r13: Dp = 13.dp,
     val r14: Dp = 14.dp,
     val r16: Dp = 16.dp,
+    val r18: Dp = 18.dp,
+    val r20: Dp = 20.dp,
     val r22: Dp = 22.dp,
     val r40: Dp = 40.dp,
     val pill: Dp = 99.dp,
@@ -300,7 +306,7 @@ val HairlineWidth: Dp = Dp.Hairline
 /** The 1px accent outline of the Analysis pane picker. */
 val AccentBorderWidth: Dp = 1.dp
 
-/** The 1.5px selected-state border of the theme picker cards. */
+/** The 1.5px selected-state border of the theme picker cards, and of a required field left empty (P7). */
 val SelectedBorderWidth: Dp = 1.5.dp
 
 private val InstrumentSans =
@@ -364,6 +370,7 @@ class PennyTypography internal constructor(private val c: PennyColors) {
     val s22 = s(22f)
     val s24 = s(24f)
     val s26 = s(26f)
+    val s34 = s(34f, -0.02f)
     val s36 = s(36f, -0.02f)
     val s38 = s(38f, -0.02f)
     val s42 = s(42f, -0.03f)

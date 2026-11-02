@@ -8,11 +8,9 @@ import app.pennypulse.core.data.accounts.AccountWithBalance
 import app.pennypulse.core.data.budget.SaveSummary
 import app.pennypulse.core.data.budget.TransactionDraft
 import app.pennypulse.core.data.budget.TransactionRepository
+import app.pennypulse.core.data.budget.TxnEdit
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.AddRules
-import app.pennypulse.domain.budget.Instrument
-import app.pennypulse.domain.budget.Why
-import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.model.CategoryWithStats
@@ -26,8 +24,6 @@ import app.pennypulse.domain.repo.CategoryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -42,6 +38,10 @@ import kotlinx.coroutines.launch
 enum class AddSheet { Categories, AccountPaid, AccountFrom, AccountTo }
 
 data class AddUiState(
+    /** The logger is a sheet over the current screen (P7 §0.2.2); closed, it draws nothing. */
+    val open: Boolean = false,
+    /** Edit mode: the type is fixed (no tabs), and saving rewrites [AddMode] row(s) of this transaction. */
+    val editing: Boolean = false,
     val mode: AddMode = AddMode.EXPENSE,
     val expression: String = "",
     val amount: Money? = null,
@@ -49,7 +49,7 @@ data class AddUiState(
     val grid: List<Category> = emptyList(),
     val picker: List<Category> = emptyList(),
     val category: Category? = null,
-    /** The selected category is not one of the grid tiles, so "Others" is highlighted. */
+    /** The selected category is not one of the grid tiles, so "Others" is highlighted and shows it. */
     val categoryInOthers: Boolean = false,
     val accounts: List<AccountWithBalance> = emptyList(),
     val account: AccountWithBalance? = null,
@@ -57,15 +57,7 @@ data class AddUiState(
     val to: AccountWithBalance? = null,
     val date: LocalDate = LocalDate.EPOCH,
     val today: LocalDate = LocalDate.EPOCH,
-    val timeLabel: String = "",
-    val detailsOpen: Boolean = false,
-    val merchant: String = "",
     val note: String = "",
-    val effectiveBucket: Bucket? = null,
-    val bucketOverridden: Boolean = false,
-    val showWhy: Boolean = false,
-    val why: Why? = null,
-    val instrument: Instrument? = null,
     val sheet: AddSheet? = null,
     val save: AddRules.SaveState = AddRules.SaveState.Blocked(AddRules.BlockReason.PickCategory),
     val busy: Boolean = false,
@@ -74,12 +66,15 @@ data class AddUiState(
 
 sealed interface AddEffect {
     data class Saved(val summary: SaveSummary) : AddEffect
+
+    data object Updated : AddEffect
 }
 
 /**
- * The + page. Every field lives in the [SavedStateHandle], so a process death mid-entry restores the page as it was (C-29, S-AD-15).
- * The draft id is minted once and reused until a save succeeds: a double tap, a retry after a lost response, or a restored
- * page can therefore never create two rows (C-30).
+ * The logger, for adding and for editing (P7 §0.2). It is owned by the activity and drawn as a sheet over whatever screen is
+ * showing. Every field lives in the [SavedStateHandle], so a process death mid-entry, or mid-edit, restores it as it was (C-29,
+ * S-AD-15). The draft id is minted once per opening and reused until a save succeeds: a double tap, a retry after a lost response,
+ * or a restored page can therefore never create two rows (C-30).
  */
 @HiltViewModel
 class AddViewModel @Inject constructor(
@@ -89,6 +84,8 @@ class AddViewModel @Inject constructor(
     private val clock: Clock,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
+    private val open = MutableStateFlow(saved["open"] ?: false)
+    private val editId = MutableStateFlow<String?>(saved["editId"])
     private val mode = MutableStateFlow(AddMode.valueOf(saved["mode"] ?: AddMode.EXPENSE.name))
     private val expression = MutableStateFlow<String>(saved["expr"] ?: "")
     private val categoryId = MutableStateFlow<String?>(saved["cat"])
@@ -96,54 +93,26 @@ class AddViewModel @Inject constructor(
     private val fromId = MutableStateFlow<String?>(saved["from"])
     private val toId = MutableStateFlow<String?>(saved["to"])
     private val date = MutableStateFlow<String?>(saved["date"])
-    private val detailsOpen = MutableStateFlow(saved["details"] ?: false)
-    private val merchant = MutableStateFlow<String>(saved["merchant"] ?: "")
     private val note = MutableStateFlow<String>(saved["note"] ?: "")
-    private val bucket = MutableStateFlow<String?>(saved["bucket"])
-    private val why = MutableStateFlow<String?>(saved["why"])
-    private val instrument = MutableStateFlow<String?>(saved["instr"])
     private val sheet = MutableStateFlow<String?>(saved["sheet"])
     private val capHit = MutableStateFlow(false)
-
-    init {
-        // "Log yesterday" from Home (S-HO-12): a fresh page opens dated yesterday, with the details open so the date is visible.
-        if (saved.get<Boolean>("catchUp") == true && saved.get<Boolean>("catchUpApplied") != true) {
-            saved["catchUpApplied"] = true
-            if (date.value == null && expression.value.isEmpty()) {
-                date.value = LocalDate.now(clock).minusDays(1).toString()
-                detailsOpen.value = true
-                saved["date"] = date.value
-                saved["details"] = true
-            }
-        }
-    }
     private val busy = MutableStateFlow(false)
     private val error = MutableStateFlow<String?>(null)
     private val effects = Channel<AddEffect>(Channel.BUFFERED)
     val effectFlow = effects.receiveAsFlow()
 
     private var draftIdValue: String = (saved.get<String>("draft") ?: UUID.randomUUID().toString()).also { saved["draft"] = it }
-    private val openedAtMs: Long = saved.get<Long>("opened") ?: clock.millis().also { saved["opened"] = it }
+    private var openedAtMs: Long = saved.get<Long>("opened") ?: clock.millis().also { saved["opened"] = it }
     private var edited: Boolean = saved["edited"] ?: false
 
     private data class Fields(val mode: AddMode, val expr: String, val cat: String?, val acct: String?, val from: String?, val to: String?, val date: String?)
 
-    private data class Extras(
-        val details: Boolean,
-        val merchant: String,
-        val note: String,
-        val bucket: String?,
-        val why: String?,
-        val instr: String?,
-        val sheet: String?,
-    )
+    private data class Extras(val open: Boolean, val editId: String?, val note: String, val sheet: String?)
 
     private val fields = combine(mode, expression, categoryId, accountId, combine(fromId, toId, date) { f, t, d -> Triple(f, t, d) }) { m, e, c, a, ftd ->
         Fields(m, e, c, a, ftd.first, ftd.second, ftd.third)
     }
-    private val extras = combine(detailsOpen, merchant, note, combine(bucket, why, instrument) { b, w, i -> Triple(b, w, i) }, sheet) { d, m, n, bwi, s ->
-        Extras(d, m, n, bwi.first, bwi.second, bwi.third, s)
-    }
+    private val extras = combine(open, editId, note, sheet) { o, id, n, s -> Extras(o, id, n, s) }
     private val data = combine(
         categories.observe(CategoryKind.EXPENSE),
         categories.observe(CategoryKind.INCOME),
@@ -166,38 +135,65 @@ class AddViewModel @Inject constructor(
         val items = if (f.mode == AddMode.INCOME) incomes else expenses
         val grid = AddRules.entryGrid(items)
         val picker = AddRules.picker(items)
-        val category = if (f.mode == AddMode.TRANSFER) null else f.cat?.let { id -> picker.firstOrNull { it.id == id } }
+        // An edit may keep an archived category or account, so look ids up among every row, not only the pickable ones.
+        val category = if (f.mode == AddMode.TRANSFER) null else f.cat?.let { id -> items.firstOrNull { it.category.id == id }?.category }
         val amount = (ExpressionEvaluator.evaluate(f.expr) as? ExpressionResult.Ok)?.amount
-        val today = java.time.LocalDate.now(clock)
+        val today = LocalDate.now(clock)
         val date = f.date?.let(LocalDate::parse) ?: today
-        val byId = accounts.associateBy { it.account.id }
-        val from = byId[f.from] ?: accounts.getOrNull(0)
-        val to = byId[f.to]?.takeIf { it.account.id != from?.account?.id } ?: accounts.firstOrNull { it.account.id != from?.account?.id }
-        val override = x.bucket?.let(Bucket::parse)
-        val effective = AddRules.effectiveBucket(f.mode, category?.bucket, override)
+        val byId = allAccounts.associateBy { it.account.id }
+        // P7: no account is preselected, on any tab; the user picks.
+        val from = byId[f.from]
+        val to = byId[f.to]
         return AddUiState(
-            mode = f.mode, expression = f.expr, amount = amount, capHit = flags.first, grid = grid, picker = picker, category = category,
-            categoryInOthers = category != null && grid.none { it.id == category.id }, accounts = accounts, account = byId[f.acct],
-            from = from, to = to, date = date, today = today, timeLabel = timeLabel(), detailsOpen = x.details, merchant = x.merchant,
-            note = x.note, effectiveBucket = effective, bucketOverridden = override != null && override != category?.bucket,
-            showWhy = AddRules.showWhy(effective), why = x.why?.let { w -> Why.entries.firstOrNull { it.stored == w } },
-            instrument = x.instr?.let { i -> Instrument.entries.firstOrNull { it.stored == i } },
+            open = x.open, editing = x.editId != null, mode = f.mode, expression = f.expr, amount = amount, capHit = flags.first, grid = grid,
+            picker = picker, category = category, categoryInOthers = category != null && grid.none { it.id == category.id }, accounts = accounts,
+            account = byId[f.acct], from = from, to = to, date = date, today = today, note = x.note,
             sheet = x.sheet?.let(AddSheet::valueOf),
             save = AddRules.saveState(f.mode, amount, category != null, from?.account?.id, to?.account?.id),
             busy = flags.second, error = flags.third,
         )
     }
 
-    private fun timeLabel(): String =
-        java.time.LocalTime.now(clock).format(DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)).lowercase(Locale.ENGLISH)
+    /** The ⊕ button, "Log an expense", a reminder tap. [catchUp] is Home's "Log yesterday" (S-HO-12); [categoryId] the onboarding hand-off (S-ON-6). */
+    fun openAdd(catchUp: Boolean = false, categoryId: String? = null) {
+        reset()
+        if (catchUp) date.value = LocalDate.now(clock).minusDays(1).toString()
+        this.categoryId.value = categoryId
+        open.value = true
+        persist()
+    }
+
+    /** Edit on the transaction sheet: the same logger, prefilled (P7 §0.2.1). Does nothing if the row has gone. */
+    fun openEdit(id: String) {
+        viewModelScope.launch {
+            val p = transactions.prefill(id) ?: return@launch
+            reset()
+            editId.value = p.id
+            mode.value = p.mode
+            expression.value = Keypad.minorToPlain(p.amount.minor)
+            categoryId.value = p.categoryId
+            accountId.value = p.accountId
+            fromId.value = p.fromAccountId
+            toId.value = p.toAccountId
+            date.value = p.date.toString().takeUnless { p.date == LocalDate.now(clock) }
+            note.value = p.note.orEmpty()
+            open.value = true
+            persist()
+        }
+    }
+
+    fun close() {
+        open.value = false
+        sheet.value = null
+        error.value = null
+        persist()
+    }
 
     fun setMode(m: AddMode) {
-        if (m == mode.value) return
-        // The comp resets the category, bucket and why on a tab change; the amount and accounts stay.
+        if (m == mode.value || editId.value != null) return
+        // The comp resets the category on a tab change; the amount and accounts stay.
         mode.value = m
         categoryId.value = null
-        bucket.value = null
-        why.value = null
         persist()
     }
 
@@ -217,8 +213,6 @@ class AddViewModel @Inject constructor(
     fun pickCategory(id: String) {
         if (categoryId.value != null && categoryId.value != id) markEdited()
         categoryId.value = id
-        bucket.value = null
-        why.value = null
         sheet.value = null
         persist()
     }
@@ -227,13 +221,13 @@ class AddViewModel @Inject constructor(
         when (side) {
             AddSheet.AccountPaid -> accountId.value = id
             AddSheet.AccountFrom -> {
-                fromId.value = id
                 // Picking the account that is on the other side swaps them rather than leaving two equal (comp pickAcct).
-                if (id != null && id == (state.value.to?.account?.id)) toId.value = state.value.from?.account?.id
+                if (id != null && id == toId.value) toId.value = fromId.value
+                fromId.value = id
             }
             AddSheet.AccountTo -> {
+                if (id != null && id == fromId.value) fromId.value = toId.value
                 toId.value = id
-                if (id != null && id == (state.value.from?.account?.id)) fromId.value = state.value.to?.account?.id
             }
             AddSheet.Categories -> Unit
         }
@@ -242,9 +236,9 @@ class AddViewModel @Inject constructor(
     }
 
     fun swapAccounts() {
-        val s = state.value
-        fromId.value = s.to?.account?.id
-        toId.value = s.from?.account?.id
+        val f = fromId.value
+        fromId.value = toId.value
+        toId.value = f
         persist()
     }
 
@@ -253,42 +247,13 @@ class AddViewModel @Inject constructor(
         persist()
     }
 
-    fun toggleDetails() {
-        detailsOpen.value = !detailsOpen.value
-        persist()
-    }
-
     fun setDate(d: LocalDate) {
         date.value = d.toString().takeUnless { d == LocalDate.now(clock) }
         persist()
     }
 
-    fun setMerchant(v: String) {
-        merchant.value = v.take(MAX_TEXT)
-        persist()
-    }
-
     fun setNote(v: String) {
         note.value = v.take(MAX_TEXT)
-        persist()
-    }
-
-    /** Tapping the chip of the category's own bucket clears the override. */
-    fun setBucket(b: Bucket) {
-        val default = state.value.category?.bucket
-        bucket.value = b.name.takeUnless { b == default }
-        if (b != Bucket.WANTS) why.value = null
-        markEdited()
-        persist()
-    }
-
-    fun setWhy(w: Why) {
-        why.value = w.stored.takeUnless { why.value == w.stored }
-        persist()
-    }
-
-    fun setInstrument(i: Instrument) {
-        instrument.value = i.stored.takeUnless { instrument.value == i.stored }
         persist()
     }
 
@@ -315,17 +280,26 @@ class AddViewModel @Inject constructor(
         error.value = null
         viewModelScope.launch {
             try {
-                val draft = TransactionDraft(
-                    id = draftIdValue, mode = s.mode, amount = amount, categoryId = s.category?.id, accountId = s.account?.account?.id,
-                    fromAccountId = s.from?.account?.id, toAccountId = s.to?.account?.id, date = s.date.takeUnless { it == s.today },
-                    merchant = s.merchant.takeIf { s.mode != AddMode.TRANSFER }, note = s.note,
-                    bucketOverride = s.effectiveBucket.takeIf { s.bucketOverridden }, why = s.why.takeIf { s.showWhy },
-                    instrument = s.instrument.takeIf { s.mode != AddMode.TRANSFER },
-                    entryDurationMs = (clock.millis() - openedAtMs).coerceIn(0, Int.MAX_VALUE.toLong()).toInt(), editedBeforeSave = edited,
-                )
-                val summary = transactions.save(draft)
-                reset()
-                effects.send(AddEffect.Saved(summary))
+                val editing = editId.value
+                if (editing != null) {
+                    transactions.edit(
+                        editing,
+                        TxnEdit(amount, s.category?.id, s.date, s.note, s.account?.account?.id, s.from?.account?.id, s.to?.account?.id),
+                    )
+                    close()
+                    effects.send(AddEffect.Updated)
+                } else {
+                    val draft = TransactionDraft(
+                        id = draftIdValue, mode = s.mode, amount = amount, categoryId = s.category?.id, accountId = s.account?.account?.id,
+                        fromAccountId = s.from?.account?.id, toAccountId = s.to?.account?.id, date = s.date.takeUnless { it == s.today },
+                        note = s.note, entryDurationMs = (clock.millis() - openedAtMs).coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
+                        editedBeforeSave = edited,
+                    )
+                    val summary = transactions.save(draft)
+                    close()
+                    reset()
+                    effects.send(AddEffect.Saved(summary))
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
@@ -337,22 +311,21 @@ class AddViewModel @Inject constructor(
     }
 
     private fun reset() {
+        editId.value = null
         expression.value = ""
         categoryId.value = null
         accountId.value = null
         fromId.value = null
         toId.value = null
         date.value = null
-        detailsOpen.value = false
-        merchant.value = ""
         note.value = ""
-        bucket.value = null
-        why.value = null
-        instrument.value = null
         sheet.value = null
         mode.value = AddMode.EXPENSE
+        capHit.value = false
+        error.value = null
         draftIdValue = UUID.randomUUID().toString()
-        saved["opened"] = clock.millis()
+        openedAtMs = clock.millis()
+        saved["opened"] = openedAtMs
         edited = false
         persist()
     }
@@ -362,6 +335,8 @@ class AddViewModel @Inject constructor(
     }
 
     private fun persist() {
+        saved["open"] = open.value
+        saved["editId"] = editId.value
         saved["mode"] = mode.value.name
         saved["expr"] = expression.value
         saved["cat"] = categoryId.value
@@ -369,12 +344,7 @@ class AddViewModel @Inject constructor(
         saved["from"] = fromId.value
         saved["to"] = toId.value
         saved["date"] = date.value
-        saved["details"] = detailsOpen.value
-        saved["merchant"] = merchant.value
         saved["note"] = note.value
-        saved["bucket"] = bucket.value
-        saved["why"] = why.value
-        saved["instr"] = instrument.value
         saved["sheet"] = sheet.value
         saved["draft"] = draftIdValue
         saved["edited"] = edited

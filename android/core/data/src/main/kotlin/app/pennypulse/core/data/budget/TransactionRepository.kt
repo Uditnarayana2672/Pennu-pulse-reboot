@@ -1,5 +1,6 @@
 package app.pennypulse.core.data.budget
 
+import androidx.room.withTransaction
 import app.pennypulse.core.data.toDbTime
 import app.pennypulse.core.database.LocalUser
 import app.pennypulse.core.database.PennyDatabase
@@ -7,10 +8,6 @@ import app.pennypulse.core.database.entity.HabitLogEntity
 import app.pennypulse.core.database.entity.TxnEntity
 import app.pennypulse.core.database.serializedTransaction
 import app.pennypulse.domain.budget.AddMode
-import app.pennypulse.domain.budget.AddRules
-import app.pennypulse.domain.budget.Instrument
-import app.pennypulse.domain.budget.Why
-import app.pennypulse.domain.category.NameNormalizer
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.period.TransactionDates
@@ -36,11 +33,7 @@ data class TransactionDraft(
     val toAccountId: String? = null,
     /** Null means today. */
     val date: LocalDate? = null,
-    val merchant: String? = null,
     val note: String? = null,
-    val bucketOverride: Bucket? = null,
-    val why: Why? = null,
-    val instrument: Instrument? = null,
     val entryDurationMs: Int? = null,
     val editedBeforeSave: Boolean = false,
 )
@@ -59,18 +52,31 @@ data class SaveSummary(
 )
 
 /**
- * What the transaction sheet's edit mode can change (S-RE-8, decision D-4). For a transfer only [amount], [date] and [note] apply,
- * and they apply to both legs (C-25). [bucket] and [why] are the FINAL values: the sheet resets them when the category changes.
+ * What an edit in the logger can change (S-RE-8, P7). For a transfer [categoryId] and [accountId] do not apply; [amount], [date],
+ * [note] apply to both legs (C-25) and [fromAccountId] / [toAccountId] re-point them. The bucket is not chosen: it follows the
+ * category (see [TransactionRepository.edit]). Merchant, why and instrument are no longer captured and an edit leaves them alone.
  */
 data class TxnEdit(
     val amount: Money,
     val categoryId: String?,
     val date: LocalDate,
     val note: String?,
-    val merchant: String?,
-    val bucket: Bucket?,
-    val why: Why?,
     val accountId: String?,
+    val fromAccountId: String? = null,
+    val toAccountId: String? = null,
+)
+
+/** A stored transaction as the logger opens it in edit mode (P7 §0.2.1). For a transfer, [from] and [to] are the two legs' accounts. */
+data class TxnPrefill(
+    val id: String,
+    val mode: AddMode,
+    val amount: Money,
+    val categoryId: String?,
+    val accountId: String?,
+    val fromAccountId: String?,
+    val toAccountId: String?,
+    val date: LocalDate,
+    val note: String?,
 )
 
 class TransactionRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock, private val ids: IdGenerator) {
@@ -100,14 +106,12 @@ class TransactionRepository @Inject constructor(private val db: PennyDatabase, p
         } else {
             dates.occurredOnLocal.atTime(LocalTime.NOON).atZone(zone).toInstant().toDbTime()
         }
-        val merchant = draft.merchant?.trim()?.ifEmpty { null }
+        // P7: merchant, why and instrument are no longer captured, so a new row leaves them null.
         val base = TxnEntity(
             id = draft.id, userId = LocalUser.ID, budgetPeriodId = period.id, amountMinor = draft.amount.minor, direction = "out",
             occurredAt = occurredAt, occurredOnLocal = dates.occurredOnLocal.toString(), createdAt = stamp,
-            createdOnLocal = dates.createdOnLocal.toString(), updatedAt = stamp, merchant = merchant,
-            merchantNormalized = merchant?.let(NameNormalizer::normalize), note = draft.note?.trim()?.ifEmpty { null },
-            instrument = draft.instrument?.stored, entryMethod = "keypad", entryDurationMs = draft.entryDurationMs?.coerceAtLeast(0),
-            editedBeforeSave = draft.editedBeforeSave,
+            createdOnLocal = dates.createdOnLocal.toString(), updatedAt = stamp, note = draft.note?.trim()?.ifEmpty { null },
+            entryMethod = "keypad", entryDurationMs = draft.entryDurationMs?.coerceAtLeast(0), editedBeforeSave = draft.editedBeforeSave,
         )
         val rows = when (draft.mode) {
             AddMode.TRANSFER -> transferRows(draft, base)
@@ -147,6 +151,8 @@ class TransactionRepository @Inject constructor(private val db: PennyDatabase, p
     /**
      * S-RE-8, C-07, C-25. One transaction. A changed date recomputes the authoritative period (materialising it if needed), so spend
      * in the old and the new period re-derives by itself; balances are derived, so nothing needs repairing (S-RE-11).
+     * Bucket (P7 §0.2.7): the same category keeps the row's stored bucket; a new category brings its default. `why` survives only
+     * while the bucket stays WANTS. Merchant and instrument are never touched.
      */
     suspend fun edit(id: String, edit: TxnEdit): Unit = db.serializedTransaction {
         val row = checkNotNull(db.txnDao().get(id)?.takeIf { it.deletedAt == null }) { "Transaction not found" }
@@ -170,57 +176,62 @@ class TransactionRepository @Inject constructor(private val db: PennyDatabase, p
             budgetPeriodId = period?.id ?: budgetPeriodId,
         )
         if (row.direction == "transfer") {
-            listOfNotNull(row, row.transferPeerTxnId?.let { db.txnDao().get(it) }).forEach { db.txnDao().update(it.moved()) }
+            val legs = listOfNotNull(row, row.transferPeerTxnId?.let { db.txnDao().get(it) })
+            val fromLeg = legs.first { it.transferRole == "from" }
+            val toLeg = legs.firstOrNull { it.transferRole == "to" }
+            val from = keptOrLive(edit.fromAccountId ?: fromLeg.accountId, fromLeg.accountId)
+            val to = keptOrLive(edit.toAccountId ?: toLeg?.accountId, toLeg?.accountId)
+            require(from != to) { "Pick two different accounts" }
+            db.txnDao().update(fromLeg.moved().copy(accountId = from))
+            toLeg?.let { db.txnDao().update(it.moved().copy(accountId = to)) }
             return@serializedTransaction
         }
         val categoryId = requireNotNull(edit.categoryId) { "Pick a category" }
         val category = checkNotNull(db.categoryDao().get(categoryId)?.takeIf { it.deletedAt == null }) { "That category no longer exists" }
         // Keeping a row's own (possibly archived) category is always allowed; moving to a new one needs an active category.
         require(categoryId == row.categoryId || !category.isArchived) { "That category is archived" }
-        val account = edit.accountId?.let { id -> if (id == row.accountId) db.accountDao().get(id) else liveAccount(id) }
-        val merchant = edit.merchant?.trim()?.ifEmpty { null }
-        val base = row.moved().copy(
-            categoryId = categoryId,
-            accountId = account?.id,
-            merchant = merchant,
-            merchantNormalized = merchant?.let(NameNormalizer::normalize),
-        )
+        val base = row.moved().copy(categoryId = categoryId, accountId = edit.accountId?.let { keptOrLive(it, row.accountId) })
         db.txnDao().update(
             if (row.direction == "in") {
                 require(category.kind == "income") { "Pick an income category" }
                 base
             } else {
                 require(category.kind == "expense") { "Pick an expense category" }
-                val bucket = edit.bucket ?: category.defaultBucket?.let(Bucket::parse) ?: error("Category has no bucket")
-                base.copy(bucket = bucket.name, isExcluded = bucket == Bucket.EXCLUDED, why = edit.why?.stored?.takeIf { AddRules.showWhy(bucket) })
+                val bucket = row.bucket?.takeIf { categoryId == row.categoryId }?.let(Bucket::parse)
+                    ?: category.defaultBucket?.let(Bucket::parse) ?: error("Category has no bucket")
+                base.copy(bucket = bucket.name, isExcluded = bucket == Bucket.EXCLUDED, why = row.why?.takeIf { bucket == Bucket.WANTS })
             },
         )
     }
 
-    /** S-RE-9: a copy dated today through the ordinary save path (so the streak counts it). Transfers are refused (C-24). */
-    suspend fun duplicate(id: String): SaveSummary {
-        val row = checkNotNull(db.txnDao().get(id)?.takeIf { it.deletedAt == null }) { "Transaction not found" }
-        require(row.direction != "transfer") { "A transfer can't be duplicated" }
-        val category = row.categoryId?.let { db.categoryDao().get(it) }
-        val bucket = row.bucket?.let(Bucket::parse)
-        return save(
-            TransactionDraft(
-                id = ids.newId(), mode = if (row.direction == "in") AddMode.INCOME else AddMode.EXPENSE, amount = Money(row.amountMinor),
-                categoryId = row.categoryId,
-                accountId = row.accountId?.takeIf {
-                    db.accountDao().get(it)?.let { a -> a.deletedAt == null && !a.isArchived } ==
-                        true
-                },
-                merchant = row.merchant, note = row.note, bucketOverride = bucket?.takeIf { it.name != category?.defaultBucket },
-                why = row.why?.let { w -> Why.entries.firstOrNull { it.stored == w } },
-                instrument = row.instrument?.let { i ->
-                    Instrument.entries.firstOrNull {
-                        it.stored ==
-                            i
-                    }
-                },
-            ),
+    /** P7 §0.2.1: what the logger needs to open [id] in edit mode; either leg of a transfer opens the pair. Null once deleted. */
+    suspend fun prefill(id: String): TxnPrefill? = db.withTransaction {
+        val row = db.txnDao().get(id)?.takeIf { it.deletedAt == null } ?: return@withTransaction null
+        val peer = row.transferPeerTxnId?.let { db.txnDao().get(it) }
+        val fromLeg = if (row.transferRole == "to") peer else row
+        val toLeg = if (row.transferRole == "to") row else peer
+        TxnPrefill(
+            id = fromLeg?.id ?: row.id,
+            mode = when (row.direction) {
+                "in" -> AddMode.INCOME
+                "transfer" -> AddMode.TRANSFER
+                else -> AddMode.EXPENSE
+            },
+            amount = Money(row.amountMinor),
+            categoryId = row.categoryId,
+            accountId = row.accountId.takeIf { row.direction != "transfer" },
+            fromAccountId = fromLeg?.accountId.takeIf { row.direction == "transfer" },
+            toAccountId = toLeg?.accountId.takeIf { row.direction == "transfer" },
+            date = LocalDate.parse(row.occurredOnLocal),
+            note = row.note,
         )
+    }
+
+    /** An edit may keep a row's current (even archived) account; switching to another needs a live one. */
+    private suspend fun keptOrLive(id: String?, current: String?): String? = when (id) {
+        null -> null
+        current -> id
+        else -> liveAccount(id).id
     }
 
     /** S-RE-10: soft delete; either leg of a transfer removes both. habit_log is never touched (S-HO-13), so the streak is unaffected. */
@@ -244,16 +255,9 @@ class TransactionRepository @Inject constructor(private val db: PennyDatabase, p
             }
             else -> {
                 require(category.kind == "expense") { "Pick an expense category" }
-                val bucket = AddRules.effectiveBucket(AddMode.EXPENSE, category.defaultBucket?.let(Bucket::parse), draft.bucketOverride)
-                    ?: error("Category has no bucket")
-                base.copy(
-                    direction = "out",
-                    categoryId = categoryId,
-                    accountId = account?.id,
-                    bucket = bucket.name,
-                    isExcluded = bucket == Bucket.EXCLUDED,
-                    why = draft.why?.stored?.takeIf { AddRules.showWhy(bucket) },
-                )
+                // P7 §0.2.7: the bucket is the category's default; there is no override and no "why" any more.
+                val bucket = category.defaultBucket?.let(Bucket::parse) ?: error("Category has no bucket")
+                base.copy(direction = "out", categoryId = categoryId, accountId = account?.id, bucket = bucket.name, isExcluded = bucket == Bucket.EXCLUDED)
             }
         }
     }
@@ -264,7 +268,7 @@ class TransactionRepository @Inject constructor(private val db: PennyDatabase, p
         val to = liveAccount(requireNotNull(draft.toAccountId) { "Pick two different accounts" })
         require(from.id != to.id) { "Pick two different accounts" }
         val peerId = UUID.nameUUIDFromBytes("${draft.id}/to".toByteArray()).toString()
-        val shared = base.copy(direction = "transfer", isExcluded = true, source = "transfer", merchant = null, merchantNormalized = null)
+        val shared = base.copy(direction = "transfer", isExcluded = true, source = "transfer")
         return listOf(
             shared.copy(accountId = from.id, transferRole = "from", transferPeerTxnId = peerId),
             shared.copy(id = peerId, accountId = to.id, transferRole = "to", transferPeerTxnId = draft.id),

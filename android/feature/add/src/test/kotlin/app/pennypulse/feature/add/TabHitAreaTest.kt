@@ -27,7 +27,7 @@ class TabHitAreaTest {
     @Test fun theTouchTargetIsFortyEightDpTallAndStopsBeyondIt() {
         val today = java.time.LocalDate.parse("2026-08-11")
         var mode: AddMode? = null
-        rule.setContent { PhoneFrame { AddContent(AddUiState(today = today, date = today, timeLabel = "6:10 pm"), AddActions(onMode = { mode = it })) } }
+        rule.setContent { PhoneFrame { AddContent(AddUiState(today = today, date = today, open = true), AddActions(onMode = { mode = it })) } }
         val text = rule.onNodeWithText("Income", useUnmergedTree = true).getBoundsInRoot()
         val density = rule.density.density
         val cx = (text.left.value + (text.right.value - text.left.value) / 2) * density

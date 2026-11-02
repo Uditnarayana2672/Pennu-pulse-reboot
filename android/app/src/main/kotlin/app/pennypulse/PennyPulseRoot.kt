@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
@@ -63,7 +64,8 @@ import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.onboarding.DataCounts
 import app.pennypulse.feature.accounts.AccountsRoute
-import app.pennypulse.feature.add.AddRoute
+import app.pennypulse.feature.add.AddViewModel
+import app.pennypulse.feature.add.LoggerHost
 import app.pennypulse.feature.analysis.AnalysisRoute
 import app.pennypulse.feature.budget.BudgetRoute
 import app.pennypulse.feature.categories.CategoriesRoute
@@ -81,7 +83,6 @@ import app.pennypulse.feature.settings.RestoreRoute
 import app.pennypulse.feature.settings.SettingsRoute
 
 private const val NEW_CATEGORY = "new_category_id"
-private const val NEW_ACCOUNT = "new_account_id"
 
 private data class Tab(val route: String, @StringRes val label: Int, val glyph: String)
 
@@ -127,17 +128,27 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
     val route = nav.currentBackStackEntryAsState().value?.destination?.route ?: start
     val tour = remember { TourState() }
     val director = rememberTourDirector(tour, nav, route, appViewModel)
+    // The logger is a sheet owned by the activity, drawn over whichever tab is showing (P7 §0.2.2), not a destination.
+    val logger: AddViewModel = hiltViewModel()
     val open by appViewModel.openRequest.collectAsStateWithLifecycle()
     LaunchedEffect(open, route) {
-        // A reminder tap opens the + page, but never in the middle of Welcome/onboarding.
+        // A reminder tap opens the logger, but never in the middle of Welcome/onboarding.
         if (open != null && route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) {
-            nav.navigate(requireNotNull(open)) { launchSingleTop = true }
+            if (open == Routes.ADD) logger.openAdd() else nav.navigate(requireNotNull(open)) { launchSingleTop = true }
             appViewModel.openHandled()
         }
     }
     CompositionLocalProvider(LocalTour provides tour) {
         Box(Modifier.fillMaxSize()) {
-            AppNavContent(nav, start, route, appViewModel, toast, context)
+            AppNavContent(nav, start, route, appViewModel, logger, toast, context)
+            // Hidden, not closed, while the Categories / Accounts forms it opened are on top; it comes back as it was.
+            if (route in shellRoutes) {
+                LoggerHost(
+                    logger,
+                    onNewCategory = { mode -> nav.navigate("categories/new/${if (mode == AddMode.INCOME) "income" else "expense"}") },
+                    onNewAccount = { nav.navigate(Routes.ACCOUNTS_NEW) },
+                )
+            }
             TourOverlay(tour, { director.copy(it) }, director::next, director::skip)
         }
     }
@@ -149,6 +160,7 @@ private fun AppNavContent(
     start: String,
     route: String,
     appViewModel: AppViewModel,
+    logger: AddViewModel,
     toast: app.pennypulse.core.ui.components.ToastController,
     context: android.content.Context,
 ) {
@@ -165,32 +177,25 @@ private fun AppNavContent(
                 }
                 composable(Routes.ONBOARDING) {
                     OnboardingRoute(
-                        onCreated = { _ ->
+                        onCreated = { firstCategoryId ->
                             toast.show(context.getString(R.string.budget_created_title), context.getString(R.string.budget_created_sub))
-                            nav.navigate(Routes.ADD) { popUpTo(Routes.WELCOME) { inclusive = true } }
+                            nav.navigate(Routes.HOME) { popUpTo(Routes.WELCOME) { inclusive = true } }
+                            logger.openAdd(categoryId = firstCategoryId) // S-ON-6
                         },
                         onExit = { nav.popBackStack() },
                     )
                 }
-                composable(Routes.HOME) { HomeEntry(nav) }
-                composable(Routes.RECORDS) { RecordsRoute(onLogExpense = { nav.navigate(Routes.ADD) }) }
-                composable(Routes.ANALYSIS) { AnalysisRoute(onAddTransaction = { nav.navigate(Routes.ADD) }) }
+                composable(Routes.HOME) { HomeEntry(nav, logger) }
+                composable(Routes.RECORDS) { RecordsRoute(onLogExpense = { logger.openAdd() }, onEditTransaction = logger::openEdit) }
+                composable(Routes.ANALYSIS) { AnalysisRoute(onAddTransaction = { logger.openAdd() }) }
                 composable(Routes.BUDGET) { entry -> BudgetEntry(nav, entry) }
-                composable(
-                    "add?catchUp={catchUp}",
-                    arguments = listOf(
-                        navArgument("catchUp") {
-                            type = NavType.BoolType
-                            defaultValue = false
-                        },
-                    ),
-                ) { entry -> AddEntry(nav, entry) }
                 composable(Routes.CATEGORIES_NEW) { entry ->
                     val kind = if (entry.arguments?.getString("kind") == "income") CategoryKind.INCOME else CategoryKind.EXPENSE
                     CategoriesRoute(
                         onBack = { nav.popBackStack() },
                         onCreated = { id ->
-                            nav.previousBackStackEntry?.savedStateHandle?.set(NEW_CATEGORY, id)
+                            // Opened from the logger's picker (S-AD-4) or from Budget (S-BU-14): the new id goes back to whichever asked.
+                            if (logger.state.value.open) logger.categoryCreated(id) else nav.previousBackStackEntry?.savedStateHandle?.set(NEW_CATEGORY, id)
                             nav.popBackStack()
                         },
                         startNew = kind,
@@ -200,7 +205,7 @@ private fun AppNavContent(
                     AccountsRoute(
                         onBack = { nav.popBackStack() },
                         onCreated = { id ->
-                            nav.previousBackStackEntry?.savedStateHandle?.set(NEW_ACCOUNT, id)
+                            logger.accountCreated(id) // S-AC-7: only the logger's account picker opens this
                             nav.popBackStack()
                         },
                         startNew = true,
@@ -250,12 +255,15 @@ private fun AppNavContent(
                 lockRoutes(nav, toast, context)
             }
         }
-        // The comp hides the bottom bar on the + page (its `showNav` list excludes 'add').
         if (route in shellRoutes) {
             BottomBar(route) { target ->
-                nav.navigate(target) {
-                    launchSingleTop = true
-                    popUpTo(Routes.HOME)
+                if (target == Routes.ADD) {
+                    logger.openAdd()
+                } else {
+                    nav.navigate(target) {
+                        launchSingleTop = true
+                        popUpTo(Routes.HOME)
+                    }
                 }
             }
         }
@@ -299,7 +307,7 @@ private fun NavGraphBuilder.lockRoutes(
 }
 
 @Composable
-private fun HomeEntry(nav: NavHostController) {
+private fun HomeEntry(nav: NavHostController, logger: AddViewModel) {
     HomeRoute(
         HomeActions(
             onSetBudget = {
@@ -308,8 +316,8 @@ private fun HomeEntry(nav: NavHostController) {
                     popUpTo(Routes.HOME)
                 }
             },
-            onLog = { nav.navigate(Routes.ADD) },
-            onLogYesterday = { nav.navigate("add?catchUp=true") },
+            onLog = { logger.openAdd() },
+            onLogYesterday = { logger.openAdd(catchUp = true) },
             onBudget = {
                 nav.navigate(Routes.BUDGET) {
                     launchSingleTop = true
@@ -332,32 +340,6 @@ private fun BudgetEntry(nav: NavHostController, entry: NavBackStackEntry) {
         newCategoryId = created,
         onNewCategory = { nav.navigate("categories/new/expense") },
         onNewCategoryHandled = { handle[NEW_CATEGORY] = null },
-    )
-}
-
-/** The + page: a category or account created from its pickers comes back the same way (S-AD-4, S-AC-7). */
-@Composable
-private fun AddEntry(nav: NavHostController, entry: NavBackStackEntry) {
-    val handle = entry.savedStateHandle
-    val category by handle.getStateFlow<String?>(NEW_CATEGORY, null).collectAsStateWithLifecycle()
-    val account by handle.getStateFlow<String?>(NEW_ACCOUNT, null).collectAsStateWithLifecycle()
-    val home = {
-        nav.navigate(Routes.HOME) {
-            launchSingleTop = true
-            popUpTo(Routes.HOME)
-        }
-    }
-    AddRoute(
-        onClose = { home() },
-        onSaved = { home() },
-        onNewCategory = { mode -> nav.navigate("categories/new/${if (mode == AddMode.INCOME) "income" else "expense"}") },
-        onNewAccount = { nav.navigate(Routes.ACCOUNTS_NEW) },
-        newCategoryId = category,
-        newAccountId = account,
-        onHandoverConsumed = {
-            handle[NEW_CATEGORY] = null
-            handle[NEW_ACCOUNT] = null
-        },
     )
 }
 

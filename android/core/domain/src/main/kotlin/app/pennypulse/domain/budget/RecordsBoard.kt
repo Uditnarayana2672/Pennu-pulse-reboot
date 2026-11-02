@@ -24,8 +24,6 @@ data class RecordTxn(
     val categoryName: String?,
     val categoryIcon: String?,
     val bucket: String?,
-    val why: String?,
-    val merchant: String?,
     val note: String?,
     val accountId: String?,
     val accountName: String?,
@@ -38,7 +36,7 @@ data class RecordRow(
     val txn: RecordTxn,
     val isTransfer: Boolean,
     val title: String,
-    /** `merchant · why · note`, or "No details" (S-RE-4). For a transfer: "HDFC → Cash · not spending". */
+    /** The note, else the account's name, else nothing (P7 §0.1.1). For a transfer: "HDFC → Cash · not spending". */
     val subLine: String?,
     val missingCategory: Boolean,
 )
@@ -81,11 +79,13 @@ object RecordsBoard {
         return RecordsModel(RecordsSummary(expense, income, visible.size, logged, elapsed), days)
     }
 
+    /** P7 §0.1.1: the note says what it was; with no note, the account says where it went. Merchant and "why" are not shown. */
+    fun subLine(t: RecordTxn): String? = t.note?.takeIf { it.isNotBlank() } ?: t.accountName
+
     private fun row(t: RecordTxn): RecordRow =
         if (t.direction == "transfer") {
             RecordRow(t, true, "Transfer", "${t.accountName ?: "?"} → ${t.peerAccountName ?: "?"} · not spending", false)
         } else {
-            val sub = listOfNotNull(t.merchant, t.why, t.note).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { null }
-            RecordRow(t, false, t.categoryName ?: DELETED_CATEGORY, sub, missingCategory = t.categoryName == null)
+            RecordRow(t, false, t.categoryName ?: DELETED_CATEGORY, subLine(t), missingCategory = t.categoryName == null)
         }
 }

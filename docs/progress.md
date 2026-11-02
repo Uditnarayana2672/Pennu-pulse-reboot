@@ -393,7 +393,35 @@ Done:
 15. **Copy feedback.** The comp shows the right-hand label "Copied from last month" *and* a toast "Copied n limits from last month". *Recommend:* both, as the comp.
 16. **Devices.** Sessions C and D require a real phone; none is connected. Please connect it (and tell me its model) before Session C. I will also run the AVD at a small and a large screen size.
 Not done (and why): no app code changed (Session A is read-only by design).
-Next session should start by: the owner's answers to Q1–Q16, then Session B.
+**Answers (owner, 2026-11-02): every recommendation above is accepted, Q1–Q16.** In short: a period that begins empty auto-copies the previous plan, upcoming periods start empty; docs amended in E; no transfer preselection; account required in the logger only; edits keep hidden columns; stay on the current screen after save; comp save labels; no subtitle when no note/account; full icon catalogue for accounts; new accounts store `bank`; New category = name/icon/bucket, Edit keeps pin + apply-past + merge/archive/delete; new DEBT category flex 1 else 3; Budget "+ New category" → Set limit; copied carry limits show the provisional carry; copy shows label + toast; phone to be connected before C.
+Next session should start by: Session B.
+
+### P7 · Session B (2026-11-02) — Records, transaction sheet, delete, edit-as-logger
+Done (all verified by tests and goldens; NOT yet run on a device: the emulator's install is PIN-locked from an earlier session):
+- **Logger is a sheet, not a route.** `AddViewModel` is owned by the activity (`hiltViewModel()` in `AppNav`, outside the NavHost) and `LoggerHost` draws it over the current tab. ⊕, Home "Log"/"Log yesterday", Records "Log an expense", Analysis, the reminder tap and the onboarding hand-off (now selects the first chosen category, S-ON-6) call `openAdd`; the `add?catchUp` route and `AddEntry` are gone. Hidden (not closed) while the Categories/Accounts forms it opened are on top. After saving it closes where it was (Q6); edit toasts "Transaction updated · Budget figures recalculated".
+- **Edit = the logger, prefilled** (`TransactionRepository.prefill`, either transfer leg opens the pair). Title "Edit expense/income/transfer" replaces the tabs, `setMode` is ignored, save reads "Save changes". `TxnEdit` is now amount/category/date/note/account (+ from/to for a transfer, which re-points both legs). Bucket: same category keeps the stored bucket, a new category takes its default; `why` survives only on WANTS; merchant/instrument untouched (Q5).
+- **Logger layout (pulled forward from C, because `logger-edit` is the same component):** grab (handle + top bar), amount with Indian grouping (`Keypad.display`: `125000.5+2000` → `1,25,000.5 + 2,000`), sub-line `today · Category` in `ink` (the comp clears the inline colour), Paid from / Received into account button, From/swap/To, 4-col grid (Others shows a category picked from it), note field + date chip row above the keypad (51dp keys), save without border. Removed: Details panel, merchant, bucket, why, Paid with. Transfers no longer preselect accounts (Q3). New rows write merchant/why/instrument null.
+- **Transaction sheet:** amount (34sp, 40dp line), date, category row (`Expense · BUCKET` / `Income` / `Transfer · not counted as spending`), Note, Paid from/Received into (From + To), Date; Edit (wide, note glyph) + trash. Duplicate deleted: `TransactionRepository.duplicate`, `RecordsViewModel.duplicate`, `RecordsEffect.Duplicated`, the in-sheet edit form (`EditForm`, `RecordsViewModel.set*`/`saveEdit`) and their tests/strings.
+- **Delete confirm:** `PennyConfirmDialog` (new, `core/ui/Dialogs.kt`): red badge, "Delete this transaction?", `Category · −₹amount · Tue 11 Aug`, quiet No / `bad` Yes (`onBad` white). No closes only the dialog.
+- **Records subtitle:** `RecordsBoard.subLine` = note → account → nothing; `RecordTxn` no longer carries merchant/why.
+- **Shared UI:** `PennySheet(style = Classic | Grab | Full, header)`. Classic is untouched (every other screen verified unchanged). Grab/Full: radius 20, 38x4 handle, `.55` scrim, slide in/out, back press, drag the grab block (handle + header) >100dp or fling to dismiss. The handle's spoken "Close" node is 48dp. New tokens: `scrim`, `onBad`, `r18`, `r20`, `type.s34`; `PennyButton(radius, glyph, Quiet/Danger)`; `OutlineIconButton`; `Segmented(track)`; `activity-compose` added to `:core:ui` (already in the catalog).
+- Merchant grep over `feature/` and `core/ui` main sources: 0 hits. `check-no-sample-data`: clean.
+Tests added/renamed (passing): data `editChangesAmountAndNoteAndLeavesTheHiddenColumnsAlone`, `editKeepsTheStoredBucketForTheSameCategoryAndTakesTheNewDefaultOtherwise`, `editWithTheAccountChangedMovesTheBalanceFromTheOldAccountToTheNewOne`, `editingATransferRepointsBothLegsAndRefusesTheSameAccountTwice`, `prefillOpensAnExpenseAnIncomeAndATransferFromEitherLeg`, `aNewExpenseTakesItsCategorysDefaultBucket`, `saveNeverWritesMerchantWhyOrPaymentMethod` (date-across-periods and transfer-delete tests kept); domain `recordsSubtitleIsTheNoteElseTheAccountElseNothing`, `theAmountLineUsesIndianGrouping`; Add VM `editPrefillsAnExpenseAnIncomeAndATransfer`, `savingAnEditRewritesTheRowClosesTheLoggerAndSaysUpdated`, `anEditSurvivesProcessDeath`, `theLoggerOpensFreshEachTimeAndClosesWithoutSaving`, `theOnboardingHandOffOpensWithTheCategorySelected`; Add UI `editModeShowsATitleInsteadOfTheTabsAndSaveChanges`, `theLoggerHasNoMerchantBucketWhyPaidWithOrDetails`, `dragPastTheThresholdClosesTheLoggerAndAShortDragDoesNot`, `theCloseButtonSlidesTheLoggerAwayLikeADrag`; Records `deleteConfirmNoLeavesTheTransactionAndYesSoftDeletesIt`, `deleteConfirmNamesTheTransactionAndNoKeepsYesDeletes`, `theSheetOffersEditAndDeleteOnly`, `theSheetShowsNotePaidFromAndDateOnly`, `dragPastTheThresholdDismissesAndAShortDragSnapsBack`.
+Verification: `./gradlew test verifyRoborazziDebug ktlintCheck detekt checkTokens :app:assembleDebug` BUILD SUCCESSFUL; 834 debug/domain unit tests, 0 failing. Goldens re-recorded only in `:feature:add` and `:feature:records`; every other module verifies unchanged against P6.
+Difference table (target vs render, Midnight side-by-side; Daylight/Parchment/Royal checked by eye):
+| Surface | Element | Comp | Render | Status |
+|---|---|---|---|---|
+| logger | keypad key | 51dp | was 52 | fixed |
+| logger | amount | `₹6,000` | `₹6000` | fixed (grouping) |
+| logger | sub-line colour | ink | muted | fixed |
+| logger | edit title font (Parchment/Royal) | Fraunces | sans | fixed |
+| sheet | amount line box | 40dp | 41.5 | fixed (`tightLine`) |
+| logger | save button | 46dp | 48dp | kept: S-NF-3 (§6 #43) |
+| sheet | Edit / trash | 43dp | 48dp | kept: S-NF-3 |
+| dialog | No / Yes | 45dp | 48dp | kept: S-NF-3 |
+| all | word spaces | system-ui | Instrument Sans, narrower | known since P6 |
+Not done (and why): device/emulator walk-through (PIN-locked install; Session C needs a real phone anyway); validation/error states, account picker dialog, IME handling are Session C as planned.
+Next session should start by: Session C. Before it: connect the phone, and either share the emulator's app PIN or allow clearing its data.
 
 ## 8. Handover — what is left before Phase 1 is truly shipped, and where Phase 2 starts
 

@@ -8,8 +8,6 @@ import app.pennypulse.core.data.onboard
 import app.pennypulse.core.data.runUnit
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.domain.budget.AddMode
-import app.pennypulse.domain.budget.Why
-import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.money.Money
 import java.time.LocalDate
 import kotlin.test.assertEquals
@@ -175,13 +173,12 @@ class TransactionRepositoryTest {
         assertFailsWith<IllegalArgumentException> { repo.save(expense("big", cat("food"), Money.MAX_ENTRY.minor + 1)) }
     }
 
-    @Test fun whyIsKeptOnlyWhenTheEffectiveBucketIsWantsAndTheOverrideIsFrozen() = runUnit {
-        val groceries = cat("groceries")
-        repo.save(expense("a", groceries, 100).copy(why = Why.IMPULSE))
-        assertNull(db.txnDao().get("a")!!.why)
-        repo.save(expense("b", groceries, 100).copy(why = Why.IMPULSE, bucketOverride = Bucket.WANTS))
+    /** P7 §0.2.7: a new transaction takes its category's default bucket; there is no override any more. */
+    @Test fun aNewExpenseTakesItsCategorysDefaultBucket() = runUnit {
+        repo.save(expense("a", cat("groceries"), 100))
+        repo.save(expense("b", cat("food"), 100))
+        assertEquals("NEEDS", db.txnDao().get("a")!!.bucket)
         assertEquals("WANTS", db.txnDao().get("b")!!.bucket)
-        assertEquals("impulse", db.txnDao().get("b")!!.why)
     }
 
     @Test fun movingADateAcrossAPeriodBoundaryMovesTheSpendAndKeepsTheTotalsReconciled() = runUnit {
@@ -210,22 +207,25 @@ class TransactionRepositoryTest {
         assertEquals(1, legs.map { it.budgetPeriodId }.toSet().size)
     }
 
-    @Test fun theLocalOnlyEntryTelemetryAndInstrumentAreCapturedOnEverySave() = runUnit {
-        repo.save(
-            expense("t1", cat("food"), 100).copy(
-                instrument = app.pennypulse.domain.budget.Instrument.UPI,
-                entryDurationMs = 4_200,
-                editedBeforeSave = true,
-                merchant = "  Chai Point ",
-            ),
-        )
+    @Test fun theLocalOnlyEntryTelemetryIsCapturedOnEverySave() = runUnit {
+        repo.save(expense("t1", cat("food"), 100).copy(entryDurationMs = 4_200, editedBeforeSave = true))
         val row = db.txnDao().get("t1")!!
-        assertEquals("upi", row.instrument)
         assertEquals("keypad", row.entryMethod)
         assertEquals(4_200, row.entryDurationMs)
         assertTrue(row.editedBeforeSave)
-        assertEquals("Chai Point", row.merchant)
-        assertEquals("chai point", row.merchantNormalized)
+    }
+
+    /** P7 §0.2.7: merchant, why and payment method are no longer captured, so every save writes them null. */
+    @Test fun saveNeverWritesMerchantWhyOrPaymentMethod() = runUnit {
+        repo.save(expense("e", cat("food"), 100).copy(note = "Dinner order"))
+        repo.save(TransactionDraft("i", AddMode.INCOME, Money(100), categoryId = cat("salary")))
+        repo.save(TransactionDraft("tr", AddMode.TRANSFER, Money(100), fromAccountId = account("A", 1_000), toAccountId = account("B", 0)))
+        db.txnDao().between("2026-01-01", "2026-12-31").also { assertEquals(4, it.size) }.forEach {
+            assertNull(it.merchant)
+            assertNull(it.merchantNormalized)
+            assertNull(it.why)
+            assertNull(it.instrument)
+        }
     }
 
     @Test fun anExpenseWithNoAccountIsValid() = runUnit {

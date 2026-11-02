@@ -156,4 +156,13 @@ class KeypadTest {
         assertEquals("120 + 80 − 5", Keypad.display("120+80-5"))
         assertEquals("0", Keypad.display(""))
     }
+
+    /** P7 §0.2.3: the amount line uses Indian grouping for whole rupees; decimals stay as typed. */
+    @Test fun theAmountLineUsesIndianGrouping() {
+        assertEquals("1,25,000.5 + 2,000", Keypad.display("125000.5+2000"))
+        assertEquals("9,99,99,99,999", Keypad.display("9999999999"))
+        assertEquals("1,000.0505", Keypad.display("1000.0505"))
+        assertEquals("12,34,567 − 1,000.", Keypad.display("1234567-1000."))
+        assertEquals("999", Keypad.display("999"))
+    }
 }

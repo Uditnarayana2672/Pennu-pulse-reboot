@@ -6,11 +6,11 @@ import androidx.test.core.app.ApplicationProvider
 import app.pennypulse.core.data.RoomCategoryRepository
 import app.pennypulse.core.data.RoomOnboardingRepository
 import app.pennypulse.core.data.accounts.AccountRepository
+import app.pennypulse.core.data.budget.TransactionDraft
 import app.pennypulse.core.data.budget.TransactionRepository
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.AddRules
-import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
@@ -98,25 +98,38 @@ class AddViewModelTest {
         val handle = SavedStateHandle()
         val first = model(handle)
         first.await { it.grid.isNotEmpty() }
+        first.openAdd()
         first.pickCategory(categoryId("food"))
         type(first, "42.5")
-        first.setMerchant("Chai Point")
         first.setNote("with Asha")
-        first.toggleDetails()
-        first.setBucket(Bucket.NEEDS)
-        first.setInstrument(app.pennypulse.domain.budget.Instrument.UPI)
+        first.setDate(LocalDate.parse("2026-08-09"))
         // The process dies: only what the SavedStateHandle persisted is carried over.
         val restored = SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) })
         val second = model(restored).await { it.category != null && it.amount != null }
+        assertTrue(second.open)
         assertEquals("42.5", second.expression)
         assertEquals(Money(4_250), second.amount)
         assertEquals("Food", second.category?.name)
-        assertEquals("Chai Point", second.merchant)
         assertEquals("with Asha", second.note)
-        assertTrue(second.detailsOpen)
-        assertEquals(Bucket.NEEDS, second.effectiveBucket)
-        assertTrue(second.bucketOverridden)
-        assertEquals(app.pennypulse.domain.budget.Instrument.UPI, second.instrument)
+        assertEquals(LocalDate.parse("2026-08-09"), second.date)
+    }
+
+    /** C-29 for edit mode: a process death while editing restores the edit, still editing the same row. */
+    @Test fun anEditSurvivesProcessDeath() = runBlocking {
+        val repo = TransactionRepository(db, clock, ids)
+        repo.save(TransactionDraft("e", AddMode.EXPENSE, Money(19_000), categoryId = categoryId("food")))
+        val handle = SavedStateHandle()
+        val first = model(handle)
+        first.openEdit("e")
+        first.await { it.editing && it.amount != null }
+        first.key("0")
+        val restored = model(SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) }))
+        val second = restored.await { it.editing && it.amount != null }
+        assertTrue(second.open)
+        assertEquals(Money(190_000), second.amount)
+        restored.save()
+        withTimeout(10_000) { while (db.txnDao().get("e")!!.amountMinor != 190_000L) kotlinx.coroutines.yield() }
+        assertEquals(1, db.txnDao().count())
     }
 
     @Test fun aRestoredPageSavesUnderTheSameIdSoNothingIsDuplicated() = runBlocking {
@@ -162,6 +175,7 @@ class AddViewModelTest {
         val saved = assertIs<AddEffect.Saved>(withTimeout(10_000) { effect.await() })
         assertEquals(Money(10_000), saved.summary.amount)
         val after = vm.await { it.expression.isEmpty() }
+        assertEquals(false, after.open) // P7: the sheet closes where it was opened
         assertNull(after.category)
         assertEquals(AddMode.EXPENSE, after.mode)
         vm.pickCategory(categoryId("groceries"))
@@ -184,24 +198,107 @@ class AddViewModelTest {
         assertTrue(s.grid.all { it.kind == app.pennypulse.domain.model.CategoryKind.INCOME })
     }
 
-    @Test fun whyChipsAppearOnlyForAWantsExpenseAndFollowTheBucketOverride() = runBlocking {
+    private suspend fun accounts(): Pair<String, String> {
+        val accounts = AccountRepository(db, clock, ids)
+        return accounts.save(null, "HDFC", "tabler:building-bank", "bank", 1_240_000) to accounts.save(null, "Cash", "tabler:cash", "cash", 50_000)
+    }
+
+    /** P7 §0.2.1: Edit opens the same logger prefilled, type fixed, for each kind of transaction. */
+    @Test fun editPrefillsAnExpenseAnIncomeAndATransfer() = runBlocking {
+        val (hdfc, cash) = accounts()
+        val repo = TransactionRepository(db, clock, ids)
+        repo.save(
+            TransactionDraft(
+                "e",
+                AddMode.EXPENSE,
+                Money(26_050),
+                categoryId = categoryId("food"),
+                accountId = hdfc,
+                date = LocalDate.parse("2026-08-09"),
+                note = "Dinner order",
+            ),
+        )
+        repo.save(TransactionDraft("i", AddMode.INCOME, Money(2_625_000), categoryId = categoryId("salary"), accountId = cash))
+        repo.save(TransactionDraft("t", AddMode.TRANSFER, Money(500_000), fromAccountId = hdfc, toAccountId = cash))
         val vm = model()
-        vm.await { it.grid.isNotEmpty() }
-        vm.pickCategory(categoryId("food")) // WANTS
-        assertTrue(vm.await { it.category != null }.showWhy)
-        vm.setBucket(Bucket.NEEDS)
-        assertEquals(false, vm.await { it.bucketOverridden }.showWhy)
-        vm.setBucket(Bucket.WANTS) // back to the default clears the override
-        assertEquals(false, vm.await { it.category != null }.bucketOverridden)
+
+        vm.openEdit("e")
+        // Fields arrive through several flows; wait for the whole prefill rather than the first frame that is open.
+        val e = vm.await { it.open && it.editing && it.note == "Dinner order" && it.account != null && it.category != null }
+        assertEquals(AddMode.EXPENSE, e.mode)
+        assertEquals("260.5", e.expression)
+        assertEquals("Food", e.category?.name)
+        assertEquals(hdfc, e.account?.account?.id)
+        assertEquals(LocalDate.parse("2026-08-09"), e.date)
+        assertEquals("Dinner order", e.note)
+        vm.setMode(AddMode.INCOME) // the type can't change while editing
+        assertEquals(AddMode.EXPENSE, vm.await { it.editing }.mode)
+
+        vm.close()
+        vm.await { !it.open }
+        vm.openEdit("i")
+        val i = vm.await { it.open && it.mode == AddMode.INCOME && it.expression == "26250" && it.note.isEmpty() && it.account?.account?.id == cash }
+        assertEquals("26250", i.expression)
+        assertEquals("Salary", i.category?.name)
+        assertEquals(LocalDate.parse("2026-08-11"), vm.await { it.open && it.date == LocalDate.parse("2026-08-11") }.date)
+
+        vm.close()
+        vm.await { !it.open }
+        vm.openEdit(db.txnDao().get("t")!!.transferPeerTxnId!!) // either leg opens the pair
+        val t = vm.await { it.open && it.mode == AddMode.TRANSFER && it.from != null && it.to != null && it.amount == Money(500_000) }
+        assertTrue(t.editing)
+        assertEquals(hdfc to cash, t.from!!.account.id to t.to!!.account.id)
+        assertEquals(AddRules.SaveState.Ready(AddMode.TRANSFER, Money(500_000)), t.save)
+    }
+
+    @Test fun savingAnEditRewritesTheRowClosesTheLoggerAndSaysUpdated() = runBlocking {
+        val (hdfc, cash) = accounts()
+        TransactionRepository(db, clock, ids).save(TransactionDraft("e", AddMode.EXPENSE, Money(19_000), categoryId = categoryId("food"), accountId = hdfc))
+        val vm = model()
+        vm.openEdit("e")
+        vm.await { it.editing && it.account != null }
+        vm.key("del")
+        vm.pickAccount(AddSheet.AccountPaid, cash)
+        vm.setNote("with Asha")
+        vm.await { it.account?.account?.id == cash && it.note == "with Asha" }
+        val effect = kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async { vm.effectFlow.first() }
+        vm.save()
+        assertEquals(AddEffect.Updated, withTimeout(10_000) { effect.await() })
+        val row = db.txnDao().get("e")!!
+        assertEquals(1_900L, row.amountMinor)
+        assertEquals(cash, row.accountId)
+        assertEquals("with Asha", row.note)
+        assertEquals(1, db.txnDao().count()) // an edit never adds a row
+        assertEquals(false, vm.await { !it.open }.open)
+    }
+
+    @Test fun theLoggerOpensFreshEachTimeAndClosesWithoutSaving() = runBlocking {
+        val vm = model()
+        vm.openAdd()
+        vm.pickCategory(categoryId("food"))
+        type(vm, "75")
+        vm.await { it.open && it.amount != null }
+        vm.close()
+        assertEquals(false, vm.await { !it.open }.open)
+        vm.openAdd()
+        val fresh = vm.await { it.open && it.expression.isEmpty() }
+        assertNull(fresh.category)
+        assertEquals(false, fresh.editing)
+        assertEquals(0, db.txnDao().count())
     }
 
     @Test fun aTransferNeedsTwoDifferentAccounts() = runBlocking {
-        val accounts = AccountRepository(db, clock, ids)
-        val a = accounts.save(null, "HDFC", "tabler:building-bank", "bank", 1_240_000)
-        val b = accounts.save(null, "Cash", "tabler:cash", "cash", 50_000)
+        val (a, b) = accounts()
         val vm = model()
         vm.setMode(AddMode.TRANSFER)
         type(vm, "5000")
+        // P7: nothing is preselected; until both sides are picked the transfer can't be saved.
+        val empty = vm.await { it.accounts.size == 2 && it.amount != null }
+        assertNull(empty.from)
+        assertNull(empty.to)
+        assertEquals(AddRules.BlockReason.PickTwoAccounts, (empty.save as AddRules.SaveState.Blocked).reason)
+        vm.pickAccount(AddSheet.AccountFrom, a)
+        vm.pickAccount(AddSheet.AccountTo, b)
         val s = vm.await { it.from != null && it.to != null && it.amount != null }
         assertEquals(AddRules.SaveState.Ready(AddMode.TRANSFER, Money(500_000)), s.save)
         assertTrue(s.from!!.account.id != s.to!!.account.id)
@@ -221,15 +318,22 @@ class AddViewModelTest {
         assertEquals(Money.MAX_ENTRY, s.amount)
     }
 
-    @Test fun theCatchUpEntryOpensDatedYesterdayWithDetailsOpenAndOnlyOnce() = runBlocking {
-        val handle = SavedStateHandle(mapOf("catchUp" to true))
+    @Test fun theCatchUpEntryOpensDatedYesterdayAndARestoreKeepsWhatTheUserChose() = runBlocking {
+        val handle = SavedStateHandle()
         val vm = model(handle)
-        val s = vm.await { it.grid.isNotEmpty() }
-        assertEquals(java.time.LocalDate.parse("2026-08-10"), s.date)
-        assertTrue(s.detailsOpen)
-        vm.setDate(java.time.LocalDate.parse("2026-08-11")) // the user changes it back to today...
-        // ...and a restored page does not re-apply the catch-up preset over what they chose.
+        vm.openAdd(catchUp = true)
+        val s = vm.await { it.open && it.grid.isNotEmpty() }
+        assertEquals(LocalDate.parse("2026-08-10"), s.date)
+        vm.setDate(LocalDate.parse("2026-08-11")) // the user changes it back to today...
+        // ...and a restored logger does not re-apply the catch-up preset over what they chose.
         val restored = model(SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) }))
-        assertEquals(java.time.LocalDate.parse("2026-08-11"), restored.await { it.grid.isNotEmpty() }.date)
+        assertEquals(LocalDate.parse("2026-08-11"), restored.await { it.open && it.grid.isNotEmpty() }.date)
+    }
+
+    /** S-ON-6: after "Create my budget" the logger opens with the first chosen category selected. */
+    @Test fun theOnboardingHandOffOpensWithTheCategorySelected() = runBlocking {
+        val vm = model()
+        vm.openAdd(categoryId = categoryId("food"))
+        assertEquals("Food", vm.await { it.open && it.category != null }.category?.name)
     }
 }

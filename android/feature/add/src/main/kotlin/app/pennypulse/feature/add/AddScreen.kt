@@ -3,6 +3,8 @@ package app.pennypulse.feature.add
 import android.app.DatePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,9 +15,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -39,10 +42,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pennypulse.core.data.accounts.AccountWithBalance
 import app.pennypulse.core.data.budget.SaveSummary
@@ -50,26 +52,25 @@ import app.pennypulse.core.ui.components.AddRow
 import app.pennypulse.core.ui.components.IconTile
 import app.pennypulse.core.ui.components.LocalToast
 import app.pennypulse.core.ui.components.PennyCard
-import app.pennypulse.core.ui.components.PennyChip
-import app.pennypulse.core.ui.components.PennyHeaderBar
 import app.pennypulse.core.ui.components.PennySheet
+import app.pennypulse.core.ui.components.PennySheetScope
 import app.pennypulse.core.ui.components.RowDivider
 import app.pennypulse.core.ui.components.Segmented
+import app.pennypulse.core.ui.components.SheetStyle
 import app.pennypulse.core.ui.components.TokenIcon
 import app.pennypulse.core.ui.theme.BorderSpace
 import app.pennypulse.core.ui.theme.CapFontScale
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
+import app.pennypulse.core.ui.theme.heading
 import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.core.ui.theme.tightLine
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.AddRules
-import app.pennypulse.domain.budget.Instrument
-import app.pennypulse.domain.budget.Why
-import app.pennypulse.domain.model.Bucket
+import app.pennypulse.domain.format.DateLabels
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.money.Keypad
 import app.pennypulse.domain.money.Money
@@ -85,58 +86,40 @@ class AddActions(
     val onCategory: (String) -> Unit = {},
     val onAccount: (AddSheet, String?) -> Unit = { _, _ -> },
     val onSwap: () -> Unit = {},
-    val onToggleDetails: () -> Unit = {},
     val onDate: (LocalDate) -> Unit = {},
-    val onMerchant: (String) -> Unit = {},
     val onNote: (String) -> Unit = {},
-    val onBucket: (Bucket) -> Unit = {},
-    val onWhy: (Why) -> Unit = {},
-    val onInstrument: (Instrument) -> Unit = {},
     val onNewCategory: (AddMode) -> Unit = {},
     val onNewAccount: (AddSheet) -> Unit = {},
     val onSave: () -> Unit = {},
 )
 
 /**
- * Stateful entry. [newCategoryId] / [newAccountId] come back from the Categories and Accounts pages after "Add a new category" /
- * "Add an account" (S-AD-4, S-AC-7); they are selected on return. [onSaved] navigates Home after the toast has been raised (S-AD-14).
+ * The logger (P7 §0.2): one full-height sheet over the current screen, for adding and for editing. It draws nothing while closed.
+ * [onNewCategory] / [onNewAccount] open the Categories and Accounts forms; the id they create comes back through
+ * [AddViewModel.categoryCreated] / [AddViewModel.accountCreated] (S-AD-4, S-AC-7). After a save the sheet closes where it was opened.
  */
 @Composable
-fun AddRoute(
-    onClose: () -> Unit,
-    onSaved: () -> Unit,
-    onNewCategory: (AddMode) -> Unit,
-    onNewAccount: (AddSheet) -> Unit,
-    newCategoryId: String?,
-    newAccountId: String?,
-    onHandoverConsumed: () -> Unit,
-    viewModel: AddViewModel = hiltViewModel(),
-) {
+fun LoggerHost(viewModel: AddViewModel, onNewCategory: (AddMode) -> Unit, onNewAccount: (AddSheet) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val toast = LocalToast.current
     val res = LocalContext.current.resources
-    LaunchedEffect(newCategoryId, newAccountId) {
-        newCategoryId?.let(viewModel::categoryCreated)
-        newAccountId?.let(viewModel::accountCreated)
-        if (newCategoryId != null || newAccountId != null) onHandoverConsumed()
-    }
     LaunchedEffect(viewModel) {
         viewModel.effectFlow.collect { e ->
             when (e) {
                 is AddEffect.Saved -> {
                     val (title, sub) = toastText(e.summary) { id, args -> res.getString(id, *args) }
                     toast.show(title, sub)
-                    onSaved()
                 }
+                AddEffect.Updated -> toast.show(res.getString(R.string.updated_title), res.getString(R.string.updated_sub))
             }
         }
     }
+    if (!state.open) return
     AddContent(
         state,
         AddActions(
-            onClose, viewModel::setMode, viewModel::key, viewModel::openSheet, viewModel::pickCategory, viewModel::pickAccount, viewModel::swapAccounts,
-            viewModel::toggleDetails, viewModel::setDate, viewModel::setMerchant, viewModel::setNote, viewModel::setBucket, viewModel::setWhy,
-            viewModel::setInstrument, onNewCategory, onNewAccount, viewModel::save,
+            viewModel::close, viewModel::setMode, viewModel::key, viewModel::openSheet, viewModel::pickCategory, viewModel::pickAccount,
+            viewModel::swapAccounts, viewModel::setDate, viewModel::setNote, onNewCategory, onNewAccount, viewModel::save,
         ),
     )
 }
@@ -158,26 +141,23 @@ internal fun toastText(s: SaveSummary, string: (Int, Array<Any>) -> String): Pai
     return title to listOfNotNull(s.accountName, left, string(R.string.saved_streak, arrayOf(s.streak))).joinToString(" · ")
 }
 
+/** The comp's `#ov-logger`: grab (handle + top bar), the body, then the note row, keypad and save button pinned above the bottom. */
 @Composable
 fun AddContent(state: AddUiState, actions: AddActions) {
-    val c = PennyTheme.colors
-    Box(Modifier.fillMaxSize().background(c.bg)) {
-        Column(Modifier.fillMaxSize().imePadding()) {
-            CapFontScale { Header(state.mode, actions) }
+    Box(Modifier.fillMaxSize()) {
+        PennySheet(onDismiss = actions.onClose, style = SheetStyle.Full, header = { CapFontScale { TopBar(state, actions) } }) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 AmountBlock(state)
-                if (state.mode == AddMode.TRANSFER) TransferCards(state, actions) else AccountAndGrid(state, actions)
-                DetailsToggle(state, actions)
-                if (state.detailsOpen) DetailsPanel(state, actions)
+                if (state.mode == AddMode.TRANSFER) TransferAccounts(state, actions) else AccountAndGrid(state, actions)
                 if (state.error != null) {
                     BasicText(
                         state.error,
-                        style = PennyTheme.type.s115.colored(c.ink),
-                        modifier = Modifier.padding(horizontal = PennyTheme.spacing.screen, vertical = PennyTheme.spacing.s10),
+                        style = PennyTheme.type.s115.colored(PennyTheme.colors.bad),
+                        modifier = Modifier.padding(horizontal = PennyTheme.spacing.s14, vertical = PennyTheme.spacing.s8),
                     )
                 }
-                Box(Modifier.height(PennyTheme.spacing.s14))
             }
+            NoteRow(state, actions)
             Keypad(actions.onKey)
             SaveButton(state, actions.onSave)
         }
@@ -189,21 +169,41 @@ fun AddContent(state: AddUiState, actions: AddActions) {
     }
 }
 
+/** `.lgtop`: close, then the type tabs (add) or "Edit expense" (edit: the type can't change). The sheet's header, so part of its grab area. */
 @Composable
-private fun Header(mode: AddMode, actions: AddActions) {
+private fun PennySheetScope.TopBar(state: AddUiState, actions: AddActions) {
     val modes = listOf(AddMode.EXPENSE, AddMode.INCOME, AddMode.TRANSFER)
-    PennyHeaderBar {
+    Row(
+        Modifier.fillMaxWidth().padding(start = PennyTheme.spacing.s10, end = PennyTheme.spacing.s10, bottom = PennyTheme.spacing.s6),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
         // The 38dp icon button of the comp; its 48dp touch target overflows.
         Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.requiredSize(48.dp).clickable(role = Role.Button, onClick = actions.onClose), contentAlignment = Alignment.Center) {
+            Box(Modifier.requiredSize(48.dp).clickable(role = Role.Button, onClick = this@TopBar::dismiss), contentAlignment = Alignment.Center) {
                 TablerIcon("x", size = 19.dp, tint = PennyTheme.colors.muted, contentDescription = stringResource(R.string.add_close))
             }
         }
-        Segmented(
-            listOf(stringResource(R.string.add_tab_expense), stringResource(R.string.add_tab_income), stringResource(R.string.add_tab_transfer)),
-            modes.indexOf(mode),
-            { actions.onMode(modes[it]) },
-        )
+        if (state.editing) {
+            BasicText(
+                stringResource(
+                    when (state.mode) {
+                        AddMode.EXPENSE -> R.string.add_edit_expense
+                        AddMode.INCOME -> R.string.add_edit_income
+                        AddMode.TRANSFER -> R.string.add_edit_transfer
+                    },
+                ),
+                // `.title`: the theme's heading family (Fraunces in Parchment and Royal).
+                style = PennyTheme.type.s15.medium().heading(PennyTheme.type.headingFamily),
+            )
+        } else {
+            Segmented(
+                listOf(stringResource(R.string.add_tab_expense), stringResource(R.string.add_tab_income), stringResource(R.string.add_tab_transfer)),
+                modes.indexOf(state.mode),
+                { actions.onMode(modes[it]) },
+                track = PennyTheme.colors.surface,
+            )
+        }
         Box(Modifier.width(38.dp))
     }
 }
@@ -216,7 +216,7 @@ private fun AmountBlock(state: AddUiState) {
         Modifier.fillMaxWidth().padding(
             start = PennyTheme.spacing.s16,
             end = PennyTheme.spacing.s16,
-            top = PennyTheme.spacing.s20,
+            top = PennyTheme.spacing.s10,
             bottom = PennyTheme.spacing.s14,
         ),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -230,9 +230,10 @@ private fun AmountBlock(state: AddUiState) {
             maxLines = 1,
             softWrap = false,
         )
+        // The comp's `renderAmt` clears the sub-line's inline colour, so it renders in `ink`.
         BasicText(
             whenLine(state),
-            style = PennyTheme.type.s115.colored(c.muted).copy(textAlign = TextAlign.Center),
+            style = PennyTheme.type.s115.colored(c.ink).copy(textAlign = TextAlign.Center),
             modifier = Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s7),
         )
         if (state.capHit) {
@@ -249,51 +250,62 @@ private const val AMOUNT_TRACKING = -0.03f
 
 @Composable
 private fun AccountAndGrid(state: AddUiState, actions: AddActions) {
-    val c = PennyTheme.colors
-    val a = state.account
-    val shape = RoundedCornerShape(PennyTheme.radii.r11)
-    Column(Modifier.padding(start = PennyTheme.spacing.s14, end = PennyTheme.spacing.s14, bottom = PennyTheme.spacing.s12)) {
-        Row(
-            Modifier.fillMaxWidth().background(c.surface, shape).pennyBorder(c.hairline, shape)
-                .clickable(role = Role.Button) { actions.onOpenSheet(AddSheet.AccountPaid) }
-                .padding(horizontal = PennyTheme.spacing.s12, vertical = PennyTheme.spacing.s10),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10),
-        ) {
-            IconTile(glyph = "", size = 28.dp, radius = PennyTheme.radii.r8, content = { AccountGlyph(a?.account?.icon, 16.dp) })
-            Column(Modifier.weight(1f)) {
-                BasicText(
-                    stringResource(if (state.mode == AddMode.INCOME) R.string.add_into else R.string.add_paid_from).uppercase(Locale.ROOT),
-                    style = PennyTheme.type.s95.copy(letterSpacing = CAPS_TRACKING.em).colored(c.muted),
-                )
-                BasicText(
-                    a?.account?.name ?: stringResource(R.string.add_pick_account),
-                    style = PennyTheme.type.s125,
-                    modifier = Modifier.padding(top = PennyTheme.spacing.s1),
-                )
-            }
-            if (a != null) BasicText(MoneyFormatter.formatRounded(Money(a.balanceMinor)), style = PennyTheme.type.s115.colored(c.muted))
-            TablerIcon("chevron-down", size = 15.dp, tint = c.mutedDim)
-        }
+    Column(Modifier.padding(horizontal = PennyTheme.spacing.s14)) {
+        AccountButton(
+            stringResource(if (state.mode == AddMode.INCOME) R.string.add_received_into else R.string.add_paid_from),
+            state.account,
+        ) { actions.onOpenSheet(AddSheet.AccountPaid) }
         CategoryGrid(state, actions)
+    }
+}
+
+/** `.acctbtn`: icon tile, the uppercase side label over the account (or "Pick an account"), its balance and a chevron. */
+@Composable
+private fun AccountButton(label: String, account: AccountWithBalance?, onClick: () -> Unit) {
+    val c = PennyTheme.colors
+    val shape = RoundedCornerShape(PennyTheme.radii.r12)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).background(c.surface, shape).pennyBorder(c.hairline, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = PennyTheme.spacing.s12, vertical = PennyTheme.spacing.s10),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10),
+    ) {
+        IconTile(glyph = "", size = 28.dp, radius = PennyTheme.radii.r8, content = { AccountGlyph(account?.account?.icon, 16.dp) })
+        Column(Modifier.weight(1f)) {
+            BasicText(label.uppercase(Locale.ROOT), style = PennyTheme.type.s95.copy(letterSpacing = CAPS_TRACKING.em).colored(c.muted))
+            BasicText(
+                account?.account?.name ?: stringResource(R.string.add_pick_account),
+                style = PennyTheme.type.s13.colored(if (account == null) c.muted else c.ink),
+                modifier = Modifier.padding(top = PennyTheme.spacing.s2),
+                maxLines = 1,
+            )
+        }
+        if (account != null) BasicText(MoneyFormatter.formatRounded(Money(account.balanceMinor)), style = PennyTheme.type.s115.colored(c.muted))
+        TablerIcon("chevron-down", size = 15.dp, tint = c.mutedDim)
     }
 }
 
 private const val CAPS_TRACKING = 0.07f
 
 @Composable
-private fun AccountGlyph(icon: String?, size: androidx.compose.ui.unit.Dp) {
+private fun AccountGlyph(icon: String?, size: Dp) {
     TokenIcon(icon ?: "tabler:wallet", size = size)
 }
 
 @Composable
 private fun CategoryGrid(state: AddUiState, actions: AddActions) {
+    val chosenInOthers = state.category?.takeIf { state.categoryInOthers }
     val tiles = state.grid.map<Category, @Composable (Modifier) -> Unit> { cat ->
         { m -> Tile(cat.shortLabel ?: cat.name, cat.icon, cat.id == state.category?.id, modifier = m) { actions.onCategory(cat.id) } }
     } + listOf<@Composable (Modifier) -> Unit>({ m ->
-        Tile(stringResource(R.string.add_others), "tabler:dots", state.categoryInOthers, modifier = m) {
-            actions.onOpenSheet(AddSheet.Categories)
-        }
+        // The comp's Others tile turns into the category picked from it.
+        Tile(
+            chosenInOthers?.let { it.shortLabel ?: it.name } ?: stringResource(R.string.add_others),
+            chosenInOthers?.icon ?: "tabler:dots",
+            chosenInOthers != null,
+            modifier = m,
+        ) { actions.onOpenSheet(AddSheet.Categories) }
     })
     Column(Modifier.padding(top = PennyTheme.spacing.s12), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7)) {
         tiles.chunked(4).forEach { row ->
@@ -324,191 +336,99 @@ private fun Tile(label: String, icon: String, selected: Boolean, modifier: Modif
     }
 }
 
+/** From, the swap button overlapping both (`margin:-7px 0`), To. */
 @Composable
-private fun TransferCards(state: AddUiState, actions: AddActions) {
+private fun TransferAccounts(state: AddUiState, actions: AddActions) {
     val c = PennyTheme.colors
-    Column(Modifier.padding(start = PennyTheme.spacing.screen, end = PennyTheme.spacing.screen, top = PennyTheme.spacing.s16)) {
-        Box {
-            Column {
-                TransferCard(stringResource(R.string.add_from), state.from, state.amount, isFrom = true) { actions.onOpenSheet(AddSheet.AccountFrom) }
-                Box(Modifier.height(PennyTheme.spacing.s10))
-                TransferCard(stringResource(R.string.add_to), state.to, state.amount, isFrom = false) { actions.onOpenSheet(AddSheet.AccountTo) }
-            }
-            Box(Modifier.align(Alignment.Center).size(48.dp).clickable(role = Role.Button, onClick = actions.onSwap), contentAlignment = Alignment.Center) {
+    Column(Modifier.padding(start = PennyTheme.spacing.s14, end = PennyTheme.spacing.s14, bottom = PennyTheme.spacing.s12)) {
+        AccountButton(stringResource(R.string.add_from), state.from) { actions.onOpenSheet(AddSheet.AccountFrom) }
+        Box(Modifier.fillMaxWidth().height(SWAP_GAP), contentAlignment = Alignment.Center) {
+            Box(Modifier.requiredSize(48.dp).clickable(role = Role.Button, onClick = actions.onSwap), contentAlignment = Alignment.Center) {
                 Box(
-                    Modifier.size(32.dp).background(c.surface, RoundedCornerShape(PennyTheme.radii.pill))
-                        .pennyBorder(c.hairlineStrong, RoundedCornerShape(PennyTheme.radii.pill)),
+                    Modifier.size(30.dp).background(c.surfaceRaised, RoundedCornerShape(PennyTheme.radii.pill))
+                        .pennyBorder(c.hairline, RoundedCornerShape(PennyTheme.radii.pill)),
                     contentAlignment = Alignment.Center,
-                ) { TablerIcon("arrows-down-up", size = 15.dp, contentDescription = stringResource(R.string.add_swap)) }
+                ) { TablerIcon("arrows-down-up", size = 15.dp, tint = c.muted, contentDescription = stringResource(R.string.add_swap)) }
             }
         }
-        Row(
-            Modifier.padding(start = PennyTheme.spacing.s2, top = PennyTheme.spacing.s12),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7),
-        ) {
-            TablerIcon("shield-check", size = 14.dp, tint = c.mutedDim)
-            BasicText(stringResource(R.string.add_transfer_note), style = PennyTheme.type.s12.colored(c.mutedDim))
-        }
+        AccountButton(stringResource(R.string.add_to), state.to) { actions.onOpenSheet(AddSheet.AccountTo) }
     }
 }
 
-@Composable
-private fun TransferCard(label: String, account: AccountWithBalance?, amount: Money?, isFrom: Boolean, onClick: () -> Unit) {
-    val c = PennyTheme.colors
-    val shape = RoundedCornerShape(PennyTheme.radii.r12)
-    Row(
-        Modifier.fillMaxWidth().pennyBorder(c.hairline, shape).clickable(role = Role.Button, onClick = onClick).padding(PennyTheme.spacing.s12),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s11),
-    ) {
-        AccountGlyph(account?.account?.icon, 19.dp)
-        Column(Modifier.weight(1f)) {
-            BasicText(label.uppercase(Locale.ROOT), style = PennyTheme.type.s10.copy(letterSpacing = PennyTheme.type.label.letterSpacing).colored(c.mutedDim))
-            BasicText(account?.account?.name ?: "—", style = PennyTheme.type.s15, modifier = Modifier.padding(top = PennyTheme.spacing.s2))
-        }
-        if (account != null) {
-            val balance = Money(account.balanceMinor)
-            val money = amount?.takeIf { it.minor > 0 }
-            Column(horizontalAlignment = Alignment.End) {
-                if (money != null) {
-                    BasicText(
-                        MoneyFormatter.formatRounded(balance),
-                        style = PennyTheme.type.s12.colored(c.mutedDim).copy(textDecoration = TextDecoration.LineThrough),
-                    )
-                }
-                BasicText(
-                    MoneyFormatter.formatRounded(if (money != null) AddRules.after(balance, money, isFrom) else balance),
-                    style = PennyTheme.type.s15,
-                    modifier = Modifier.padding(top = PennyTheme.spacing.s2),
-                )
-            }
-        }
-        TablerIcon("chevron-down", size = 15.dp, tint = c.mutedDim)
-    }
-}
+/** The 30dp swap circle with `margin:-7px 0` leaves 16dp between the two account buttons. */
+private val SWAP_GAP = 16.dp
 
+/** `.noterow`: the note field and the date chip, directly above the keypad (P7 §0.2.3). */
 @Composable
-private fun DetailsToggle(state: AddUiState, actions: AddActions) {
+private fun NoteRow(state: AddUiState, actions: AddActions) {
     val c = PennyTheme.colors
-    val label = if (state.detailsOpen) {
-        stringResource(R.string.add_details)
-    } else {
-        state.merchant.ifEmpty { state.note }.ifEmpty { stringResource(R.string.add_details_collapsed) }
-    }
-    Row(
-        Modifier.padding(
-            start = PennyTheme.spacing.s14,
-            end = PennyTheme.spacing.s14,
-            top = PennyTheme.spacing.s2,
-            bottom = PennyTheme.spacing.s12,
-        ).fillMaxWidth()
-            .clickable(role = Role.Button, onClick = actions.onToggleDetails)
-            .heightIn(min = 48.dp).padding(horizontal = PennyTheme.spacing.s2),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9),
-    ) {
-        TablerIcon(if (state.detailsOpen) "minus" else "plus", size = 15.dp, tint = c.muted)
-        BasicText(label, style = PennyTheme.type.s115.colored(c.muted), modifier = Modifier.weight(1f), maxLines = 1)
-        TablerIcon("chevron-down", size = 14.dp, tint = c.mutedDim)
-    }
-}
-
-@Composable
-private fun DetailsPanel(state: AddUiState, actions: AddActions) {
-    val c = PennyTheme.colors
-    val shape = RoundedCornerShape(PennyTheme.radii.r12)
     val context = LocalContext.current
-    Column(
-        Modifier.padding(start = PennyTheme.spacing.screen, end = PennyTheme.spacing.screen, top = PennyTheme.spacing.s8).fillMaxWidth()
-            .pennyBorder(c.hairline, shape).padding(PennyTheme.spacing.s12),
-        verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s12),
+    val shape = RoundedCornerShape(PennyTheme.radii.r11)
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val noteDescription = stringResource(R.string.add_note_desc)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = PennyTheme.spacing.s14, vertical = PennyTheme.spacing.s12),
+        horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable(role = Role.Button) {
-                val d = state.date
-                DatePickerDialog(context, { _, y, m, day -> actions.onDate(LocalDate.of(y, m + 1, day)) }, d.year, d.monthValue - 1, d.dayOfMonth)
-                    .apply { datePicker.maxDate = state.today.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
-                    .show()
-            },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9),
-        ) {
-            TablerIcon("calendar", size = 15.dp, tint = c.mutedDim)
-            BasicText(
-                if (state.date ==
-                    state.today
-                ) {
-                    "${stringResource(R.string.add_date)} · today"
-                } else {
-                    app.pennypulse.domain.format.DateLabels.weekdayDayMonth(state.date)
+        // The comp's 44dp field; the text field itself is 48dp tall (S-NF-3) and overflows it.
+        Box(Modifier.weight(1f).height(NOTE_HEIGHT), contentAlignment = Alignment.Center) {
+            BasicTextField(
+                value = state.note,
+                onValueChange = actions.onNote,
+                singleLine = true,
+                textStyle = PennyTheme.type.s13,
+                cursorBrush = SolidColor(c.ink),
+                interactionSource = interaction,
+                modifier = Modifier.fillMaxWidth().requiredHeight(48.dp).semantics { contentDescription = noteDescription },
+                decorationBox = { inner ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Row(
+                            Modifier.fillMaxWidth().height(NOTE_HEIGHT).background(c.surface, shape).pennyBorder(if (focused) c.accent else c.hairline, shape)
+                                .padding(horizontal = PennyTheme.spacing.s12),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8),
+                        ) {
+                            TablerIcon("note", size = 16.dp, tint = c.mutedDim)
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                if (state.note.isEmpty()) BasicText(stringResource(R.string.add_note_hint), style = PennyTheme.type.s13.colored(c.mutedDim))
+                                inner()
+                            }
+                        }
+                    }
                 },
-                style = PennyTheme.type.s13,
             )
         }
-        if (state.mode != AddMode.TRANSFER) {
-            RowDivider(color = c.divider)
-            DetailField("building-store", state.merchant, stringResource(R.string.add_merchant), actions.onMerchant)
-        }
-        RowDivider(color = c.divider)
-        DetailField("note", state.note, stringResource(R.string.add_note), actions.onNote)
-        if (state.mode == AddMode.EXPENSE && state.category != null) {
-            RowDivider(color = c.divider)
-            ChipGroup(stringResource(R.string.add_bucket)) {
-                Bucket.userSelectable.forEach { b -> PennyChip(b.name, state.effectiveBucket == b, { actions.onBucket(b) }) }
-            }
-            if (state.showWhy) {
-                RowDivider(color = c.divider)
-                ChipGroup(stringResource(R.string.add_why)) {
-                    Why.entries.forEach { w -> PennyChip(stringResource(whyLabel(w)), state.why == w, { actions.onWhy(w) }) }
+        val label = if (state.date == state.today) stringResource(R.string.add_date_chip_today) else DateLabels.weekdayDayMonth(state.date)
+        val dateDescription = stringResource(R.string.add_change_date, label)
+        Box(Modifier.height(NOTE_HEIGHT), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.requiredHeight(48.dp).clickable(role = Role.Button) {
+                    val d = state.date
+                    DatePickerDialog(context, { _, y, m, day -> actions.onDate(LocalDate.of(y, m + 1, day)) }, d.year, d.monthValue - 1, d.dayOfMonth)
+                        .apply { datePicker.maxDate = state.today.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
+                        .show()
+                }.semantics { contentDescription = dateDescription },
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    Modifier.height(NOTE_HEIGHT).background(c.surface, shape).pennyBorder(c.hairline, shape).padding(horizontal = PennyTheme.spacing.s11),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
+                ) {
+                    TablerIcon("calendar", size = 15.dp, tint = c.muted)
+                    BasicText(label, style = PennyTheme.type.s12)
                 }
-            }
-        }
-        if (state.mode != AddMode.TRANSFER) {
-            RowDivider(color = c.divider)
-            ChipGroup(stringResource(R.string.add_instrument)) {
-                Instrument.entries.forEach { i -> PennyChip(stringResource(instrumentLabel(i)), state.instrument == i, { actions.onInstrument(i) }) }
             }
         }
     }
 }
 
-@Composable
-private fun ChipGroup(heading: String, chips: @Composable () -> Unit) {
-    Column {
-        BasicText(heading.uppercase(Locale.ROOT), style = PennyTheme.type.label, modifier = Modifier.padding(bottom = PennyTheme.spacing.s8))
-        androidx.compose.foundation.layout.FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
-            verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
-        ) { chips() }
-    }
-}
+private val NOTE_HEIGHT = 44.dp
 
-@Composable
-private fun DetailField(glyph: String, value: String, placeholder: String, onChange: (String) -> Unit) {
-    val c = PennyTheme.colors
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 40.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9),
-    ) {
-        TablerIcon(glyph, size = 15.dp, tint = c.mutedDim)
-        BasicTextField(
-            value = value,
-            onValueChange = onChange,
-            singleLine = true,
-            textStyle = PennyTheme.type.s13,
-            cursorBrush = SolidColor(c.ink),
-            modifier = Modifier.weight(1f).semantics { contentDescription = placeholder },
-            decorationBox = { inner ->
-                Box(contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) BasicText(placeholder, style = PennyTheme.type.s13.colored(c.mutedDim))
-                    inner()
-                }
-            },
-        )
-    }
-}
+/** `.key{padding:14px 0;font-size:20px}`: 51dp in the P7 comp (measured). */
+private val KEY_HEIGHT = 51.dp
 
 private val keyRows = listOf(
     listOf("1", "2", "3", "del"),
@@ -539,7 +459,7 @@ private fun Keypad(onKey: (String) -> Unit) {
                         else -> key
                     }
                     Box(
-                        Modifier.weight(1f).height(52.dp).clickable(role = Role.Button) { onKey(key) }
+                        Modifier.weight(1f).height(KEY_HEIGHT).clickable(role = Role.Button) { onKey(key) }
                             .semantics { contentDescription = description },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -560,14 +480,18 @@ private fun SaveButton(state: AddUiState, onSave: () -> Unit) {
     val c = PennyTheme.colors
     val ready = state.save is AddRules.SaveState.Ready && !state.busy
     val label = when (val s = state.save) {
-        is AddRules.SaveState.Ready -> stringResource(
-            when (s.mode) {
-                AddMode.INCOME -> R.string.save_income
-                AddMode.TRANSFER -> R.string.save_transfer
-                AddMode.EXPENSE -> R.string.save_expense
-            },
-            MoneyFormatter.format(s.amount),
-        )
+        is AddRules.SaveState.Ready -> if (state.editing) {
+            stringResource(R.string.save_changes)
+        } else {
+            stringResource(
+                when (s.mode) {
+                    AddMode.INCOME -> R.string.save_income
+                    AddMode.TRANSFER -> R.string.save_transfer
+                    AddMode.EXPENSE -> R.string.save_expense
+                },
+                MoneyFormatter.format(s.amount),
+            )
+        }
         is AddRules.SaveState.Blocked -> stringResource(
             when (s.reason) {
                 AddRules.BlockReason.PickCategory -> R.string.save_pick_category
@@ -586,15 +510,15 @@ private fun SaveButton(state: AddUiState, onSave: () -> Unit) {
             bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().coerceAtLeast(PennyTheme.spacing.s16),
         ),
     ) {
+        // `.btn-p` has no border; without an amount the comp paints it `track` with `dim` text.
         Box(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .background(if (ready) c.accent else c.fillSubtle, shape)
-                .pennyBorder(if (ready) c.accent else c.hairline, shape)
+                .background(if (ready) c.accent else c.track, shape)
                 .clickable(enabled = ready, role = Role.Button, onClick = onSave)
                 .padding(PennyTheme.spacing.s14),
             contentAlignment = Alignment.Center,
         ) {
-            BasicText(label, style = PennyTheme.type.s15.medium().colored(if (ready) c.onAccent else c.mutedDim))
+            BasicText(label, style = PennyTheme.type.s15.medium().colored(if (ready) c.onAccent else c.mutedDim), maxLines = 1)
         }
     }
 }
@@ -725,31 +649,10 @@ private fun AccountRowItem(icon: String?, name: String, balance: String?, select
     }
 }
 
+/** `today · Category` or `Tue 11 Aug · Category`; only "today" is lowercase (P7 §0.2.3). */
 @Composable
 private fun whenLine(state: AddUiState): String {
-    val day = if (state.date == state.today) stringResource(R.string.add_when_today) else app.pennypulse.domain.format.DateLabels.weekdayDayMonth(state.date)
-    val category = state.category?.name.takeIf { state.mode != AddMode.TRANSFER }
-    return if (category ==
-        null
-    ) {
-        stringResource(R.string.add_when, day, state.timeLabel)
-    } else {
-        stringResource(R.string.add_when_category, day, state.timeLabel, category)
-    }
-}
-
-private fun instrumentLabel(i: Instrument): Int = when (i) {
-    Instrument.CASH -> R.string.instrument_cash
-    Instrument.DEBIT_CARD -> R.string.instrument_debit_card
-    Instrument.CREDIT_CARD -> R.string.instrument_credit_card
-    Instrument.UPI -> R.string.instrument_upi
-    Instrument.NETBANKING -> R.string.instrument_netbanking
-    Instrument.AUTO_DEBIT -> R.string.instrument_auto_debit
-}
-
-private fun whyLabel(w: Why): Int = when (w) {
-    Why.PLANNED -> R.string.why_planned
-    Why.IMPULSE -> R.string.why_impulse
-    Why.SOCIAL -> R.string.why_social
-    Why.EMERGENCY -> R.string.why_emergency
+    val day = if (state.date == state.today) stringResource(R.string.add_when_today) else DateLabels.weekdayDayMonth(state.date)
+    val category = state.category?.name.takeIf { state.mode != AddMode.TRANSFER } ?: return day
+    return stringResource(R.string.add_when_category, day, category)
 }

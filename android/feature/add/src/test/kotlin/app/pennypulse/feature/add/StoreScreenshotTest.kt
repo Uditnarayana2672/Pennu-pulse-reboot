@@ -8,7 +8,6 @@ import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.core.ui.preview.PhoneFrame
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.AddRules
-import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.money.Money
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.LocalDate
@@ -56,8 +55,7 @@ class StoreScreenshotTest {
         val state = AddUiState(
             mode = AddMode.EXPENSE, expression = "260", amount = amount,
             grid = AddRules.entryGrid(DevData.expenseCategories), picker = AddRules.picker(DevData.expenseCategories),
-            category = food, accounts = accounts, account = hdfc, from = hdfc, to = cash, date = today, today = today, timeLabel = "6:10 pm",
-            effectiveBucket = food.bucket, showWhy = food.bucket == Bucket.WANTS,
+            category = food, accounts = accounts, account = hdfc, from = hdfc, to = cash, date = today, today = today, open = true,
             save = AddRules.saveState(AddMode.EXPENSE, amount, true, hdfc.account.id, cash.account.id),
         )
         rule.setContent { PhoneFrame { AddContent(state, AddActions()) } }

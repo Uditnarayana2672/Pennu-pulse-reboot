@@ -3,21 +3,25 @@ package app.pennypulse.feature.add
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import app.pennypulse.core.data.accounts.AccountWithBalance
 import app.pennypulse.core.database.entity.AccountEntity
+import app.pennypulse.core.ui.components.SHEET_HANDLE_TAG
 import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.core.ui.preview.PhoneFrame
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.AddRules
-import app.pennypulse.domain.budget.Instrument
-import app.pennypulse.domain.budget.Why
-import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.money.Money
 import java.time.LocalDate
 import kotlin.test.assertEquals
@@ -57,7 +61,7 @@ class AddUiTest {
         grid = AddRules.entryGrid(if (mode == AddMode.INCOME) DevData.incomeCategories else DevData.expenseCategories),
         picker = AddRules.picker(if (mode == AddMode.INCOME) DevData.incomeCategories else DevData.expenseCategories),
         category = food.takeIf { withCategory }, accounts = listOf(hdfc, cash), account = hdfc, from = hdfc, to = cash, date = today, today = today,
-        timeLabel = "6:10 pm", effectiveBucket = food.bucket.takeIf { withCategory }, showWhy = withCategory,
+        open = true,
     ).let { it.copy(save = AddRules.saveState(mode, it.amount, withCategory, hdfc.account.id, cash.account.id)) }
 
     private fun show(state: AddUiState, actions: AddActions = AddActions()) = rule.setContent { PhoneFrame { AddContent(state, actions) } }
@@ -65,9 +69,10 @@ class AddUiTest {
     @Test fun emptyExpenseShowsTheCompsCopy() {
         show(state())
         rule.onNodeWithText("₹0").assertExists()
-        rule.onNodeWithText("today, 6:10 pm").assertExists()
+        rule.onNodeWithText("today").assertExists()
         rule.onNodeWithText("Pick a category").assertIsNotEnabled()
-        rule.onNodeWithText("Add details — date, merchant, note").assertExists()
+        rule.onNodeWithText("Add a note").assertExists()
+        rule.onNodeWithText("Today").assertExists()
         rule.onNodeWithText("Others").assertExists()
     }
 
@@ -85,7 +90,7 @@ class AddUiTest {
     @Test fun theLiveExpressionHasSpacedOperatorsAndTheSaveLabelStatesTheAmount() {
         show(state(expression = "120+80-5", withCategory = true, amount = 19_500))
         rule.onNodeWithText("₹120 + 80 − 5").assertExists()
-        rule.onNodeWithText("today, 6:10 pm · Food").assertExists()
+        rule.onNodeWithText("today · Food").assertExists()
         rule.onNodeWithText("Save ₹195").assertIsEnabled()
     }
 
@@ -105,19 +110,19 @@ class AddUiTest {
         assert(labels.size <= 11)
     }
 
-    @Test fun incomeModeUsesIntoAndAddIncomeCopy() {
+    @Test fun incomeModeUsesReceivedIntoAndAddIncomeCopy() {
         show(state(AddMode.INCOME, "26250", withCategory = true, amount = 2_625_000))
-        rule.onNodeWithText("INTO").assertExists()
+        rule.onNodeWithText("RECEIVED INTO").assertExists()
         rule.onNodeWithText("Add income ₹26,250").assertExists()
     }
 
-    @Test fun transferShowsBeforeAndAfterBalancesAndTheNote() {
-        show(state(AddMode.TRANSFER, "5000", amount = 500_000))
+    @Test fun transferShowsFromAndToWithTheirBalancesAndASwapButton() {
+        var swapped = false
+        show(state(AddMode.TRANSFER, "5000", amount = 500_000), AddActions(onSwap = { swapped = true }))
         rule.onNodeWithText("Transfer ₹5,000").assertIsEnabled()
-        rule.onNodeWithText("Doesn't count as spending").assertExists()
-        rule.onNodeWithText("₹12,400").assertExists() // before, struck through
-        rule.onNodeWithText("₹7,400").assertExists()
-        rule.onNodeWithText("₹5,500").assertExists()
+        listOf("FROM", "TO", "HDFC", "Cash", "₹12,400", "₹500").forEach { rule.onNodeWithText(it).assertExists() }
+        rule.onNodeWithContentDescription("Swap accounts").performClick()
+        assert(swapped)
         rule.onAllNodesWithText("Others").assertCountEquals(0) // no category grid for a transfer
     }
 
@@ -127,22 +132,53 @@ class AddUiTest {
         rule.onNodeWithText("Pick two different accounts").assertIsNotEnabled()
     }
 
-    @Test fun detailsRevealBucketWhyAndInstrumentChipsOnlyWhenTheyApply() {
-        val picked = mutableListOf<Any>()
-        show(
-            state(expression = "260", withCategory = true, amount = 26_000).copy(detailsOpen = true),
-            AddActions(onBucket = { picked += it }, onWhy = { picked += it }, onInstrument = { picked += it }),
-        )
-        rule.onNodeWithText("WHY THIS WANT").performScrollTo()
-        rule.onNodeWithText("IMPULSE").performScrollTo().performClick()
-        rule.onNodeWithText("NEEDS").performScrollTo().performClick()
-        rule.onNodeWithText("UPI").performScrollTo().performClick()
-        assertEquals(listOf<Any>(Why.IMPULSE, Bucket.NEEDS, Instrument.UPI), picked)
+    /** P7 §0.2.4: no Details panel, merchant, bucket, "why" or "Paid with" chips; the note and date sit in one row. */
+    @Test fun theLoggerHasNoMerchantBucketWhyPaidWithOrDetails() {
+        show(state(expression = "260", withCategory = true, amount = 26_000))
+        listOf("Add details", "MERCHANT", "BUCKET", "WHY THIS WANT", "PAID WITH", "NEEDS", "IMPULSE", "UPI", "Debit card").forEach {
+            rule.onAllNodesWithText(it, substring = true, ignoreCase = true).assertCountEquals(0)
+        }
+        rule.onNodeWithContentDescription("Note").assertExists()
+        rule.onNodeWithContentDescription("Change date, Today").assertExists()
     }
 
-    @Test fun whyChipsAreAbsentForANeedsExpense() {
-        show(state(expression = "260", withCategory = true, amount = 26_000).copy(detailsOpen = true, showWhy = false))
-        rule.onAllNodesWithText("WHY THIS WANT").assertCountEquals(0)
+    @Test fun theDateChipShowsTheDayWhenItIsNotToday() {
+        show(state().copy(date = today.minusDays(1)))
+        // The amount's sub-line and the chip both say it.
+        rule.onAllNodesWithText("Mon 10 Aug", useUnmergedTree = true).assertCountEquals(2)
+        rule.onNodeWithContentDescription("Change date, Mon 10 Aug").assertExists()
+    }
+
+    /** P7 §0.2.1: edit mode shows "Edit expense" instead of the tabs, and "Save changes". */
+    @Test fun editModeShowsATitleInsteadOfTheTabsAndSaveChanges() {
+        show(state(expression = "260", withCategory = true, amount = 26_000).copy(editing = true))
+        rule.onNodeWithText("Edit expense").assertExists()
+        rule.onAllNodesWithText("Income").assertCountEquals(0)
+        rule.onNodeWithText("Save changes").assertIsEnabled()
+    }
+
+    /** P7 §0.1.5: the logger drags down to dismiss like the transaction sheet. */
+    @Test fun dragPastTheThresholdClosesTheLoggerAndAShortDragDoesNot() {
+        var closed = 0
+        show(state(), AddActions(onClose = { closed++ }))
+        val handle = rule.onNodeWithTag(SHEET_HANDLE_TAG, useUnmergedTree = true)
+        handle.performTouchInput { swipe(center, center.copy(y = center.y + 50.dp.toPx()), durationMillis = 600) }
+        rule.waitForIdle()
+        assertEquals(0, closed)
+        handle.performTouchInput { swipe(center, center.copy(y = center.y + 180.dp.toPx()), durationMillis = 600) }
+        rule.waitForIdle()
+        assertEquals(1, closed)
+    }
+
+    @Test fun theCloseButtonSlidesTheLoggerAwayLikeADrag() {
+        var closed = 0
+        show(state(), AddActions(onClose = { closed++ }))
+        // "Close" also names the scrim and the handle's spoken action; the X is the 48dp one.
+        val nodes = rule.onAllNodes(hasContentDescription("Close") and hasClickAction())
+        val x = (0 until nodes.fetchSemanticsNodes().size).map { nodes[it] }.single { it.fetchSemanticsNode().size.width < 60 * rule.density.density }
+        x.performClick()
+        rule.waitForIdle()
+        assertEquals(1, closed)
     }
 
     @Test fun accountSheetOffersNoAccountAndAddAnAccount() {

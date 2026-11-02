@@ -5,11 +5,16 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import app.pennypulse.core.ui.preview.DevData
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
+import app.pennypulse.core.ui.components.SHEET_HANDLE_TAG
 import app.pennypulse.core.ui.preview.PhoneFrame
-import app.pennypulse.domain.budget.AddRules
+import app.pennypulse.domain.format.DateLabels
+import app.pennypulse.domain.money.MoneyFormatter
 import kotlin.test.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -22,12 +27,7 @@ import org.robolectric.annotation.Config
 class RecordsUiTest {
     @get:Rule val rule = createComposeRule()
 
-    private val base = RecordsUiState(
-        data = RecordsFixtures.data(),
-        today = RecordsFixtures.today,
-        expenseCategories = AddRules.picker(DevData.expenseCategories),
-        incomeCategories = AddRules.picker(DevData.incomeCategories),
-    )
+    private val base = RecordsUiState(data = RecordsFixtures.data(), today = RecordsFixtures.today)
     private val food get() = base.data!!.model.days.flatMap { it.rows }.first { it.txn.categoryName == "Food" }
 
     private fun show(state: RecordsUiState, actions: RecordsActions = RecordsActions()) = rule.setContent { PhoneFrame { RecordsContent(state, actions) } }
@@ -41,12 +41,15 @@ class RecordsUiTest {
         rule.onNodeWithText("28 Jul – 27 Aug").assertExists()
     }
 
-    @Test fun daysAreNewestFirstWithTotalsAndRowsShowMerchantAndWhy() {
+    /** P7 §0.1.1: the subtitle is the note, else the account; never merchant or "why". */
+    @Test fun daysAreNewestFirstWithTotalsAndRowsShowTheNoteElseTheAccount() {
         show(base)
         rule.onNodeWithText("Mon 10 Aug").assertExists()
         rule.onAllNodesWithText("−₹450.00")[0].assertExists()
-        rule.onNodeWithText("Rasoi Kitchen · impulse").assertExists()
-        rule.onNodeWithText("Bombay Shaving").assertExists()
+        rule.onAllNodesWithText("Rasoi Kitchen")[0].assertExists()
+        rule.onAllNodesWithText("HDFC")[0].assertExists()
+        rule.onAllNodesWithText("impulse", substring = true).assertCountEquals(0)
+        rule.onAllNodesWithText("No details").assertCountEquals(0)
     }
 
     @Test fun aTransferShowsOnceAsOneRowAndNeverInTheDayTotal() {
@@ -73,52 +76,59 @@ class RecordsUiTest {
         assertEquals(food.txn.id, opened)
     }
 
-    @Test fun theSheetListsAccountMerchantNoteLoggedOnSourceAndVersion() {
+    /** P7 §0.1.2: amount, date, category row, then exactly Note, Paid from and Date. */
+    @Test fun theSheetShowsNotePaidFromAndDateOnly() {
         show(base.copy(selected = food))
-        rule.onNodeWithText("Expense · WANTS · impulse").assertExists()
-        listOf("Account", "Merchant", "Note", "Logged on", "Source", "Version").forEach { rule.onNodeWithText(it).assertExists() }
-        rule.onNodeWithText("v1").assertExists()
-        rule.onNodeWithText("Deleting is a soft delete — it leaves your streak alone. Duplicating files a fresh copy dated today.").assertExists()
+        rule.onNodeWithText("Expense · WANTS").assertExists()
+        listOf("Note", "Paid from", "Date").forEach { rule.onNodeWithText(it).assertExists() }
+        listOf("Merchant", "Logged on", "Source", "Version", "Account").forEach { rule.onAllNodesWithText(it).assertCountEquals(0) }
+        rule.onNodeWithText("Deleting is a soft delete — your streak stays as it is.").assertExists()
     }
 
-    @Test fun aTransferSheetHasNoDuplicateButNamesBothAccountsAndTheLinkedPair() {
+    @Test fun aTransferSheetNamesFromAndTo() {
         val transferRow = RecordsFixtures.data(RecordsFixtures.transfer).model.days.single().rows.single()
         show(base.copy(selected = transferRow))
         rule.onNodeWithText("HDFC → Cash").assertExists()
-        rule.onNodeWithText("Transfer · excluded from every budget figure").assertExists()
-        rule.onNodeWithText("Linked pair").assertExists()
-        rule.onAllNodesWithContentDescription("Duplicate").assertCountEquals(0)
-        rule.onNodeWithContentDescription("Delete").assertExists()
+        rule.onNodeWithText("Transfer · not counted as spending").assertExists()
+        listOf("From", "To", "Date").forEach { rule.onNodeWithText(it).assertExists() }
     }
 
-    @Test fun editDeleteAndDuplicateAreWiredFromTheSheet() {
+    /** P7 §0.1.3: Edit + Delete only; Duplicate is gone. */
+    @Test fun theSheetOffersEditAndDeleteOnly() {
         var edit = false
-        var dup = false
         var ask = false
-        show(base.copy(selected = food), RecordsActions(onStartEdit = { edit = true }, onDuplicate = { dup = true }, onAskDelete = { ask = true }))
+        show(base.copy(selected = food), RecordsActions(onEdit = { edit = true }, onAskDelete = { ask = true }))
         rule.onNodeWithText("Edit").performClick()
-        rule.onNodeWithContentDescription("Duplicate").performClick()
         rule.onNodeWithContentDescription("Delete").performClick()
-        assertEquals(listOf(true, true, true), listOf(edit, dup, ask))
+        rule.onAllNodesWithContentDescription("Duplicate").assertCountEquals(0)
+        rule.onAllNodesWithText("Duplicate").assertCountEquals(0)
+        assertEquals(listOf(true, true), listOf(edit, ask))
     }
 
-    @Test fun deletingAsksFirstAndSaysBothSidesForATransfer() {
+    /** P7 §0.1.4: the question, `Category · −₹amount · Day dd Mon`, a quiet No and a red Yes. */
+    @Test fun deleteConfirmNamesTheTransactionAndNoKeepsYesDeletes() {
+        var kept = false
         var deleted = false
-        show(base.copy(selected = food, confirmDelete = true), RecordsActions(onDelete = { deleted = true }))
-        rule.onNodeWithText("Delete this expense?").assertExists()
-        rule.onNodeWithText("Yes, delete").performClick()
+        show(base.copy(selected = food, confirmDelete = true), RecordsActions(onKeep = { kept = true }, onDelete = { deleted = true }))
+        rule.onNodeWithText("Delete this transaction?").assertExists()
+        rule.onNodeWithText("Food · −${MoneyFormatter.formatExact(food.txn.amount)} · ${DateLabels.weekdayDayMonth(food.txn.occurredOn)}").assertExists()
+        rule.onNodeWithText("No").performClick()
+        assertEquals(true, kept)
+        rule.onNodeWithText("Yes").performClick()
         assertEquals(true, deleted)
     }
 
-    @Test fun theEditFormCoversAmountCategoryDateMerchantNoteBucketAndAccountAndWarnsAboutDates() {
-        val form =
-            EditForm(
-                food.txn.id, false, false, "260", food.txn.categoryId, food.txn.categoryId, RecordsFixtures.today, "", "Rasoi Kitchen",
-                app.pennypulse.domain.model.Bucket.WANTS, null, null,
-            )
-        show(base.copy(selected = food, edit = form))
-        listOf("AMOUNT", "CATEGORY", "DATE", "MERCHANT", "NOTE", "BUCKET", "WHY THIS WANT", "ACCOUNT").forEach { rule.onNodeWithText(it).assertExists() }
-        rule.onNodeWithText("Changing the date can move this into another budget period — the affected months are recalculated for you.").assertExists()
-        rule.onNodeWithText("Save changes").assertExists()
+    /** P7 §0.1.5: dragging the handle past ~100dp dismisses; a shorter drag snaps back. */
+    @Test fun dragPastTheThresholdDismissesAndAShortDragSnapsBack() {
+        var closed = 0
+        show(base.copy(selected = food), RecordsActions(onClose = { closed++ }))
+        val handle = rule.onNodeWithTag(SHEET_HANDLE_TAG, useUnmergedTree = true)
+        handle.performTouchInput { swipe(center, center.copy(y = center.y + 60.dp.toPx()), durationMillis = 600) }
+        rule.waitForIdle()
+        assertEquals(0, closed)
+        handle.assertExists()
+        handle.performTouchInput { swipe(center, center.copy(y = center.y + 160.dp.toPx()), durationMillis = 600) }
+        rule.waitForIdle()
+        assertEquals(1, closed)
     }
 }

@@ -18,7 +18,7 @@ class AddA11yTest {
 
     @Test fun everyControlOnTheAddPageIsLabelledAndAtLeast48dp() {
         val today = java.time.LocalDate.parse("2026-08-11")
-        rule.setContent { PhoneFrame { AddContent(AddUiState(today = today, date = today, timeLabel = "6:10 pm"), AddActions()) } }
+        rule.setContent { PhoneFrame { AddContent(AddUiState(today = today, date = today, open = true), AddActions()) } }
         assertEquals(emptyList(), rule.auditTouchTargets())
     }
 }

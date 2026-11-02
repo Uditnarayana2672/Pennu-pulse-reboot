@@ -2,9 +2,7 @@ package app.pennypulse.feature.records
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
-import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.core.ui.preview.PhoneFrame
-import app.pennypulse.domain.budget.AddRules
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -21,12 +19,7 @@ class StoreScreenshotTest {
     @get:Rule val rule = createComposeRule()
 
     @Test fun records() {
-        val state = RecordsUiState(
-            data = RecordsFixtures.data(),
-            today = RecordsFixtures.today,
-            expenseCategories = AddRules.picker(DevData.expenseCategories),
-            incomeCategories = AddRules.picker(DevData.incomeCategories),
-        )
+        val state = RecordsUiState(data = RecordsFixtures.data(), today = RecordsFixtures.today)
         rule.setContent { PhoneFrame { RecordsContent(state, RecordsActions()) } }
         rule.onRoot().captureRoboImage("build/store/records.png")
     }

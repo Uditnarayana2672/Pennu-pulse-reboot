@@ -2,10 +2,8 @@ package app.pennypulse.feature.records
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
-import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.core.ui.preview.PhoneFrame
 import app.pennypulse.core.ui.preview.PreviewTheme
-import app.pennypulse.domain.budget.AddRules
 import app.pennypulse.domain.theme.ThemeId
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
@@ -26,12 +24,7 @@ class RecordsScreenshotTest {
         rule.onRoot().captureRoboImage("src/test/screenshots/$name.png")
     }
 
-    private val base = RecordsUiState(
-        data = RecordsFixtures.data(),
-        today = RecordsFixtures.today,
-        expenseCategories = AddRules.picker(DevData.expenseCategories),
-        incomeCategories = AddRules.picker(DevData.incomeCategories),
-    )
+    private val base = RecordsUiState(data = RecordsFixtures.data(), today = RecordsFixtures.today)
     private val groceryRow get() = base.data!!.model.days.flatMap { it.rows }.first { it.txn.categoryName == "Food" }
 
     @Test fun records() = shoot("records", base)
@@ -41,17 +34,6 @@ class RecordsScreenshotTest {
     @Test fun recordsWithTransfer() = shoot("records-transfer", base.copy(data = RecordsFixtures.data(RecordsFixtures.txns + RecordsFixtures.transfer)))
 
     @Test fun sheetTxn() = shoot("sheet-txn", base.copy(selected = groceryRow))
-
-    @Test fun sheetTxnEdit() = shoot(
-        "sheet-txn-edit",
-        base.copy(
-            selected = groceryRow,
-            edit = EditForm(
-                groceryRow.txn.id, false, false, "260", groceryRow.txn.categoryId, groceryRow.txn.categoryId, RecordsFixtures.today, "", "Rasoi Kitchen",
-                app.pennypulse.domain.model.Bucket.WANTS, null, null,
-            ),
-        ),
-    )
 
     @Test fun sheetTxnTransfer() = shoot(
         "sheet-txn-transfer",
@@ -68,4 +50,20 @@ class RecordsScreenshotTest {
     @Test fun recordsParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("records-parchment", base) }
 
     @Test fun recordsRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("records-royal", base) }
+
+    // P7: the transaction sheet and the delete confirmation in the other three themes (targets txn-sheet / delete-confirm).
+    @Test fun sheetTxnDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("sheet-txn-daylight", base.copy(selected = groceryRow)) }
+
+    @Test fun sheetTxnParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("sheet-txn-parchment", base.copy(selected = groceryRow)) }
+
+    @Test fun sheetTxnRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("sheet-txn-royal", base.copy(selected = groceryRow)) }
+
+    @Test fun deleteConfirmDaylight() =
+        PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("sheet-txn-delete-daylight", base.copy(selected = groceryRow, confirmDelete = true)) }
+
+    @Test fun deleteConfirmParchment() =
+        PreviewTheme.with(ThemeId.PARCHMENT) { shoot("sheet-txn-delete-parchment", base.copy(selected = groceryRow, confirmDelete = true)) }
+
+    @Test fun deleteConfirmRoyal() =
+        PreviewTheme.with(ThemeId.ROYAL) { shoot("sheet-txn-delete-royal", base.copy(selected = groceryRow, confirmDelete = true)) }
 }

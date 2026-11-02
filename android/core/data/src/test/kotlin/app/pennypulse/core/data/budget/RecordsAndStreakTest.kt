@@ -9,16 +9,12 @@ import app.pennypulse.core.data.runUnit
 import app.pennypulse.core.database.LocalUser
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.domain.budget.AddMode
-import app.pennypulse.domain.budget.Why
-import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.money.Money
 import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -48,32 +44,99 @@ class RecordsAndStreakTest {
     private suspend fun expense(id: String, key: String, amount: Long, date: String? = null, account: String? = null) =
         txns().save(TransactionDraft(id, AddMode.EXPENSE, Money(amount), categoryId = cat(key), accountId = account, date = date?.let(LocalDate::parse)))
 
-    private fun edit(row: app.pennypulse.core.database.entity.TxnEntity, categoryId: String?, date: String = row.occurredOnLocal) = TxnEdit(
-        Money(row.amountMinor),
-        categoryId,
-        LocalDate.parse(date),
-        row.note,
-        row.merchant,
-        row.bucket?.let(Bucket::parse),
-        row.why?.let { w -> Why.entries.first { it.stored == w } },
-        row.accountId,
-    )
+    private fun edit(row: app.pennypulse.core.database.entity.TxnEntity, categoryId: String?, date: String = row.occurredOnLocal) =
+        TxnEdit(Money(row.amountMinor), categoryId, LocalDate.parse(date), row.note, row.accountId)
 
-    @Test fun editChangesTheFieldsAndRederivesBucketAndWhy() = runUnit {
+    /** An older row as Phase 1 wrote it: a merchant, a payment method, a "why", and a bucket the user had overridden. */
+    private suspend fun legacy(id: String, bucket: String) {
+        val row = db.txnDao().get(id)!!
+        db.txnDao().update(row.copy(merchant = "BigBasket", merchantNormalized = "bigbasket", instrument = "upi", why = "impulse", bucket = bucket))
+    }
+
+    @Test fun editChangesAmountAndNoteAndLeavesTheHiddenColumnsAlone() = runUnit {
         expense("e", "food", 10_000)
+        legacy("e", "WANTS")
         val row = db.txnDao().get("e")!!
-        txns().edit(
-            "e",
-            edit(row, cat("groceries")).copy(amount = Money(15_050), note = "weekly", merchant = " BigBasket ", bucket = Bucket.NEEDS, why = Why.IMPULSE),
-        )
+        txns().edit("e", edit(row, row.categoryId).copy(amount = Money(15_050), note = " weekly "))
         val after = db.txnDao().get("e")!!
         assertEquals(15_050L, after.amountMinor)
-        assertEquals("NEEDS", after.bucket)
-        assertNull(after.why) // why is kept only for a WANTS bucket
-        assertEquals("BigBasket", after.merchant)
         assertEquals("weekly", after.note)
+        assertEquals("BigBasket", after.merchant) // P7: not shown, not written by an edit
+        assertEquals("bigbasket", after.merchantNormalized)
+        assertEquals("upi", after.instrument)
+        assertEquals("impulse", after.why)
         assertEquals(row.version + 1, after.version)
         assertEquals(row.createdOnLocal, after.createdOnLocal) // "logged on" never changes
+    }
+
+    /** P7 §0.2.7: the same category keeps the stored bucket (even an old override); a new category brings its default. */
+    @Test fun editKeepsTheStoredBucketForTheSameCategoryAndTakesTheNewDefaultOtherwise() = runUnit {
+        expense("same", "food", 100)
+        legacy("same", "NEEDS") // food defaults to WANTS; this row was overridden to NEEDS
+        txns().edit("same", edit(db.txnDao().get("same")!!, cat("food")).copy(amount = Money(200)))
+        assertEquals("NEEDS", db.txnDao().get("same")!!.bucket)
+
+        expense("moved", "food", 100)
+        legacy("moved", "WANTS")
+        txns().edit("moved", edit(db.txnDao().get("moved")!!, cat("groceries")))
+        val moved = db.txnDao().get("moved")!!
+        assertEquals("NEEDS", moved.bucket)
+        assertNull(moved.why) // "why" belongs to WANTS only
+        assertEquals("BigBasket", moved.merchant)
+    }
+
+    @Test fun editWithTheAccountChangedMovesTheBalanceFromTheOldAccountToTheNewOne() = runUnit {
+        val accounts = AccountRepository(db, clock, SeqIds("a"))
+        val hdfc = accounts.save(null, "HDFC", "x", "bank", 1_000_000)
+        val cash = accounts.save(null, "Cash", "x", "cash", 50_000)
+        val later = TransactionRepository(db, Clock.offset(clock, Duration.ofMinutes(5)), ids)
+        later.save(TransactionDraft("e", AddMode.EXPENSE, Money(30_000), categoryId = cat("food"), accountId = hdfc))
+        val view = { AccountRepository(db, Clock.offset(clock, Duration.ofMinutes(10)), SeqIds("v")) }
+        assertEquals(970_000L, view().getDerivedBalance(hdfc))
+        later.edit("e", edit(db.txnDao().get("e")!!, cat("food")).copy(accountId = cash))
+        assertEquals(1_000_000L, view().getDerivedBalance(hdfc))
+        assertEquals(20_000L, view().getDerivedBalance(cash))
+    }
+
+    @Test fun editingATransferRepointsBothLegsAndRefusesTheSameAccountTwice() = runUnit {
+        val accounts = AccountRepository(db, clock, SeqIds("a"))
+        val a = accounts.save(null, "A", "x", "bank", 1_000_000)
+        val b = accounts.save(null, "B", "x", "bank", 0)
+        val c = accounts.save(null, "C", "x", "cash", 0)
+        val later = TransactionRepository(db, Clock.offset(clock, Duration.ofMinutes(5)), ids)
+        later.save(TransactionDraft("tr", AddMode.TRANSFER, Money(100_000), fromAccountId = a, toAccountId = b))
+        val peer = db.txnDao().get("tr")!!.transferPeerTxnId!!
+        // Either leg opens the pair; the edit re-points both.
+        later.edit(peer, TxnEdit(Money(100_000), null, LocalDate.parse("2026-08-11"), null, null, fromAccountId = c, toAccountId = a))
+        assertEquals(c, db.txnDao().get("tr")!!.accountId)
+        assertEquals(a, db.txnDao().get(peer)!!.accountId)
+        assertFailsWith<IllegalArgumentException> {
+            later.edit("tr", TxnEdit(Money(100_000), null, LocalDate.parse("2026-08-11"), null, null, fromAccountId = a, toAccountId = a))
+        }
+        val view = AccountRepository(db, Clock.offset(clock, Duration.ofMinutes(10)), SeqIds("v"))
+        assertEquals(1_100_000L, view.getDerivedBalance(a))
+        assertEquals(0L, view.getDerivedBalance(b))
+        assertEquals(-100_000L, view.getDerivedBalance(c))
+    }
+
+    @Test fun prefillOpensAnExpenseAnIncomeAndATransferFromEitherLeg() = runUnit {
+        val accounts = AccountRepository(db, clock, SeqIds("a"))
+        val a = accounts.save(null, "A", "x", "bank", 1_000)
+        val b = accounts.save(null, "B", "x", "bank", 0)
+        expense("e", "food", 26_050, date = "2026-08-09", account = a)
+        db.txnDao().update(db.txnDao().get("e")!!.copy(note = "Dinner order"))
+        txns().save(TransactionDraft("i", AddMode.INCOME, Money(500_000), categoryId = cat("salary"), accountId = b))
+        txns().save(TransactionDraft("tr", AddMode.TRANSFER, Money(100), fromAccountId = a, toAccountId = b))
+        val e = txns().prefill("e")!!
+        assertEquals(TxnPrefill("e", AddMode.EXPENSE, Money(26_050), cat("food"), a, null, null, LocalDate.parse("2026-08-09"), "Dinner order"), e)
+        assertEquals(AddMode.INCOME, txns().prefill("i")!!.mode)
+        assertEquals(b, txns().prefill("i")!!.accountId)
+        val viaPeer = txns().prefill(db.txnDao().get("tr")!!.transferPeerTxnId!!)!!
+        assertEquals("tr", viaPeer.id)
+        assertEquals(AddMode.TRANSFER, viaPeer.mode)
+        assertEquals(a to b, viaPeer.fromAccountId to viaPeer.toAccountId)
+        txns().delete("e")
+        assertNull(txns().prefill("e"))
     }
 
     @Test fun editRefusesAWrongKindAndAnEmptyAmount() = runUnit {
@@ -110,36 +173,13 @@ class RecordsAndStreakTest {
         val later = TransactionRepository(db, Clock.offset(clock, Duration.ofMinutes(5)), ids)
         later.save(TransactionDraft("tr", AddMode.TRANSFER, Money(100_000), fromAccountId = a, toAccountId = b))
         val row = db.txnDao().get("tr")!!
-        later.edit("tr", TxnEdit(Money(250_000), null, LocalDate.parse("2026-08-11"), "rent split", null, null, null, null))
+        later.edit("tr", TxnEdit(Money(250_000), null, LocalDate.parse("2026-08-11"), "rent split", null))
         val legs = listOf(db.txnDao().get("tr")!!, db.txnDao().get(row.transferPeerTxnId!!)!!)
         assertEquals(setOf(250_000L), legs.map { it.amountMinor }.toSet())
         assertEquals(setOf("rent split"), legs.map { it.note }.toSet())
         val view = AccountRepository(db, Clock.offset(clock, Duration.ofMinutes(10)), SeqIds("a2"))
         assertEquals(750_000L, view.getDerivedBalance(a))
         assertEquals(250_000L, view.getDerivedBalance(b))
-    }
-
-    @Test fun duplicateCopiesTheRowDatedTodayThroughTheOrdinarySavePath() = runUnit {
-        expense("old", "food", 10_000, date = "2026-07-20")
-        val summary = txns().duplicate("old")
-        assertFalse(summary.duplicate)
-        val copy = db.txnDao().between("2026-08-11", "2026-08-11").single()
-        assertNotEquals("old", copy.id)
-        assertEquals("2026-08-11", copy.occurredOnLocal)
-        assertEquals(10_000L, copy.amountMinor)
-        assertEquals("WANTS", copy.bucket)
-        assertEquals("2026-08-11", copy.createdOnLocal)
-        assertNotNull(db.habitLogDao().get(LocalUser.ID, "2026-08-11"))
-    }
-
-    @Test fun aTransferCanNotBeDuplicated() = runUnit {
-        val accounts = AccountRepository(db, clock, SeqIds("a"))
-        val a = accounts.save(null, "A", "x", "bank", 1_000)
-        val b = accounts.save(null, "B", "x", "bank", 0)
-        txns().save(TransactionDraft("tr", AddMode.TRANSFER, Money(100), fromAccountId = a, toAccountId = b))
-        assertFailsWith<IllegalArgumentException> { txns().duplicate("tr") }
-        assertFailsWith<IllegalArgumentException> { txns().duplicate(db.txnDao().get("tr")!!.transferPeerTxnId!!) }
-        assertEquals(2, db.txnDao().count()) // still exactly the pair
     }
 
     @Test fun deletingEitherLegOfATransferRemovesBoth() = runUnit {

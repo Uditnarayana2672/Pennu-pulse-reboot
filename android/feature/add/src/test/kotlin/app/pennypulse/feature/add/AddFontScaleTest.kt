@@ -29,7 +29,7 @@ class AddFontScaleTest {
         rule.setContent {
             PhoneFrame {
                 AddContent(
-                    AddUiState(today = java.time.LocalDate.parse("2026-08-11"), date = java.time.LocalDate.parse("2026-08-11"), timeLabel = "6:10 pm"),
+                    AddUiState(today = java.time.LocalDate.parse("2026-08-11"), date = java.time.LocalDate.parse("2026-08-11"), open = true),
                     AddActions(),
                 )
             }

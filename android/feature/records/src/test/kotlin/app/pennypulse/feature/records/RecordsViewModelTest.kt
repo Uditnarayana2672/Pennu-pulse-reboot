@@ -3,9 +3,7 @@ package app.pennypulse.feature.records
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
-import app.pennypulse.core.data.RoomCategoryRepository
 import app.pennypulse.core.data.RoomOnboardingRepository
-import app.pennypulse.core.data.accounts.AccountRepository
 import app.pennypulse.core.data.budget.BudgetRepository
 import app.pennypulse.core.data.budget.RecordsRepository
 import app.pennypulse.core.data.budget.TransactionDraft
@@ -68,8 +66,6 @@ class RecordsViewModelTest {
         BudgetRepository(db, clock, ids),
         RecordsRepository(db, clock),
         transactions,
-        RoomCategoryRepository(db, clock, ids),
-        AccountRepository(db, clock, ids),
         clock,
         SavedStateHandle(),
     )
@@ -88,37 +84,20 @@ class RecordsViewModelTest {
         assertEquals("Today · Tue 11 Aug", s.data!!.model.days.single().label)
     }
 
-    @Test fun editSavesThroughTheRepositoryAndTheRowRecomputes() = runBlocking<Unit> {
+    /** P7 §0.2.1: Edit closes the sheet and hands the row to the logger; the sheet itself edits nothing. */
+    @Test fun editClosesTheSheetAndHandsTheRowToTheLogger() = runBlocking<Unit> {
         log("a", "food", 19_000)
         val vm = model()
         vm.await { it.data?.model?.days?.isNotEmpty() == true }
         vm.open("a")
         vm.await { it.selected != null }
-        vm.startEdit()
-        vm.setAmount("250.5")
-        vm.setNote("with Asha")
-        vm.saveEdit()
-        val s = vm.await { it.selected?.txn?.amount == Money(25_050) }
-        assertEquals("with Asha", s.selected!!.txn.note)
-        assertNull(s.edit)
-        assertEquals(2, db.txnDao().get("a")!!.version)
+        assertEquals("a", vm.startEdit())
+        assertNull(vm.await { it.selected == null }.selected)
+        assertEquals(1, db.txnDao().get("a")!!.version)
     }
 
-    @Test fun anEmptyAmountKeepsTheFormOpenWithAnError() = runBlocking<Unit> {
-        log("a", "food", 19_000)
-        val vm = model()
-        vm.await { it.data?.model?.days?.isNotEmpty() == true }
-        vm.open("a")
-        vm.await { it.selected != null }
-        vm.startEdit()
-        vm.setAmount("")
-        vm.saveEdit()
-        val s = vm.await { it.edit?.amountError == true }
-        assertEquals(19_000L, db.txnDao().get("a")!!.amountMinor)
-        assertNotNull(s.edit)
-    }
-
-    @Test fun deleteAsksFirstThenSoftDeletesAndTheRowDisappears() = runBlocking<Unit> {
+    /** P7 §0.1.4: No closes only the dialog and leaves the row; Yes soft-deletes it and closes the sheet. */
+    @Test fun deleteConfirmNoLeavesTheTransactionAndYesSoftDeletesIt() = runBlocking<Unit> {
         log("a", "food", 19_000)
         val vm = model()
         vm.await { it.data?.model?.days?.isNotEmpty() == true }
@@ -127,24 +106,14 @@ class RecordsViewModelTest {
         vm.askDelete()
         assertTrue(vm.await { it.confirmDelete }.confirmDelete)
         vm.keep()
-        assertEquals(false, vm.await { !it.confirmDelete }.confirmDelete)
+        val kept = vm.await { !it.confirmDelete }
+        assertNotNull(kept.selected) // the sheet stays open under the dialog
+        assertNull(db.txnDao().get("a")!!.deletedAt)
         vm.askDelete()
         vm.delete()
         val s = vm.await { it.data?.model?.isEmpty == true }
         assertNull(s.selected)
         assertNotNull(db.txnDao().get("a")!!.deletedAt)
-    }
-
-    @Test fun duplicateFilesACopyDatedTodayAndClosesTheSheet() = runBlocking<Unit> {
-        log("a", "food", 19_000)
-        val vm = model()
-        vm.await { it.data?.model?.days?.isNotEmpty() == true }
-        vm.open("a")
-        vm.await { it.selected != null }
-        vm.duplicate()
-        val s = vm.await { it.data?.model?.summary?.transactionCount == 2 && it.selected == null }
-        assertEquals(2, s.data!!.model.summary.transactionCount)
-        assertEquals(2, db.txnDao().count())
     }
 
     @Test fun previousAndNextRespectTheCapOfOnePeriodAhead() = runBlocking<Unit> {

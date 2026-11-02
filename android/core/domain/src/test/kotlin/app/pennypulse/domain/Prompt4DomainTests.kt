@@ -304,11 +304,10 @@ class RecordsBoardTests {
         source: String = "manual",
         created: String = on,
         role: String? = null,
-        merchant: String? = null,
-        why: String? = null,
         note: String? = null,
         excluded: Boolean = false,
         at: String = "10:00",
+        account: String? = "HDFC",
     ) = app.pennypulse.domain.budget.RecordTxn(
         id, direction, role, Money(amount), d(on), java.time.Instant.parse("${on}T$at:00Z"), d(created), java.time.Instant.parse("${created}T$at:00Z"),
         source, excluded, cat, cat?.replaceFirstChar(Char::uppercase), cat?.let { "tabler:dots" },
@@ -319,8 +318,8 @@ class RecordsBoardTests {
         } else {
             null
         },
-        why, merchant, note,
-        "hdfc", "HDFC", "Cash", 1,
+        note,
+        account?.let { "hdfc" }, account, "Cash", 1,
     )
 
     @Test fun groupsByDayNewestFirstWithTodayLabelledAndDayTotalsExcludingTransfers() {
@@ -378,15 +377,25 @@ class RecordsBoardTests {
         assertEquals(15, m.summary.elapsedDays)
     }
 
-    @Test fun subLineJoinsMerchantWhyAndNoteOrSaysNoDetails() {
+    /** P7 §0.1.1: note → account name → nothing; a transfer keeps "A → B · not spending". */
+    @Test fun recordsSubtitleIsTheNoteElseTheAccountElseNothing() {
         val m = app.pennypulse.domain.budget.RecordsBoard.build(
             period,
             today,
-            listOf(t("a", "2026-08-10", 100, merchant = "Rasoi Kitchen", why = "impulse"), t("b", "2026-08-10", 100, at = "09:00")),
+            listOf(
+                t("note", "2026-08-10", 100, note = "Dinner with Asha", at = "12:00"),
+                t("blank", "2026-08-10", 100, note = "  ", at = "11:00"),
+                t("acct", "2026-08-10", 100, at = "10:00"),
+                t("none", "2026-08-10", 100, at = "09:00", account = null),
+                t("tr1", "2026-08-10", 100, "transfer", null, "transfer", role = "from", excluded = true, at = "08:00"),
+            ),
         )
         val subs = m.days.single().rows.associate { it.txn.id to it.subLine }
-        assertEquals("Rasoi Kitchen · impulse", subs["a"])
-        assertEquals(null, subs["b"]) // the screen renders this as "No details"
+        assertEquals("Dinner with Asha", subs["note"])
+        assertEquals("HDFC", subs["blank"])
+        assertEquals("HDFC", subs["acct"])
+        assertEquals(null, subs["none"])
+        assertEquals("HDFC → Cash · not spending", subs["tr1"])
     }
 
     @Test fun aDeletedCategoryRendersAsDeletedCategoryNotACrash() {

@@ -166,6 +166,25 @@ object Keypad {
         }
     }
 
-    /** Display form: spaced operators, e.g. "120 + 80 − 5" (S-AD-3). */
-    fun display(expression: String): String = if (expression.isEmpty()) "0" else expression.replace("-", " − ").replace("+", " + ")
+    /**
+     * Display form (S-AD-3, P7 §0.2.3): whole-rupee digits in Indian grouping and spaced operators, e.g. "1,25,000.5 + 2,000 − 5".
+     * Digits after a decimal point are left as typed, like the comp's `renderAmt`.
+     */
+    fun display(expression: String): String {
+        if (expression.isEmpty()) return "0"
+        val grouped = DIGITS.replace(expression) { m ->
+            if (m.range.first > 0 && expression[m.range.first - 1] == '.') m.value else indianGrouping(m.value)
+        }
+        return grouped.replace("-", " − ").replace("+", " + ")
+    }
+
+    /** "125000" -> "1,25,000": the last three digits, then pairs (lakh / crore grouping, S-G-1). */
+    private fun indianGrouping(digits: String): String {
+        if (digits.length <= 3) return digits
+        val head = digits.dropLast(3)
+        val pairs = head.reversed().chunked(2).joinToString(",").reversed()
+        return "$pairs,${digits.takeLast(3)}"
+    }
+
+    private val DIGITS = Regex("\\d+")
 }

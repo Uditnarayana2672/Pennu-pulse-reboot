@@ -40,7 +40,7 @@ class RecordsRepository @Inject constructor(private val db: PennyDatabase, priva
                 occurredOn = LocalDate.parse(t.occurredOnLocal), occurredAt = Instant.parse(t.occurredAt),
                 createdOn = LocalDate.parse(t.createdOnLocal), createdAt = Instant.parse(t.createdAt), source = t.source,
                 isExcluded = t.isExcluded, categoryId = t.categoryId, categoryName = category?.name, categoryIcon = category?.icon,
-                bucket = t.bucket, why = t.why, merchant = t.merchant, note = t.note, accountId = t.accountId,
+                bucket = t.bucket, note = t.note, accountId = t.accountId,
                 accountName = t.accountId?.let {
                     accounts[it]?.name
                 },
