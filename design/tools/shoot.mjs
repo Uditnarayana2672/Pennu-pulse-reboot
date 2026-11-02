@@ -9,6 +9,22 @@ const [html = 'design/reference/Penny_Pulse.html', out = 'design/reference/html'
 const THEMES = ['midnight', 'daylight', 'parchment', 'royal'];
 const SCREENS = ['home', 'records', 'add', 'budget', 'categories', 'accounts', 'settings', 'lock'];
 const PANES = [['acct', 1], ['exov', 2], ['exfl', 3], ['infl', 4], ['inov', 5]]; // menu order in the dropdown
+// P7 states: [name, steps]. Each runs on a freshly loaded comp (budNav/copyLast mutate state).
+// A step is a JS expression, or { click: selector }.
+const STATES = [
+  ['txn-sheet', ["go('records')", 'openTxn(6)']],
+  ['delete-confirm', ["go('records')", 'openTxn(6)', 'confirmDelete(6)']],
+  ['logger-add', ["go('add')"]],
+  ['logger-errors', ["go('add')", 'saveLogger()']],
+  ['logger-ime', ["go('add')", { click: '#lgnote' }]],
+  ['logger-edit', ["go('records')", 'openTxn(6)', 'editTxn(6)']],
+  ['acct-picker', ["go('add')", "pickAcct('acc')"]],
+  ['budget-upcoming', ["go('budget')", 'budNav(1)']],
+  ['budget-copied', ["go('budget')", 'budNav(1)', 'copyLast()']],
+  ['set-limit', ["go('budget')", 'openLimit(6)']],
+  ['new-category', ["go('budget')", 'openCatDialog({})']],
+  ['new-account', ["go('accounts')", 'openAcctDialog({})']],
+];
 const W = 390, H = 844, SCALE = 2;
 
 const browser = await chromium.launch(); // on a Mac, uses Playwright's own Chromium
@@ -19,6 +35,7 @@ await page.evaluate(() => document.fonts.ready);
 
 async function shot(dir, name) {
   mkdirSync(dir, { recursive: true });
+  await page.addStyleTag({ content: '#toast{visibility:hidden!important}' }); // setTheme/copyLast toasts are transient
   await page.setViewportSize({ width: W, height: H });
   await page.evaluate(() => { const v = document.getElementById('view'); if (v) v.scrollTop = 0; });
   await page.screenshot({ path: `${dir}/${name}.png` });                       // the fold, exactly 390x844
@@ -31,6 +48,7 @@ async function shot(dir, name) {
 
 for (const t of THEMES) {
   const dir = `${out}/${t}`;
+  await page.reload({ waitUntil: 'load' });
   await page.evaluate(t => setTheme(t), t);
   for (const s of SCREENS) { await page.evaluate(s => go(s), s); await page.waitForTimeout(120); await shot(dir, s); }
   await page.evaluate(() => go('analysis'));
@@ -38,6 +56,17 @@ for (const t of THEMES) {
     await page.evaluate(([id, nth]) => setPane(id, document.querySelector(`#anmenu button:nth-child(${nth})`)), [id, nth]);
     await page.waitForTimeout(120);
     await shot(dir, `analysis-${id}`);
+  }
+  for (const [name, steps] of STATES) {
+    await page.reload({ waitUntil: 'load' });
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(t => setTheme(t), t);
+    for (const step of steps) {
+      if (typeof step === 'string') await page.evaluate(step); else await page.click(step.click);
+      await page.waitForTimeout(120);
+    }
+    await page.waitForTimeout(450); // sheet slide-in (220ms) and the one-shot shake (300ms) have settled
+    await shot(dir, name);
   }
 }
 await browser.close();
