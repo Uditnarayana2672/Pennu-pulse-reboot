@@ -429,6 +429,8 @@ flowchart TD
     style commit fill:#C8E6C9,stroke:#388E3C
 ```
 
+**Amended by P7 (2026-11-02, owner's decision):** materialising a period never copies limits — "carry limits" above no longer happens. An upcoming period starts empty; the user copies the plan with "Set budget from last month", or, if the period is still empty when it begins, it takes the latest earlier plan once (`PeriodService.startPlan`). `carried_in_minor` is then computed by the rollover rules, and only across adjacent periods.
+
 The salary-date planner chooses the next occurrence **after the original open period ends**, so a salary day still ahead this month cannot shorten that period. This preserves every authoritative transaction membership and leaves closed periods unchanged.
 
 ### D7. Data model (v2)

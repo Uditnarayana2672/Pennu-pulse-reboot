@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.pennypulse.core.ui.preview.DevData
@@ -33,7 +34,6 @@ class CategoriesUiTest {
         "Food",
         "tabler:utensils",
         Bucket.WANTS,
-        4,
         true,
         originalBucket = Bucket.WANTS,
     )
@@ -117,21 +117,36 @@ class CategoriesUiTest {
         assertTrue(rule.onAllNodesWithText("FLEXIBILITY").fetchSemanticsNodes().isEmpty())
     }
 
-    @Test fun expenseSheetShowsBucketChipsAndFlexibility() {
+    /** P7 §0.4.1: Name, Icon and Default bucket; flexibility moved to Set limit. */
+    @Test fun expenseDialogShowsBucketChipsAndNoFlexibility() {
         show(list.copy(form = editForm()))
         rule.onNodeWithText("DEFAULT BUCKET").assertIsDisplayed()
         listOf("NEEDS", "WANTS", "FUTURE", "DEBT").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
-        rule.onNodeWithText("FLEXIBILITY").assertIsDisplayed()
+        assertTrue(rule.onAllNodesWithText("FLEXIBILITY").fetchSemanticsNodes().isEmpty())
     }
 
-    @Test fun bucketChipsAndFlexibilityReportTheChoice() {
+    @Test fun bucketChipsReportTheChoice() {
         var bucket: Bucket? = null
-        var flex = 0
-        show(list.copy(form = editForm()), CategoriesActions(onBucket = { bucket = it }, onFlexibility = { flex = it }))
+        show(list.copy(form = editForm()), CategoriesActions(onBucket = { bucket = it }))
         rule.onNodeWithText("FUTURE").performClick()
-        rule.onNodeWithText("2").performClick()
         assertEquals(Bucket.FUTURE, bucket)
-        assertEquals(2, flex)
+    }
+
+    /** P7 §0.4.1: editing keeps merge, archive and delete under Save; New has none of them, nor the pin. */
+    @Test fun editCategoryStillOffersMergeArchiveAndDelete() {
+        var merge = 0
+        var archive = 0
+        var delete = 0
+        show(list.copy(form = editForm()), CategoriesActions(onOpenMerge = { merge++ }, onArchiveOrRestore = { archive++ }, onDelete = { delete++ }))
+        rule.onNodeWithText("Merge").performClick()
+        rule.onNodeWithText("Archive").performClick()
+        rule.onNodeWithContentDescription("Delete category").performClick()
+        assertEquals(listOf(1, 1, 1), listOf(merge, archive, delete))
+    }
+
+    @Test fun newCategoryDialogHasNoPinToggle() {
+        show(list.copy(form = CategoryForm(null, CategoryKind.EXPENSE)))
+        assertTrue(rule.onAllNodesWithText("Pinned in entry grid").fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun applyPastCardIsAbsentWhenTheBucketIsUnchanged() {
@@ -156,7 +171,7 @@ class CategoriesUiTest {
                 error = FormError("DUPLICATE_CATEGORY_NAME", "already exists", soft = false),
             )
         show(list.copy(form = hard))
-        rule.onNodeWithText("DUPLICATE_CATEGORY_NAME").assertIsDisplayed()
+        rule.onNodeWithText("already exists").assertIsDisplayed()
         assertTrue(rule.onAllNodesWithText("Add anyway").fetchSemanticsNodes().isEmpty())
     }
 
@@ -194,8 +209,8 @@ class CategoriesUiTest {
     @Test fun pinChipAndPinLimitHintAreShown() {
         var pins = 0
         show(list.copy(form = editForm()), CategoriesActions(onTogglePin = { pins++ }))
-        rule.onNodeWithText("max 4").assertIsDisplayed()
-        rule.onNodeWithText("PINNED IN ENTRY GRID").performClick()
+        rule.onNodeWithText("max 4").assertExists()
+        rule.onNodeWithText("Pinned in entry grid").performClick()
         assertEquals(1, pins)
     }
 

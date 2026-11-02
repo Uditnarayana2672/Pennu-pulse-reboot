@@ -17,7 +17,7 @@ import javax.inject.Inject
 import org.json.JSONObject
 
 /**
- * Period materialisation (architecture D6) and rollover carrying (S-BU-11). Every function here must run inside the caller's
+ * Period materialisation (architecture D6, amended by P7 §0.5) and rollover carrying (S-BU-11). Every function here must run inside the caller's
  * `serializedTransaction`; none of them opens one (the gate is not reentrant).
  */
 class PeriodService @Inject constructor(private val db: PennyDatabase, private val clock: Clock, private val ids: IdGenerator) {
@@ -31,8 +31,9 @@ class PeriodService @Inject constructor(private val db: PennyDatabase, private v
     fun isClosed(period: BudgetPeriodEntity): Boolean = LocalDate.parse(period.endsOn).isBefore(today())
 
     /**
-     * The period holding [date], creating whatever is missing (S-AD-12, C-07, C-08). Forward chains carry limits only into the
-     * first new period; going backwards creates periods with no limits. Never falls back to "the last period".
+     * The period holding [date], creating whatever is missing (S-AD-12, C-07, C-08). Never falls back to "the last period".
+     * P7 §0.5: every period is created EMPTY — limits are never carried forward on creation. A period gets its plan when the user
+     * copies one ("Set budget from last month") or, if it is still empty, when it begins ([startPlan]).
      */
     suspend fun ensureFor(date: LocalDate): BudgetPeriodEntity {
         val profile = requireNotNull(db.profileDao().get()) { "Create a budget first" }
@@ -48,19 +49,10 @@ class PeriodService @Inject constructor(private val db: PennyDatabase, private v
                     val next = template.copy(
                         id = span.id, startsOn = span.startsOn.toString(), endsOn = span.endsOn.toString(),
                         expectedIncomeMinor = profile.monthlyIncomeMinor ?: template.expectedIncomeMinor,
-                        carriedFromBudgetPeriodId = if (span.id == resolution.carryLimitsInto?.id) template.id else null,
-                        reviewDismissedAt = null, metadata = "{}", createdAt = now, updatedAt = now, version = 1,
+                        carriedFromBudgetPeriodId = null, reviewDismissedAt = null, metadata = "{}", createdAt = now, updatedAt = now, version = 1,
                     )
                     db.budgetPeriodDao().insert(next)
-                    if (span.id == resolution.carryLimitsInto?.id) carryLimits(template.id, next.id, now)
                     template = next
-                }
-                // D6 carries limits only into the first period of a chain. When the app was closed for months, the period holding today
-                // is the LAST of the chain and would open with no limits ("No budget yet" on Home). It gets the plan as it stood, with no
-                // carried-in (rollover across skipped months is not invented).
-                val target = resolution.toCreate.last()
-                if (resolution.carryLimitsInto != null && resolution.toCreate.size > 1 && target.id != resolution.carryLimitsInto?.id) {
-                    copyLimits(all.last().id, target.id, now)
                 }
                 all = db.budgetPeriodDao().all()
                 planner.assertNoOverlap(all.map { it.span() })
@@ -69,28 +61,52 @@ class PeriodService @Inject constructor(private val db: PennyDatabase, private v
         }
     }
 
-    /** Copies [from]'s limits into [to] with each carried_in computed from the closing figures (S-BU-11). */
-    suspend fun carryLimits(from: String, to: String, now: String) {
-        val spent = db.txnDao().spentByCategory(from).associate { it.categoryId to it.spentMinor }
-        for (limit in db.budgetLimitDao().forPeriod(from)) {
-            val carry = Rollover.carriedIn(
-                RolloverMode.parse(limit.rollover),
-                limit.rolloverCapMinor?.let(::Money),
-                Money(limit.limitMinor + limit.carriedInMinor),
-                Money(spent[limit.categoryId] ?: 0L),
-            )
-            db.budgetLimitDao().insert(
-                limit.copy(id = ids.newId(), budgetPeriodId = to, carriedInMinor = carry.minor, createdAt = now, updatedAt = now, version = 1),
-            )
+    /**
+     * P7 §0.5 (owner's answer to Q1): when a period BEGINS still empty, it takes the latest earlier plan — amounts, flexibility and
+     * rollover — so nobody starts a month with "No budget yet". Runs once per period (marked in its metadata), so a user who removes
+     * every limit later is not overridden. Carried amounts come from the rollover rules ([refreshCarriedIn]), and only from the period
+     * right before: no rollover is invented across skipped months.
+     */
+    suspend fun startPlan(period: BudgetPeriodEntity) {
+        if (meta(period).optBoolean(PLAN_STARTED, false)) return
+        if (db.budgetLimitDao().forPeriod(period.id).isEmpty()) {
+            val earlier = db.budgetPeriodDao().all().filter { it.startsOn < period.startsOn }.asReversed()
+            val source = earlier.firstOrNull { db.budgetLimitDao().forPeriod(it.id).isNotEmpty() }
+            if (source != null) copyPlan(source, period, adjacent = source.id == earlier.firstOrNull()?.id, copied = false)
         }
+        val fresh = checkNotNull(db.budgetPeriodDao().get(period.id))
+        db.budgetPeriodDao().update(fresh.copy(metadata = meta(fresh).put(PLAN_STARTED, true).toString(), version = fresh.version + 1))
     }
 
-    /** The previous plan's limits without any rollover (used when whole periods were skipped). */
-    private suspend fun copyLimits(from: String, to: String, now: String) {
-        for (limit in db.budgetLimitDao().forPeriod(from)) {
-            db.budgetLimitDao().insert(limit.copy(id = ids.newId(), budgetPeriodId = to, carriedInMinor = 0, createdAt = now, updatedAt = now, version = 1))
+    /**
+     * Copies [from]'s limits into the empty period [to] (P7 §0.5.2): amount, the flexibility override and the rollover mode (with its
+     * cap). carried_in starts at 0; when the periods are adjacent, [to] is linked to [from] so [refreshCarriedIn] computes the carry by
+     * the rollover rules. Limits on archived or merged categories are not copied. [copied] marks a user's "Set budget from last month".
+     */
+    suspend fun copyPlan(from: BudgetPeriodEntity, to: BudgetPeriodEntity, adjacent: Boolean, copied: Boolean) {
+        val now = Instant.now(clock).toDbTime()
+        val live = db.categoryDao().allLive().filter { !it.isArchived && it.mergedIntoCategoryId == null }.map { it.id }.toSet()
+        for (limit in db.budgetLimitDao().forPeriod(from.id).filter { it.categoryId in live }) {
+            db.budgetLimitDao().insert(
+                limit.copy(id = ids.newId(), budgetPeriodId = to.id, carriedInMinor = 0, metadata = "{}", createdAt = now, updatedAt = now, version = 1),
+            )
         }
+        val target = checkNotNull(db.budgetPeriodDao().get(to.id))
+        val metadata = meta(target).also { if (copied) it.put(COPIED, true) }
+        db.budgetPeriodDao().update(
+            target.copy(
+                carriedFromBudgetPeriodId = if (adjacent) from.id else null,
+                metadata = metadata.toString(),
+                updatedAt = now,
+                version = target.version + 1,
+            ),
+        )
+        if (adjacent) refreshCarriedIn(checkNotNull(db.budgetPeriodDao().get(to.id)))
     }
+
+    fun isCopied(period: BudgetPeriodEntity): Boolean = meta(period).optBoolean(COPIED, false)
+
+    private fun meta(period: BudgetPeriodEntity) = runCatching { JSONObject(period.metadata) }.getOrDefault(JSONObject())
 
     /**
      * A period created early (the salary-date change, or "next period" browsing) is built from a predecessor that is still
@@ -123,5 +139,7 @@ class PeriodService @Inject constructor(private val db: PennyDatabase, private v
 
     private companion object {
         const val SETTLED = "carry_settled"
+        const val PLAN_STARTED = "plan_started"
+        const val COPIED = "copied_from_previous"
     }
 }

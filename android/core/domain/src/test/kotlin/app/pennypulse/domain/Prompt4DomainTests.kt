@@ -150,26 +150,21 @@ class BudgetBoardTests {
 class AddRulesTests {
     private val m = Money(26_000)
 
-    @Test fun saveStateNamesTheActionAndAmountForEveryMode() {
-        assertEquals(AddRules.SaveState.Ready(AddMode.EXPENSE, m), AddRules.saveState(AddMode.EXPENSE, m, true, null, null))
-        assertEquals(AddRules.SaveState.Ready(AddMode.INCOME, m), AddRules.saveState(AddMode.INCOME, m, true, null, null))
-        assertEquals(AddRules.SaveState.Ready(AddMode.TRANSFER, m), AddRules.saveState(AddMode.TRANSFER, m, false, "a", "b"))
-    }
-
-    @Test fun disabledStatesStateTheReason() {
-        fun reason(s: AddRules.SaveState) = (s as AddRules.SaveState.Blocked).reason
-        assertEquals(AddRules.BlockReason.PickCategory, reason(AddRules.saveState(AddMode.EXPENSE, m, false, null, null)))
-        assertEquals(AddRules.BlockReason.EnterAmount, reason(AddRules.saveState(AddMode.EXPENSE, null, true, null, null)))
-        assertEquals(AddRules.BlockReason.EnterAmount, reason(AddRules.saveState(AddMode.EXPENSE, Money.ZERO, true, null, null)))
-        assertEquals(AddRules.BlockReason.PickTwoAccounts, reason(AddRules.saveState(AddMode.TRANSFER, m, false, "a", "a")))
-        assertEquals(AddRules.BlockReason.EnterAmount, reason(AddRules.saveState(AddMode.TRANSFER, null, false, "a", "b")))
-    }
-
-    @Test fun whyShowsOnlyForAWantsExpense() {
-        assertTrue(AddRules.showWhy(AddRules.effectiveBucket(AddMode.EXPENSE, Bucket.WANTS, null)))
-        assertTrue(AddRules.showWhy(AddRules.effectiveBucket(AddMode.EXPENSE, Bucket.NEEDS, Bucket.WANTS)))
-        assertFalse(AddRules.showWhy(AddRules.effectiveBucket(AddMode.EXPENSE, Bucket.WANTS, Bucket.NEEDS)))
-        assertFalse(AddRules.showWhy(AddRules.effectiveBucket(AddMode.INCOME, Bucket.WANTS, null)))
+    /** P7 §0.2.6: a save attempt names every missing field at once; nothing is missing once all are filled. */
+    @Test fun missingFieldsAreNamedAloneAndTogether() {
+        val none = emptySet<AddRules.Missing>()
+        assertEquals(none, AddRules.missing(AddMode.EXPENSE, m, "food", "hdfc", null, null))
+        assertEquals(none, AddRules.missing(AddMode.INCOME, m, "salary", "hdfc", null, null))
+        assertEquals(none, AddRules.missing(AddMode.TRANSFER, m, null, null, "a", "b"))
+        assertEquals(setOf(AddRules.Missing.AMOUNT), AddRules.missing(AddMode.EXPENSE, Money.ZERO, "food", "hdfc", null, null))
+        assertEquals(setOf(AddRules.Missing.CATEGORY), AddRules.missing(AddMode.EXPENSE, m, null, "hdfc", null, null))
+        assertEquals(setOf(AddRules.Missing.ACCOUNT), AddRules.missing(AddMode.INCOME, m, "salary", null, null, null))
+        assertEquals(
+            setOf(AddRules.Missing.AMOUNT, AddRules.Missing.CATEGORY, AddRules.Missing.ACCOUNT),
+            AddRules.missing(AddMode.EXPENSE, null, null, null, null, null),
+        )
+        assertEquals(setOf(AddRules.Missing.TWO_ACCOUNTS), AddRules.missing(AddMode.TRANSFER, m, null, null, "a", "a"))
+        assertEquals(setOf(AddRules.Missing.TWO_ACCOUNTS), AddRules.missing(AddMode.TRANSFER, m, null, null, "a", null))
     }
 
     @Test fun transferBeforeAfter() {

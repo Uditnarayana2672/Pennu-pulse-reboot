@@ -61,9 +61,7 @@ class AddScreenshotTest {
         grid = AddRules.entryGrid((if (mode == AddMode.INCOME) DevData.incomeCategories else DevData.expenseCategories)),
         picker = AddRules.picker(if (mode == AddMode.INCOME) DevData.incomeCategories else DevData.expenseCategories),
         category = category, accounts = accounts, account = hdfc, from = hdfc, to = cash, date = today, today = today, open = true,
-    ).let {
-        it.copy(save = AddRules.saveState(mode, it.amount, category != null, hdfc.account.id, cash.account.id))
-    }
+    )
 
     private fun shoot(name: String, state: AddUiState) {
         rule.setContent { PhoneFrame { AddContent(state, AddActions()) } }
@@ -82,6 +80,35 @@ class AddScreenshotTest {
     private val edit get() = base(expression = "6000", category = cat("emi_loans")).copy(editing = true, date = today.minusDays(2), note = "Rent share")
 
     @Test fun loggerEdit() = shoot("logger-edit", edit)
+
+    /** P7 targets `logger-add` (nothing picked), `logger-errors` (Save tapped with nothing filled) and `acct-picker`. */
+    private val blank: AddUiState get() = base().copy(account = null, from = null, to = null)
+    private val errors: AddUiState get() = blank.copy(errors = setOf(AddRules.Missing.AMOUNT, AddRules.Missing.CATEGORY, AddRules.Missing.ACCOUNT), shake = 0)
+    private val picker: AddUiState get() = blank.copy(sheet = AddSheet.AccountPaid)
+
+    @Test fun loggerAdd() = shoot("logger-add", blank)
+
+    @Test fun loggerErrors() = shoot("logger-errors", errors)
+
+    @Test fun accountPicker() = shoot("acct-picker", picker)
+
+    @Test fun loggerAddDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("logger-add-daylight", blank) }
+
+    @Test fun loggerAddParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("logger-add-parchment", blank) }
+
+    @Test fun loggerAddRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("logger-add-royal", blank) }
+
+    @Test fun loggerErrorsDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("logger-errors-daylight", errors) }
+
+    @Test fun loggerErrorsParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("logger-errors-parchment", errors) }
+
+    @Test fun loggerErrorsRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("logger-errors-royal", errors) }
+
+    @Test fun accountPickerDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("acct-picker-daylight", picker) }
+
+    @Test fun accountPickerParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("acct-picker-parchment", picker) }
+
+    @Test fun accountPickerRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("acct-picker-royal", picker) }
 
     @Test fun loggerEditDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("logger-edit-daylight", edit) }
 

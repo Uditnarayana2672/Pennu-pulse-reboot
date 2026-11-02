@@ -66,6 +66,8 @@ class Prompt3ReviewFixesTest {
         val limit = db.budgetLimitDao().find(current.id, food)!!
         db.budgetLimitDao().update(limit.copy(rollover = "carry"))
         SalaryDateService(db, clockOn("2026-08-11"), SeqIds("s")).updateSalaryDate(5)
+        // P7 §0.5: the new period starts empty; the user copies the plan into it.
+        app.pennypulse.core.data.budget.BudgetRepository(db, clockOn("2026-08-11"), SeqIds("b")).copyFromPrevious(db.budgetPeriodDao().all().last().id)
         val next = db.budgetPeriodDao().all().last()
         assertFalse(next.metadata.contains("carry_settled")) // a copied "settled" flag would freeze a provisional figure
         val provisional = db.budgetLimitDao().find(next.id, food)!!.carriedInMinor

@@ -39,6 +39,12 @@ data class BoardData(
     val hasNext: Boolean,
     val percentages: BucketPercentages,
     val model: BoardModel,
+    /** Starts after today (P7 §0.5): "An upcoming period. Limits you set here start when it begins." */
+    val isUpcoming: Boolean = false,
+    /** "Set budget from last month" is offered: this period has no limits and the one before it has some. */
+    val canCopyPrevious: Boolean = false,
+    /** The limits came from "Set budget from last month". */
+    val copiedFromPrevious: Boolean = false,
 )
 
 /** What the limit sheet opens with. */
@@ -63,6 +69,7 @@ class BudgetRepository @Inject constructor(private val db: PennyDatabase, privat
     /** The id of the period holding today, materialised if the clock has moved into a new one. Also settles provisional carry-ins. */
     suspend fun prepareCurrent(): String = db.serializedTransaction {
         val current = periods.ensureFor(LocalDate.now(clock))
+        periods.startPlan(current)
         db.budgetPeriodDao().all().filter { it.carriedFromBudgetPeriodId != null }.forEach { periods.refreshCarriedIn(db.budgetPeriodDao().get(it.id)!!) }
         current.id
     }
@@ -116,22 +123,42 @@ class BudgetRepository @Inject constructor(private val db: PennyDatabase, privat
             period.carriedFromBudgetPeriodId != null,
         )
         val index = all.indexOfFirst { it.id == periodId }
+        val previous = all.getOrNull(index - 1)
+        val closed = periods.isClosed(period)
         return BoardData(
             periodId,
             span,
-            closed = periods.isClosed(period),
+            closed = closed,
             isCurrent = today in span,
             hasPrevious = index > 0,
             hasNext = planner.canNavigateForward(span, spans, today),
             percentages = pct,
             model = model,
+            isUpcoming = span.startsOn.isAfter(today),
+            canCopyPrevious = !closed && limits.isEmpty() && previous != null && db.budgetLimitDao().forPeriod(previous.id).isNotEmpty(),
+            copiedFromPrevious = periods.isCopied(period),
         )
+    }
+
+    /**
+     * "Set budget from last month" (P7 §0.5.2): copies each of the previous period's limits — amount, flexibility, rollover — into
+     * [periodId]. Only on an open period with no limits yet, so it never overwrites. Carried amounts are not copied: the rollover rules
+     * compute them. Returns how many limits were copied.
+     */
+    suspend fun copyFromPrevious(periodId: String): Int = db.serializedTransaction {
+        val period = openPeriod(periodId)
+        require(db.budgetLimitDao().forPeriod(period.id).isEmpty()) { "This period already has limits" }
+        val all = db.budgetPeriodDao().all()
+        val previous = checkNotNull(all.getOrNull(all.indexOfFirst { it.id == period.id } - 1)) { "No previous period" }
+        periods.copyPlan(previous, period, adjacent = true, copied = true)
+        db.budgetLimitDao().forPeriod(period.id).size
     }
 
     suspend fun limitSeed(periodId: String, categoryId: String): LimitSeed = db.withTransaction {
         val c = checkNotNull(db.categoryDao().get(categoryId)) { "Category not found" }
         val l = db.budgetLimitDao().find(periodId, categoryId)
-        val categoryFlex = c.flexibility ?: DEFAULT_FLEX
+        // P7 §0.4.4: the category's stored default, else 1 for DEBT (committed) and 3 for the rest.
+        val categoryFlex = c.flexibility ?: if (c.defaultBucket == Bucket.DEBT.name) 1 else DEFAULT_FLEX
         LimitSeed(
             categoryId = c.id, name = c.name, icon = c.icon,
             bucket =

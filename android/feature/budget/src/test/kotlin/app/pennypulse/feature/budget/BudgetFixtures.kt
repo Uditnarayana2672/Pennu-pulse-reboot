@@ -56,6 +56,6 @@ object BudgetFixtures {
 
     fun limitForm(exists: Boolean = true, flexibility: Int = 4) = LimitForm(
         categoryId = "food", name = "Food", icon = "tabler:utensils", bucket = Bucket.WANTS, exists = exists, amount = if (exists) "3150" else "",
-        rollover = RolloverMode.NONE, rolloverTouched = false, flexibility = flexibility, categoryFlexibility = 4,
+        rollover = RolloverMode.NONE, rolloverTouched = false, flexibility = flexibility, categoryFlexibility = 4, periodLabel = "28 Jul – 27 Aug",
     )
 }

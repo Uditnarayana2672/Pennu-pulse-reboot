@@ -84,7 +84,8 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
             colour = swatches.takeIf { it.isNotEmpty() }?.get(liveCount % swatches.size) ?: DEFAULT_COLOUR,
             kind = new.kind.dbValue,
             defaultBucket = bucket?.name,
-            flexibility = if (isExpense) (new.flexibility ?: DEFAULT_FLEX) else null,
+            // P7 Q12: the dialog no longer asks; a DEBT category starts committed (1), anything else at 3, like the seeds.
+            flexibility = if (isExpense) (new.flexibility ?: if (bucket == Bucket.DEBT) DEBT_FLEX else DEFAULT_FLEX) else null,
             isPinned = new.pinned,
             sortOrder = dao.maxSortOrder(new.kind.dbValue) + 1,
             createdAt = now,
@@ -252,6 +253,7 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
     private companion object {
         const val DEFAULT_COLOUR = "#889096"
         const val DEFAULT_FLEX = 3
+        const val DEBT_FLEX = 1
     }
 }
 

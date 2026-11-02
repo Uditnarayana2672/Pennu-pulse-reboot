@@ -1,25 +1,19 @@
 package app.pennypulse.feature.accounts
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -31,11 +25,42 @@ import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
-import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.core.ui.theme.tightLine
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import java.math.BigInteger
+
+/**
+ * "New account" opened in place from the logger's account picker (P7 §0.4.3): only the dialog shows; [onCreated] gets the new id so
+ * the picker's side selects it, [onDismiss] runs when it closes unsaved.
+ */
+@Composable
+fun NewAccountDialog(onCreated: (String) -> Unit, onDismiss: () -> Unit) {
+    val vm: AccountsViewModel = hiltViewModel(key = "new-account-dialog")
+    LaunchedEffect(Unit) { vm.openNew() }
+    val state by vm.state.collectAsStateWithLifecycle()
+    val created by rememberUpdatedState(onCreated)
+    LaunchedEffect(vm) { vm.createdEvents.collect { created(it) } }
+    state.form?.takeIf { it.id == null }?.let { form ->
+        ProvideIcons(IconResolver(state.catalog)) {
+            AccountDialog(
+                form,
+                state,
+                AccountsActions(
+                    close = {
+                        vm.close()
+                        onDismiss()
+                    },
+                    name = vm::name,
+                    balance = vm::balance,
+                    icon = vm::icon,
+                    query = vm::searchIcons,
+                    save = vm::save,
+                ),
+            )
+        }
+    }
+}
 
 @Composable
 fun AccountsRoute(onBack: () -> Unit, onCreated: ((String) -> Unit)? = null, startNew: Boolean = false) {
@@ -130,7 +155,7 @@ fun AccountsContent(state: AccountsUiState, actions: AccountsActions) {
                     )
                 }
             }
-            state.form?.let { AccountSheet(it, state, actions) }
+            state.form?.let { AccountDialog(it, state, actions) }
         }
     }
 }
@@ -177,142 +202,85 @@ private fun AccountRow(item: AccountWithBalance, click: () -> Unit) {
     }
 }
 
+/**
+ * New / Edit account (P7 §0.4.3): a dialog near the top with Name (autofocused when new), Current balance (₹, decimal keyboard) and Icon
+ * (search + two sideways rows), then Save account. Editing keeps archive / restore and delete. A changed balance writes a new
+ * anchor (S-AC-4); the type is no longer asked (new accounts are `bank`, edits keep theirs).
+ */
 @Composable
-private fun AccountSheet(form: AccountForm, state: AccountsUiState, actions: AccountsActions) {
+private fun AccountDialog(form: AccountForm, state: AccountsUiState, actions: AccountsActions) {
     val s = PennyTheme.spacing
-    val c = PennyTheme.colors
     val allowed = !state.busy
-    BackHandler { if (allowed) actions.close() }
-    PennySheet(onDismiss = { if (allowed) actions.close() }) {
-        BasicText(
-            stringResource(
-                if (form.id ==
-                    null
-                ) {
-                    R.string.new_account
-                } else {
-                    R.string.edit_account
-                },
-            ),
-            style = PennyTheme.type.s15.medium(),
-            modifier = Modifier.padding(horizontal = s.s20).padding(bottom = s.s12),
+    val close = { if (allowed) actions.close() }
+    val title = stringResource(if (form.id == null) R.string.new_account else R.string.edit_account)
+    val nameFocus = remember { FocusRequester() }
+    if (form.id == null) LaunchedEffect(Unit) { runCatching { nameFocus.requestFocus() } }
+    PennyDialog(title, close) {
+        DialogHeader(title, close, subtitle = stringResource(R.string.account_dialog_sub))
+        DialogLabel(stringResource(R.string.name_label))
+        DialogInput(
+            form.name,
+            { if (allowed) actions.name(it) },
+            contentDescription = stringResource(R.string.name_label),
+            placeholder = stringResource(R.string.name_placeholder),
+            focusRequester = nameFocus,
         )
-        RowDivider(color = c.dividerSoft)
-        Column(Modifier.padding(horizontal = s.s20).padding(top = s.s14, bottom = s.s26), verticalArrangement = Arrangement.spacedBy(s.s14)) {
-            Column(verticalArrangement = Arrangement.spacedBy(s.s7)) {
-                FieldLabel(stringResource(R.string.name_label), bottomSpace = 0.dp)
-                AccountTextField(
-                    form.name,
-                    {
-                        if (allowed) actions.name(it)
-                    },
-                    placeholder = stringResource(
-                        R.string.name_placeholder,
-                    ),
-                    contentDescription = stringResource(R.string.name_label),
-                    enabled = allowed,
-                    style = PennyTheme.type.s15,
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(s.s7)) {
-                FieldLabel(stringResource(if (form.id == null) R.string.opening_balance else R.string.balance_label), bottomSpace = 0.dp)
-                AccountTextField(
-                    form.balance,
-                    {
-                        if (allowed) actions.balance(it)
-                    },
-                    placeholder = stringResource(
-                        R.string.zero,
-                    ),
-                    keyboardType = KeyboardType.Decimal,
-                    contentDescription = stringResource(
-                        R.string.balance_label,
-                    ),
-                    enabled = allowed,
-                    style = PennyTheme.type.s17,
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(s.s7)) {
-                FieldLabel(stringResource(R.string.type_label), bottomSpace = 0.dp)
-                Row(horizontalArrangement = Arrangement.spacedBy(s.s6)) {
-                    listOf("cash" to R.string.cash, "bank" to R.string.bank, "wallet" to R.string.wallet).forEach { (type, label) ->
-                        PennyChip(stringResource(label), form.type == type, { if (allowed) actions.type(type) })
-                    }
-                }
-            }
-            if (form.name.trim().equals(
-                    "debit card",
-                    ignoreCase = true,
-                )
-            ) {
-                BasicText(stringResource(R.string.debit_warning), style = PennyTheme.type.s115.colored(c.mutedDim))
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(s.s7)) {
-                FieldLabel(stringResource(R.string.icon_label), bottomSpace = 0.dp)
-                IconPicker(form.query, { if (allowed) actions.query(it) }, state.choices, form.icon, { if (allowed) actions.icon(it) })
-            }
-            val error = form.errorResource?.let { stringResource(it) } ?: form.error
-            error?.let {
-                BasicText(
-                    it,
-                    style = PennyTheme.type.s125.leading(1.45f),
-                    modifier = Modifier.fillMaxWidth().pennyBorder(c.hairlineStrong, RoundedCornerShape(PennyTheme.radii.r10)).padding(s.s12),
-                )
-            }
-            PennyButton(
-                stringResource(if (state.busy) R.string.saving else R.string.save_account),
-                actions.save,
-                Modifier.fillMaxWidth(),
-                enabled = allowed,
-                size = ButtonSize.Compact,
+        if (form.name.trim().equals("debit card", ignoreCase = true)) {
+            BasicText(
+                stringResource(R.string.debit_warning),
+                style = PennyTheme.type.s11.colored(PennyTheme.colors.mutedDim),
+                modifier = Modifier.padding(top = s.s7),
             )
-            if (form.id != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(s.s8)) {
-                    PennyButton(
-                        stringResource(if (form.archived) R.string.restore_action else R.string.archive_action),
-                        actions.archive,
-                        Modifier.weight(1f),
-                        enabled = allowed,
-                        style = ButtonStyle.Secondary,
-                        size = ButtonSize.Compact,
-                    )
-                    PennyButton(
-                        stringResource(R.string.delete_action),
-                        actions.delete,
-                        Modifier.weight(1f),
-                        enabled = allowed,
-                        style = ButtonStyle.Secondary,
-                        size = ButtonSize.Compact,
-                    )
-                }
+        }
+        DialogLabel(stringResource(R.string.balance_label), Modifier.padding(top = s.s14))
+        DialogInput(
+            form.balance,
+            { if (allowed) actions.balance(it) },
+            contentDescription = stringResource(R.string.balance_label),
+            placeholder = stringResource(R.string.zero),
+            keyboardType = KeyboardType.Decimal,
+            prefix = "₹",
+        )
+        DialogLabel(stringResource(R.string.icon_label), Modifier.padding(top = s.s14))
+        IconPicker(
+            form.query,
+            { if (allowed) actions.query(it) },
+            state.choices,
+            form.icon,
+            { if (allowed) actions.icon(it) },
+            placeholder = stringResource(R.string.account_icon_hint),
+        )
+        val error = form.errorResource?.let { stringResource(it) } ?: form.error
+        error?.let { ErrorLine(it) }
+        PennyButton(
+            stringResource(if (state.busy) R.string.saving else R.string.save_account),
+            actions.save,
+            Modifier.fillMaxWidth().padding(top = s.s16),
+            enabled = allowed,
+            size = ButtonSize.Compact,
+            radius = PennyTheme.radii.r11,
+        )
+        if (form.id != null) {
+            Row(Modifier.padding(top = s.s9), horizontalArrangement = Arrangement.spacedBy(s.s9)) {
+                PennyButton(
+                    stringResource(if (form.archived) R.string.restore_action else R.string.archive_action),
+                    actions.archive,
+                    Modifier.weight(1f),
+                    enabled = allowed,
+                    style = ButtonStyle.Quiet,
+                    size = ButtonSize.Compact,
+                    radius = PennyTheme.radii.r11,
+                )
+                PennyButton(
+                    stringResource(R.string.delete_action),
+                    actions.delete,
+                    Modifier.weight(1f),
+                    enabled = allowed,
+                    style = ButtonStyle.Quiet,
+                    size = ButtonSize.Compact,
+                    radius = PennyTheme.radii.r11,
+                )
             }
         }
     }
-}
-
-@Composable
-private fun AccountTextField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    contentDescription: String,
-    enabled: Boolean,
-    style: TextStyle,
-    keyboardType: KeyboardType = KeyboardType.Text,
-) {
-    val c = PennyTheme.colors
-    val s = PennyTheme.spacing
-    val shape = RoundedCornerShape(PennyTheme.radii.r10)
-    BasicTextField(
-        value, onValueChange,
-        modifier = Modifier.fillMaxWidth().semantics { this.contentDescription = contentDescription },
-        enabled = enabled, singleLine = true, textStyle = style,
-        cursorBrush = SolidColor(c.ink), keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        decorationBox = { inner ->
-            Box(Modifier.fillMaxWidth().background(c.surface, shape).pennyBorder(c.hairlineMedium, shape).padding(s.s12)) {
-                if (value.isEmpty()) BasicText(placeholder, style = style.colored(c.mutedDim))
-                inner()
-            }
-        },
-    )
 }

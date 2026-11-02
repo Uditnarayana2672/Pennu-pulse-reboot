@@ -70,6 +70,13 @@ class BudgetRepositoryTest {
         db.txnDao().between("2000-01-01", "2100-01-01").filter { it.budgetPeriodId == periodId },
     )
 
+    /** P7 §0.5: the upcoming period starts empty; these tests copy the plan into it the way the user does. */
+    private suspend fun nextWithPlan(): String {
+        val next = budget().nextPeriodId(currentId())!!
+        budget().copyFromPrevious(next)
+        return next
+    }
+
     @Test fun theBoardMatchesTheCompsSeedNumbers() = runUnit {
         val data = budget().observeBoard(currentId()).first()!!
         val h = data.model.header
@@ -146,7 +153,7 @@ class BudgetRepositoryTest {
         val limit = db.budgetLimitDao().find(currentId(), food)!!.limitMinor
         budget().saveLimit(currentId(), food, Money(limit), RolloverMode.CARRY, null)
         txns().save(TransactionDraft("s", AddMode.EXPENSE, Money(100_000), categoryId = food))
-        val next = budget().nextPeriodId(currentId())!!
+        val next = nextWithPlan()
         assertEquals(limit - 100_000, db.budgetLimitDao().find(next, food)!!.carriedInMinor)
         assertEquals(0L, db.budgetLimitDao().find(next, groceries)!!.carriedInMinor)
     }
@@ -155,7 +162,7 @@ class BudgetRepositoryTest {
         val food = cat("food")
         budget().saveLimit(currentId(), food, Money(50_000), RolloverMode.CARRY, null)
         txns().save(TransactionDraft("s", AddMode.EXPENSE, Money(90_000), categoryId = food))
-        val next = budget().nextPeriodId(currentId())!!
+        val next = nextWithPlan()
         assertEquals(0L, db.budgetLimitDao().find(next, food)!!.carriedInMinor)
     }
 
@@ -167,7 +174,7 @@ class BudgetRepositoryTest {
         val after = db.budgetLimitDao().find(currentId(), food)!!
         assertEquals("carry_capped", after.rollover)
         assertEquals(10_000L, after.rolloverCapMinor)
-        val next = budget().nextPeriodId(currentId())!!
+        val next = nextWithPlan()
         assertEquals(10_000L, db.budgetLimitDao().find(next, food)!!.carriedInMinor)
         budget().saveLimit(currentId(), food, Money(limit.limitMinor), RolloverMode.NONE, null)
         assertNull(db.budgetLimitDao().find(currentId(), food)!!.rolloverCapMinor)
@@ -190,7 +197,7 @@ class BudgetRepositoryTest {
         val food = cat("food")
         val limit = db.budgetLimitDao().find(currentId(), food)!!.limitMinor
         budget().saveLimit(currentId(), food, Money(limit), RolloverMode.CARRY, null)
-        val next = budget().nextPeriodId(currentId())!!
+        val next = nextWithPlan()
         assertEquals(limit, db.budgetLimitDao().find(next, food)!!.carriedInMinor)
         txns().save(TransactionDraft("s", AddMode.EXPENSE, Money(100_000), categoryId = food))
         budget().nextPeriodId(currentId())
@@ -215,6 +222,82 @@ class BudgetRepositoryTest {
         assertTrue(limits.all { it.carriedInMinor == 0L })
         assertEquals("2026-10-28", db.budgetPeriodDao().get(id)!!.startsOn)
         assertTrue(db.budgetPeriodDao().all().size >= 4)
+    }
+
+    /** P7 §0.5.1: a future period is created with no limits; every active expense category is "not budgeted" there. */
+    @Test fun aNewFuturePeriodHasZeroLimitsAndOffersTheCopy() = runUnit {
+        val next = budget().nextPeriodId(currentId())!!
+        assertTrue(db.budgetLimitDao().forPeriod(next).isEmpty())
+        val board = budget().observeBoard(next).first()!!
+        assertTrue(board.isUpcoming)
+        assertTrue(board.canCopyPrevious)
+        assertTrue(board.model.rows.isEmpty())
+        assertEquals(0L, board.model.header.allocated.minor)
+        val active = db.categoryDao().allLive().count { it.kind == "expense" && !it.isArchived && !(it.templateKey ?: "").startsWith("unaccounted_") }
+        assertEquals(active, board.model.unbudgeted.size)
+    }
+
+    /** P7 §0.5.2: amount, flexibility and rollover come across; carried_in is not copied (the rollover rules compute it). */
+    @Test fun copyBringsAmountFlexibilityAndRolloverButNotTheCarriedAmount() = runUnit {
+        val food = cat("food")
+        budget().saveLimit(currentId(), food, Money(400_000), RolloverMode.CARRY, 5)
+        val source = db.budgetLimitDao().find(currentId(), food)!!
+        db.budgetLimitDao().update(source.copy(carriedInMinor = 77_700)) // what the current period itself carried in
+        val count = db.budgetLimitDao().forPeriod(currentId()).size
+        val next = budget().nextPeriodId(currentId())!!
+        assertEquals(count, budget().copyFromPrevious(next))
+        val copy = db.budgetLimitDao().find(next, food)!!
+        assertEquals(400_000L, copy.limitMinor)
+        assertEquals(5, copy.flexibilityOverride)
+        assertEquals("carry", copy.rollover)
+        // Not 77_700: the carry is this period's unspent food limit, by the rollover rule.
+        assertEquals(400_000L + 77_700L, copy.carriedInMinor)
+        val board = budget().observeBoard(next).first()!!
+        assertTrue(board.copiedFromPrevious)
+        assertFalse(board.canCopyPrevious)
+    }
+
+    @Test fun theCopyIsHiddenWhenThePeriodHasLimitsOrThePreviousHasNoneAndNeverOverwrites() = runUnit {
+        assertFalse(budget().observeBoard(currentId()).first()!!.canCopyPrevious) // the current period already has limits
+        val next = budget().nextPeriodId(currentId())!!
+        budget().saveLimit(next, cat("food"), Money(1_000), null, null)
+        assertFalse(budget().observeBoard(next).first()!!.canCopyPrevious)
+        assertFailsWith<IllegalArgumentException> { budget().copyFromPrevious(next) }
+        assertEquals(1, db.budgetLimitDao().forPeriod(next).size)
+        // A previous period with nothing in it offers nothing to copy.
+        db.budgetLimitDao().forPeriod(currentId()).forEach { budget().removeLimit(currentId(), it.categoryId) }
+        db.budgetLimitDao().forPeriod(next).forEach { budget().removeLimit(next, it.categoryId) }
+        assertFalse(budget().observeBoard(next).first()!!.canCopyPrevious)
+    }
+
+    /** ADR-02 / P7 §0.4.4: flexibility set in Set limit for one period never changes another period's. */
+    @Test fun flexibilitySavedOnOnePeriodDoesNotChangeAnother() = runUnit {
+        val food = cat("food")
+        val next = nextWithPlan()
+        val before = db.budgetLimitDao().find(currentId(), food)!!.flexibilityOverride
+        budget().saveLimit(next, food, Money(10_000), null, 1)
+        assertEquals(1, db.budgetLimitDao().find(next, food)!!.flexibilityOverride)
+        assertEquals(before, db.budgetLimitDao().find(currentId(), food)!!.flexibilityOverride)
+        assertEquals(4, db.categoryDao().get(food)!!.flexibility) // the category default is untouched
+    }
+
+    @Test fun copyingIntoTheUpcomingPeriodLeavesTheCurrentBudgetUntouched() = runUnit {
+        val before = db.budgetLimitDao().forPeriod(currentId()).sortedBy { it.id }
+        nextWithPlan()
+        assertEquals(before, db.budgetLimitDao().forPeriod(currentId()).sortedBy { it.id })
+    }
+
+    /** Owner's answer to Q1: a period that begins still empty takes the plan once; removing everything later is respected. */
+    @Test fun aPeriodThatBeginsEmptyTakesThePreviousPlanOnce() = runUnit {
+        val count = db.budgetLimitDao().forPeriod(currentId()).size
+        val next = budget().nextPeriodId(currentId())!! // browsed ahead: empty
+        assertTrue(db.budgetLimitDao().forPeriod(next).isEmpty())
+        clock = clockOn("2026-08-28")
+        assertEquals(next, budget().prepareCurrent())
+        assertEquals(count, db.budgetLimitDao().forPeriod(next).size)
+        db.budgetLimitDao().forPeriod(next).forEach { budget().removeLimit(next, it.categoryId) }
+        budget().prepareCurrent()
+        assertTrue(db.budgetLimitDao().forPeriod(next).isEmpty())
     }
 
     @Test fun theIncomeSplitMustTotalExactlyOneHundredInFivePercentSteps() = runUnit {

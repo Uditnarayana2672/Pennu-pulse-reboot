@@ -39,7 +39,6 @@ data class CategoryForm(
     val name: String = "",
     val icon: String = "tabler:dots",
     val bucket: Bucket = Bucket.NEEDS,
-    val flexibility: Int = 3,
     val pinned: Boolean = false,
     val applyToPast: Boolean = false,
     val originalBucket: Bucket? = null,
@@ -125,7 +124,7 @@ class CategoriesViewModel @Inject constructor(private val repo: CategoryReposito
         val c = item.category
         openForm(
             CategoryForm(
-                id = c.id, kind = c.kind, name = c.name, icon = c.icon, bucket = c.bucket ?: Bucket.NEEDS, flexibility = c.flexibility ?: 3,
+                id = c.id, kind = c.kind, name = c.name, icon = c.icon, bucket = c.bucket ?: Bucket.NEEDS,
                 pinned = c.pinned, originalBucket = c.bucket, system = c.system, archived = c.archived,
             ),
         )
@@ -148,8 +147,6 @@ class CategoriesViewModel @Inject constructor(private val repo: CategoryReposito
 
     fun setBucket(b: Bucket) = edit { it.copy(bucket = b) }
 
-    fun setFlexibility(n: Int) = edit { it.copy(flexibility = n) }
-
     fun togglePin() = edit { it.copy(pinned = !it.pinned) }
 
     fun toggleApplyPast() = edit { it.copy(applyToPast = !it.applyToPast) }
@@ -171,7 +168,7 @@ class CategoriesViewModel @Inject constructor(private val repo: CategoryReposito
                         f.bucket.takeIf {
                             f.isExpense
                         },
-                        f.flexibility.takeIf { f.isExpense },
+                        null, // P7: flexibility is set per period in Set limit; the repository picks the category's starting default
                         f.pinned,
                     ),
                     confirmWarning,
@@ -185,7 +182,7 @@ class CategoriesViewModel @Inject constructor(private val repo: CategoryReposito
                         f.bucket.takeIf {
                             f.isExpense
                         },
-                        f.flexibility.takeIf { f.isExpense },
+                        null, // P7: an edit leaves the category's default flexibility as it is
                         f.pinned,
                         f.applyToPast,
                     ),

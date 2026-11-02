@@ -17,8 +17,6 @@
     <string name="budget_categories">Budgeted categories</string>
     <string name="budget_carried">Carried from last period</string>
     <string name="budget_first_period">First period · nothing carried in</string>
-    <string name="budget_empty_title">No limits in this period yet</string>
-    <string name="budget_empty_body">Pick a category below to set its first limit.</string>
     <string name="budget_committed">committed</string>
     <string name="budget_flex">flex %1$d</string>
     <string name="budget_spent_of">%1$s spent of %2$s</string>
@@ -32,7 +30,7 @@
     <string name="budget_closed_banner">This period has closed. Its figures are read-only.</string>
     <string name="budget_future_banner">An upcoming period. Limits you set here start when it begins.</string>
 
-    <string name="limit_bucket">%1$s bucket</string>
+    <string name="limit_bucket">%1$s bucket · %2$s</string>
     <string name="limit_for_period">Limit for this period</string>
     <string name="limit_hint">0</string>
     <string name="limit_leftovers">Leftovers</string>
@@ -40,11 +38,11 @@
     <string name="limit_carry">Carry leftovers</string>
     <string name="limit_flexibility">Flexibility</string>
     <string name="limit_flex_committed">Committed — excluded from safe-to-spend</string>
-    <string name="limit_flex_daily">Counts as day-to-day money</string>
-    <string name="limit_flex_override">Applies to this period only. The category keeps flexibility %1$d.</string>
+    <string name="limit_flex_daily_hard">Counts as day-to-day money · hard to cut back</string>
+    <string name="limit_flex_daily_easy">Counts as day-to-day money · easy to cut back</string>
     <string name="limit_save">Save limit</string>
     <string name="limit_remove">Remove limit</string>
-    <string name="limit_invalid">Enter a limit between ₹0 and ₹99,99,99,999</string>
+    <string name="limit_invalid">Enter a limit above ₹0</string>
     <string name="limit_saved_title">Limit set · %1$s</string>
     <string name="limit_saved_sub">%1$s for this period</string>
     <string name="limit_removed_title">Limit removed</string>
@@ -68,4 +66,11 @@
     <string name="budget_row_desc">%1$s, %2$s of %3$s</string>
     <string name="income_decrease">Decrease %1$s</string>
     <string name="income_increase">Increase %1$s</string>
+    <string name="budget_copied">Copied from last month</string>
+    <string name="budget_empty_box">No limits yet. Set one on any category below.</string>
+    <string name="budget_empty_box_copy">No limits yet. Set one on any category below, or copy last month’s budget.</string>
+    <string name="budget_copy_last">Set budget from last month</string>
+    <string name="budget_copied_title">Copied %1$d limits from last month</string>
+    <string name="budget_copied_sub">Change any of them before the period starts</string>
+    <string name="limit_close">Close</string>
 </resources>

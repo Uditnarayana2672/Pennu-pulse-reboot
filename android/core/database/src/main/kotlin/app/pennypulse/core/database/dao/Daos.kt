@@ -487,7 +487,7 @@ interface IconDao {
         FROM icon_asset a JOIN icon_pack p ON p.pack_key = a.pack_key
         WHERE a.is_enabled = 1 AND p.is_enabled = 1 AND (p.min_app_build IS NULL OR p.min_app_build <= :appBuild)
           AND (:kind IS NULL OR a.kind_hint IS NULL OR a.kind_hint = :kind)
-          AND (:q = '' OR a.label LIKE '%' || :q || '%' OR EXISTS (
+          AND (:q = '' OR a.label LIKE '%' || :q || '%' OR substr(a.token, instr(a.token, ':') + 1) LIKE '%' || :q || '%' OR EXISTS (
                 SELECT 1 FROM icon_asset_keyword k WHERE k.token = a.token AND k.keyword LIKE :q || '%'))
         ORDER by p.sort_order, a.sort_order
         """,

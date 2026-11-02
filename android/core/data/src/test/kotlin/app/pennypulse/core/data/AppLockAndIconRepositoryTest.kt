@@ -150,6 +150,13 @@ class IconCatalogRepositoryTest {
         assertTrue(repo().search("Food", CategoryKind.EXPENSE).any { it.token == "tabler:utensils" })
     }
 
+    /** P7 §0.4.2: the icon's own token name matches too, keywords still do, and a miss returns nothing (the picker says so). */
+    @Test fun searchMatchesTheTokenNameAndKeywordsAndAMissIsEmpty() = runUnit {
+        assertTrue(repo().search("utensils", null).any { it.token == "tabler:utensils" }) // label is "Food": only the token says utensils
+        assertTrue(repo().search("prepaid", null).any { it.token == "tabler:mobile" })
+        assertTrue(repo().search("zzzz-nothing", null).isEmpty())
+    }
+
     @Test fun searchIsCaseInsensitiveAndTreatsWildcardsAsPlainText() = runUnit {
         assertTrue(repo().search("KIRANA", null).isNotEmpty())
         assertEquals(0, repo().search("%", null).size.let { if (it == 63) 0 else it })

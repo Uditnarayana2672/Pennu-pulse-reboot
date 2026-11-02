@@ -2,7 +2,6 @@ package app.pennypulse.feature.add
 
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -62,7 +61,7 @@ class AddUiTest {
         picker = AddRules.picker(if (mode == AddMode.INCOME) DevData.incomeCategories else DevData.expenseCategories),
         category = food.takeIf { withCategory }, accounts = listOf(hdfc, cash), account = hdfc, from = hdfc, to = cash, date = today, today = today,
         open = true,
-    ).let { it.copy(save = AddRules.saveState(mode, it.amount, withCategory, hdfc.account.id, cash.account.id)) }
+    )
 
     private fun show(state: AddUiState, actions: AddActions = AddActions()) = rule.setContent { PhoneFrame { AddContent(state, actions) } }
 
@@ -70,7 +69,7 @@ class AddUiTest {
         show(state())
         rule.onNodeWithText("₹0").assertExists()
         rule.onNodeWithText("today").assertExists()
-        rule.onNodeWithText("Pick a category").assertIsNotEnabled()
+        rule.onNodeWithText("Enter an amount").assertIsEnabled() // P7: never disabled
         rule.onNodeWithText("Add a note").assertExists()
         rule.onNodeWithText("Today").assertExists()
         rule.onNodeWithText("Others").assertExists()
@@ -126,13 +125,30 @@ class AddUiTest {
         rule.onAllNodesWithText("Others").assertCountEquals(0) // no category grid for a transfer
     }
 
-    @Test fun twoEqualAccountsDisableTheTransfer() {
-        val s = state(AddMode.TRANSFER, "5000", amount = 500_000).copy(to = hdfc)
-        show(s.copy(save = AddRules.saveState(AddMode.TRANSFER, s.amount, false, "hdfc", "hdfc")))
-        rule.onNodeWithText("Pick two different accounts").assertIsNotEnabled()
+    /** P7 §0.2.6: the red states — required account, outlined grid with its line, the amount asking for itself. */
+    @Test fun missingFieldsShowTheirRedStates() {
+        show(
+            state().copy(account = null, errors = setOf(AddRules.Missing.AMOUNT, AddRules.Missing.CATEGORY, AddRules.Missing.ACCOUNT), shake = 1),
+        )
+        rule.onNodeWithText("PAID FROM · REQUIRED").assertExists()
+        rule.onNodeWithText("Pick a category").assertExists()
+        rule.onAllNodesWithText("Enter an amount").assertCountEquals(2) // the sub-line and the button
     }
 
-    /** P7 §0.2.4: no Details panel, merchant, bucket, "why" or "Paid with" chips; the note and date sit in one row. */
+    @Test fun aTransferWithTwoEqualAccountsSaysSo() {
+        show(state(AddMode.TRANSFER, "5000", amount = 500_000).copy(to = hdfc, errors = setOf(AddRules.Missing.TWO_ACCOUNTS)))
+        rule.onNodeWithText("Pick two different accounts").assertExists()
+        rule.onAllNodesWithText("FROM · REQUIRED").assertCountEquals(1)
+        rule.onAllNodesWithText("TO · REQUIRED").assertCountEquals(1)
+    }
+
+    @Test fun savingIsAlwaysOfferedEvenWithNothingFilled() {
+        var saves = 0
+        show(state(), AddActions(onSave = { saves++ }))
+        rule.onNodeWithText("Enter an amount").performClick()
+        assertEquals(1, saves)
+    }
+
     @Test fun theLoggerHasNoMerchantBucketWhyPaidWithOrDetails() {
         show(state(expression = "260", withCategory = true, amount = 26_000))
         listOf("Add details", "MERCHANT", "BUCKET", "WHY THIS WANT", "PAID WITH", "NEEDS", "IMPULSE", "UPI", "Debit card").forEach {
@@ -181,14 +197,16 @@ class AddUiTest {
         assertEquals(1, closed)
     }
 
-    @Test fun accountSheetOffersNoAccountAndAddAnAccount() {
+    /** P7 §0.2.5: the picker lists accounts with balances and "Add an account"; an account is required, so no "No account". */
+    @Test fun accountPickerListsAccountsAndAddAnAccountButNoNoAccount() {
         var picked: Pair<AddSheet, String?>? = null
         var added = false
         show(state().copy(sheet = AddSheet.AccountPaid), AddActions(onAccount = { s, id -> picked = s to id }, onNewAccount = { added = true }))
-        rule.onNodeWithText("Which account this actually left. Budget limits are unaffected — only this balance moves.").assertExists()
-        rule.onNodeWithText("No account").performClick()
-        assertEquals(AddSheet.AccountPaid to null, picked)
-        rule.onNodeWithText("Add an account").performScrollTo().performClick()
+        rule.onNodeWithText("Only this account’s balance moves. Budget limits don’t care which account you used.").assertExists()
+        rule.onAllNodesWithText("No account").assertCountEquals(0)
+        rule.onNodeWithText("Cash").performClick()
+        assertEquals(AddSheet.AccountPaid to "cash", picked)
+        rule.onNodeWithText("Add an account").performClick()
         assert(added)
     }
 
@@ -202,8 +220,8 @@ class AddUiTest {
         var added: AddMode? = null
         show(state().copy(sheet = AddSheet.Categories), AddActions(onNewCategory = { added = it }))
         rule.onNodeWithText("All categories").assertExists()
-        rule.onAllNodesWithText("WANTS · flex 4")[0].assertExists()
-        rule.onNodeWithText("Add a new category").performScrollTo().performClick()
+        rule.onAllNodesWithText("WANTS")[0].assertExists()
+        rule.onNodeWithText("New category").performScrollTo().performClick()
         assertEquals(AddMode.EXPENSE, added)
     }
 

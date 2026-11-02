@@ -194,7 +194,7 @@ class CategoriesViewModelTest {
         }
     }
 
-    @Test fun newCategoryFormStartsOnTheCurrentTabWithNeedsAndFlexibilityThree() = runTest(dispatcher) {
+    @Test fun newCategoryFormStartsOnTheCurrentTab() = runTest(dispatcher) {
         vm().collectState { v ->
             v.selectKind(CategoryKind.INCOME)
             v.openNew()
@@ -202,7 +202,6 @@ class CategoriesViewModelTest {
             assertEquals(CategoryKind.INCOME, f.kind)
             assertFalse(f.isEditing)
             assertFalse(f.isExpense)
-            assertEquals(3, f.flexibility)
         }
     }
 

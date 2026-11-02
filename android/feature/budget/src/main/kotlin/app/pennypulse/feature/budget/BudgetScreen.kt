@@ -20,10 +20,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -35,20 +37,30 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pennypulse.core.data.budget.BoardData
-import app.pennypulse.core.ui.components.AddRow
 import app.pennypulse.core.ui.components.BarFill
+import app.pennypulse.core.ui.components.ButtonSize
+import app.pennypulse.core.ui.components.ButtonStyle
+import app.pennypulse.core.ui.components.ChoiceChip
+import app.pennypulse.core.ui.components.DialogHeader
+import app.pennypulse.core.ui.components.DialogInput
+import app.pennypulse.core.ui.components.DialogLabel
+import app.pennypulse.core.ui.components.EmptyBox
+import app.pennypulse.core.ui.components.ErrorLine
 import app.pennypulse.core.ui.components.FieldLabel
-import app.pennypulse.core.ui.components.FlexibilityRow
+import app.pennypulse.core.ui.components.FlexBoxes
 import app.pennypulse.core.ui.components.IconTile
 import app.pennypulse.core.ui.components.LocalToast
+import app.pennypulse.core.ui.components.OutlineIconButton
 import app.pennypulse.core.ui.components.PaceProgressBar
+import app.pennypulse.core.ui.components.PennyButton
 import app.pennypulse.core.ui.components.PennyCard
-import app.pennypulse.core.ui.components.PennyChip
+import app.pennypulse.core.ui.components.PennyDialog
 import app.pennypulse.core.ui.components.PennyHeaderBar
 import app.pennypulse.core.ui.components.PennySheet
 import app.pennypulse.core.ui.components.PennyTag
 import app.pennypulse.core.ui.components.PennyTextField
 import app.pennypulse.core.ui.components.PeriodNavigator
+import app.pennypulse.core.ui.components.PillButton
 import app.pennypulse.core.ui.components.RowDivider
 import app.pennypulse.core.ui.components.SectionTitle
 import app.pennypulse.core.ui.components.StatCell
@@ -92,6 +104,7 @@ data class BudgetActions(
     val onIncomeAmount: (String) -> Unit = {},
     val onBump: (Bucket, Int) -> Unit = { _, _ -> },
     val onSaveIncome: () -> Unit = {},
+    val onCopyPrevious: () -> Unit = {},
 )
 
 /**
@@ -125,6 +138,7 @@ fun BudgetRoute(
                     )
                 is BudgetEffect.LimitRemoved -> toast.show(res.getString(R.string.limit_removed_title), res.getString(R.string.limit_removed_sub, e.name))
                 BudgetEffect.IncomeSaved -> toast.show(res.getString(R.string.income_saved_title), res.getString(R.string.income_saved_sub))
+                is BudgetEffect.Copied -> toast.show(res.getString(R.string.budget_copied_title, e.count), res.getString(R.string.budget_copied_sub))
                 is BudgetEffect.Failed -> toast.show(res.getString(R.string.action_failed), e.message)
             }
         }
@@ -134,7 +148,7 @@ fun BudgetRoute(
         BudgetActions(
             viewModel::previous, viewModel::next, viewModel::openLimit, onNewCategory, viewModel::openIncome, viewModel::closeLimit,
             viewModel::setLimitAmount, viewModel::setRollover, viewModel::setFlexibility, viewModel::saveLimit, viewModel::removeLimit,
-            viewModel::closeIncome, viewModel::setIncomeAmount, viewModel::bump, viewModel::saveIncome,
+            viewModel::closeIncome, viewModel::setIncomeAmount, viewModel::bump, viewModel::saveIncome, viewModel::copyFromPrevious,
         ),
     )
 }
@@ -152,11 +166,11 @@ fun BudgetContent(state: BudgetUiState, actions: BudgetActions) {
                         .padding(PennyTheme.spacing.s14),
                 ) {
                     if (board.closed) Banner(stringResource(R.string.budget_closed_banner))
-                    if (!board.closed && !board.isCurrent) Banner(stringResource(R.string.budget_future_banner))
+                    if (board.isUpcoming) Banner(stringResource(R.string.budget_future_banner))
                     CapFontScale { SummaryCard(board, onClick = if (board.closed) null else actions.onOpenIncome) }
                     BucketCard(board.model.buckets)
-                    SectionHeader(board.model.header.carriedFromPrevious)
-                    if (board.model.rows.isEmpty()) EmptyRows()
+                    SectionHeader(board)
+                    if (board.model.rows.isEmpty()) EmptyRows(board.canCopyPrevious)
                     Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s21)) {
                         board.model.rows.forEachIndexed { i, row ->
                             Box(if (i == 0) Modifier.tourTarget(TourStep.BUDGET, priority = 2) else Modifier) {
@@ -164,15 +178,14 @@ fun BudgetContent(state: BudgetUiState, actions: BudgetActions) {
                             }
                         }
                     }
-                    if (board.model.unbudgeted.isNotEmpty() || !board.closed) {
-                        Unbudgeted(board.model.unbudgeted, board.closed, actions)
-                    }
+                    if (board.model.unbudgeted.isNotEmpty()) Unbudgeted(board.model.unbudgeted, board.closed, actions)
+                    if (!board.closed) BottomActions(board.canCopyPrevious, actions)
                 }
             } else {
                 Box(Modifier.weight(1f))
             }
         }
-        state.limit?.let { LimitSheet(it, actions) }
+        state.limit?.let { LimitDialog(it, actions) }
         state.income?.let { IncomeSheet(it, actions) }
     }
 }
@@ -301,8 +314,17 @@ private fun BucketLine(row: BucketRow) {
     }
 }
 
+/** "Budgeted categories" with, on the right: copied / carried / first period; nothing for an upcoming or empty period (P7 §0.5). */
 @Composable
-private fun SectionHeader(carried: Boolean) {
+private fun SectionHeader(board: BoardData) {
+    val hasLimits = board.model.rows.isNotEmpty()
+    val note = when {
+        !hasLimits -> null
+        board.copiedFromPrevious -> R.string.budget_copied
+        board.isUpcoming -> null
+        board.model.header.carriedFromPrevious -> R.string.budget_carried
+        else -> R.string.budget_first_period
+    }
     Row(
         Modifier.fillMaxWidth().padding(
             start = PennyTheme.spacing.s3,
@@ -314,19 +336,14 @@ private fun SectionHeader(carried: Boolean) {
         verticalAlignment = Alignment.Top,
     ) {
         SectionTitle(stringResource(R.string.budget_categories), Modifier.weight(1f))
-        BasicText(
-            stringResource(if (carried) R.string.budget_carried else R.string.budget_first_period),
-            style = PennyTheme.type.s10.colored(PennyTheme.colors.mutedDim),
-        )
+        if (note != null) BasicText(stringResource(note), style = PennyTheme.type.s10.colored(PennyTheme.colors.mutedDim))
     }
 }
 
+/** `.emptybox`: dashed, centred 11.5sp `muted`; it mentions copying only when there is something to copy. */
 @Composable
-private fun EmptyRows() {
-    Column(Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s14), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s4)) {
-        BasicText(stringResource(R.string.budget_empty_title), style = PennyTheme.type.s14.medium())
-        BasicText(stringResource(R.string.budget_empty_body), style = PennyTheme.type.s125.colored(PennyTheme.colors.mutedDim))
-    }
+private fun EmptyRows(canCopy: Boolean) {
+    EmptyBox(stringResource(if (canCopy) R.string.budget_empty_box_copy else R.string.budget_empty_box))
 }
 
 @Composable
@@ -423,6 +440,7 @@ private fun Unbudgeted(items: List<BoardUnbudgeted>, closed: Boolean, actions: B
             Column {
                 items.forEachIndexed { i, item ->
                     if (i > 0) RowDivider()
+                    // The whole row opens Set limit; the pill is a real button too (P7 §0.5.3).
                     Row(
                         Modifier.fillMaxWidth().then(if (i == 0) Modifier.tourTarget(TourStep.BUDGET, priority = 1) else Modifier)
                             .clickable(enabled = !closed, role = Role.Button) { actions.onOpenLimit(item.categoryId) }
@@ -432,7 +450,7 @@ private fun Unbudgeted(items: List<BoardUnbudgeted>, closed: Boolean, actions: B
                     ) {
                         IconTile(glyph = "", size = 28.dp, radius = PennyTheme.radii.r8, content = { TokenIcon(item.icon, size = 15.dp) })
                         Column(Modifier.weight(1f)) {
-                            BasicText(item.name, style = PennyTheme.type.s125)
+                            BasicText(item.name, style = PennyTheme.type.s125, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             BasicText(
                                 if (item.spent.minor > 0) {
                                     stringResource(R.string.budget_spent_no_limit, MoneyFormatter.formatRounded(item.spent))
@@ -443,97 +461,95 @@ private fun Unbudgeted(items: List<BoardUnbudgeted>, closed: Boolean, actions: B
                                 modifier = Modifier.padding(top = PennyTheme.spacing.s1),
                             )
                         }
-                        if (!closed) BasicText(stringResource(R.string.budget_set_limit), style = PennyTheme.type.s11.colored(c.accent))
+                        if (!closed) PillButton(stringResource(R.string.budget_set_limit), { actions.onOpenLimit(item.categoryId) })
                     }
                 }
             }
         }
-        if (!closed) AddRow(stringResource(R.string.budget_new_category), actions.onNewCategory, Modifier.padding(top = PennyTheme.spacing.s11))
     }
 }
 
-/** S-BU-8 / S-BU-9. The flexibility control writes the per-period override, never the category. */
+/** Below the list (P7 §0.5.2): "Set budget from last month" when there is something to copy, then "+ New category" (opens the dialog). */
 @Composable
-fun LimitSheet(form: LimitForm, actions: BudgetActions) {
-    val c = PennyTheme.colors
-    PennySheet(onDismiss = actions.onCloseLimit) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = PennyTheme.spacing.s14),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s11),
-        ) {
-            app.pennypulse.core.ui.components.IconTile(glyph = "", content = { TokenIcon(form.icon, size = 18.dp) })
-            Column(Modifier.weight(1f)) {
-                BasicText(form.name, style = PennyTheme.type.s15.medium())
-                BasicText(
-                    stringResource(R.string.limit_bucket, form.bucket.name),
-                    style = PennyTheme.type.s11.colored(c.mutedDim),
-                    modifier = Modifier.padding(top = PennyTheme.spacing.s2),
-                )
-            }
+private fun BottomActions(canCopy: Boolean, actions: BudgetActions) {
+    Column(Modifier.padding(top = PennyTheme.spacing.s14), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9)) {
+        if (canCopy) {
+            PennyButton(
+                stringResource(R.string.budget_copy_last),
+                actions.onCopyPrevious,
+                Modifier.fillMaxWidth(),
+                size = ButtonSize.Compact,
+                radius = PennyTheme.radii.r11,
+                glyph = "copy",
+            )
         }
-        RowDivider(color = c.dividerSoft)
-        Column(
-            Modifier.padding(start = 20.dp, end = 20.dp, top = PennyTheme.spacing.s14, bottom = PennyTheme.spacing.s26),
-            verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s14),
-        ) {
-            Column {
-                FieldLabel(stringResource(R.string.limit_for_period))
-                PennyTextField(
-                    form.amount,
-                    actions.onLimitAmount,
-                    placeholder = stringResource(R.string.limit_hint),
-                    keyboardType = KeyboardType.Decimal,
-                    contentDescription = stringResource(R.string.limit_for_period),
-                    horizontalPadding = PennyTheme.spacing.s12,
-                    verticalPadding = PennyTheme.spacing.s12,
-                    textStyle = PennyTheme.type.s17,
-                )
-                if (form.error) {
-                    BasicText(
-                        stringResource(R.string.limit_invalid),
-                        style = PennyTheme.type.s115.colored(c.ink),
-                        modifier = Modifier.padding(top = PennyTheme.spacing.s6),
-                    )
-                }
-            }
-            Column {
-                FieldLabel(stringResource(R.string.limit_leftovers))
-                Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
-                    // A stored carry_capped limit shows as "Carry leftovers" and is only rewritten if a chip is tapped (ADR-04).
-                    PennyChip(stringResource(R.string.limit_no_rollover), form.rollover == RolloverMode.NONE, { actions.onRollover(RolloverMode.NONE) })
-                    PennyChip(stringResource(R.string.limit_carry), form.rollover != RolloverMode.NONE, { actions.onRollover(RolloverMode.CARRY) })
-                }
-            }
-            Column {
-                FieldLabel(stringResource(R.string.limit_flexibility))
-                FlexibilityRow(form.flexibility, actions.onFlexibility)
-                BasicText(
-                    stringResource(if (form.flexibility == 1) R.string.limit_flex_committed else R.string.limit_flex_daily),
-                    style = PennyTheme.type.s11.colored(c.mutedDim),
-                    modifier = Modifier.padding(top = PennyTheme.spacing.s7),
-                )
-                if (form.flexibility != form.categoryFlexibility) {
-                    BasicText(
-                        stringResource(R.string.limit_flex_override, form.categoryFlexibility),
-                        style = PennyTheme.type.s11.colored(c.mutedDim),
-                        modifier = Modifier.padding(top = PennyTheme.spacing.s3),
-                    )
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
-                if (form.exists) {
-                    Box(
-                        Modifier.size(48.dp).pennyBorder(c.hairlineStrong, RoundedCornerShape(PennyTheme.radii.r10))
-                            .clickable(role = Role.Button, onClick = actions.onRemoveLimit),
-                        contentAlignment = Alignment.Center,
-                    ) { TablerIcon("trash", size = 16.dp, contentDescription = stringResource(R.string.limit_remove)) }
-                }
-                app.pennypulse.core.ui.components.PennyButton(stringResource(R.string.limit_save), actions.onSaveLimit, Modifier.weight(1f))
-            }
+        PennyButton(
+            stringResource(R.string.budget_new_category),
+            actions.onNewCategory,
+            Modifier.fillMaxWidth(),
+            style = ButtonStyle.Outline,
+            radius = PennyTheme.radii.r11,
+            glyph = "plus",
+        )
+    }
+}
+
+/**
+ * Set limit (S-BU-8 / S-BU-9, P7 §0.4.4): a dialog near the top. Header (icon, name, `BUCKET bucket · period`, close), the limit for this
+ * period (₹, decimal keyboard, autofocused; empty or zero is refused), Leftovers, Flexibility 1-5 with its note, then Remove (only when a
+ * limit exists) and Save limit. The flexibility control writes the per-period override, never the category.
+ */
+@Composable
+fun LimitDialog(form: LimitForm, actions: BudgetActions) {
+    val c = PennyTheme.colors
+    val amountFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { amountFocus.requestFocus() } }
+    PennyDialog(form.name, actions.onCloseLimit) {
+        DialogHeader(
+            form.name,
+            actions.onCloseLimit,
+            subtitle = stringResource(R.string.limit_bucket, form.bucket.name, form.periodLabel),
+            leading = { IconTile(glyph = "", size = 34.dp, radius = PennyTheme.radii.r10, content = { TokenIcon(form.icon, size = 17.dp, tint = c.muted) }) },
+        )
+        DialogLabel(stringResource(R.string.limit_for_period))
+        DialogInput(
+            form.amount,
+            actions.onLimitAmount,
+            contentDescription = stringResource(R.string.limit_for_period),
+            placeholder = stringResource(R.string.limit_hint),
+            keyboardType = KeyboardType.Decimal,
+            prefix = "₹",
+            focusRequester = amountFocus,
+        )
+        if (form.error) ErrorLine(stringResource(R.string.limit_invalid))
+        DialogLabel(stringResource(R.string.limit_leftovers), Modifier.padding(top = PennyTheme.spacing.s14))
+        Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
+            // A stored carry_capped limit shows as "Carry leftovers" and is only rewritten if a chip is tapped (ADR-04).
+            ChoiceChip(stringResource(R.string.limit_no_rollover), form.rollover == RolloverMode.NONE, { actions.onRollover(RolloverMode.NONE) }, upper = true)
+            ChoiceChip(stringResource(R.string.limit_carry), form.rollover != RolloverMode.NONE, { actions.onRollover(RolloverMode.CARRY) }, upper = true)
+        }
+        DialogLabel(stringResource(R.string.limit_flexibility), Modifier.padding(top = PennyTheme.spacing.s14))
+        FlexBoxes(form.flexibility, actions.onFlexibility)
+        BasicText(
+            stringResource(
+                when {
+                    form.flexibility == 1 -> R.string.limit_flex_committed
+                    form.flexibility >= EASY_FROM -> R.string.limit_flex_daily_easy
+                    else -> R.string.limit_flex_daily_hard
+                },
+            ),
+            style = PennyTheme.type.s105.colored(c.muted),
+            modifier = Modifier.padding(top = PennyTheme.spacing.s7),
+        )
+        Row(Modifier.padding(top = PennyTheme.spacing.s18), horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9)) {
+            if (form.exists) OutlineIconButton("trash", stringResource(R.string.limit_remove), actions.onRemoveLimit)
+            PennyButton(stringResource(R.string.limit_save), actions.onSaveLimit, Modifier.weight(1f), size = ButtonSize.Compact, radius = PennyTheme.radii.r11)
         }
     }
 }
+
+/** `flexNote`: 4 and 5 are easy to cut back, 2 and 3 hard. */
+private const val EASY_FROM = 4
 
 /** S-BU-3. Editing a split bumps one bucket by 5 and never auto-balances; Save stays off until the four total 100. */
 @Composable

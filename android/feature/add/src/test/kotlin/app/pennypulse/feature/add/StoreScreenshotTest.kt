@@ -56,7 +56,6 @@ class StoreScreenshotTest {
             mode = AddMode.EXPENSE, expression = "260", amount = amount,
             grid = AddRules.entryGrid(DevData.expenseCategories), picker = AddRules.picker(DevData.expenseCategories),
             category = food, accounts = accounts, account = hdfc, from = hdfc, to = cash, date = today, today = today, open = true,
-            save = AddRules.saveState(AddMode.EXPENSE, amount, true, hdfc.account.id, cash.account.id),
         )
         rule.setContent { PhoneFrame { AddContent(state, AddActions()) } }
         rule.onRoot().captureRoboImage("build/store/add.png")

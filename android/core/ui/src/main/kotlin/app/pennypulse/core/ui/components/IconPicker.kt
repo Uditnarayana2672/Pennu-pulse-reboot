@@ -6,11 +6,14 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -87,53 +90,67 @@ fun TokenIcon(
 }
 
 /**
- * The searchable icon grid (S-CA-12). Lazy, so a catalogue that grows from 63 to hundreds of rows stays smooth;
- * the choices come pre-filtered (search, kind, enabled, min build) from the repository.
+ * The icon picker of the P7 dialogs (S-CA-12, P7 §0.4): `.searchbox`, then `.iconrow` — two rows of 46dp icons, 8dp apart, that
+ * scroll sideways (`LazyHorizontalGrid(rows = 2)`). The choices come pre-filtered (search, kind, enabled, min build) from the
+ * repository; with none, "No icon matches “q”".
  */
 @Composable
 fun IconPicker(
     query: String,
     onQueryChange: (String) -> Unit,
     choices: List<IconChoice>,
-    selectedToken: String,
+    selectedToken: String?,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
-    gridHeight: Dp = 176.dp,
+    placeholder: String = stringResource(R.string.ui_search_icons_hint),
 ) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
-        PennyTextField(
+    Column(modifier.fillMaxWidth()) {
+        DialogInput(
             query,
             onQueryChange,
-            placeholder = stringResource(R.string.ui_search_icons_hint),
             contentDescription = stringResource(R.string.ui_search_icons),
-            horizontalPadding = PennyTheme.spacing.s12,
-            verticalPadding = PennyTheme.spacing.s9,
+            placeholder = placeholder,
+            glyph = "search",
+            modifier = Modifier.padding(bottom = PennyTheme.spacing.s10),
         )
-        if (choices.isEmpty()) {
-            Box(Modifier.fillMaxWidth().heightIn(min = 56.dp), contentAlignment = Alignment.Center) {
-                BasicText(stringResource(R.string.ui_no_icon_match, query.trim()), style = PennyTheme.type.s12.copy(color = PennyTheme.colors.mutedDim))
-            }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.FixedSize(40.dp), // 40px tiles with 6px gaps wrap exactly as the comp's flex-wrap does
-                modifier = Modifier.fillMaxWidth().heightIn(max = gridHeight),
-                horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
-                verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
-            ) {
-                items(choices, key = { it.token }) { IconCell(it, it.token == selectedToken) { onSelect(it.token) } }
+        Box(Modifier.fillMaxWidth().height(ICON_ROW_HEIGHT), contentAlignment = Alignment.CenterStart) {
+            if (choices.isEmpty()) {
+                BasicText(
+                    stringResource(R.string.ui_no_icon_match, query.trim()),
+                    style = PennyTheme.type.s115.copy(color = PennyTheme.colors.mutedDim),
+                    modifier = Modifier.padding(horizontal = PennyTheme.spacing.s4),
+                )
+            } else {
+                LazyHorizontalGrid(
+                    rows = GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = PennyTheme.spacing.s2,
+                        end = PennyTheme.spacing.s2,
+                        top = PennyTheme.spacing.s2,
+                        bottom = PennyTheme.spacing.s6,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8),
+                    verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8),
+                ) {
+                    items(choices, key = { it.token }) { IconCell(it, it.token == selectedToken) { onSelect(it.token) } }
+                }
             }
         }
     }
 }
 
+/** Two 46dp rows, the 8dp gap and the row's 2dp / 6dp padding. */
+private val ICON_ROW_HEIGHT = 108.dp
+
 @Composable
 private fun IconCell(choice: IconChoice, selected: Boolean, onClick: () -> Unit) {
     val c = PennyTheme.colors
-    val shape = RoundedCornerShape(PennyTheme.radii.r11)
+    val shape = RoundedCornerShape(PennyTheme.radii.r12)
     Box(
-        Modifier.size(40.dp)
-            .background(if (selected) c.ink else c.surface, shape)
-            .pennyBorder(c.hairline, shape)
+        Modifier.size(46.dp)
+            .background(if (selected) c.accent else c.bg, shape)
+            .pennyBorder(if (selected) c.accent else c.hairline, shape)
             .clickable(
                 interactionSource = remember {
                     MutableInteractionSource()
@@ -148,6 +165,6 @@ private fun IconCell(choice: IconChoice, selected: Boolean, onClick: () -> Unit)
             },
         contentAlignment = Alignment.Center,
     ) {
-        TokenIcon(choice.token, size = 18.dp, tint = if (selected) c.inkOnFill else c.muted)
+        TokenIcon(choice.token, size = 19.dp, tint = if (selected) c.onAccent else c.muted)
     }
 }

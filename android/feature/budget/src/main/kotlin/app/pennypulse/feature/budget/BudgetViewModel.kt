@@ -41,6 +41,8 @@ data class LimitForm(
     val rolloverTouched: Boolean,
     val flexibility: Int,
     val categoryFlexibility: Int,
+    /** The period this limit belongs to ("<start> – <end>"), shown under the name. */
+    val periodLabel: String = "",
     val error: Boolean = false,
 )
 
@@ -57,6 +59,8 @@ sealed interface BudgetEffect {
     data class LimitRemoved(val name: String) : BudgetEffect
 
     data object IncomeSaved : BudgetEffect
+
+    data class Copied(val count: Int) : BudgetEffect
 
     data class Failed(val message: String?) : BudgetEffect
 }
@@ -108,9 +112,11 @@ class BudgetViewModel @Inject constructor(private val repo: BudgetRepository, pr
         val id = periodId.value ?: return
         viewModelScope.launch {
             val seed = repo.limitSeed(id, categoryId)
+            val span = state.value.board?.span
             limit.value = LimitForm(
                 seed.categoryId, seed.name, seed.icon, seed.bucket, seed.exists, seed.limit?.let { plain(it) }.orEmpty(), seed.rollover,
                 rolloverTouched = false, flexibility = seed.flexibility, categoryFlexibility = seed.categoryFlexibility,
+                periodLabel = span?.let { app.pennypulse.domain.format.DateLabels.range(it.startsOn, it.endsOn) }.orEmpty(),
             )
         }
     }
@@ -132,7 +138,8 @@ class BudgetViewModel @Inject constructor(private val repo: BudgetRepository, pr
     fun saveLimit() {
         val f = limit.value ?: return
         val id = periodId.value ?: return
-        val amount = parse(f.amount)
+        // P7 §0.4.4: empty or zero is refused with "Enter a limit above ₹0".
+        val amount = parse(f.amount)?.takeIf { it.minor > 0 }
         if (amount == null) {
             limit.update { it.copy(error = true) }
             return
@@ -152,6 +159,12 @@ class BudgetViewModel @Inject constructor(private val repo: BudgetRepository, pr
             limit.value = null
             effects.send(BudgetEffect.LimitRemoved(f.name))
         }
+    }
+
+    /** "Set budget from last month" (P7 §0.5.2). */
+    fun copyFromPrevious() {
+        val id = periodId.value ?: return
+        perform { effects.send(BudgetEffect.Copied(repo.copyFromPrevious(id))) }
     }
 
     fun openIncome() {

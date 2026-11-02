@@ -32,8 +32,14 @@ class CategoriesScreenshotTest {
     private val food get() = DevData.expenseCategories.first { it.category.templateKey == "food" }.category
 
     private fun editForm(c: app.pennypulse.domain.model.Category = food) = CategoryForm(
-        id = c.id, kind = c.kind, name = c.name, icon = c.icon, bucket = c.bucket ?: Bucket.NEEDS, flexibility = c.flexibility ?: 3,
-        pinned = c.pinned, originalBucket = c.bucket, system = c.system,
+        id = c.id,
+        kind = c.kind,
+        name = c.name,
+        icon = c.icon,
+        bucket = c.bucket ?: Bucket.NEEDS,
+        pinned = c.pinned,
+        originalBucket = c.bucket,
+        system = c.system,
     )
 
     @Test fun categoriesExpense() = shoot("categories", list)

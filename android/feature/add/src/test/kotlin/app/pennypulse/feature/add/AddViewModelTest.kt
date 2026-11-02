@@ -76,13 +76,48 @@ class AddViewModelTest {
 
     private suspend fun categoryId(key: String) = db.categoryDao().allLive().first { it.templateKey == key }.id
 
-    @Test fun theSaveButtonStatesTheReasonUntilAnAmountAndACategoryExist() = runBlocking {
+    /**
+     * P7 §0.2.6: Save is never disabled. With fields missing it marks all of them at once, shakes, writes nothing; each mark clears
+     * as soon as its own field is filled, and the save then goes through.
+     */
+    @Test fun saveWithFieldsMissingMarksThemAndEachClearsOnFix() = runBlocking {
+        val (hdfc, _) = accounts()
         val vm = model()
-        assertEquals(AddRules.BlockReason.PickCategory, (vm.await { it.grid.isNotEmpty() }.save as AddRules.SaveState.Blocked).reason)
-        vm.pickCategory(categoryId("groceries"))
-        assertEquals(AddRules.BlockReason.EnterAmount, (vm.await { it.category != null }.save as AddRules.SaveState.Blocked).reason)
+        vm.openAdd()
+        vm.await { it.open && it.grid.isNotEmpty() && it.accounts.size == 2 }
+        assertTrue(vm.state.value.errors.isEmpty()) // nothing is red before a save attempt
+        vm.save()
+        val all = vm.await { it.errors.isNotEmpty() }
+        assertEquals(setOf(AddRules.Missing.AMOUNT, AddRules.Missing.CATEGORY, AddRules.Missing.ACCOUNT), all.errors)
+        assertEquals(1, all.shake)
         type(vm, "260")
-        assertEquals(AddRules.SaveState.Ready(AddMode.EXPENSE, Money(26_000)), vm.await { it.amount != null }.save)
+        assertEquals(setOf(AddRules.Missing.CATEGORY, AddRules.Missing.ACCOUNT), vm.await { AddRules.Missing.AMOUNT !in it.errors }.errors)
+        vm.pickCategory(categoryId("groceries"))
+        assertEquals(setOf(AddRules.Missing.ACCOUNT), vm.await { AddRules.Missing.CATEGORY !in it.errors }.errors)
+        vm.save() // only the account is missing now: it alone is marked, and it shakes again
+        val one = vm.await { it.shake == 2 }
+        assertEquals(setOf(AddRules.Missing.ACCOUNT), one.errors)
+        assertEquals(0, db.txnDao().count())
+        vm.pickAccount(AddSheet.AccountPaid, hdfc)
+        assertTrue(vm.await { it.account != null }.errors.isEmpty())
+        vm.save()
+        withTimeout(10_000) { while (db.txnDao().count() < 1) kotlinx.coroutines.yield() }
+        assertEquals(hdfc, db.txnDao().between("2026-01-01", "2026-12-31").single().accountId)
+    }
+
+    @Test fun aTransferWithTheSameAccountOnBothSidesIsBlocked() = runBlocking {
+        val (hdfc, cash) = accounts()
+        val vm = model()
+        vm.openAdd()
+        vm.setMode(AddMode.TRANSFER)
+        type(vm, "5000")
+        vm.await { it.accounts.size == 2 && it.amount != null }
+        vm.pickAccount(AddSheet.AccountFrom, hdfc)
+        vm.save()
+        assertEquals(setOf(AddRules.Missing.TWO_ACCOUNTS), vm.await { it.errors.isNotEmpty() }.errors)
+        vm.pickAccount(AddSheet.AccountTo, cash)
+        assertTrue(vm.await { it.to != null }.errors.isEmpty())
+        assertEquals(0, db.txnDao().count())
     }
 
     @Test fun theExpressionGrammarIsLive() = runBlocking {
@@ -117,7 +152,7 @@ class AddViewModelTest {
     /** C-29 for edit mode: a process death while editing restores the edit, still editing the same row. */
     @Test fun anEditSurvivesProcessDeath() = runBlocking {
         val repo = TransactionRepository(db, clock, ids)
-        repo.save(TransactionDraft("e", AddMode.EXPENSE, Money(19_000), categoryId = categoryId("food")))
+        repo.save(TransactionDraft("e", AddMode.EXPENSE, Money(19_000), categoryId = categoryId("food"), accountId = accounts().first))
         val handle = SavedStateHandle()
         val first = model(handle)
         first.openEdit("e")
@@ -135,17 +170,19 @@ class AddViewModelTest {
     @Test fun aRestoredPageSavesUnderTheSameIdSoNothingIsDuplicated() = runBlocking {
         val handle = SavedStateHandle()
         val first = model(handle)
+        val (hdfc, _) = accounts()
         first.await { it.grid.isNotEmpty() }
         first.pickCategory(categoryId("groceries"))
+        first.pickAccount(AddSheet.AccountPaid, hdfc)
         type(first, "100")
-        first.await { it.amount != null }
+        first.await { it.amount != null && it.account != null }
         first.save()
         withTimeout(10_000) { while (db.txnDao().count() < 1) kotlinx.coroutines.yield() }
         // A stale copy of the pre-save state (the system restored the page after the save committed) saves again.
-        val stale = SavedStateHandle(mapOf("draft" to handle.get<String>("draft"), "expr" to "100", "cat" to categoryId("groceries")))
+        val stale = SavedStateHandle(mapOf("draft" to handle.get<String>("draft"), "expr" to "100", "cat" to categoryId("groceries"), "acct" to hdfc))
         stale["draft"] = db.txnDao().between("2026-01-01", "2026-12-31").single().id
         val second = model(stale)
-        second.await { it.amount != null && it.category != null }
+        second.await { it.amount != null && it.category != null && it.account != null }
         second.save()
         kotlinx.coroutines.delay(300)
         assertEquals(1, db.txnDao().count())
@@ -153,10 +190,12 @@ class AddViewModelTest {
 
     @Test fun aDoubleTapOnSaveWritesOneRow() = runBlocking {
         val vm = model()
+        val (hdfc, _) = accounts()
         vm.await { it.grid.isNotEmpty() }
         vm.pickCategory(categoryId("groceries"))
+        vm.pickAccount(AddSheet.AccountPaid, hdfc)
         type(vm, "100")
-        vm.await { it.amount != null && it.category != null }
+        vm.await { it.amount != null && it.category != null && it.account != null }
         vm.save()
         vm.save()
         vm.save()
@@ -166,10 +205,12 @@ class AddViewModelTest {
 
     @Test fun savingResetsThePageForTheNextEntry() = runBlocking {
         val vm = model()
+        val (hdfc, _) = accounts()
         vm.await { it.grid.isNotEmpty() }
         vm.pickCategory(categoryId("groceries"))
+        vm.pickAccount(AddSheet.AccountPaid, hdfc)
         type(vm, "100")
-        vm.await { it.amount != null && it.category != null }
+        vm.await { it.amount != null && it.category != null && it.account != null }
         val effect = kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async { vm.effectFlow.first() }
         vm.save()
         val saved = assertIs<AddEffect.Saved>(withTimeout(10_000) { effect.await() })
@@ -177,10 +218,12 @@ class AddViewModelTest {
         val after = vm.await { it.expression.isEmpty() }
         assertEquals(false, after.open) // P7: the sheet closes where it was opened
         assertNull(after.category)
+        assertNull(after.account) // a new entry starts with no account picked
         assertEquals(AddMode.EXPENSE, after.mode)
         vm.pickCategory(categoryId("groceries"))
+        vm.pickAccount(AddSheet.AccountPaid, hdfc)
         type(vm, "50")
-        vm.await { it.amount == Money(5_000) && it.category != null }
+        vm.await { it.amount == Money(5_000) && it.category != null && it.account != null }
         vm.save()
         withTimeout(10_000) { while (db.txnDao().count() < 2) kotlinx.coroutines.yield() }
         assertEquals(2, db.txnDao().count()) // a new entry gets a new id
@@ -248,7 +291,7 @@ class AddViewModelTest {
         val t = vm.await { it.open && it.mode == AddMode.TRANSFER && it.from != null && it.to != null && it.amount == Money(500_000) }
         assertTrue(t.editing)
         assertEquals(hdfc to cash, t.from!!.account.id to t.to!!.account.id)
-        assertEquals(AddRules.SaveState.Ready(AddMode.TRANSFER, Money(500_000)), t.save)
+        assertTrue(t.missing.isEmpty())
     }
 
     @Test fun savingAnEditRewritesTheRowClosesTheLoggerAndSaysUpdated() = runBlocking {
@@ -296,11 +339,11 @@ class AddViewModelTest {
         val empty = vm.await { it.accounts.size == 2 && it.amount != null }
         assertNull(empty.from)
         assertNull(empty.to)
-        assertEquals(AddRules.BlockReason.PickTwoAccounts, (empty.save as AddRules.SaveState.Blocked).reason)
+        assertEquals(setOf(AddRules.Missing.TWO_ACCOUNTS), empty.missing)
         vm.pickAccount(AddSheet.AccountFrom, a)
         vm.pickAccount(AddSheet.AccountTo, b)
         val s = vm.await { it.from != null && it.to != null && it.amount != null }
-        assertEquals(AddRules.SaveState.Ready(AddMode.TRANSFER, Money(500_000)), s.save)
+        assertTrue(s.missing.isEmpty())
         assertTrue(s.from!!.account.id != s.to!!.account.id)
         vm.pickAccount(AddSheet.AccountTo, s.from!!.account.id) // picking the other side's account swaps, never equal
         val swapped = vm.await { it.to?.account?.id == s.from!!.account.id }
@@ -328,6 +371,27 @@ class AddViewModelTest {
         // ...and a restored logger does not re-apply the catch-up preset over what they chose.
         val restored = model(SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) }))
         assertEquals(LocalDate.parse("2026-08-11"), restored.await { it.open && it.grid.isNotEmpty() }.date)
+    }
+
+    /** P7 §0.4.1 / §0.4.3: a category or account created from the logger's pickers comes back selected, and the picker closes. */
+    @Test fun aCategoryOrAccountCreatedFromThePickersIsSelected() = runBlocking {
+        val (_, cash) = accounts()
+        val vm = model()
+        vm.openAdd()
+        vm.openSheet(AddSheet.Categories)
+        vm.categoryCreated(categoryId("health"))
+        val c = vm.await { it.category != null }
+        assertEquals("Health", c.category?.name)
+        assertNull(c.sheet)
+        vm.openSheet(AddSheet.AccountPaid)
+        vm.accountCreated(cash)
+        val a = vm.await { it.account != null }
+        assertEquals(cash, a.account?.account?.id)
+        assertNull(a.sheet)
+        vm.setMode(AddMode.TRANSFER)
+        vm.openSheet(AddSheet.AccountTo) // from a transfer's "To" picker, it lands on the To side
+        vm.accountCreated(cash)
+        assertEquals(cash, vm.await { it.to != null }.to?.account?.id)
     }
 
     /** S-ON-6: after "Create my budget" the logger opens with the first chosen category selected. */

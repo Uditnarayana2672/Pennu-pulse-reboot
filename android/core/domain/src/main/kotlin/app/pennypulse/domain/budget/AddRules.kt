@@ -1,65 +1,29 @@
 package app.pennypulse.domain.budget
 
-import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryWithStats
 import app.pennypulse.domain.money.Money
 
 enum class AddMode { EXPENSE, INCOME, TRANSFER }
 
-/** The four "why this want" values (S-AD-8). */
-enum class Why(val stored: String) {
-    PLANNED("planned"),
-    IMPULSE("impulse"),
-    SOCIAL("social"),
-    EMERGENCY("emergency"),
-}
-
-enum class Instrument(val stored: String) {
-    CASH("cash"),
-    DEBIT_CARD("debit_card"),
-    CREDIT_CARD("credit_card"),
-    UPI("upi"),
-    NETBANKING("netbanking"),
-    AUTO_DEBIT("auto_debit"),
-}
-
-/** Pure rules for the + page (S-AD-3, S-AD-7, S-AD-8, S-AD-13). */
+/** Pure rules for the logger (S-AD-3, S-AD-13, P7 §0.2). */
 object AddRules {
     const val GRID_TILES = 11
 
-    /** Chosen bucket, else the category's default. Only expenses carry one. */
-    fun effectiveBucket(mode: AddMode, categoryBucket: Bucket?, override: Bucket?): Bucket? =
-        if (mode == AddMode.EXPENSE) override ?: categoryBucket else null
+    /** What a save attempt finds missing (P7 §0.2.6). The button is never disabled; each of these marks its own field instead. */
+    enum class Missing { AMOUNT, CATEGORY, ACCOUNT, TWO_ACCOUNTS }
 
-    /** "Why this want" shows only when the effective bucket is WANTS. */
-    fun showWhy(effective: Bucket?): Boolean = effective == Bucket.WANTS
-
-    /** S-AD-13. The wording lives in string resources; this says only WHAT the button means. */
-    sealed interface SaveState {
-        data class Ready(val mode: AddMode, val amount: Money) : SaveState
-
-        data class Blocked(val reason: BlockReason) : SaveState
-    }
-
-    enum class BlockReason { PickCategory, EnterAmount, PickTwoAccounts }
-
-    /** S-AD-13: the action and amount, or the reason the button is disabled. */
-    fun saveState(mode: AddMode, amount: Money?, hasCategory: Boolean, fromId: String?, toId: String?): SaveState {
-        val money = amount?.takeIf { it.minor > 0 }
-        return when (mode) {
-            AddMode.TRANSFER -> when {
-                fromId == null || toId == null || fromId == toId -> SaveState.Blocked(BlockReason.PickTwoAccounts)
-                money == null -> SaveState.Blocked(BlockReason.EnterAmount)
-                else -> SaveState.Ready(mode, money)
-            }
-            else -> when {
-                !hasCategory -> SaveState.Blocked(BlockReason.PickCategory)
-                money == null -> SaveState.Blocked(BlockReason.EnterAmount)
-                else -> SaveState.Ready(mode, money)
+    /** Expense and income need an amount, a category and an account; a transfer needs an amount and two different accounts. */
+    fun missing(mode: AddMode, amount: Money?, categoryId: String?, accountId: String?, fromId: String?, toId: String?): Set<Missing> =
+        buildSet {
+            if (amount == null || amount.minor <= 0) add(Missing.AMOUNT)
+            if (mode == AddMode.TRANSFER) {
+                if (fromId == null || toId == null || fromId == toId) add(Missing.TWO_ACCOUNTS)
+            } else {
+                if (categoryId == null) add(Missing.CATEGORY)
+                if (accountId == null) add(Missing.ACCOUNT)
             }
         }
-    }
 
     /** Transfer before/after balances for one side (S-AD-9). */
     fun after(balance: Money, amount: Money, isFrom: Boolean): Money = if (isFrom) balance - amount else balance + amount

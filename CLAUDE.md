@@ -6,6 +6,10 @@
 - docs/architecture.md — how it is structured (ADR-01..08, edge cases C-01..C-31)
 - design/reference/*.png — what it must look like
 
+## Standing product rule (P7, owner)
+**Least friction.** Every control has to earn its place. Between two working designs pick the one with fewer taps, fields and words.
+Do not add a field, toggle, confirmation or explanatory line the comp does not show without asking first.
+
 ## Never break these
 1. :core:domain is pure Kotlin. No android.*, no androidx.*, no Room, no Compose imports.
 2. Money is Long minor units. The token "Double" or "Float" must not appear in money code.

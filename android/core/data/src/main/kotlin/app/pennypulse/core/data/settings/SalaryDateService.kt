@@ -38,7 +38,8 @@ class SalaryDateService @Inject constructor(private val db: PennyDatabase, priva
                 id = plan.next.id,
                 startsOn = plan.next.startsOn.toString(),
                 endsOn = plan.next.endsOn.toString(),
-                carriedFromBudgetPeriodId = open.id,
+                // P7 §0.5: the period the new salary day starts is an upcoming one, so it starts empty, like any other.
+                carriedFromBudgetPeriodId = null,
                 reviewDismissedAt = null,
                 metadata = "{}",
                 createdAt = now,
@@ -46,14 +47,11 @@ class SalaryDateService @Inject constructor(private val db: PennyDatabase, priva
                 version = 1,
             ),
         )
-        carryLimits(open.id, plan.next.id, now)
         planner.assertNoOverlap(db.budgetPeriodDao().all().map { it.span() })
         db.profileDao().update(
             profile.copy(monthStartDay = newDay, monthStartDayEffectiveFrom = plan.next.startsOn.toString(), updatedAt = now, version = profile.version + 1),
         )
     }
-
-    private suspend fun carryLimits(from: String, to: String, now: String) = periods.carryLimits(from, to, now)
 
     private fun BudgetPeriodEntity.span() = PeriodSpan(id, LocalDate.parse(startsOn), LocalDate.parse(endsOn))
 }

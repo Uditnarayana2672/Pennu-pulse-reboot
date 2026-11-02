@@ -43,14 +43,10 @@ class SalaryDateServiceTest {
         val next = periods.single { it.id != open.id && it.id != closed.id }
         assertEquals("2026-09-05", next.startsOn)
         assertEquals("2026-10-04", next.endsOn)
-        assertEquals(open.id, next.carriedFromBudgetPeriodId)
+        // P7 §0.5: the period the new salary day starts is upcoming, so it starts empty and carries nothing.
+        assertNull(next.carriedFromBudgetPeriodId)
         assertEquals(limits, db.budgetLimitDao().forPeriod(open.id))
-        assertEquals(
-            limits.map {
-                it.categoryId to it.limitMinor
-            }.toSet(),
-            db.budgetLimitDao().forPeriod(next.id).map { it.categoryId to it.limitMinor }.toSet(),
-        )
+        assertTrue(db.budgetLimitDao().forPeriod(next.id).isEmpty())
         assertEquals(5, db.profileDao().get()!!.monthStartDay)
         assertEquals(next.startsOn, db.profileDao().get()!!.monthStartDayEffectiveFrom)
     }
@@ -121,7 +117,8 @@ class SalaryDateServiceTest {
         val ids = object : IdGenerator {
             override fun newId(): String {
                 calls++
-                return if (calls == 1) "next" else limits.first().id
+                // The new period reuses the open one's id: its insert fails after the stretch has been written.
+                return periods.single().id
             }
         }
         val failing = SalaryDateService(db, clockOn("2026-08-11"), ids)

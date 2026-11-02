@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -56,6 +57,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.pennypulse.core.ui.R
+import app.pennypulse.core.ui.theme.AccentBorderWidth
 import app.pennypulse.core.ui.theme.BorderSpace
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
@@ -109,8 +111,11 @@ fun IconTile(
     }
 }
 
-/** Secondary is the outlined pair of a primary; Quiet is the dialog's "No" (`.btn-q`); Danger is a filled `bad` "Yes" (`.btn-danger`). */
-enum class ButtonStyle { Primary, Secondary, Quiet, Danger }
+/**
+ * Secondary is the outlined pair of a primary; Quiet is the dialog's "No" (`.btn-q`); Danger is a filled `bad` "Yes" (`.btn-danger`);
+ * Outline is `.btn-o` ("+ New category": 1dp `accent` border, `accent` 13sp text, 12dp padding).
+ */
+enum class ButtonStyle { Primary, Secondary, Quiet, Danger, Outline }
 
 /** Pages use 14px padding / 15sp (the + page save); sheets use 13px / 14sp (Save category, Save limit, Merge). */
 enum class ButtonSize { Regular, Compact }
@@ -134,17 +139,24 @@ fun PennyButton(
             style == ButtonStyle.Secondary -> Triple(Color.Transparent, c.mutedBright, c.hairlineStrong)
             style == ButtonStyle.Quiet -> Triple(c.bg, c.ink, c.hairline)
             style == ButtonStyle.Danger -> Triple(c.bad, c.onBad, c.bad)
+            style == ButtonStyle.Outline -> Triple(Color.Transparent, c.accent, c.accent)
             enabled -> Triple(c.ink, c.inkOnFill, c.ink)
             else -> Triple(c.fillSubtle, c.mutedDim, c.hairline)
         }
-    val textStyle = (if (size == ButtonSize.Regular) PennyTheme.type.s15 else PennyTheme.type.s14).let {
+    val textStyle = (
+        when {
+            style == ButtonStyle.Outline -> PennyTheme.type.s13
+            size == ButtonSize.Regular -> PennyTheme.type.s15
+            else -> PennyTheme.type.s14
+        }
+        ).let {
         if (style == ButtonStyle.Quiet) it else it.medium()
     }.colored(fg)
     Row(
         modifier
             .heightIn(min = 48.dp) // S-NF-3: the comp's 43-46dp buttons are lifted to the 48dp minimum touch target
             .background(bg, shape)
-            .pennyBorder(border, shape)
+            .then(if (style == ButtonStyle.Outline) Modifier.border(AccentBorderWidth, border, shape) else Modifier.pennyBorder(border, shape))
             .clickable(
                 enabled = enabled,
                 role = Role.Button,
@@ -154,12 +166,32 @@ fun PennyButton(
                 },
                 indication = null,
                 onClick = onClick,
-            ).padding(if (size == ButtonSize.Regular) PennyTheme.spacing.s14 else PennyTheme.spacing.s13),
+            ).padding(
+                when {
+                    style == ButtonStyle.Outline -> PennyTheme.spacing.s12
+                    size == ButtonSize.Regular -> PennyTheme.spacing.s14
+                    else -> PennyTheme.spacing.s13
+                },
+            ),
         horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (glyph != null) TablerIcon(glyph, size = 16.dp, tint = fg)
         BasicText(text, style = textStyle)
+    }
+}
+
+/** `.pillbtn` ("Set limit" on a not-budgeted row): 11sp medium `accent` on a 1dp `accent` border, radius 9; 48dp touch target overflows. */
+@Composable
+fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = PennyTheme.colors
+    val shape = RoundedCornerShape(PennyTheme.radii.r9)
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.border(AccentBorderWidth, c.accent, shape).padding(horizontal = PennyTheme.spacing.s12, vertical = PennyTheme.spacing.s7),
+            contentAlignment = Alignment.Center,
+        ) { BasicText(text, style = PennyTheme.type.s11.medium().colored(c.accent), softWrap = false) }
+        Box(Modifier.matchParentSize().requiredHeight(48.dp).clickable(role = Role.Button, onClick = onClick))
     }
 }
 

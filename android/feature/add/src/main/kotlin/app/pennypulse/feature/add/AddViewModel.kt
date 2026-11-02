@@ -59,7 +59,12 @@ data class AddUiState(
     val today: LocalDate = LocalDate.EPOCH,
     val note: String = "",
     val sheet: AddSheet? = null,
-    val save: AddRules.SaveState = AddRules.SaveState.Blocked(AddRules.BlockReason.PickCategory),
+    /** What a save would still need right now. */
+    val missing: Set<AddRules.Missing> = emptySet(),
+    /** The red states on screen: what the last save attempt found missing and is still missing (each clears once fixed). */
+    val errors: Set<AddRules.Missing> = emptySet(),
+    /** Bumped by every rejected save so the erroring fields shake once (P7 §0.2.6). */
+    val shake: Int = 0,
     val busy: Boolean = false,
     val error: String? = null,
 )
@@ -96,6 +101,8 @@ class AddViewModel @Inject constructor(
     private val note = MutableStateFlow<String>(saved["note"] ?: "")
     private val sheet = MutableStateFlow<String?>(saved["sheet"])
     private val capHit = MutableStateFlow(false)
+    private val attempted = MutableStateFlow<Set<AddRules.Missing>>(emptySet())
+    private val shake = MutableStateFlow(0)
     private val busy = MutableStateFlow(false)
     private val error = MutableStateFlow<String?>(null)
     private val effects = Channel<AddEffect>(Channel.BUFFERED)
@@ -119,7 +126,9 @@ class AddViewModel @Inject constructor(
         accountsRepo.observeAccountsWithBalances(),
     ) { e, i, a -> Triple(e, i, a) }
 
-    val state = combine(fields, extras, data, combine(capHit, busy, error) { c, b, e -> Triple(c, b, e) }) { f, x, d, flags ->
+    private data class Flags(val capHit: Boolean, val busy: Boolean, val error: String?, val attempted: Set<AddRules.Missing>, val shake: Int)
+
+    val state = combine(fields, extras, data, combine(capHit, busy, error, attempted, shake) { c, b, e, a, k -> Flags(c, b, e, a, k) }) { f, x, d, flags ->
         build(f, x, d.first, d.second, d.third, flags)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AddUiState())
 
@@ -129,7 +138,7 @@ class AddViewModel @Inject constructor(
         expenses: List<CategoryWithStats>,
         incomes: List<CategoryWithStats>,
         allAccounts: List<AccountWithBalance>,
-        flags: Triple<Boolean, Boolean, String?>,
+        flags: Flags,
     ): AddUiState {
         val accounts = allAccounts.filter { !it.account.isArchived }
         val items = if (f.mode == AddMode.INCOME) incomes else expenses
@@ -144,13 +153,14 @@ class AddViewModel @Inject constructor(
         // P7: no account is preselected, on any tab; the user picks.
         val from = byId[f.from]
         val to = byId[f.to]
+        val account = byId[f.acct]
+        val missing = AddRules.missing(f.mode, amount, category?.id, account?.account?.id, from?.account?.id, to?.account?.id)
         return AddUiState(
-            open = x.open, editing = x.editId != null, mode = f.mode, expression = f.expr, amount = amount, capHit = flags.first, grid = grid,
+            open = x.open, editing = x.editId != null, mode = f.mode, expression = f.expr, amount = amount, capHit = flags.capHit, grid = grid,
             picker = picker, category = category, categoryInOthers = category != null && grid.none { it.id == category.id }, accounts = accounts,
-            account = byId[f.acct], from = from, to = to, date = date, today = today, note = x.note,
-            sheet = x.sheet?.let(AddSheet::valueOf),
-            save = AddRules.saveState(f.mode, amount, category != null, from?.account?.id, to?.account?.id),
-            busy = flags.second, error = flags.third,
+            account = account, from = from, to = to, date = date, today = today, note = x.note,
+            sheet = x.sheet?.let(AddSheet::valueOf), missing = missing, errors = flags.attempted intersect missing, shake = flags.shake,
+            busy = flags.busy, error = flags.error,
         )
     }
 
@@ -191,9 +201,10 @@ class AddViewModel @Inject constructor(
 
     fun setMode(m: AddMode) {
         if (m == mode.value || editId.value != null) return
-        // The comp resets the category on a tab change; the amount and accounts stay.
+        // The comp resets the category and the error marks on a tab change; the amount and accounts stay.
         mode.value = m
         categoryId.value = null
+        attempted.value = emptySet()
         persist()
     }
 
@@ -272,9 +283,18 @@ class AddViewModel @Inject constructor(
         error.value = null
     }
 
+    /**
+     * The save button is never disabled (P7 §0.2.6). With something missing it marks those fields, shakes them once and saves nothing;
+     * the marks clear one by one as the fields are filled.
+     */
     fun save() {
         val s = state.value
-        if (busy.value || s.save !is AddRules.SaveState.Ready) return
+        if (busy.value) return
+        if (s.missing.isNotEmpty()) {
+            attempted.value = s.missing
+            shake.value += 1
+            return
+        }
         val amount = s.amount ?: return
         busy.value = true
         error.value = null
@@ -323,6 +343,7 @@ class AddViewModel @Inject constructor(
         mode.value = AddMode.EXPENSE
         capHit.value = false
         error.value = null
+        attempted.value = emptySet()
         draftIdValue = UUID.randomUUID().toString()
         openedAtMs = clock.millis()
         saved["opened"] = openedAtMs

@@ -50,4 +50,6 @@
     <string name="toast_merged_sub">%1$s → %2$s</string>
     <string name="toast_rebucketed">past transactions re-bucketed</string>
     <string name="pinned">Pinned</string>
+    <string name="category_form_new_income">New income category</string>
+    <string name="category_icon_hint">Search — food, travel, bill…</string>
 </resources>

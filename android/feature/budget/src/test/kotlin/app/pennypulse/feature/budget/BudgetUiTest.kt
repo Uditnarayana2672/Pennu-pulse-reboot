@@ -14,6 +14,7 @@ import app.pennypulse.core.ui.preview.PhoneFrame
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.BucketPercentages
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -98,7 +99,8 @@ class BudgetUiTest {
                 BudgetContent(BudgetUiState(board = BudgetFixtures.board(withLimits = false, carried = false)), BudgetActions(onNewCategory = { added = true }))
             }
         }
-        rule.onNodeWithText("No limits in this period yet").assertExists()
+        rule.onNodeWithText("No limits yet. Set one on any category below.").assertExists()
+        rule.onAllNodesWithText("Set budget from last month").assertCountEquals(0) // nothing to copy here
         rule.onAllNodesWithText("Nothing spent, no limit").assertCountEquals(9)
         rule.onNodeWithText("₹2,530 spent with no limit").assertExists()
         rule.onNodeWithText("New category").performScrollTo().performClick()
@@ -111,7 +113,65 @@ class BudgetUiTest {
         }
         rule.onNodeWithText("Committed — excluded from safe-to-spend").assertExists()
         rule.onNodeWithContentDescription("Remove limit").assertExists()
-        rule.onNodeWithText("Applies to this period only. The category keeps flexibility 4.").assertExists()
+        rule.onNodeWithText("WANTS bucket · 28 Jul – 27 Aug").assertExists()
+    }
+
+    @Test fun flexibilityNotesSayHardOrEasyToCutBack() {
+        rule.setContent {
+            PhoneFrame { BudgetContent(BudgetUiState(board = BudgetFixtures.board(), limit = BudgetFixtures.limitForm(flexibility = 4)), BudgetActions()) }
+        }
+        rule.onNodeWithText("Counts as day-to-day money · easy to cut back").assertExists()
+    }
+
+    /** P7 §0.4.4: an empty or zero limit is refused with its own line. */
+    @Test fun aZeroLimitSaysEnterALimitAboveZero() {
+        rule.setContent {
+            PhoneFrame {
+                BudgetContent(
+                    BudgetUiState(board = BudgetFixtures.board(), limit = BudgetFixtures.limitForm().copy(amount = "0", error = true)),
+                    BudgetActions(),
+                )
+            }
+        }
+        rule.onNodeWithText("Enter a limit above ₹0").assertExists()
+    }
+
+    /** P7 §0.5.1/2: an upcoming period with nothing in it explains itself and offers the copy and a new category. */
+    @Test fun anUpcomingEmptyPeriodOffersTheCopyAndANewCategory() {
+        var copied = 0
+        var added = 0
+        val board = BudgetFixtures.board(withLimits = false, carried = false).copy(isUpcoming = true, canCopyPrevious = true)
+        rule.setContent {
+            PhoneFrame { BudgetContent(BudgetUiState(board = board), BudgetActions(onCopyPrevious = { copied++ }, onNewCategory = { added++ })) }
+        }
+        rule.onNodeWithText("An upcoming period. Limits you set here start when it begins.").assertExists()
+        rule.onNodeWithText("No limits yet. Set one on any category below, or copy last month’s budget.").assertExists()
+        rule.onNodeWithText("Set budget from last month").performScrollTo().performClick()
+        rule.onNodeWithText("New category").performScrollTo().performClick()
+        assertEquals(listOf(1, 1), listOf(copied, added))
+    }
+
+    @Test fun copiedLimitsSayCopiedFromLastMonth() {
+        rule.setContent { PhoneFrame { BudgetContent(BudgetUiState(board = BudgetFixtures.board().copy(copiedFromPrevious = true)), BudgetActions()) } }
+        rule.onNodeWithText("Copied from last month").assertExists()
+    }
+
+    /** P7 §0.5.3: "Set limit" on a not-budgeted row is a real button. */
+    @Test fun theSetLimitPillOpensTheLimitDialog() {
+        var opened: String? = null
+        rule.setContent {
+            PhoneFrame {
+                BudgetContent(
+                    BudgetUiState(board = BudgetFixtures.board(withLimits = false, carried = false)),
+                    BudgetActions(onOpenLimit = {
+                        opened =
+                            it
+                    }),
+                )
+            }
+        }
+        rule.onAllNodesWithText("Set limit")[0].performScrollTo().performClick()
+        assertNotNull(opened)
     }
 
     @Test fun aNewLimitHasNoRemoveButton() {

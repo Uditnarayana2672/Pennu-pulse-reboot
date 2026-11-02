@@ -30,4 +30,6 @@
     <string name="balance_invalid">Enter a balance with at most two decimal places within the supported range.</string>
     <string name="action_failed">Could not update this account. Please try again.</string>
     <string name="debit_warning">A debit card uses a bank account. Choose Bank for the account it draws from.</string>
+    <string name="account_dialog_sub">Your own estimate — nothing here connects to a bank.</string>
+    <string name="account_icon_hint">Search — bank, cash, card…</string>
 </resources>

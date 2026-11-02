@@ -19,18 +19,13 @@
 
     <string name="catpick_title_expense">All categories</string>
     <string name="catpick_title_income">All income categories</string>
-    <string name="catpick_blurb">The grid keeps the ones you actually use. Everything else lives here.</string>
+    <string name="catpick_blurb">The grid keeps the ones you use most. Everything else lives here.</string>
     <string name="catpick_meta_income">Income</string>
-    <string name="catpick_add">Add a new category</string>
+    <string name="catpick_add">New category</string>
 
     <string name="acct_out_of">Move money out of</string>
     <string name="acct_into">Move money into</string>
-    <string name="acct_arrived">Money arrived in</string>
     <string name="acct_paid_from">Paid from</string>
-    <string name="acct_blurb_transfer">Balances are your own estimates — transfers move them without touching a single budget figure.</string>
-    <string name="acct_blurb_spend">Which account this actually left. Budget limits are unaffected — only this balance moves.</string>
-    <string name="acct_blurb_income">Which account this arrived in. Budget limits are unaffected — only this balance moves.</string>
-    <string name="acct_none">No account</string>
     <string name="acct_add">Add an account</string>
 
     <string name="saved_title">Saved · %1$s %2$s</string>
@@ -62,4 +57,6 @@
     <string name="save_changes">Save changes</string>
     <string name="updated_title">Transaction updated</string>
     <string name="updated_sub">Budget figures recalculated</string>
+    <string name="add_required">required</string>
+    <string name="acct_blurb">Only this account’s balance moves. Budget limits don’t care which account you used.</string>
 </resources>

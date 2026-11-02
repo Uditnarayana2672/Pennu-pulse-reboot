@@ -19,11 +19,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -32,17 +35,20 @@ import androidx.compose.ui.unit.em
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pennypulse.core.ui.components.ButtonSize
-import app.pennypulse.core.ui.components.FieldLabel
-import app.pennypulse.core.ui.components.FlexibilityRow
+import app.pennypulse.core.ui.components.ChoiceChip
+import app.pennypulse.core.ui.components.DialogHeader
+import app.pennypulse.core.ui.components.DialogInput
+import app.pennypulse.core.ui.components.DialogLabel
+import app.pennypulse.core.ui.components.ErrorLine
 import app.pennypulse.core.ui.components.IconPicker
 import app.pennypulse.core.ui.components.IconTile
 import app.pennypulse.core.ui.components.LocalToast
 import app.pennypulse.core.ui.components.OutlineAction
+import app.pennypulse.core.ui.components.OutlineIconButton
 import app.pennypulse.core.ui.components.PennyButton
 import app.pennypulse.core.ui.components.PennyCard
-import app.pennypulse.core.ui.components.PennyChip
+import app.pennypulse.core.ui.components.PennyDialog
 import app.pennypulse.core.ui.components.PennySheet
-import app.pennypulse.core.ui.components.PennyTextField
 import app.pennypulse.core.ui.components.PennyTopBar
 import app.pennypulse.core.ui.components.RowDivider
 import app.pennypulse.core.ui.components.SegmentedTabs
@@ -69,7 +75,6 @@ class CategoriesActions(
     val onIcon: (String) -> Unit = {},
     val onIconQuery: (String) -> Unit = {},
     val onBucket: (Bucket) -> Unit = {},
-    val onFlexibility: (Int) -> Unit = {},
     val onTogglePin: () -> Unit = {},
     val onToggleApplyPast: () -> Unit = {},
     val onSave: () -> Unit = {},
@@ -101,8 +106,68 @@ fun CategoriesRoute(
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val toast = LocalToast.current
+    viewModel.texts = categoryTexts()
+    LaunchedEffect(viewModel) {
+        viewModel.effectFlow.collect { e ->
+            when (e) {
+                is CategoriesEffect.Toast -> toast.show(e.title, e.subtitle)
+                is CategoriesEffect.Created -> onCreated(e.categoryId)
+            }
+        }
+    }
+    CategoriesContent(state, actionsFor(viewModel, onBack))
+}
+
+private fun actionsFor(viewModel: CategoriesViewModel, onBack: () -> Unit, onClose: () -> Unit = viewModel::closeForm) = CategoriesActions(
+    onBack, viewModel::selectKind, viewModel::openNew, viewModel::openEdit, onClose, viewModel::setName, viewModel::setIcon,
+    { viewModel.searchIcons(it) }, viewModel::setBucket, viewModel::togglePin, viewModel::toggleApplyPast,
+    { viewModel.save() }, { viewModel.save(confirmWarning = true) }, viewModel::openMerge, viewModel::archiveOrRestore, viewModel::hardDelete,
+    viewModel::pickMergeTarget, viewModel::closeMerge, viewModel::confirmMerge,
+)
+
+/**
+ * "New category" opened in place from another screen (P7 §0.4.1): the logger's category picker, or Budget's "+ New category". Only the
+ * dialog shows; [onCreated] gets the new id (the logger selects it, Budget opens Set limit for it), [onDismiss] runs when it closes unsaved.
+ */
+@Composable
+fun NewCategoryDialog(
+    kind: CategoryKind,
+    onCreated: (String) -> Unit,
+    onDismiss: () -> Unit,
+    viewModel: CategoriesViewModel = hiltViewModel(key = "new-category-dialog"),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val toast = LocalToast.current
+    viewModel.texts = categoryTexts()
+    LaunchedEffect(kind) {
+        viewModel.selectKind(kind)
+        viewModel.openNew()
+    }
+    val created by rememberUpdatedState(onCreated)
+    LaunchedEffect(viewModel) {
+        viewModel.effectFlow.collect { e ->
+            when (e) {
+                is CategoriesEffect.Toast -> toast.show(e.title, e.subtitle)
+                is CategoriesEffect.Created -> created(e.categoryId)
+            }
+        }
+    }
+    state.form?.takeIf { it.kind == kind && !it.isEditing }?.let {
+        CategoryDialog(
+            it,
+            state.iconChoices,
+            actionsFor(viewModel, onBack = {}, onClose = {
+                viewModel.closeForm()
+                onDismiss()
+            }),
+        )
+    }
+}
+
+@Composable
+private fun categoryTexts(): CategoryTexts {
     val res = LocalContext.current.resources
-    viewModel.texts = CategoryTexts(
+    return CategoryTexts(
         created = stringResource(R.string.toast_created), updated = stringResource(R.string.toast_updated),
         archived = stringResource(R.string.toast_archived), restored = stringResource(R.string.toast_restored),
         deleted = stringResource(R.string.toast_deleted), deletedSub = stringResource(R.string.toast_deleted_sub),
@@ -112,27 +177,6 @@ fun CategoriesRoute(
         nearDuplicate = { res.getString(R.string.category_near_duplicate, it) },
         archivedCollision = { res.getString(R.string.category_archived_collision, it) },
         rebucketed = stringResource(R.string.toast_rebucketed),
-    )
-    LaunchedEffect(viewModel) {
-        viewModel.effectFlow.collect { e ->
-            when (e) {
-                is CategoriesEffect.Toast -> toast.show(e.title, e.subtitle)
-                is CategoriesEffect.Created -> onCreated(e.categoryId)
-            }
-        }
-    }
-    CategoriesContent(
-        state,
-        CategoriesActions(
-            onBack, viewModel::selectKind, viewModel::openNew, viewModel::openEdit, viewModel::closeForm, viewModel::setName, viewModel::setIcon,
-            {
-                viewModel.searchIcons(it)
-            }, viewModel::setBucket, viewModel::setFlexibility, viewModel::togglePin, viewModel::toggleApplyPast,
-            {
-                viewModel.save()
-            }, { viewModel.save(confirmWarning = true) }, viewModel::openMerge, viewModel::archiveOrRestore, viewModel::hardDelete,
-            viewModel::pickMergeTarget, viewModel::closeMerge, viewModel::confirmMerge,
-        ),
     )
 }
 
@@ -186,7 +230,7 @@ fun CategoriesContent(state: CategoriesUiState, actions: CategoriesActions) {
                 }
             }
         }
-        state.form?.let { CategorySheet(it, state.iconChoices, actions) }
+        state.form?.let { CategoryDialog(it, state.iconChoices, actions) }
         state.merge?.let { MergeSheet(it, actions) }
     }
 }
@@ -250,99 +294,83 @@ private fun statsText(item: CategoryWithStats): String {
     )
 }
 
-/** Create / edit sheet (S-CA-4..6, S-CA-12). */
+/**
+ * New / Edit category (S-CA-4..6, S-CA-12, P7 §0.4.1): a dialog near the top with Name, Icon (search + two sideways rows) and the default
+ * bucket (expense only), then Save. Flexibility is no longer here: it is set per period in Set limit. Editing keeps the pin, the
+ * "apply to past" question when the bucket changed, and merge / archive / delete under Save. New autofocuses Name.
+ */
 @Composable
-fun CategorySheet(form: CategoryForm, choices: List<app.pennypulse.domain.repo.IconChoice>, actions: CategoriesActions) {
+fun CategoryDialog(form: CategoryForm, choices: List<app.pennypulse.domain.repo.IconChoice>, actions: CategoriesActions) {
     val c = PennyTheme.colors
-    PennySheet(onDismiss = actions.onCloseForm) {
-        BasicText(
-            stringResource(if (form.isEditing) R.string.category_form_edit else R.string.category_form_new),
-            style = PennyTheme.type.s15.medium(),
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = PennyTheme.spacing.s12),
+    val title = stringResource(
+        when {
+            form.isEditing -> R.string.category_form_edit
+            !form.isExpense -> R.string.category_form_new_income
+            else -> R.string.category_form_new
+        },
+    )
+    val nameFocus = remember { FocusRequester() }
+    if (!form.isEditing) LaunchedEffect(Unit) { runCatching { nameFocus.requestFocus() } }
+    PennyDialog(title, actions.onCloseForm) {
+        DialogHeader(title, actions.onCloseForm)
+        DialogLabel(stringResource(R.string.category_name))
+        DialogInput(
+            form.name,
+            actions.onName,
+            contentDescription = stringResource(R.string.category_name),
+            placeholder = stringResource(R.string.category_name_hint),
+            focusRequester = nameFocus,
         )
-        RowDivider(color = c.dividerSoft)
-        Column(
-            Modifier.padding(start = 20.dp, end = 20.dp, top = PennyTheme.spacing.s14, bottom = PennyTheme.spacing.s26),
-            verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s14),
-        ) {
-            Column {
-                FieldLabel(stringResource(R.string.category_name))
-                PennyTextField(
-                    form.name,
-                    actions.onName,
-                    placeholder = stringResource(R.string.category_name_hint),
-                    horizontalPadding = PennyTheme.spacing.s12,
-                    verticalPadding = PennyTheme.spacing.s11,
-                )
+        DialogLabel(stringResource(R.string.category_icon), Modifier.padding(top = PennyTheme.spacing.s14))
+        IconPicker(form.iconQuery, actions.onIconQuery, choices, form.icon, actions.onIcon, placeholder = stringResource(R.string.category_icon_hint))
+        if (form.isExpense) {
+            DialogLabel(stringResource(R.string.category_bucket), Modifier.padding(top = PennyTheme.spacing.s12))
+            Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
+                Bucket.userSelectable.forEach { b -> ChoiceChip(b.name, form.bucket == b, { actions.onBucket(b) }) }
             }
-            Column {
-                FieldLabel(stringResource(R.string.category_icon))
-                IconPicker(form.iconQuery, actions.onIconQuery, choices, form.icon, actions.onIcon)
-            }
-            if (form.isExpense) {
-                Column {
-                    FieldLabel(stringResource(R.string.category_bucket))
-                    Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
-                        Bucket.userSelectable.forEach { b ->
-                            PennyChip(b.name, selected = form.bucket == b, onClick = { actions.onBucket(b) })
-                        }
-                    }
-                    FieldLabel(
-                        stringResource(R.string.category_flexibility),
-                        modifier = Modifier.padding(top = PennyTheme.spacing.s12),
-                        bottomSpace = PennyTheme.spacing.s12,
-                    )
-                    FlexibilityRow(form.flexibility, actions.onFlexibility)
-                }
-            }
-            if (form.showApplyPast) {
-                val shape = RoundedCornerShape(PennyTheme.radii.r11)
-                Column(Modifier.fillMaxWidth().pennyBorder(c.hairlineStrong, shape).padding(PennyTheme.spacing.s12)) {
-                    BasicText(stringResource(R.string.category_apply_past_title), style = PennyTheme.type.s125.medium())
-                    BasicText(
-                        stringResource(R.string.category_apply_past_body),
-                        style = PennyTheme.type.s11.colored(c.mutedDim).leading(1.45f),
-                        modifier = Modifier.padding(top = PennyTheme.spacing.s4),
-                    )
-                    PennyChip(
-                        stringResource(R.string.category_apply_past_chip),
-                        selected = form.applyToPast,
-                        onClick = actions.onToggleApplyPast,
-                        modifier = Modifier.padding(top = PennyTheme.spacing.s4),
-                    )
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10)) {
-                PennyChip(stringResource(R.string.category_pinned), selected = form.pinned, onClick = actions.onTogglePin)
+        }
+        if (form.isEditing) {
+            Row(
+                Modifier.padding(top = PennyTheme.spacing.s12),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10),
+            ) {
+                ChoiceChip(stringResource(R.string.category_pinned), form.pinned, actions.onTogglePin)
                 BasicText(stringResource(R.string.category_pin_max), style = PennyTheme.type.s105.colored(c.mutedDim))
             }
-            form.error?.let { ErrorBox(it, actions.onSaveAnyway) }
-            PennyButton(stringResource(R.string.category_save), actions.onSave, Modifier.fillMaxWidth(), size = ButtonSize.Compact)
-            if (form.isEditing) {
-                Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
-                    SecondaryAction(stringResource(R.string.category_merge), "arrow-merge", actions.onOpenMerge, Modifier.weight(1f))
-                    SecondaryAction(
-                        stringResource(if (form.archived) R.string.category_restore else R.string.category_archive),
-                        "archive",
-                        actions.onArchiveOrRestore,
-                        Modifier.weight(1f),
-                    )
-                    val shape = RoundedCornerShape(PennyTheme.radii.r10)
-                    Box(
-                        Modifier.size(
-                            width = 46.dp,
-                            height = 42.dp,
-                        ).pennyBorder(c.hairlineStrong, shape).clickable(role = Role.Button, onClick = actions.onDelete),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        TablerIcon(
-                            "trash",
-                            size = 17.dp,
-                            tint = c.mutedBright,
-                            contentDescription = stringResource(R.string.category_delete),
-                        )
-                    }
-                }
+        }
+        if (form.showApplyPast) {
+            val shape = RoundedCornerShape(PennyTheme.radii.r11)
+            Column(Modifier.padding(top = PennyTheme.spacing.s12).fillMaxWidth().pennyBorder(c.hairlineStrong, shape).padding(PennyTheme.spacing.s12)) {
+                BasicText(stringResource(R.string.category_apply_past_title), style = PennyTheme.type.s125.medium())
+                BasicText(
+                    stringResource(R.string.category_apply_past_body),
+                    style = PennyTheme.type.s11.colored(c.mutedDim).leading(1.45f),
+                    modifier = Modifier.padding(top = PennyTheme.spacing.s4),
+                )
+                ChoiceChip(stringResource(R.string.category_apply_past_chip), form.applyToPast, actions.onToggleApplyPast)
+            }
+        }
+        form.error?.let {
+            if (it.soft) ErrorBox(it, actions.onSaveAnyway) else ErrorLine(it.message)
+        }
+        PennyButton(
+            stringResource(R.string.category_save),
+            actions.onSave,
+            Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s16),
+            size = ButtonSize.Compact,
+            radius = PennyTheme.radii.r11,
+        )
+        if (form.isEditing) {
+            Row(Modifier.padding(top = PennyTheme.spacing.s9), horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9)) {
+                SecondaryAction(stringResource(R.string.category_merge), "arrow-merge", actions.onOpenMerge, Modifier.weight(1f))
+                SecondaryAction(
+                    stringResource(if (form.archived) R.string.category_restore else R.string.category_archive),
+                    "archive",
+                    actions.onArchiveOrRestore,
+                    Modifier.weight(1f),
+                )
+                OutlineIconButton("trash", stringResource(R.string.category_delete), actions.onDelete)
             }
         }
     }
@@ -350,9 +378,9 @@ fun CategorySheet(form: CategoryForm, choices: List<app.pennypulse.domain.repo.I
 
 @Composable
 private fun SecondaryAction(text: String, glyph: String, onClick: () -> Unit, modifier: Modifier) {
-    val shape = RoundedCornerShape(PennyTheme.radii.r10)
+    val shape = RoundedCornerShape(PennyTheme.radii.r11)
     Row(
-        modifier.pennyBorder(PennyTheme.colors.hairlineStrong, shape).clickable(role = Role.Button, onClick = onClick)
+        modifier.heightIn(min = 48.dp).pennyBorder(PennyTheme.colors.hairline, shape).clickable(role = Role.Button, onClick = onClick)
             .padding(PennyTheme.spacing.s12),
         horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,

@@ -41,6 +41,27 @@ class BudgetScreenshotTest {
 
     @Test fun sheetIncomeInvalid() = shoot("sheet-income-invalid", state.copy(income = IncomeForm("26250", BucketPercentages(50, 30, 15, 0))))
 
+    // P7 targets: `budget-upcoming`, `budget-copied`, `set-limit` in every theme.
+    private val upcoming = BudgetUiState(board = BudgetFixtures.board(withLimits = false, carried = false).copy(isUpcoming = true, canCopyPrevious = true))
+    private val copied = BudgetUiState(board = BudgetFixtures.board().copy(isUpcoming = true, copiedFromPrevious = true))
+    private val setLimit = state.copy(limit = BudgetFixtures.limitForm())
+
+    @Test fun budgetUpcoming() = shoot("budget-upcoming", upcoming)
+
+    @Test fun budgetCopied() = shoot("budget-copied", copied)
+
+    @Test fun budgetUpcomingDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("budget-upcoming-daylight", upcoming) }
+
+    @Test fun budgetUpcomingParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("budget-upcoming-parchment", upcoming) }
+
+    @Test fun budgetUpcomingRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("budget-upcoming-royal", upcoming) }
+
+    @Test fun setLimitDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("sheet-limit-daylight", setLimit) }
+
+    @Test fun setLimitParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("sheet-limit-parchment", setLimit) }
+
+    @Test fun setLimitRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("sheet-limit-royal", setLimit) }
+
     @Test fun budgetDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("budget-daylight", state) }
 
     @Test fun budgetParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("budget-parchment", state) }

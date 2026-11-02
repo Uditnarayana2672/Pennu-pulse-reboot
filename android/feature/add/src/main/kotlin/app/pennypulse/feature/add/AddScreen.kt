@@ -2,6 +2,7 @@ package app.pennypulse.feature.add
 
 import android.app.DatePickerDialog
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
@@ -29,17 +31,30 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -48,23 +63,26 @@ import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pennypulse.core.data.accounts.AccountWithBalance
 import app.pennypulse.core.data.budget.SaveSummary
-import app.pennypulse.core.ui.components.AddRow
+import app.pennypulse.core.ui.components.DashedRow
+import app.pennypulse.core.ui.components.DialogHeader
+import app.pennypulse.core.ui.components.ErrorLine
 import app.pennypulse.core.ui.components.IconTile
 import app.pennypulse.core.ui.components.LocalToast
-import app.pennypulse.core.ui.components.PennyCard
+import app.pennypulse.core.ui.components.PennyDialog
 import app.pennypulse.core.ui.components.PennySheet
 import app.pennypulse.core.ui.components.PennySheetScope
-import app.pennypulse.core.ui.components.RowDivider
+import app.pennypulse.core.ui.components.PickRow
 import app.pennypulse.core.ui.components.Segmented
 import app.pennypulse.core.ui.components.SheetStyle
 import app.pennypulse.core.ui.components.TokenIcon
+import app.pennypulse.core.ui.components.shake
 import app.pennypulse.core.ui.theme.BorderSpace
 import app.pennypulse.core.ui.theme.CapFontScale
 import app.pennypulse.core.ui.theme.PennyTheme
+import app.pennypulse.core.ui.theme.SelectedBorderWidth
 import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.heading
-import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.core.ui.theme.tightLine
@@ -162,8 +180,8 @@ fun AddContent(state: AddUiState, actions: AddActions) {
             SaveButton(state, actions.onSave)
         }
         when (state.sheet) {
-            AddSheet.Categories -> CategorySheet(state, actions)
-            AddSheet.AccountPaid, AddSheet.AccountFrom, AddSheet.AccountTo -> AccountSheet(state, requireNotNull(state.sheet), actions)
+            AddSheet.Categories -> CategoryPicker(state, actions)
+            AddSheet.AccountPaid, AddSheet.AccountFrom, AddSheet.AccountTo -> AccountPicker(state, requireNotNull(state.sheet), actions)
             null -> Unit
         }
     }
@@ -221,20 +239,22 @@ private fun AmountBlock(state: AddUiState) {
         ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        val amountError = AddRules.Missing.AMOUNT in state.errors
         BasicText(
             "₹" + Keypad.display(state.expression),
-            style = PennyTheme.type.s44.medium().copy(textAlign = TextAlign.Center, letterSpacing = AMOUNT_TRACKING.em),
+            style = PennyTheme.type.s44.medium().colored(if (amountError) c.bad else c.ink)
+                .copy(textAlign = TextAlign.Center, letterSpacing = AMOUNT_TRACKING.em),
             modifier = Modifier.fillMaxWidth().tightLine(PennyTheme.type.s44, 1f).semantics {
                 contentDescription = amountDescription
             },
             maxLines = 1,
             softWrap = false,
         )
-        // The comp's `renderAmt` clears the sub-line's inline colour, so it renders in `ink`.
+        // The comp's `renderAmt` clears the sub-line's inline colour, so it renders in `ink`; with no amount on Save it asks for one.
         BasicText(
-            whenLine(state),
-            style = PennyTheme.type.s115.colored(c.ink).copy(textAlign = TextAlign.Center),
-            modifier = Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s7),
+            if (amountError) stringResource(R.string.save_enter_amount) else whenLine(state),
+            style = PennyTheme.type.s115.colored(if (amountError) c.bad else c.ink).copy(textAlign = TextAlign.Center),
+            modifier = Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s7).semantics { if (amountError) liveRegion = LiveRegionMode.Polite },
         )
         if (state.capHit) {
             BasicText(
@@ -254,29 +274,49 @@ private fun AccountAndGrid(state: AddUiState, actions: AddActions) {
         AccountButton(
             stringResource(if (state.mode == AddMode.INCOME) R.string.add_received_into else R.string.add_paid_from),
             state.account,
+            error = AddRules.Missing.ACCOUNT in state.errors,
+            shake = state.shake,
         ) { actions.onOpenSheet(AddSheet.AccountPaid) }
         CategoryGrid(state, actions)
+        if (AddRules.Missing.CATEGORY in state.errors) ErrorLine(stringResource(R.string.save_pick_category))
     }
 }
 
-/** `.acctbtn`: icon tile, the uppercase side label over the account (or "Pick an account"), its balance and a chevron. */
+/**
+ * `.acctbtn`: icon tile, the uppercase side label over the account (or "Pick an account"), its balance and a chevron. Left empty on
+ * Save (`.acctbtn.err`): a 1.5dp `bad` border on a 10% `bad` tint, "· REQUIRED" in the label, everything `bad`, one shake.
+ */
 @Composable
-private fun AccountButton(label: String, account: AccountWithBalance?, onClick: () -> Unit) {
+private fun AccountButton(label: String, account: AccountWithBalance?, error: Boolean = false, shake: Int = 0, onClick: () -> Unit) {
     val c = PennyTheme.colors
     val shape = RoundedCornerShape(PennyTheme.radii.r12)
+    val required = stringResource(R.string.add_required)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).background(c.surface, shape).pennyBorder(c.hairline, shape)
+        Modifier.fillMaxWidth().then(if (error) Modifier.shake(shake) else Modifier).heightIn(min = 48.dp)
+            .background(if (error) c.bad.copy(alpha = ERROR_TINT).compositeOver(c.surface) else c.surface, shape)
+            .then(if (error) Modifier.border(SelectedBorderWidth, c.bad, shape) else Modifier.pennyBorder(c.hairline, shape))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = PennyTheme.spacing.s12, vertical = PennyTheme.spacing.s10),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10),
     ) {
-        IconTile(glyph = "", size = 28.dp, radius = PennyTheme.radii.r8, content = { AccountGlyph(account?.account?.icon, 16.dp) })
+        IconTile(glyph = "", size = 28.dp, radius = PennyTheme.radii.r8, content = {
+            AccountGlyph(account?.account?.icon, 16.dp, if (error) c.bad else c.muted)
+        })
         Column(Modifier.weight(1f)) {
-            BasicText(label.uppercase(Locale.ROOT), style = PennyTheme.type.s95.copy(letterSpacing = CAPS_TRACKING.em).colored(c.muted))
+            BasicText(
+                (if (error) "$label · $required" else label).uppercase(Locale.ROOT),
+                style = PennyTheme.type.s95.copy(letterSpacing = CAPS_TRACKING.em).colored(if (error) c.bad else c.muted),
+            )
             BasicText(
                 account?.account?.name ?: stringResource(R.string.add_pick_account),
-                style = PennyTheme.type.s13.colored(if (account == null) c.muted else c.ink),
+                style = PennyTheme.type.s13.colored(
+                    when {
+                        error -> c.bad
+                        account == null -> c.muted
+                        else -> c.ink
+                    },
+                ),
                 modifier = Modifier.padding(top = PennyTheme.spacing.s2),
                 maxLines = 1,
             )
@@ -287,10 +327,11 @@ private fun AccountButton(label: String, account: AccountWithBalance?, onClick: 
 }
 
 private const val CAPS_TRACKING = 0.07f
+private const val ERROR_TINT = 0.10f
 
 @Composable
-private fun AccountGlyph(icon: String?, size: Dp) {
-    TokenIcon(icon ?: "tabler:wallet", size = size)
+private fun AccountGlyph(icon: String?, size: Dp, tint: Color = PennyTheme.colors.muted) {
+    TokenIcon(icon ?: "tabler:wallet", size = size, tint = tint)
 }
 
 @Composable
@@ -307,7 +348,27 @@ private fun CategoryGrid(state: AddUiState, actions: AddActions) {
             modifier = m,
         ) { actions.onOpenSheet(AddSheet.Categories) }
     })
-    Column(Modifier.padding(top = PennyTheme.spacing.s12), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7)) {
+    val error = AddRules.Missing.CATEGORY in state.errors
+    val bad = PennyTheme.colors.bad
+    val radius = PennyTheme.radii.r13
+    Column(
+        Modifier.padding(top = PennyTheme.spacing.s12).then(if (error) Modifier.shake(state.shake) else Modifier)
+            // `.catgrid.err{outline:1.5px solid var(--bad);outline-offset:5px}`: drawn outside the grid, taking no space.
+            .drawBehind {
+                if (error) {
+                    val out = GRID_OUTLINE_OFFSET.toPx()
+                    val w = SelectedBorderWidth.toPx()
+                    drawRoundRect(
+                        bad,
+                        topLeft = Offset(-out + w / 2, -out + w / 2),
+                        size = Size(size.width + 2 * out - w, size.height + 2 * out - w),
+                        cornerRadius = CornerRadius(radius.toPx() + out),
+                        style = Stroke(w),
+                    )
+                }
+            },
+        verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7),
+    ) {
         tiles.chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7)) {
                 row.forEach { tile -> tile(Modifier.weight(1f)) }
@@ -316,6 +377,8 @@ private fun CategoryGrid(state: AddUiState, actions: AddActions) {
         }
     }
 }
+
+private val GRID_OUTLINE_OFFSET = 5.dp
 
 @Composable
 private fun Tile(label: String, icon: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
@@ -341,7 +404,8 @@ private fun Tile(label: String, icon: String, selected: Boolean, modifier: Modif
 private fun TransferAccounts(state: AddUiState, actions: AddActions) {
     val c = PennyTheme.colors
     Column(Modifier.padding(start = PennyTheme.spacing.s14, end = PennyTheme.spacing.s14, bottom = PennyTheme.spacing.s12)) {
-        AccountButton(stringResource(R.string.add_from), state.from) { actions.onOpenSheet(AddSheet.AccountFrom) }
+        val error = AddRules.Missing.TWO_ACCOUNTS in state.errors
+        AccountButton(stringResource(R.string.add_from), state.from, error, state.shake) { actions.onOpenSheet(AddSheet.AccountFrom) }
         Box(Modifier.fillMaxWidth().height(SWAP_GAP), contentAlignment = Alignment.Center) {
             Box(Modifier.requiredSize(48.dp).clickable(role = Role.Button, onClick = actions.onSwap), contentAlignment = Alignment.Center) {
                 Box(
@@ -351,7 +415,8 @@ private fun TransferAccounts(state: AddUiState, actions: AddActions) {
                 ) { TablerIcon("arrows-down-up", size = 15.dp, tint = c.muted, contentDescription = stringResource(R.string.add_swap)) }
             }
         }
-        AccountButton(stringResource(R.string.add_to), state.to) { actions.onOpenSheet(AddSheet.AccountTo) }
+        AccountButton(stringResource(R.string.add_to), state.to, error, state.shake) { actions.onOpenSheet(AddSheet.AccountTo) }
+        if (error) ErrorLine(stringResource(R.string.save_pick_accounts))
     }
 }
 
@@ -367,8 +432,18 @@ private fun NoteRow(state: AddUiState, actions: AddActions) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val noteDescription = stringResource(R.string.add_note_desc)
+    // P7 §0.3.1: the keyboard draws over the keypad and nothing resizes. Only when it is taller than everything below this row does
+    // the row alone rise by the overlap, so it stays visible right above the keyboard.
+    val ime = WindowInsets.ime.getBottom(LocalDensity.current)
+    var rowBottom by remember { mutableFloatStateOf(0f) }
+    var rootHeight by remember { mutableFloatStateOf(0f) }
+    val lift = if (ime > 0 && rowBottom > 0f) (rowBottom - (rootHeight - ime)).coerceAtLeast(0f) else 0f
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = PennyTheme.spacing.s14, vertical = PennyTheme.spacing.s12),
+        Modifier.fillMaxWidth().onGloballyPositioned {
+            rowBottom = it.boundsInRoot().bottom
+            rootHeight = it.findRootCoordinates().size.height.toFloat()
+        }.graphicsLayer { translationY = -lift }
+            .padding(horizontal = PennyTheme.spacing.s14, vertical = PennyTheme.spacing.s12),
         horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -475,29 +550,25 @@ private fun Keypad(onKey: (String) -> Unit) {
     }
 }
 
+/**
+ * `#savebtn`: never disabled (P7 §0.2.6). "Save ₹X" / "Add income ₹X" / "Transfer ₹X" once there is an amount, "Save changes" while
+ * editing, "Enter an amount" before that (on `track`, `dim`). Tapping it with something missing marks those fields instead of saving.
+ */
 @Composable
 private fun SaveButton(state: AddUiState, onSave: () -> Unit) {
     val c = PennyTheme.colors
-    val ready = state.save is AddRules.SaveState.Ready && !state.busy
-    val label = when (val s = state.save) {
-        is AddRules.SaveState.Ready -> if (state.editing) {
-            stringResource(R.string.save_changes)
-        } else {
-            stringResource(
-                when (s.mode) {
-                    AddMode.INCOME -> R.string.save_income
-                    AddMode.TRANSFER -> R.string.save_transfer
-                    AddMode.EXPENSE -> R.string.save_expense
-                },
-                MoneyFormatter.format(s.amount),
-            )
-        }
-        is AddRules.SaveState.Blocked -> stringResource(
-            when (s.reason) {
-                AddRules.BlockReason.PickCategory -> R.string.save_pick_category
-                AddRules.BlockReason.EnterAmount -> R.string.save_enter_amount
-                AddRules.BlockReason.PickTwoAccounts -> R.string.save_pick_accounts
+    val amount = state.amount?.takeIf { it.minor > 0 }
+    val filled = amount != null
+    val label = when {
+        state.editing -> stringResource(R.string.save_changes)
+        amount == null -> stringResource(R.string.save_enter_amount)
+        else -> stringResource(
+            when (state.mode) {
+                AddMode.INCOME -> R.string.save_income
+                AddMode.TRANSFER -> R.string.save_transfer
+                AddMode.EXPENSE -> R.string.save_expense
             },
+            MoneyFormatter.format(amount),
         )
     }
     val shape = RoundedCornerShape(PennyTheme.radii.r11)
@@ -513,139 +584,71 @@ private fun SaveButton(state: AddUiState, onSave: () -> Unit) {
         // `.btn-p` has no border; without an amount the comp paints it `track` with `dim` text.
         Box(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .background(if (ready) c.accent else c.track, shape)
-                .clickable(enabled = ready, role = Role.Button, onClick = onSave)
+                .background(if (filled) c.accent else c.track, shape)
+                .clickable(enabled = !state.busy, role = Role.Button, onClick = onSave)
                 .padding(PennyTheme.spacing.s14),
             contentAlignment = Alignment.Center,
         ) {
-            BasicText(label, style = PennyTheme.type.s15.medium().colored(if (ready) c.onAccent else c.mutedDim), maxLines = 1)
+            BasicText(label, style = PennyTheme.type.s15.medium().colored(if (filled) c.onAccent else c.mutedDim), maxLines = 1)
         }
     }
 }
 
-/** S-AD-4: everything the grid left out, pinned first, ending in "Add a new category". */
+/** S-AD-4, `openCatPicker`: everything the grid left out in a dialog, the bucket on the right, ending in "New category". */
 @Composable
-private fun CategorySheet(state: AddUiState, actions: AddActions) {
-    val c = PennyTheme.colors
-    PennySheet(onDismiss = { actions.onOpenSheet(null) }) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = PennyTheme.spacing.s12)) {
-            BasicText(
-                stringResource(if (state.mode == AddMode.INCOME) R.string.catpick_title_income else R.string.catpick_title_expense),
-                style = PennyTheme.type.s15.medium(),
-            )
-            BasicText(
-                stringResource(R.string.catpick_blurb),
-                style = PennyTheme.type.s115.colored(c.mutedDim),
-                modifier = Modifier.padding(top = PennyTheme.spacing.s3),
-            )
-        }
-        RowDivider(color = c.dividerSoft)
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = PennyTheme.spacing.s14, bottom = PennyTheme.spacing.s26)) {
-            PennyCard(Modifier.fillMaxWidth(), radius = PennyTheme.radii.r13) {
-                Column {
-                    state.picker.forEachIndexed { i, cat ->
-                        if (i > 0) RowDivider()
-                        val on = cat.id == state.category?.id
-                        Row(
-                            Modifier.fillMaxWidth().background(if (on) c.fillSelected else Color.Transparent).heightIn(min = 48.dp)
-                                .clickable(role = Role.Button) { actions.onCategory(cat.id) }
-                                .padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s11),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s11),
-                        ) {
-                            IconTile(glyph = "", size = 32.dp, radius = PennyTheme.radii.r10, content = { TokenIcon(cat.icon, size = 16.dp) })
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
-                                    BasicText(cat.name, style = PennyTheme.type.s135.medium())
-                                    if (cat.pinned) {
-                                        TablerIcon(
-                                            "pinned",
-                                            size = 12.dp,
-                                            tint = c.mutedDim,
-                                            contentDescription = stringResource(R.string.add_pinned),
-                                        )
-                                    }
-                                }
-                                BasicText(
-                                    listOfNotNull(
-                                        cat.bucket?.name ?: stringResource(R.string.catpick_meta_income),
-                                        cat.flexibility?.let {
-                                            "flex $it"
-                                        },
-                                    ).joinToString(" · "),
-                                    style = PennyTheme.type.s105.colored(c.mutedDim),
-                                    modifier = Modifier.padding(top = PennyTheme.spacing.s2),
-                                )
-                            }
-                        }
-                    }
+private fun CategoryPicker(state: AddUiState, actions: AddActions) {
+    val close = { actions.onOpenSheet(null) }
+    val title = stringResource(if (state.mode == AddMode.INCOME) R.string.catpick_title_income else R.string.catpick_title_expense)
+    PennyDialog(title, close) {
+        DialogHeader(title, close, subtitle = stringResource(R.string.catpick_blurb))
+        Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7)) {
+            state.picker.forEach { cat ->
+                PickRow(
+                    cat.name,
+                    selected = cat.id == state.category?.id,
+                    onClick = { actions.onCategory(cat.id) },
+                    trailing = cat.bucket?.name ?: stringResource(R.string.catpick_meta_income),
+                    trailingStyle = PennyTheme.type.s95.copy(letterSpacing = CAPS_TRACKING.em).colored(PennyTheme.colors.mutedDim),
+                ) {
+                    IconTile(glyph = "", size = 28.dp, radius = PennyTheme.radii.r8, content = {
+                        TokenIcon(cat.icon, size = 16.dp, tint = PennyTheme.colors.muted)
+                    })
                 }
             }
-            AddRow(stringResource(R.string.catpick_add), { actions.onNewCategory(state.mode) }, Modifier.padding(top = PennyTheme.spacing.s8))
         }
+        DashedRow(stringResource(R.string.catpick_add), { actions.onNewCategory(state.mode) }, Modifier.padding(top = PennyTheme.spacing.s9))
     }
 }
 
-/** S-AD-5 / S-AD-9 / S-AC-7: the sheet's wording depends on which side it picks; "No account" is a real choice (C-28). */
+/** `pickAcct`: the account list with balances and a dashed "Add an account". An account is required, so there is no "No account". */
 @Composable
-private fun AccountSheet(state: AddUiState, side: AddSheet, actions: AddActions) {
-    val c = PennyTheme.colors
+private fun AccountPicker(state: AddUiState, side: AddSheet, actions: AddActions) {
     val selected = when (side) {
         AddSheet.AccountFrom -> state.from?.account?.id
         AddSheet.AccountTo -> state.to?.account?.id
         else -> state.account?.account?.id
     }
-    val title = when (side) {
-        AddSheet.AccountFrom -> R.string.acct_out_of
-        AddSheet.AccountTo -> R.string.acct_into
-        else -> if (state.mode == AddMode.INCOME) R.string.acct_arrived else R.string.acct_paid_from
-    }
-    val blurb = when {
-        side != AddSheet.AccountPaid -> R.string.acct_blurb_transfer
-        state.mode == AddMode.INCOME -> R.string.acct_blurb_income
-        else -> R.string.acct_blurb_spend
-    }
-    PennySheet(onDismiss = { actions.onOpenSheet(null) }) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = PennyTheme.spacing.s12)) {
-            BasicText(stringResource(title), style = PennyTheme.type.s15.medium())
-            BasicText(
-                stringResource(blurb),
-                style = PennyTheme.type.s115.colored(c.mutedDim).leading(1.4f),
-                modifier = Modifier.padding(top = PennyTheme.spacing.s3),
-            )
-        }
-        RowDivider(color = c.dividerSoft)
-        Column(
-            Modifier.padding(start = 20.dp, end = 20.dp, top = PennyTheme.spacing.s14, bottom = PennyTheme.spacing.s26),
-            verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7),
-        ) {
-            if (side == AddSheet.AccountPaid) {
-                AccountRowItem(null, stringResource(R.string.acct_none), null, selected == null) { actions.onAccount(side, null) }
-            }
+    val title = stringResource(
+        when (side) {
+            AddSheet.AccountFrom -> R.string.acct_out_of
+            AddSheet.AccountTo -> R.string.acct_into
+            else -> if (state.mode == AddMode.INCOME) R.string.add_received_into else R.string.acct_paid_from
+        },
+    )
+    val close = { actions.onOpenSheet(null) }
+    PennyDialog(title, close) {
+        DialogHeader(title, close, subtitle = stringResource(R.string.acct_blurb))
+        Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7)) {
             state.accounts.forEach { a ->
-                AccountRowItem(a.account.icon, a.account.name, MoneyFormatter.formatRounded(Money(a.balanceMinor)), a.account.id == selected) {
-                    actions.onAccount(side, a.account.id)
-                }
+                PickRow(
+                    a.account.name,
+                    selected = a.account.id == selected,
+                    onClick = { actions.onAccount(side, a.account.id) },
+                    trailing = MoneyFormatter.formatRounded(Money(a.balanceMinor)),
+                ) { IconTile(glyph = "", size = 28.dp, radius = PennyTheme.radii.r8, content = { AccountGlyph(a.account.icon, 16.dp) }) }
             }
-            AddRow(stringResource(R.string.acct_add), { actions.onNewAccount(side) }, Modifier.padding(top = PennyTheme.spacing.s4))
         }
-    }
-}
-
-@Composable
-private fun AccountRowItem(icon: String?, name: String, balance: String?, selected: Boolean, onClick: () -> Unit) {
-    val c = PennyTheme.colors
-    val shape = RoundedCornerShape(PennyTheme.radii.r11)
-    Row(
-        Modifier.fillMaxWidth().background(if (selected) c.fillSelected else Color.Transparent, shape)
-            .pennyBorder(if (selected) c.ink else c.hairline, shape).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s12),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s11),
-    ) {
-        AccountGlyph(icon, 18.dp)
-        BasicText(name, style = PennyTheme.type.s135, modifier = Modifier.weight(1f))
-        if (balance != null) BasicText(balance, style = PennyTheme.type.s13.colored(c.muted))
+        DashedRow(stringResource(R.string.acct_add), { actions.onNewAccount(side) }, Modifier.padding(top = PennyTheme.spacing.s9))
     }
 }
 
