@@ -1,0 +1,1772 @@
+<!doctype html>
+<!--
+  !! EVERY number, name, date, account and category in this file is SAMPLE DATA. !!
+  The comp defines LAYOUT, TYPE, COLOUR and BEHAVIOUR only. Never copy a value from it
+  into production code. Each value comes from Room / the user. See design/sample-data-blocklist.txt
+-->
+<!--
+  CHANGES · 2 Nov 2026 — behaviour contract for the Android build
+  Principle for every decision from now on: LEAST FRICTION. A control has to earn its place.
+
+   1  Transaction sheet: Edit + Delete only. Duplicate is gone.
+      Delete opens a confirm dialog: "No" (quiet) / "Yes" (filled --bad red).
+   2  Edit reuses the logger, prefilled. Type tabs are hidden while editing.
+      The account is editable through the same "Paid from" picker.
+   3  Logger and transaction sheet are draggable: pull the handle / top bar down past ~100dp
+      and the sheet dismisses, revealing Records underneath.
+   4  Merchant is removed from every screen (logger, sheet, records rows). New transactions do
+      not write it. Dropping the DB column is a separate decision — not part of this change.
+   5  Logger: account is MANDATORY — "Paid from" (expense), "Received into" (income), From + To
+      (transfer). On a save attempt the missing field gets a --bad border, red label "· required"
+      and a short shake. Category is mandatory the same way.
+   6  Logger: no bucket chips, no "why this want" chips, no "Add details" panel, no "Paid with"
+      (cash / debit card / credit card) chips — the account already says how it was paid.
+      Bucket comes from the category's default bucket. Note + date sit in one row above the keypad.
+   7  Keyboard: the logger must NOT resize or pan for the IME. Compose: no imePadding() on the
+      logger; windowSoftInputMode = adjustNothing for that destination. Gboard draws OVER the
+      in-app number pad; the note row stays visible directly above it. (The comp fakes Gboard.)
+   8  New category, New account and Set limit are centred dialogs anchored near the top, with
+      imePadding(), so the keyboard never covers a field or the Save button.
+   9  Icon picker: search field + two rows of icons that scroll sideways.
+  10  Flexibility is removed from the category dialog. It is set per period in Set limit.
+  11  Budget, upcoming period: starts EMPTY (no auto-carry). Every category is under
+      "Not budgeted"; below the list: "Set budget from last month" (copies limits) and
+      "+ New category" (opens the dialog). "Set limit" and "New category" are real buttons.
+-->
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Penny Pulse App</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>
+/* ============================================================
+   PENNY PULSE — design comp
+   4 themes · 9 screens · MyMoney-style analysis charts
+   Switch theme in Settings. Everything re-skins from :root vars.
+   ============================================================ */
+
+/* ---------- THEME A · MIDNIGHT ---------- */
+:root[data-theme="midnight"]{--ok:#3FBF7F;--warn:#E8A53A;--bad:#E5604F;
+  --bg:#0E0E10; --surf:#17181A; --raised:#22242A;
+  --ink:#F2F2F3; --muted:#8E9099; --dim:#6E7076;
+  --line:rgba(255,255,255,.09); --divider:rgba(255,255,255,.06); --track:rgba(255,255,255,.07);
+  --accent:#F2F2F3; --onAccent:#0E0E10;
+  --c1:#3987e5; --c2:#d95926; --c3:#199e70; --c4:#c98500;
+  --pos:#4ec16a; --neg:#e66767;
+  --grid:#2c2c2a; --axis:#383835;
+  --d1:#b7d3f6; --d2:#9ec5f4; --d3:#86b6ef; --d4:#6da7ec; --d5:#5598e7;
+  --d6:#3987e5; --d7:#2a78d6; --d8:#1c5cab; --d9:#6E7076;
+  --h1:#0d366b; --h2:#184f95; --h3:#256abf; --h4:#3987e5; --h5:#86b6ef;
+  --serif:"Instrument Sans",system-ui,sans-serif;
+  --shadow:0 2px 18px rgba(0,0,0,.45);
+  color-scheme:dark;
+}
+/* ---------- THEME B · DAYLIGHT ---------- */
+:root[data-theme="daylight"]{--ok:#2B9A5F;--warn:#D98A14;--bad:#C93C2B;
+  --bg:#F2EFE9; --surf:#FAF8F4; --raised:#FFFFFF;
+  --ink:#1C1B19; --muted:#6B6862; --dim:#918D85;
+  --line:rgba(28,27,25,.11); --divider:rgba(28,27,25,.07); --track:rgba(28,27,25,.08);
+  --accent:#1C1B19; --onAccent:#FAF8F4;
+  --c1:#2a78d6; --c2:#eb6834; --c3:#1baf7a; --c4:#eda100;
+  --pos:#0a7d0a; --neg:#c23434;
+  --grid:#e1e0d9; --axis:#c3c2b7;
+  --d1:#0d366b; --d2:#104281; --d3:#184f95; --d4:#1c5cab; --d5:#256abf;
+  --d6:#2a78d6; --d7:#3987e5; --d8:#5598e7; --d9:#918D85;
+  --h1:#cde2fb; --h2:#9ec5f4; --h3:#6da7ec; --h4:#2a78d6; --h5:#104281;
+  --serif:"Instrument Sans",system-ui,sans-serif;
+  --shadow:0 2px 18px rgba(28,27,25,.10);
+  color-scheme:light;
+}
+/* ---------- THEME C · PARCHMENT ---------- */
+:root[data-theme="parchment"]{--ok:#2B9A5F;--warn:#D98A14;--bad:#C93C2B;
+  --bg:#F0EDE4; --surf:#FAF7F0; --raised:#FFFDF8;
+  --ink:#2A211A; --muted:#6B5E52; --dim:#94877A;
+  --line:rgba(42,33,26,.12); --divider:rgba(42,33,26,.08); --track:rgba(42,33,26,.09);
+  --accent:#C4521F; --onAccent:#FAF7F0;
+  --c1:#C4521F; --c2:#018E6F; --c3:#B07D00; --c4:#8E3D7F;
+  --pos:#1C6B4A; --neg:#B03A22;
+  --grid:#E3DCCD; --axis:#C8BEAA;
+  --d1:#7A3410; --d2:#934015; --d3:#A8481A; --d4:#C4521F; --d5:#CE6730;
+  --d6:#D87E4D; --d7:#DE9268; --d8:#E4A684; --d9:#94877A;
+  --h1:#F6E3D8; --h2:#EFCDB9; --h3:#E3A782; --h4:#D1773F; --h5:#8F3D13;
+  --serif:"Fraunces",Georgia,serif;
+  --shadow:0 2px 18px rgba(42,33,26,.10);
+  color-scheme:light;
+}
+/* ---------- THEME D · ROYAL ---------- */
+:root[data-theme="royal"]{--ok:#3FBF7F;--warn:#E8A53A;--bad:#E5604F;
+  --bg:#15100C; --surf:#221B15; --raised:#2D241C;
+  --ink:#F2EBE1; --muted:#A89683; --dim:#7D6E5E;
+  --line:rgba(242,235,225,.10); --divider:rgba(242,235,225,.07); --track:rgba(242,235,225,.08);
+  --accent:#E0703C; --onAccent:#15100C;
+  --c1:#E0703C; --c2:#009E8D; --c3:#BF870F; --c4:#C06AAE;
+  --pos:#4FBF9A; --neg:#EC8A6A;
+  --grid:#352B22; --axis:#42352A;
+  --d1:#F3B394; --d2:#EF9A72; --d3:#E8805A; --d4:#E0703C; --d5:#CE6228;
+  --d6:#B45420; --d7:#9A4B1E; --d8:#7E3C18; --d9:#7D6E5E;
+  --h1:#4A2410; --h2:#6E3617; --h3:#9A4B1E; --h4:#C45C24; --h5:#EF9A72;
+  --serif:"Fraunces",Georgia,serif;
+  --shadow:0 2px 20px rgba(0,0,0,.5);
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:"Instrument Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  display:flex; justify-content:center; min-height:100vh;
+}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+a{color:inherit;text-decoration:none}
+input,select{font:inherit;color:inherit}
+.num{font-variant-numeric:tabular-nums}
+.serif{font-family:var(--serif)}
+
+/* ---------- phone shell ---------- */
+.phone{
+  width:390px; max-width:100%; min-height:100vh;
+  background:var(--bg); position:relative;
+  display:flex; flex-direction:column;
+  border-left:0.5px solid var(--line); border-right:0.5px solid var(--line);
+}
+@media (max-width:420px){ .phone{border:0} }
+
+.view{flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding-bottom:12px}
+.screen{display:none}
+.screen.active{display:block}
+
+/* ---------- common bits ---------- */
+.topbar{
+  display:flex; align-items:center; justify-content:space-between;
+  background:var(--surf); border-bottom:0.5px solid var(--line);
+  padding:13px 14px; position:sticky; top:0; z-index:20;
+}
+.title{font-size:17px;font-weight:500;font-family:var(--serif);letter-spacing:-.01em}
+.iconbtn{width:38px;height:38px;display:flex;align-items:center;justify-content:center;color:var(--muted);border-radius:10px;position:relative}
+.iconbtn:active{background:var(--track)}
+.iconbtn[disabled]{opacity:.3;cursor:default}
+.dot{position:absolute;top:8px;right:9px;width:6px;height:6px;border-radius:99px;background:var(--c2)}
+
+.wrap{padding:14px}
+.card{background:var(--surf);border:0.5px solid var(--line);border-radius:14px;padding:14px}
+.card+.card{margin-top:12px}
+.h2{margin:0 0 3px;font-size:13.5px;font-weight:500;font-family:var(--serif)}
+.sub{margin:0 0 12px;font-size:11px;color:var(--muted);line-height:1.45}
+.sect{font-size:10px;font-weight:500;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);padding:0 4px 8px}
+.grp{background:var(--surf);border:0.5px solid var(--line);border-radius:13px;overflow:hidden}
+.ic{width:34px;height:34px;border-radius:10px;background:var(--raised);display:flex;align-items:center;justify-content:center;flex:none;color:var(--muted)}
+.ic.sm{width:28px;height:28px;border-radius:8px}
+.bar{display:block;height:7px;border-radius:99px;background:var(--track);overflow:hidden;position:relative}
+.bar>i{display:block;height:100%;border-radius:99px}
+.tag{font-size:9.5px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;padding:3.5px 7px;border-radius:6px;white-space:nowrap}
+.chip{font-size:11px;padding:6px 11px;border-radius:9px;border:0.5px solid var(--line);color:var(--muted);background:none;min-height:32px}
+.chip.on{background:var(--accent);color:var(--onAccent);border-color:var(--accent)}
+.row{display:flex;align-items:center;gap:11px;padding:12px 13px;width:100%;text-align:left;border-top:0.5px solid var(--divider)}
+.row:first-child{border-top:0}
+.sw{width:40px;height:23px;border-radius:99px;background:var(--track);position:relative;flex:none}
+.sw i{position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:99px;background:var(--dim);transition:left .16s ease}
+.sw.on{background:var(--accent)}
+.sw.on i{left:20px;background:var(--onAccent)}
+
+/* buttons */
+.btn-p{width:100%;padding:13px;border-radius:11px;background:var(--accent);color:var(--onAccent);font-size:14px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:7px}
+.btn-o{width:100%;padding:12px;border-radius:11px;border:1px solid var(--accent);color:var(--accent);font-size:13px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:7px;background:none}
+.btn-q{padding:13px;border-radius:11px;border:0.5px solid var(--line);font-size:14px;color:var(--ink);background:var(--bg)}
+.btn-danger{background:var(--bad);color:#fff}
+.pillbtn{flex:none;font-size:11px;font-weight:500;padding:7px 12px;border-radius:9px;border:1px solid var(--accent);color:var(--accent);white-space:nowrap}
+.trashbtn{width:50px;flex:none;border-radius:11px;border:0.5px solid var(--line);color:var(--muted);display:flex;align-items:center;justify-content:center}
+
+/* period strip */
+.period{display:flex;align-items:center;justify-content:space-between}
+.period .lbl{font-size:14px;font-weight:500;font-family:var(--serif);min-width:120px;text-align:center}
+.stat3{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:center;gap:10px;margin-top:12px}
+.stat3 .k{font-size:9.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.stat3 .v{font-size:14.5px;font-weight:500}
+.vr{width:0.5px;height:26px;background:var(--line)}
+
+/* ---------- bottom nav ---------- */
+.nav{
+  display:grid;grid-template-columns:repeat(5,1fr);align-items:end;
+  background:var(--surf);border-top:0.5px solid var(--line);
+  padding:8px 0 max(12px,env(safe-area-inset-bottom));
+  position:sticky;bottom:0;z-index:30;
+}
+.nav button{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:9.5px;color:var(--dim);padding:4px 0}
+.nav button.on{color:var(--accent)}
+.nav .fab{margin-top:-18px}
+.nav .fab span{
+  width:50px;height:50px;border-radius:99px;background:var(--accent);color:var(--onAccent);
+  display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow);
+}
+
+/* ---------- analysis ---------- */
+.anpick{
+  width:100%;display:flex;align-items:center;justify-content:center;gap:8px;
+  padding:13px 18px;border:1px solid var(--accent);border-radius:11px;
+  font-size:12.5px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);
+  background:var(--surf);
+}
+.anmenu{margin-top:8px;background:var(--surf);border:0.5px solid var(--line);border-radius:12px;overflow:hidden;display:none}
+.anmenu.open{display:block}
+.anmenu button{display:block;width:100%;text-align:left;padding:12px 15px;font-size:12.5px;border-top:0.5px solid var(--divider)}
+.anmenu button:first-child{border-top:0}
+.anmenu button.on{background:var(--track);color:var(--accent)}
+.pane{display:none}
+.pane.active{display:block}
+
+.donutwrap{display:flex;align-items:center;gap:14px}
+.donut{width:150px;height:150px;border-radius:99px;flex:none;position:relative;display:flex;align-items:center;justify-content:center}
+.donut::after{content:"";position:absolute;width:76px;height:76px;border-radius:99px;background:var(--surf)}
+.donut em{position:relative;z-index:1;font-style:normal;font-size:11.5px;color:var(--muted)}
+.legend{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.legend span{display:flex;align-items:center;gap:7px;font-size:10.5px;color:var(--muted);line-height:1.25}
+.legend i{width:9px;height:9px;border-radius:2px;flex:none}
+.legend b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.catrow{display:flex;align-items:center;gap:11px;padding:11px 0;border-top:0.5px solid var(--divider)}
+.catrow:first-child{border-top:0}
+.catrow .meta{flex:1;min-width:0}
+.catrow .nm{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.catrow .pc{font-size:11.5px;color:var(--muted);width:48px;text-align:right;flex:none}
+
+.calgrid{display:grid;grid-template-columns:repeat(7,1fr);border-top:0.5px solid var(--divider);border-left:0.5px solid var(--divider)}
+.calgrid>div{min-height:42px;border-right:0.5px solid var(--divider);border-bottom:0.5px solid var(--divider);padding:4px 5px}
+.calgrid .d{font-size:9.5px;color:var(--dim)}
+.calgrid .a{font-size:9.5px;margin-top:2px;line-height:1.2}
+.calhead{display:grid;grid-template-columns:repeat(7,1fr);font-size:9.5px;color:var(--muted);text-align:center;padding:6px 0}
+
+/* ---------- logger (add + edit) ---------- */
+.tile{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;height:58px;padding:8px 9px;border-radius:12px;background:var(--surf);border:0.5px solid var(--line);color:var(--muted);text-align:left;min-width:0}
+.tile.on{background:var(--accent);border-color:var(--accent);color:var(--onAccent)}
+.tile b{font-size:10.5px;font-weight:500;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.catgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;border-radius:13px}
+.catgrid.err{outline:1.5px solid var(--bad);outline-offset:5px;animation:shake .3s}
+.key{padding:14px 0;text-align:center;font-size:20px;color:var(--ink);user-select:none}
+.key.op{font-size:17px;color:var(--muted)}
+.key:active{background:var(--track)}
+.kp{display:grid;grid-template-columns:repeat(4,1fr);border-top:0.5px solid var(--line)}
+.seg{display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--bg)}
+.seg button{padding:7px 13px;border-radius:9px;font-size:12.5px;color:var(--dim)}
+.seg button.on{background:var(--raised);color:var(--ink)}
+.lgtop{display:flex;align-items:center;justify-content:space-between;padding:0 10px 6px}
+.lgtop .seg{background:var(--surf)}
+.lgbody{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column}
+.lgpad{flex:none;position:relative;background:var(--bg)}
+
+.acctbtn{width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--surf);border:0.5px solid var(--line);text-align:left}
+.acctbtn .k{display:block;font-size:9.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.acctbtn .v{display:block;font-size:13px;margin-top:2px}
+.acctbtn .v.ph{color:var(--muted)}
+.acctbtn.err{border:1.5px solid var(--bad);background:color-mix(in srgb,var(--bad) 10%,var(--surf));animation:shake .3s}
+.acctbtn.err .k,.acctbtn.err .v{color:var(--bad)}
+.acctbtn.err .ic{color:var(--bad)}
+.swapbtn{width:30px;height:30px;border-radius:99px;background:var(--raised);border:0.5px solid var(--line);color:var(--muted);display:flex;align-items:center;justify-content:center}
+.errline{font-size:11px;color:var(--bad);margin-top:8px}
+
+.noterow{position:relative;display:flex;gap:8px;padding:12px 14px;margin-top:auto}
+.notefield{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border-radius:11px;background:var(--surf);border:0.5px solid var(--line);color:var(--dim)}
+.notefield:focus-within{border-color:var(--accent)}
+.notefield input{flex:1;min-width:0;background:none;border:0;outline:none;font-size:13px;color:var(--ink)}
+.datechip{flex:none;display:flex;align-items:center;gap:6px;height:44px;padding:0 11px;border-radius:11px;background:var(--surf);border:0.5px solid var(--line);font-size:12px;color:var(--ink)}
+.datechip svg{color:var(--muted)}
+.hiddendate{position:absolute;right:14px;bottom:12px;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
+
+/* fake Gboard — sits ON TOP of the number pad, the screen never resizes */
+.ime{position:absolute;inset:0;display:none;flex-direction:column;justify-content:flex-end;gap:7px;padding:6px 4px 12px;background:var(--raised);border-top:0.5px solid var(--line);z-index:3}
+.ime.show{display:flex}
+.imebar{display:flex;justify-content:space-around;font-size:12.5px;color:var(--muted);padding:2px 0 4px}
+.imer{display:flex;gap:5px;justify-content:center}
+.imek{flex:1;max-width:34px;height:40px;border-radius:8px;background:var(--surf);color:var(--ink);font-size:15px;box-shadow:0 1px 0 rgba(0,0,0,.25)}
+.imek.w{max-width:50px;flex:1.4;color:var(--muted);font-size:12.5px}
+.imek.sp{max-width:none;flex:5}
+.imek.ok{background:var(--accent);color:var(--onAccent)}
+
+/* ---------- overlays: sheets + dialogs ---------- */
+.ov{position:fixed;top:0;bottom:0;left:50%;transform:translateX(-50%);width:min(390px,100%);z-index:50;display:none}
+.ov.open{display:block}
+#ov-logger{z-index:55}
+.ov-bg{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--bg);border-top:0.5px solid var(--line);border-radius:20px 20px 0 0;max-height:92%;overflow-y:auto;transition:transform .22s ease;box-shadow:var(--shadow)}
+.sheet.full{top:20px;max-height:none;overflow:hidden;display:flex;flex-direction:column}
+.grab{touch-action:none;cursor:grab;flex:none}
+.handle{width:38px;height:4px;border-radius:99px;background:var(--dim);opacity:.55;margin:8px auto 8px}
+
+.dlgov{position:fixed;top:0;bottom:0;left:50%;transform:translateX(-50%);width:min(390px,100%);z-index:70;display:none;align-items:flex-start;justify-content:center;padding:64px 14px 14px}
+.dlgov.open{display:flex}
+.dlgov.center{align-items:center;padding-top:14px}
+.dlg{position:relative;width:100%;max-height:100%;overflow-y:auto;background:var(--surf);border:0.5px solid var(--line);border-radius:18px;padding:16px;box-shadow:var(--shadow);animation:pop .16s ease}
+.dlgtitle{font-size:16px;font-weight:500;font-family:var(--serif);letter-spacing:-.01em}
+.dlgsub{display:block;font-size:11px;color:var(--muted);margin-top:3px;line-height:1.45}
+.fl{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 7px}
+.inp{width:100%;background:var(--bg);border:0.5px solid var(--line);border-radius:11px;padding:12px;font-size:14.5px;color:var(--ink);outline:none}
+.inp:focus,.amtbox:focus-within,.searchbox:focus-within{border-color:var(--accent)}
+.amtbox{display:flex;align-items:center;gap:6px;background:var(--bg);border:0.5px solid var(--line);border-radius:11px;padding:0 12px}
+.amtbox span{color:var(--muted);font-size:17px}
+.amtbox input{flex:1;min-width:0;background:none;border:0;outline:none;padding:12px 0;font-size:18px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.searchbox{display:flex;align-items:center;gap:8px;background:var(--bg);border:0.5px solid var(--line);border-radius:11px;padding:0 11px;color:var(--dim);margin-bottom:10px}
+.searchbox input{flex:1;min-width:0;background:none;border:0;outline:none;padding:11px 0;font-size:13px;color:var(--ink)}
+.iconrow{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,46px);grid-auto-columns:46px;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;padding:2px 2px 6px;scrollbar-width:none}
+.iconrow::-webkit-scrollbar{display:none}
+.icopt{width:46px;height:46px;border-radius:12px;background:var(--bg);border:0.5px solid var(--line);color:var(--muted);display:flex;align-items:center;justify-content:center;scroll-snap-align:start}
+.icopt.on{background:var(--accent);color:var(--onAccent);border-color:var(--accent)}
+.flexbox{flex:1;padding:11px 0;border-radius:10px;background:var(--bg);border:0.5px solid var(--line);font-size:13px;color:var(--muted)}
+.flexbox.on{background:var(--accent);color:var(--onAccent);border-color:var(--accent)}
+.pickrow{display:flex;align-items:center;gap:11px;width:100%;padding:11px 12px;border-radius:11px;border:0.5px solid var(--line);text-align:left;background:var(--bg)}
+.pickrow+.pickrow{margin-top:7px}
+.pickrow.on{border-color:var(--accent);box-shadow:inset 0 0 0 0.5px var(--accent)}
+.dashed{display:flex;align-items:center;gap:9px;width:100%;margin-top:9px;padding:12px;border-radius:11px;border:0.5px dashed var(--muted);font-size:12.5px;color:var(--ink)}
+.emptybox{padding:16px 14px;border-radius:13px;border:0.5px dashed var(--line);font-size:11.5px;color:var(--muted);line-height:1.5;text-align:center}
+
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+@keyframes pop{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+
+/* ---------- lock ---------- */
+.pk{height:62px;border-radius:16px;font-size:24px;background:var(--surf);border:0.5px solid var(--line);color:var(--ink)}
+.pk.bare{background:none;border-color:transparent;color:var(--muted);font-size:16px}
+.pd{width:13px;height:13px;border-radius:99px;border:1.5px solid var(--muted)}
+.pd.f{background:var(--accent);border-color:var(--accent)}
+
+
+/* ---------- first run (welcome · setup · PIN) — from the app's onboarding goldens ---------- */
+.fr{min-height:100vh;display:flex;flex-direction:column;padding:0 16px}
+.frtop{display:flex;align-items:center;gap:14px;padding:44px 0 10px;font-size:12px;color:var(--muted)}
+.frtop .sk{margin-left:auto;font-size:12.5px;padding:4px 8px;color:var(--muted)}
+.frbar{height:2px;background:var(--track);border-radius:2px;overflow:hidden}
+.frbar i{display:block;height:100%;background:var(--accent);border-radius:2px}
+.frh{font-family:var(--serif);font-size:21px;font-weight:500;letter-spacing:-.01em;margin:26px 0 6px}
+.frp{font-size:12.5px;color:var(--muted);line-height:1.55;margin:0 0 22px}
+.frl{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 9px;display:flex;justify-content:space-between}
+.frl b{font-weight:400;letter-spacing:0;text-transform:none}
+.frfoot{margin-top:auto;padding:14px 0 24px}
+.frfoot .btn-p{padding:15px;font-size:15px;border-radius:13px}
+.fr-o{width:100%;padding:15px;border-radius:13px;border:0.5px solid var(--line);font-size:15px;color:var(--ink);margin-top:8px}
+.dgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.dgrid button,.dlast{height:38px;border-radius:9px;background:var(--surf);border:0.5px solid var(--line);font-size:12.5px;color:var(--muted)}
+.dgrid button.on,.dlast.on{background:var(--accent);color:var(--onAccent);border-color:var(--accent)}
+.dlast{width:100%;margin-top:6px}
+.cgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.cgrid button{display:flex;align-items:center;gap:12px;height:39px;padding:0 12px;border-radius:10px;background:var(--surf);border:0.5px solid var(--line);font-size:13px;color:var(--ink);text-align:left}
+.cgrid button.on{background:var(--accent);color:var(--onAccent);border-color:var(--accent)}
+.sugg{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:9px;background:var(--accent);color:var(--onAccent);font-size:12px;margin-bottom:18px;align-self:flex-start}
+.blist{border:0.5px solid var(--line);border-radius:14px;background:var(--surf);overflow:hidden}
+.brow{display:flex;align-items:center;gap:14px;padding:8px 13px;border-top:0.5px solid var(--line)}
+.brow:first-child{border-top:0}
+.brow .nm{flex:1;min-width:0;font-size:13px}
+.brow .nm small{display:block;font-size:9.5px;letter-spacing:.06em;color:var(--muted);margin-top:2px}
+.brow input{width:116px;height:48px;border-radius:10px;border:0.5px solid var(--line);background:var(--bg);text-align:right;padding:0 11px;font-size:13.5px;outline:none;font-variant-numeric:tabular-nums}
+.brow input::placeholder{color:var(--dim)}
+.pinpad{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;padding:0 8px}
+.pinpad .pk{height:62px}
+.pinok{height:52px;border-radius:13px;background:var(--surf);border:0.5px solid var(--line);color:var(--muted);margin:11px 8px 24px;display:flex;align-items:center;justify-content:center}
+.pinok.ready{background:var(--accent);color:var(--onAccent);border-color:var(--accent)}
+.toast{
+  position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:90;
+  background:var(--raised);border:0.5px solid var(--line);border-radius:12px;
+  padding:11px 15px;box-shadow:var(--shadow);max-width:330px;opacity:0;pointer-events:none;transition:opacity .2s
+}
+.toast.show{opacity:1}
+.toast b{display:block;font-size:12.5px;font-weight:500}
+.toast span{display:block;font-size:10.5px;color:var(--muted);margin-top:2px}
+</style>
+</head>
+<body>
+
+<div class="phone">
+<div class="view" id="view">
+
+<!-- ================= HOME ================= -->
+<section class="screen active" id="s-home">
+  <div class="topbar">
+    <div>
+      <div class="title">Penny Pulse</div>
+      <div style="font-size:10px;color:var(--muted);margin-top:1px">28 Jul &ndash; 27 Aug</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:4px">
+      <span style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;padding:5px 9px;border-radius:99px;border:0.5px solid var(--line)">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--c2)" stroke-width="2"><path d="M12 22c4 0 7-2.7 7-6.5 0-4-3-5.5-3-9.5-2.5 1-3.5 3-3.5 5C10 9 9 7 9 4 6.5 6 5 9.5 5 13c0 4.6 3 9 7 9z"/></svg>
+        <b class="num" style="font-weight:500">14</b>
+      </span>
+      <button class="iconbtn" aria-label="Notifications"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7"/><path d="M10.5 20a2 2 0 0 0 3 0"/></svg><span class="dot"></span></button>
+      <button class="iconbtn" aria-label="Settings" onclick="go('settings')"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg></button>
+      <button class="iconbtn" aria-label="More" onclick="openHomeMenu()"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="card" style="padding:18px 16px 15px">
+      <div style="font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:7px">Safe to spend today</div>
+      <div class="num" style="font-size:42px;font-weight:500;letter-spacing:-.025em;line-height:1">&#8377;1,180</div>
+      <div style="display:flex;align-items:center;gap:7px;margin-top:9px;font-size:11.5px;color:var(--muted)">
+        <span>Baseline &#8377;1,460/day</span><span style="color:var(--dim)">&middot;</span><span style="color:var(--neg)">&#8377;4,200 behind pace</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:7px;margin-top:11px;padding:8px 10px;border-radius:9px;background:var(--track);font-size:10.5px;color:var(--muted)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" style="flex:none"><path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6z"/><path d="M9.5 12l2 2 3.5-4"/></svg>
+        Capped at 1.5&#215; baseline &middot; &#8377;310 held back
+      </div>
+      <div style="margin-top:14px">
+        <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-bottom:6px"><span>Day 19 of 31 &middot; 12 left</span><span class="num">&#8377;14,160 flexible left</span></div>
+        <div class="bar" style="height:5px"><i style="width:58%;background:var(--accent)"></i></div>
+      </div>
+    </div>
+
+    <button class="card" style="display:flex;align-items:center;gap:11px;width:100%;padding:12px 13px" onclick="go('add')">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--c2)" stroke-width="1.8" style="flex:none"><path d="M12 22c4 0 7-2.7 7-6.5 0-4-3-5.5-3-9.5-2.5 1-3.5 3-3.5 5C10 9 9 7 9 4 6.5 6 5 9.5 5 13c0 4.6 3 9 7 9z"/></svg>
+      <span style="flex:1;text-align:left">
+        <b style="display:block;font-size:12.5px;font-weight:500">Nothing logged today</b>
+        <span style="display:block;font-size:10.5px;color:var(--muted);margin-top:2px">Keep the 14-day streak alive &middot; never miss twice</span>
+      </span>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--dim)" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:11px">
+        <h2 class="h2" style="margin:0">Month-end forecast</h2>
+        <span class="tag" style="background:var(--neg);color:var(--onAccent)">Over budget</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:7px;font-size:11.5px">
+        <div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Spent so far</span><span class="num">&#8377;1,31,490</span></div>
+        <div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Projected total</span><span class="num">&#8377;2,14,500</span></div>
+        <div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Budgeted</span><span class="num">&#8377;1,45,000</span></div>
+        <div style="display:flex;justify-content:space-between;padding-top:7px;border-top:0.5px solid var(--divider)"><span style="color:var(--muted)">Variance</span><span class="num" style="color:var(--neg);font-weight:500">+&#8377;69,500</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <h2 class="h2" style="margin:0">Moving too fast</h2>
+        <button style="font-size:10.5px;color:var(--muted)" onclick="go('budget')">All limits &#8250;</button>
+      </div>
+      <div id="atrisk" style="display:flex;flex-direction:column;gap:13px"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= RECORDS ================= -->
+<section class="screen" id="s-records">
+  <div class="topbar" style="display:block">
+    <div class="period">
+      <button class="iconbtn" aria-label="Previous"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span class="lbl">28 Jul &ndash; 27 Aug</span>
+      <button class="iconbtn" aria-label="Next"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <div class="stat3">
+      <div><div class="k">Expense</div><div class="v num">&#8377;1,31,490</div></div><div class="vr"></div>
+      <div><div class="k">Income</div><div class="v num" style="color:var(--pos)">&#8377;3,852</div></div><div class="vr"></div>
+      <div><div class="k">Net</div><div class="v num" style="color:var(--neg)">&#8722;&#8377;1,27,638</div></div>
+    </div>
+    <div style="font-size:10.5px;color:var(--dim);margin-top:10px">64 transactions &middot; logged on 17 of 19 days so far</div>
+  </div>
+  <div class="wrap" id="recdays"></div>
+</section>
+
+<!-- ADD is no longer a screen: the logger is a sheet (see #ov-logger) used for both add and edit -->
+
+<!-- ================= BUDGET ================= -->
+<section class="screen" id="s-budget">
+  <div class="topbar">
+    <span class="title">Budget</span>
+    <div style="display:flex;align-items:center">
+      <button class="iconbtn" id="budprev" aria-label="Previous period" onclick="budNav(-1)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span id="budlbl" style="font-size:12px;color:var(--muted);min-width:98px;text-align:center"></span>
+      <button class="iconbtn" id="budnext" aria-label="Next period" onclick="budNav(1)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+  </div>
+  <div class="wrap" id="budwrap"></div>
+</section>
+
+<!-- ================= ANALYSIS ================= -->
+<section class="screen" id="s-analysis">
+  <div class="topbar" style="display:block">
+    <div class="period">
+      <button class="iconbtn" aria-label="Previous"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span class="lbl">August 2026</span>
+      <button class="iconbtn" aria-label="Next"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <div class="stat3">
+      <div><div class="k">Expense</div><div class="v num" style="color:var(--neg)">&#8377;1,31,490.46</div></div><div class="vr"></div>
+      <div><div class="k">Income</div><div class="v num" style="color:var(--pos)">&#8377;3,852.00</div></div><div class="vr"></div>
+      <div><div class="k">Total</div><div class="v num" style="color:var(--neg)">&#8722;&#8377;1,27,638.46</div></div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <button class="anpick" onclick="toggleAnMenu()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 9l7 7 7-7"/></svg><span id="anlabel">Expense Overview</span></button>
+    <div class="anmenu" id="anmenu">
+      <button onclick="setPane('acct',this)">Account Analysis</button>
+      <button class="on" onclick="setPane('exov',this)">Expense Overview</button>
+      <button onclick="setPane('exfl',this)">Expense Flow</button>
+      <button onclick="setPane('infl',this)">Income Flow</button>
+      <button onclick="setPane('inov',this)">Income Overview</button>
+    </div>
+
+    <!-- ACCOUNT ANALYSIS -->
+    <div class="pane" id="p-acct" style="margin-top:14px">
+      <div class="card">
+        <div style="display:flex;justify-content:flex-end;gap:14px;font-size:10.5px;color:var(--muted);margin-bottom:10px">
+          <span style="display:flex;align-items:center;gap:5px"><i style="width:9px;height:9px;border-radius:2px;background:var(--neg);display:inline-block"></i>Expense</span>
+          <span style="display:flex;align-items:center;gap:5px"><i style="width:9px;height:9px;border-radius:2px;background:var(--pos);display:inline-block"></i>Income</span>
+        </div>
+        <div id="acctchart"></div>
+      </div>
+      <div class="card" id="acctlist"></div>
+    </div>
+
+    <!-- EXPENSE OVERVIEW -->
+    <div class="pane active" id="p-exov" style="margin-top:14px">
+      <div class="card">
+        <div class="donutwrap">
+          <div class="donut" id="exdonut"><em>Expenses</em></div>
+          <div class="legend" id="exlegend"></div>
+        </div>
+      </div>
+      <div class="card" id="exlist"></div>
+    </div>
+
+    <!-- EXPENSE FLOW -->
+    <div class="pane" id="p-exfl" style="margin-top:14px">
+      <div class="card"><div id="exflow"></div></div>
+      <div class="card">
+        <div style="font-size:12.5px;font-weight:500;font-family:var(--serif);margin-bottom:8px">August 2026</div>
+        <div class="calhead"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+        <div class="calgrid" id="excal"></div>
+      </div>
+    </div>
+
+    <!-- INCOME FLOW -->
+    <div class="pane" id="p-infl" style="margin-top:14px">
+      <div class="card"><div id="inflow"></div></div>
+      <div class="card">
+        <div style="font-size:12.5px;font-weight:500;font-family:var(--serif);margin-bottom:8px">August 2026</div>
+        <div class="calhead"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+        <div class="calgrid" id="incal"></div>
+      </div>
+    </div>
+
+    <!-- INCOME OVERVIEW -->
+    <div class="pane" id="p-inov" style="margin-top:14px">
+      <div class="card">
+        <div class="donutwrap">
+          <div class="donut" id="indonut"><em>Incomes</em></div>
+          <div class="legend" id="inlegend"></div>
+        </div>
+      </div>
+      <div class="card" id="inlist"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= CATEGORIES ================= -->
+<section class="screen" id="s-categories">
+  <div class="topbar">
+    <div style="display:flex;align-items:center;gap:4px">
+      <button class="iconbtn" aria-label="Back" onclick="go('settings')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span class="title">Categories</span>
+    </div>
+    <button style="display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:9px;background:var(--accent);color:var(--onAccent);font-size:12px;font-weight:500" onclick="openCatDialog({kind:CATTAB?'income':'expense',from:'cats'})">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>New
+    </button>
+  </div>
+  <div class="wrap">
+    <div class="seg" style="border:0.5px solid var(--line);background:var(--surf)">
+      <button class="on" style="flex:1" onclick="catTab(this,0)">Expense</button>
+      <button style="flex:1" onclick="catTab(this,1)">Income</button>
+    </div>
+    <div style="font-size:10.5px;color:var(--dim);padding:11px 3px 12px" id="catcount"></div>
+    <div class="grp" id="catlist"></div>
+  </div>
+</section>
+
+<!-- ================= ACCOUNTS ================= -->
+<section class="screen" id="s-accounts">
+  <div class="topbar">
+    <div style="display:flex;align-items:center;gap:4px">
+      <button class="iconbtn" aria-label="Back" onclick="go('settings')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span class="title">Accounts</span>
+    </div>
+    <button style="display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:9px;background:var(--accent);color:var(--onAccent);font-size:12px;font-weight:500" onclick="openAcctDialog({from:'accounts'})">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>New
+    </button>
+  </div>
+  <div class="wrap">
+    <div class="card" style="padding:17px 16px">
+      <div style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px">Across all accounts</div>
+      <div class="num" style="font-size:32px;font-weight:500;letter-spacing:-.02em;line-height:1" id="accttotal"></div>
+      <div style="font-size:10.5px;color:var(--dim);margin-top:7px" id="acctcount"></div>
+    </div>
+    <div class="grp" style="margin-top:12px" id="acctrows"></div>
+    <p style="margin:12px 4px 0;font-size:10.5px;color:var(--dim);line-height:1.55">Balances are yours to maintain &mdash; nothing here connects to a bank. Logging an expense moves the account you paid from; your budget limits are untouched by which account you used.</p>
+  </div>
+</section>
+
+<!-- ================= SETTINGS ================= -->
+<section class="screen" id="s-settings">
+  <div class="topbar">
+    <div style="display:flex;align-items:center;gap:4px">
+      <button class="iconbtn" aria-label="Back" onclick="go('home')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span class="title">Settings</span>
+    </div>
+  </div>
+  <div class="wrap">
+
+    <div class="sect" style="padding-top:2px">Appearance</div>
+    <div class="grp">
+      <div style="padding:14px 13px">
+        <div style="font-size:12.5px;margin-bottom:4px">Theme</div>
+        <div style="font-size:10.5px;color:var(--muted);margin-bottom:12px">Changes the whole app, instantly.</div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:9px" id="themegrid"></div>
+      </div>
+      <button class="row" onclick="go('categories')"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span style="flex:1;font-size:12.5px">Categories</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--dim)" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button class="row" onclick="go('accounts')"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.7"><path d="M3 9l9-5 9 5M5 9v10h14V9"/></svg><span style="flex:1;font-size:12.5px">Accounts</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--dim)" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+
+    <div class="sect" style="padding-top:20px">Profile</div>
+    <div class="grp">
+      <div class="row"><span style="flex:1;font-size:12.5px">Name</span><input value="Udit" aria-label="Name" style="background:none;border:0;outline:none;font-size:12.5px;text-align:right;width:130px"></div>
+      <div class="row"><span style="flex:1;font-size:12.5px">Monthly income</span><input class="num" value="145000" aria-label="Monthly income" style="background:none;border:0;outline:none;font-size:12.5px;text-align:right;width:130px"></div>
+      <button class="row"><span style="flex:1;font-size:12.5px">Salary date</span><span style="font-size:12px;color:var(--muted)">Day 28 of each month</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--dim)" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button>
+      <div class="row"><span style="flex:1;font-size:12.5px">Timezone</span><span style="font-size:12px;color:var(--muted)">Asia/Kolkata</span></div>
+      <div class="row"><span style="flex:1;font-size:12.5px">Currency</span><span style="font-size:12px;color:var(--muted)">INR</span></div>
+    </div>
+
+    <div class="sect" style="padding-top:20px">The one daily nudge</div>
+    <div class="grp">
+      <div class="row"><span style="flex:1;font-size:12.5px">Remind me at</span><span class="num" style="font-size:12px;color:var(--muted)">21:30</span></div>
+      <div class="row" style="display:block"><div style="font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);margin-bottom:5px">Implementation intention</div><div style="font-size:12px;line-height:1.45">After I lock my phone for the night, I log my spending.</div></div>
+      <div class="row"><span style="flex:1;font-size:12.5px">Quiet hours</span><span class="num" style="font-size:12px;color:var(--muted)">23:00 &ndash; 08:00</span></div>
+    </div>
+    <p style="margin:9px 4px 0;font-size:10.5px;color:var(--dim);line-height:1.5">Exactly one notification a day, across the whole product. Later features share this slot rather than adding one.</p>
+
+    <div class="sect" style="padding-top:20px">Security</div>
+    <div class="grp">
+      <div class="row"><span style="flex:1;font-size:12.5px">App lock</span><button class="sw on" role="switch" aria-checked="true" aria-label="App lock" onclick="this.classList.toggle('on')"><i></i></button></div>
+      <div class="row"><span style="flex:1;font-size:12.5px">Unlock with biometrics</span><button class="sw on" role="switch" aria-checked="true" aria-label="Biometrics" onclick="this.classList.toggle('on')"><i></i></button></div>
+      <button class="row" onclick="go('welcome')"><span style="flex:1;font-size:12.5px">Preview first run</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--dim)" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button class="row" onclick="go('lock')"><span style="flex:1;font-size:12.5px">Preview lock screen</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--dim)" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button>
+      <div class="row"><span style="flex:1;font-size:12.5px">Lock after</span><span style="font-size:12px;color:var(--muted)">1 minute</span></div>
+      <div class="row"><span style="flex:1;font-size:12.5px">Hide in app switcher</span><button class="sw" role="switch" aria-checked="false" aria-label="Hide in app switcher" onclick="this.classList.toggle('on')"><i></i></button></div>
+    </div>
+
+    <div class="sect" style="padding-top:20px">Your data</div>
+    <div class="grp">
+      <div style="padding:13px">
+        <div style="display:flex;align-items:center;gap:10px">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.7"><path d="M12 3l8 14H4z"/><path d="M8 17l-4 4h16l-4-4"/></svg>
+          <span style="flex:1;font-size:12.5px">Back up to Google Drive</span>
+          <button class="sw on" role="switch" aria-checked="true" aria-label="Drive backup" onclick="this.classList.toggle('on')"><i></i></button>
+        </div>
+        <div style="font-size:10.5px;color:var(--dim);margin-top:7px;padding-left:27px">Last backup today, 03:12 &middot; encrypted with your passphrase</div>
+        <div style="display:flex;gap:7px;margin-top:10px;padding-left:27px"><button class="chip">Back up now</button><button class="chip">Restore</button></div>
+      </div>
+      <button class="row"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.7"><path d="M12 3v12M8 11l4 4 4-4M4 19h16"/></svg><span style="flex:1;font-size:12.5px">Export JSON</span></button>
+      <button class="row"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.7"><path d="M5 3h9l5 5v13H5z"/><path d="M11 11h2v2h-2zM11 15h2v2h-2z"/></svg><span style="flex:1;font-size:12.5px">Export CSV</span></button>
+      <button class="row"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--neg)" stroke-width="1.7"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><span style="flex:1"><b style="display:block;font-size:12.5px;font-weight:400;color:var(--neg)">Delete all my data</b><span style="display:block;font-size:10px;color:var(--dim);margin-top:1px">Two steps, on purpose</span></span></button>
+    </div>
+    <p style="margin:9px 4px 24px;font-size:10.5px;color:var(--dim);line-height:1.5">Nothing leaves this phone unless Drive backup is on. There is no account and no server.</p>
+  </div>
+</section>
+
+
+<!-- ================= WELCOME (first run) ================= -->
+<section class="screen" id="s-welcome">
+  <div class="fr" style="text-align:center">
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:60px">
+      <div style="width:56px;height:56px;border-radius:15px;background:var(--accent);color:var(--onAccent);display:flex;align-items:center;justify-content:center"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12h4l2.5-5.5 4 11 2.6-5.5h5.9"/></svg></div>
+      <div class="serif" style="font-size:26px;font-weight:500;letter-spacing:-.02em;margin-top:28px">Penny Pulse</div>
+      <p style="font-size:13px;color:var(--muted);line-height:1.6;margin:12px 4px 0">A budget that lives on your phone. No account, no sign-in, no bank link — nothing leaves this device unless you choose to back it up.</p>
+    </div>
+    <div class="frfoot" style="padding-left:8px;padding-right:8px">
+      <button class="btn-p" onclick="go('ob1')">Start fresh</button>
+      <button class="fr-o" style="color:var(--muted)" onclick="toast('Restore from Google Drive','Asks for a Google account, then restores your last backup')">Restore from Google Drive</button>
+      <div style="font-size:11px;color:var(--dim);margin-top:16px">Only restoring asks for a Google account.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= SETUP 1 · income + salary date ================= -->
+<section class="screen" id="s-ob1">
+  <div class="fr">
+    <div class="frtop"><button onclick="frBack(1)" aria-label="Back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><span>Step 1 of 4</span></div><div class="frbar"><i style="width:25%"></i></div>
+    <div class="frh">What comes in, and when?</div>
+    <p class="frp">Your salary date becomes the start of every budget month — the 1st is a bank's idea of a month, not yours.</p>
+    <div class="frl">Monthly income</div>
+    <input class="inp num" style="background:var(--surf);height:48px;font-size:14px" inputmode="numeric" value="26250">
+    <div class="frl" style="margin-top:22px">Salary date</div>
+    <div class="dgrid" id="dgrid"></div>
+    <button class="dlast" id="dlast" onclick="pickDay(0)">Last day of the month</button>
+    <div style="font-size:11.5px;color:var(--muted);margin-top:14px" id="dnote"></div>
+    <div class="frfoot"><button class="btn-p" onclick="go('ob2')">Continue</button></div>
+  </div>
+</section>
+
+<!-- ================= SETUP 2 · categories ================= -->
+<section class="screen" id="s-ob2">
+  <div class="fr">
+    <div class="frtop"><button onclick="frBack(2)" aria-label="Back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><span>Step 2 of 4</span><button class="sk" onclick="go('ob3')">Skip</button></div><div class="frbar"><i style="width:50%"></i></div>
+    <div class="frh">What do you spend on?</div>
+    <p class="frp">Pick at least one. You can add, rename, merge or archive later — sprawl is what kills a category set.</p>
+    <div class="frl">Categories to start with <b id="cchosen"></b></div>
+    <div class="cgrid" id="cgrid"></div>
+    <div class="frfoot"><button class="btn-p" onclick="go('ob3')">Continue</button></div>
+  </div>
+</section>
+
+<!-- ================= SETUP 3 · budget ================= -->
+<section class="screen" id="s-ob3">
+  <div class="fr">
+    <div class="frtop"><button onclick="frBack(3)" aria-label="Back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><span>Step 3 of 4</span><button class="sk" onclick="go('setpin')">Skip</button></div><div class="frbar"><i style="width:75%"></i></div>
+    <div class="frh">Set your budget.</div>
+    <p class="frp">Enter how much you want to spend on each category every month. The grey amounts are suggestions — leave a field blank for no limit. Nothing is saved yet.</p>
+    <button class="sugg" onclick="useSugg()">SPARK Use suggested amounts</button>
+    <div class="blist" id="blist"></div>
+    <div class="frfoot" style="position:sticky;bottom:0;background:var(--bg)"><button class="btn-p" onclick="go('setpin')">Create my budget</button></div>
+  </div>
+</section>
+
+<!-- ================= CHOOSE A PIN ================= -->
+<section class="screen" id="s-setpin">
+  <div class="fr" style="padding:0 16px">
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:40px;text-align:center">
+      <div class="serif" style="font-size:19px;font-weight:500">Choose a PIN</div>
+      <div style="font-size:11.5px;color:var(--muted);margin-top:8px">4 to 8 digits. It never leaves this phone.</div>
+      <div style="display:flex;gap:14px;margin-top:34px" id="pindots"></div>
+    </div>
+    <div class="pinpad" id="pinpad"></div>
+    <button class="pinok" id="pinok" onclick="if(PIN.length>=4)go('home')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12l5 5 9-10"/></svg></button>
+  </div>
+</section>
+
+<!-- ================= LOCK ================= -->
+<section class="screen" id="s-lock">
+  <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:0 28px">
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding-top:40px">
+      <div style="text-align:center">
+        <div class="serif" style="font-size:26px;font-weight:500;letter-spacing:-.02em">Penny Pulse</div>
+        <div style="font-size:11px;color:var(--muted);letter-spacing:.14em;text-transform:uppercase;margin-top:7px">Every rupee has a pulse</div>
+      </div>
+      <div style="font-size:12.5px;color:var(--muted);margin-top:14px">Enter your PIN to unlock</div>
+      <div style="display:flex;gap:14px"><span class="pd f"></span><span class="pd f"></span><span class="pd f"></span><span class="pd"></span></div>
+      <button style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--accent);padding:8px 4px">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 10.5a3 3 0 0 1 6 0M8.5 15c1-1 2-1.5 3.5-1.5s2.5.5 3.5 1.5"/></svg>
+        Use fingerprint instead
+      </button>
+    </div>
+    <div style="width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:11px;padding-bottom:26px">
+      <button class="pk num">1</button><button class="pk num">2</button><button class="pk num">3</button>
+      <button class="pk num">4</button><button class="pk num">5</button><button class="pk num">6</button>
+      <button class="pk num">7</button><button class="pk num">8</button><button class="pk num">9</button>
+      <button class="pk bare" onclick="go('home')">Cancel</button><button class="pk num">0</button><button class="pk bare" aria-label="Delete">&#9003;</button>
+    </div>
+  </div>
+</section>
+
+</div><!-- /view -->
+
+<nav class="nav" id="nav">
+  <button class="on" data-s="home" onclick="go('home')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/></svg>Home</button>
+  <button data-s="records" onclick="go('records')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>Records</button>
+  <button class="fab" data-s="add" onclick="go('add')" aria-label="Add"><span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg></span></button>
+  <button data-s="budget" onclick="go('budget')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/></svg>Budget</button>
+  <button data-s="analysis" onclick="go('analysis')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 19V10M10 19V5M16 19v-6M22 19H2"/></svg>Analysis</button>
+</nav>
+</div>
+
+<!-- ================= TRANSACTION SHEET ================= -->
+<div class="ov" id="ov-txn">
+  <div class="ov-bg" onclick="closeOv('ov-txn')"></div>
+  <div class="sheet" id="txnsheet"></div>
+</div>
+
+<!-- ================= LOGGER SHEET (add + edit) ================= -->
+<div class="ov" id="ov-logger">
+  <div class="ov-bg" onclick="closeLogger()"></div>
+  <div class="sheet full" id="logger">
+    <div class="grab"><div class="handle"></div><div class="lgtop" id="lgtop"></div></div>
+    <div class="lgbody" id="lgbody"></div>
+    <div class="lgpad">
+      <div class="kp" id="keypad"></div>
+      <div style="padding:10px 14px 16px"><button class="btn-p" style="font-size:15px;padding:14px" id="savebtn" onclick="saveLogger()">Enter an amount</button></div>
+      <div class="ime" id="ime" aria-hidden="true"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= DIALOG ================= -->
+<div class="dlgov" id="ov-dlg">
+  <div class="ov-bg" onclick="closeDlg()"></div>
+  <div class="dlg" id="dlg" role="dialog" aria-modal="true"></div>
+</div>
+
+<div class="toast" id="toast"><b id="tt"></b><span id="ts"></span></div>
+
+<script>
+/* ===================== DATA ===================== */
+var THEMES=[
+  {k:'midnight', n:'Midnight', d:'Your current dark', bg:'#0E0E10', s:'#17181A', a:'#F2F2F3'},
+  {k:'daylight', n:'Daylight', d:'Bright, easy on the eyes', bg:'#F2EFE9', s:'#FAF8F4', a:'#1C1B19'},
+  {k:'parchment',n:'Parchment',d:'Warm cream and clay', bg:'#F0EDE4', s:'#FAF7F0', a:'#C4521F'},
+  {k:'royal', n:'Royal', d:'Espresso, clay and brass', bg:'#15100C', s:'#221B15', a:'#E0703C'}
+];
+
+var ICON={
+  food:'<path d="M7 3v8M5 3v4a2 2 0 0 0 4 0V3M17 3c-1.5 2-2 4-2 6h4c0-2-.5-4-2-6zM7 11v10M17 9v12"/>',
+  basket:'<path d="M4 7h16l-1.5 12.5a1 1 0 0 1-1 .5H6.5a1 1 0 0 1-1-.5z"/><path d="M9 4l1.5 3M15 4l-1.5 3"/>',
+  bus:'<rect x="2" y="7" width="20" height="12" rx="2"/><path d="M7 19v2M17 19v2M6 11h4"/>',
+  home:'<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/>',
+  bolt:'<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+  heart:'<path d="M19 8.5c0 5-7 10-7 10s-7-5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 8.5z"/>',
+  spark:'<path d="M12 3l1.8 4.5L18 9l-4.2 1.5L12 15l-1.8-4.5L6 9l4.2-1.5z"/>',
+  cart:'<path d="M6 7h12l1.5 12.5a1 1 0 0 1-1 1.5H5.5a1 1 0 0 1-1-1.5z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/>',
+  film:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 12h18"/>',
+  book:'<path d="M4 5h7a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4z"/><path d="M20 5h-7a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h7z"/>',
+  receipt:'<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  dots:'<circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/>',
+  users:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5"/><path d="M16 11a3 3 0 1 0-1-5.8"/><path d="M18 20c0-2.2-.8-3.7-2-4.6"/>',
+  phone:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
+  bank:'<path d="M3 9l9-5 9 5M5 9v10h14V9M9 19v-5h6v5"/>',
+  cash:'<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
+  card:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
+  pig:'<path d="M3 9a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v1h2v4h-2v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="17.5" cy="12" r="1.1" fill="currentColor"/>',
+  gift:'<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M3 12h18M12 8v13"/><path d="M12 8S10 3 7.5 4.5 9 8 12 8zM12 8s2-5 4.5-3.5S15 8 12 8z"/>',
+  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  coffee:'<path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 11h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3"/>',
+  car:'<path d="M5 12l2-5h10l2 5"/><rect x="3" y="12" width="18" height="5" rx="1.5"/><circle cx="7.5" cy="19" r="1.5"/><circle cx="16.5" cy="19" r="1.5"/>',
+  plane:'<path d="M21 3L3 10.5l7 2.5 2.5 7z"/><path d="M10 13l11-10"/>',
+  pill:'<path d="M10.5 20.5a5 5 0 0 1-7-7l7-7a5 5 0 0 1 7 7z"/><path d="M8.5 8.5l7 7"/>',
+  dumbbell:'<path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/>',
+  paw:'<circle cx="7" cy="9" r="1.8"/><circle cx="12" cy="6.5" r="1.8"/><circle cx="17" cy="9" r="1.8"/><path d="M8 17c0-2.5 1.8-4.5 4-4.5s4 2 4 4.5-1.8 3-4 3-4-.5-4-3z"/>',
+  wifi:'<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/>',
+  tv:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  fuel:'<path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M3 21h13M15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"/><path d="M7 7h5v4H7z"/>',
+  tools:'<path d="M14.5 6.5a4 4 0 0 0 5 5l-9 9a2.1 2.1 0 0 1-3-3l9-9a4 4 0 0 1-2-2z"/>',
+  wallet:'<path d="M4 7a2 2 0 0 1 2-2h12v4"/><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M16 13.5h2"/>',
+  star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+  music:'<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  note:'<path d="M5 4h10l4 4v12H5z"/><path d="M9 12h6M9 16h4"/>',
+  trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  chev:'<path d="M5 9l7 7 7-7"/>',
+  swap:'<path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/>',
+  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>'
+};
+/* icon search words — production reads these from icon_asset tags */
+var TAGS={
+  food:'food meal lunch dinner restaurant eat',basket:'grocery groceries vegetables fruits eggs market',
+  bus:'bus travel transport commute',home:'home rent house accommodation',bolt:'bill bills electricity utilities power',
+  heart:'health medical love',spark:'personal care beauty spa',cart:'shopping clothes bag',
+  film:'movie movies entertainment fun cinema',book:'education learn books course',receipt:'emi loan bill receipt debt',
+  users:'family people friends remittance',phone:'mobile phone recharge',bank:'bank account salary',
+  cash:'cash money',card:'card credit debit',pig:'savings piggy',gift:'gift grant present',
+  coffee:'coffee tea cafe snacks',car:'car cab taxi auto',plane:'flight travel trip holiday',
+  pill:'medicine pharmacy pill',dumbbell:'gym fitness sport',paw:'pet dog cat',
+  wifi:'internet wifi broadband',tv:'tv subscription streaming ott',fuel:'fuel petrol diesel',
+  tools:'repair maintenance tools',wallet:'wallet money',star:'star favourite misc',music:'music concert'
+};
+var PICK=Object.keys(TAGS);
+var ACCT_ICONS=['bank','cash','card','pig','phone','wallet','gift','star'];
+var BUCKETS=['NEEDS','WANTS','FUTURE','DEBT'];
+
+function svg(k,sz){return '<svg width="'+(sz||17)+'" height="'+(sz||17)+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">'+(ICON[k]||ICON.dots)+'</svg>';}
+function inr(n,dec){var s=Math.abs(n).toLocaleString('en-IN',{minimumFractionDigits:dec?2:0,maximumFractionDigits:dec?2:0});return (n<0?'-₹':'₹')+s;}
+function k(n){return n>=1000?(n/1000).toFixed(1)+'k':(''+n);}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+var WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MO=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+var TODAY='2026-08-19';
+function dayLbl(s){var d=new Date(s+'T00:00:00');return WD[d.getDay()]+' '+d.getDate()+' '+MO[d.getMonth()];}
+function dateLbl(s){return s===TODAY?'Today':dayLbl(s);}
+
+/* Expense categories — matches the real August data */
+var EXP=[
+ {n:'Remitences',       v:82400.00, p:62.67, i:'users'},
+ {n:'chitti monthly EMI',v:12000.00, p:9.13,  i:'receipt'},
+ {n:'Accomodation',     v:8500.00,  p:6.46,  i:'home'},
+ {n:'MONEY VIEW EMI',   v:5591.00,  p:4.25,  i:'receipt'},
+ {n:'Lunch+snacks',     v:5050.25,  p:3.84,  i:'food'},
+ {n:'Mobile recharge',  v:3200.00,  p:2.43,  i:'phone'},
+ {n:'Outside food',     v:2980.50,  p:2.27,  i:'food'},
+ {n:'HDFC Bank EMI',    v:2850.00,  p:2.17,  i:'receipt'},
+ {n:'AI',               v:2400.00,  p:1.83,  i:'spark'},
+ {n:'Movies and Entertainment',v:1890.00,p:1.44,i:'film'},
+ {n:'Education',        v:1500.00,  p:1.14,  i:'book'},
+ {n:'Clothing',         v:1180.00,  p:0.90,  i:'cart'},
+ {n:'Food',             v:980.71,   p:0.75,  i:'food'},
+ {n:'Fruits and eggs',  v:480.00,   p:0.37,  i:'basket'},
+ {n:'Miscellaneous Shopping',v:320.00,p:0.24, i:'cart'},
+ {n:'Transportation',   v:168.00,   p:0.13,  i:'bus'}
+];
+var INC=[
+ {n:'Grants', v:2000.00, p:51.92, i:'gift'},
+ {n:'Refunds',v:1852.00, p:48.08, i:'receipt'}
+];
+var ACCT=[
+ {n:'Bank Balance', i:'bank', exp:116705.00, inc:3852.00, bal:1240000},
+ {n:'Savings',      i:'pig',  exp:0,         inc:0,       bal:386000},
+ {n:'cash',         i:'cash', exp:70.00,     inc:0,       bal:500},
+ {n:'credit card',  i:'card', exp:14715.46,  inc:0,       bal:-14715},
+ {n:'slice savings',i:'pig',  exp:0,         inc:0,       bal:92500}
+];
+/* daily totals, 1..31 August */
+var EXD=[27700,2300,753,3600,72100,0,216,2800,374,2600,8200,262,524,80,94,2000,1200,664,32.3,482,367,1200,50,162,258,0,617.7,0,2000,732,0];
+var IND=[250,242,0,0,2000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1360,0,0,0,0,0,0,0,0,0];
+
+/* categories the logger, budget and category screens share.  n = full name, l = tile label, b = default bucket */
+var CATS=[
+ {n:'Lunch+snacks',l:'Lunch',i:'food',b:'NEEDS'},
+ {n:'Fruits and eggs',l:'Fruits',i:'basket',b:'NEEDS'},
+ {n:'Transportation',l:'Travel',i:'bus',b:'NEEDS'},
+ {n:'Accomodation',l:'Rent',i:'home',b:'NEEDS'},
+ {n:'Bills & Utilities',l:'Bills',i:'bolt',b:'NEEDS'},
+ {n:'Health',l:'Health',i:'heart',b:'NEEDS'},
+ {n:'Personal care',l:'Personal',i:'spark',b:'NEEDS'},
+ {n:'Clothing',l:'Clothing',i:'cart',b:'WANTS'},
+ {n:'Movies and Entertainment',l:'Movies',i:'film',b:'WANTS'},
+ {n:'Education',l:'Learn',i:'book',b:'NEEDS'},
+ {n:'chitti monthly EMI',l:'EMI',i:'receipt',b:'DEBT'},
+ {n:'Outside food',l:'Outside',i:'food',b:'WANTS'},
+ {n:'Mobile recharge',l:'Mobile',i:'phone',b:'NEEDS'},
+ {n:'Remitences',l:'Family',i:'users',b:'NEEDS'}
+];
+var INCATS=[
+ {n:'Salary',l:'Salary',i:'bank'},{n:'Grants',l:'Grants',i:'gift'},
+ {n:'Refunds',l:'Refunds',i:'receipt'},{n:'Other income',l:'Other',i:'dots'}
+];
+/* transactions — no merchant field anywhere */
+var TXNS=[
+ {id:1,d:'2026-08-19',mode:'out',c:2,a:32.30,acc:2,note:'Auto to office'},
+ {id:2,d:'2026-08-18',mode:'out',c:11,a:420,acc:3,note:'Dinner order'},
+ {id:3,d:'2026-08-18',mode:'out',c:1,a:244,acc:2,note:'Weekly eggs'},
+ {id:4,d:'2026-08-17',mode:'out',c:8,a:1200,acc:3,note:'Movie with friends'},
+ {id:5,d:'2026-08-16',mode:'tr',a:2000,from:0,to:2,note:''},
+ {id:6,d:'2026-08-11',mode:'out',c:10,a:6000,acc:0,note:'UPI EMI paid'},
+ {id:7,d:'2026-08-11',mode:'out',c:12,a:2200,acc:0,note:'Recharge'},
+ {id:8,d:'2026-08-05',mode:'in',c:1,a:2000,acc:0,note:'Scholarship grant'}
+];
+var NEXTID=9;
+function findTxn(id){return TXNS.filter(function(t){return t.id===id})[0];}
+function catOf(t){return (t.mode==='in'?INCATS:CATS)[t.c];}
+
+/* ===================== NAV ===================== */
+function go(s){
+  if(s==='add'){openLogger();return;}           /* the logger is a sheet now */
+  closeDlg(); closeOv('ov-txn',true); closeOv('ov-logger',true);
+  document.querySelectorAll('.screen').forEach(function(e){e.classList.remove('active')});
+  document.getElementById('s-'+s).classList.add('active');
+  document.querySelectorAll('#nav button').forEach(function(b){b.classList.toggle('on',b.dataset.s===s)});
+  document.getElementById('nav').style.display = (/^(lock|welcome|ob\d|setpin)$/.test(s)) ? 'none' : 'grid';
+  document.getElementById('view').scrollTop=0;
+  window.scrollTo(0,0);
+}
+function toast(t,s){
+  var el=document.getElementById('toast');
+  document.getElementById('tt').textContent=t;
+  document.getElementById('ts').textContent=s||'';
+  el.classList.add('show'); clearTimeout(window._tt);
+  window._tt=setTimeout(function(){el.classList.remove('show')},2600);
+}
+
+/* ===================== OVERLAYS ===================== */
+function openOv(id){
+  var ov=document.getElementById(id),p=ov.querySelector('.sheet');
+  ov.classList.add('open');
+  p.style.transition='none'; p.style.transform='translateY(100%)';
+  p.getBoundingClientRect();
+  p.style.transition=''; p.style.transform='translateY(0)';
+}
+function closeOv(id,instant){
+  var ov=document.getElementById(id),p=ov.querySelector('.sheet');
+  if(!ov.classList.contains('open'))return;
+  if(instant){ov.classList.remove('open');p.style.transform='';return;}
+  p.style.transition=''; p.style.transform='translateY(100%)';
+  setTimeout(function(){ov.classList.remove('open')},220);
+}
+/* drag the handle / top bar down to dismiss */
+function initDrag(id,onClose){
+  var p=document.getElementById(id).querySelector('.sheet'),y0=null,dy=0;
+  p.addEventListener('pointerdown',function(e){
+    if(!e.target.closest('.grab')||e.target.closest('button,input'))return;
+    y0=e.clientY;dy=0;p.style.transition='none';
+    try{p.setPointerCapture(e.pointerId)}catch(_){}
+  });
+  p.addEventListener('pointermove',function(e){ if(y0===null)return; dy=Math.max(0,e.clientY-y0); p.style.transform='translateY('+dy+'px)'; });
+  function end(){ if(y0===null)return; y0=null; p.style.transition=''; if(dy>100) onClose(); else p.style.transform='translateY(0)'; }
+  p.addEventListener('pointerup',end); p.addEventListener('pointercancel',end);
+}
+function openDlg(html,center){
+  var ov=document.getElementById('ov-dlg');
+  document.getElementById('dlg').innerHTML=html;
+  ov.classList.toggle('center',!!center);
+  ov.classList.add('open');
+}
+function closeDlg(){document.getElementById('ov-dlg').classList.remove('open');}
+function dlgHead(title,sub){
+  return '<div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:16px">'
+    +'<div style="flex:1;min-width:0"><div class="dlgtitle">'+title+'</div>'+(sub?'<span class="dlgsub">'+sub+'</span>':'')+'</div>'
+    +'<button class="iconbtn" style="width:32px;height:32px;margin:-6px -6px 0 0" onclick="closeDlg()" aria-label="Close">'+svg('x',17)+'</button></div>';
+}
+
+/* ===================== THEME ===================== */
+function setTheme(k){
+  document.documentElement.setAttribute('data-theme',k);
+  paintThemeGrid();
+  drawAll();
+  var t=THEMES.filter(function(x){return x.k===k})[0];
+  toast(t.n+' theme applied','The whole app follows this palette');
+}
+function paintThemeGrid(){
+  var cur=document.documentElement.getAttribute('data-theme');
+  document.getElementById('themegrid').innerHTML=THEMES.map(function(t){
+    var on=t.k===cur;
+    return '<button onclick="setTheme(\''+t.k+'\')" style="text-align:left;border:1.5px solid '+(on?'var(--accent)':'var(--line)')+';border-radius:12px;overflow:hidden;background:var(--bg)">'
+      +'<span style="display:block;background:'+t.bg+';padding:11px 11px 9px">'
+        +'<span style="display:flex;gap:4px">'
+          +'<i style="width:15px;height:15px;border-radius:4px;background:'+t.a+';display:block"></i>'
+          +'<i style="width:15px;height:15px;border-radius:4px;background:'+t.s+';display:block;border:0.5px solid rgba(128,128,128,.35)"></i>'
+        +'</span>'
+      +'</span>'
+      +'<span style="display:block;padding:8px 10px 10px">'
+        +'<b style="display:block;font-size:12px;font-weight:500">'+t.n+(on?' &#10003;':'')+'</b>'
+        +'<span style="display:block;font-size:9.5px;color:var(--muted);margin-top:2px">'+t.d+'</span>'
+      +'</span></button>';
+  }).join('');
+}
+
+/* ===================== HOME ===================== */
+function drawAtRisk(){
+  var rows=[
+    {n:'Lunch+snacks',i:'food', sp:5050, li:4000, note:'₹1,050 over limit', pace:'126% used · pace 58%', br:true},
+    {n:'Clothing',    i:'cart', sp:1180, li:1400, note:'4 days to breach',     pace:'84% used · pace 58%', br:false},
+    {n:'Outside food',i:'food', sp:2980, li:3500, note:'5 days to breach',     pace:'85% used · pace 58%', br:false}
+  ];
+  document.getElementById('atrisk').innerHTML=rows.map(function(r){
+    var w=Math.min(100,r.sp/r.li*100);
+    var fill=r.br?'repeating-linear-gradient(115deg,var(--neg) 0 3px,var(--track) 3px 6px)':'var(--accent)';
+    return '<div>'
+      +'<div style="display:flex;align-items:center;gap:9px;margin-bottom:6px">'
+        +'<span class="ic sm">'+svg(r.i,14)+'</span>'
+        +'<span style="flex:1;font-size:12.5px">'+r.n+'</span>'
+        +'<span class="num" style="font-size:11px;color:var(--muted)">'+inr(r.sp)+' of '+inr(r.li)+'</span>'
+      +'</div>'
+      +'<div class="bar" style="height:6px"><i style="width:'+w+'%;background:'+fill+'"></i>'
+        +'<span style="position:absolute;top:-3px;bottom:-3px;left:58%;width:1.5px;background:var(--muted)"></span></div>'
+      +'<div style="display:flex;justify-content:space-between;margin-top:5px;font-size:10px;color:var(--muted)">'
+        +'<span'+(r.br?' style="color:var(--neg)"':'')+'>'+r.note+'</span><span>'+r.pace+'</span></div>'
+    +'</div>';
+  }).join('');
+}
+
+/* ===================== RECORDS ===================== */
+function drawRecords(){
+  var by={};
+  TXNS.forEach(function(t){(by[t.d]=by[t.d]||[]).push(t);});
+  var days=Object.keys(by).sort().reverse();
+  if(!days.length){
+    document.getElementById('recdays').innerHTML='<div class="emptybox" style="margin-top:30px">Nothing logged this period.</div>';
+    return;
+  }
+  document.getElementById('recdays').innerHTML=days.map(function(d){
+    var rows=by[d];
+    var out=rows.filter(function(t){return t.mode==='out'}).reduce(function(s,t){return s+t.a},0);
+    var inc=rows.filter(function(t){return t.mode==='in'}).reduce(function(s,t){return s+t.a},0);
+    var tot=[out?'−'+inr(out,true):'',inc?'+'+inr(inc,true):''].filter(Boolean).join('   ');
+    return '<section style="margin-bottom:14px">'
+      +'<div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 3px 7px">'
+        +'<span style="font-size:11.5px;font-weight:500">'+(d===TODAY?'Today · ':'')+dayLbl(d)+'</span>'
+        +'<span class="num" style="font-size:11px;color:var(--muted)">'+tot+'</span></div>'
+      +'<div class="grp">'+rows.map(function(t){
+        var tr=t.mode==='tr', c=tr?null:catOf(t);
+        var name=tr?'Transfer':c.n, icon=tr?'swap':c.i;
+        var sub=tr?ACCT[t.from].n+' → '+ACCT[t.to].n+' · not spending':(t.note||ACCT[t.acc].n);
+        var amt=tr?inr(t.a,true):(t.mode==='in'?'+':'−')+inr(t.a,true);
+        var col=tr?'var(--muted)':(t.mode==='in'?'var(--pos)':'var(--ink)');
+        return '<button class="row" onclick="openTxn('+t.id+')">'
+          +'<span class="ic">'+svg(icon)+'</span>'
+          +'<span style="flex:1;min-width:0">'
+            +'<b style="display:block;font-size:12.5px;font-weight:400'+(tr?';color:var(--muted)':'')+'">'+esc(name)+'</b>'
+            +'<span style="display:block;font-size:10.5px;color:var(--'+(tr?'dim':'muted')+');margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(sub)+'</span>'
+          +'</span>'
+          +'<span class="num" style="font-size:13.5px;color:'+col+'">'+amt+'</span>'
+        +'</button>';
+      }).join('')+'</div></section>';
+  }).join('');
+}
+
+/* ===================== TRANSACTION SHEET ===================== */
+function openTxn(id){
+  var t=findTxn(id); if(!t)return;
+  var tr=t.mode==='tr', c=tr?null:catOf(t);
+  var name=tr?ACCT[t.from].n+' → '+ACCT[t.to].n:c.n;
+  var meta=tr?'Transfer · not counted as spending':(t.mode==='in'?'Income':'Expense · '+c.b);
+  var fields=tr
+    ? [['Note',t.note||'—'],['From',ACCT[t.from].n],['To',ACCT[t.to].n],['Date',dayLbl(t.d)]]
+    : [['Note',t.note||'—'],[t.mode==='in'?'Received into':'Paid from',ACCT[t.acc].n],['Date',dayLbl(t.d)]];
+  var h='<div class="grab"><div class="handle"></div></div>'
+    +'<div style="padding:2px 20px 16px;text-align:right;border-bottom:0.5px solid var(--divider)">'
+      +'<div class="num" style="font-size:34px;font-weight:500;letter-spacing:-.02em'+(t.mode==='in'?';color:var(--pos)':'')+'">'+(t.mode==='in'?'+':'')+inr(t.a,true)+'</div>'
+      +'<div style="font-size:11.5px;color:var(--muted);margin-top:4px">'+dateLbl(t.d)+'</div></div>'
+    +'<div style="display:flex;align-items:center;gap:11px;padding:13px 20px;border-bottom:0.5px solid var(--divider)">'
+      +'<span class="ic">'+svg(tr?'swap':c.i)+'</span>'
+      +'<span style="flex:1;min-width:0"><b style="display:block;font-size:14px;font-weight:500">'+esc(name)+'</b>'
+      +'<span style="display:block;font-size:10.5px;color:var(--muted);margin-top:2px;letter-spacing:.03em">'+meta+'</span></span></div>'
+    +fields.map(function(f){
+      return '<div style="display:flex;justify-content:space-between;gap:16px;padding:12px 20px;border-bottom:0.5px solid var(--divider);font-size:12.5px">'
+        +'<span style="color:var(--muted)">'+f[0]+'</span><span style="text-align:right">'+esc(f[1])+'</span></div>';
+    }).join('')
+    +'<div style="display:flex;gap:9px;padding:16px 20px 0">'
+      +'<button class="btn-p" style="flex:1" onclick="editTxn('+t.id+')">'+svg('note',16)+'Edit</button>'
+      +'<button class="trashbtn" aria-label="Delete transaction" onclick="confirmDelete('+t.id+')">'+svg('trash',18)+'</button>'
+    +'</div>'
+    +'<p style="margin:10px 20px 24px;font-size:10.5px;color:var(--dim);line-height:1.5">Deleting is a soft delete — your streak stays as it is.</p>';
+  document.getElementById('txnsheet').innerHTML=h;
+  openOv('ov-txn');
+}
+function editTxn(id){ closeOv('ov-txn',true); openLogger(id); }
+function confirmDelete(id){
+  var t=findTxn(id), tr=t.mode==='tr';
+  var what=(tr?'Transfer':catOf(t).n)+' · '+(t.mode==='out'?'−':'')+inr(t.a,true)+' · '+dayLbl(t.d);
+  openDlg('<div style="text-align:center;padding:6px 4px 2px">'
+      +'<div style="width:48px;height:48px;border-radius:99px;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)">'+svg('trash',21)+'</div>'
+      +'<div class="dlgtitle">Delete this transaction?</div>'
+      +'<span class="dlgsub" style="margin-top:7px">'+esc(what)+'</span></div>'
+    +'<div style="display:flex;gap:9px;margin-top:18px">'
+      +'<button class="btn-q" style="flex:1" onclick="closeDlg()">No</button>'
+      +'<button class="btn-p btn-danger" style="flex:1" onclick="doDelete('+id+')">Yes</button>'
+    +'</div>',true);
+}
+function doDelete(id){
+  TXNS=TXNS.filter(function(x){return x.id!==id});
+  closeDlg(); closeOv('ov-txn'); drawRecords();
+  toast('Transaction deleted','Your streak is untouched');
+}
+
+/* ===================== LOGGER (add + edit) ===================== */
+var LG;
+function freshLG(){return {mode:'out',expr:'',cat:null,acc:null,from:null,to:null,note:'',date:TODAY,editId:null,err:{}};}
+LG=freshLG();
+function openLogger(id){
+  if(id!=null){
+    var t=findTxn(id);
+    LG={mode:t.mode,expr:String(t.a),cat:t.c==null?null:t.c,acc:t.acc==null?null:t.acc,
+        from:t.from==null?null:t.from,to:t.to==null?null:t.to,note:t.note||'',date:t.d,editId:id,err:{}};
+  } else LG=freshLG();
+  renderLogger(); renderAmt(); openOv('ov-logger');
+}
+function closeLogger(){
+  var n=document.getElementById('lgnote'); if(n)n.blur();
+  hideIme(); closeOv('ov-logger');
+}
+function renderLogger(){
+  var e=LG.editId!=null, m=LG.mode;
+  var word=m==='in'?'income':m==='tr'?'transfer':'expense';
+  document.getElementById('lgtop').innerHTML=
+    '<button class="iconbtn" onclick="closeLogger()" aria-label="Close">'+svg('x',19)+'</button>'
+    +(e ? '<div class="title" style="font-size:15px">Edit '+word+'</div>'
+        : '<div class="seg">'+[['out','Expense'],['in','Income'],['tr','Transfer']].map(function(x){
+            return '<button class="'+(m===x[0]?'on':'')+'" onclick="addMode(\''+x[0]+'\')">'+x[1]+'</button>';
+          }).join('')+'</div>')
+    +'<span style="width:38px"></span>';
+
+  var h='<div style="padding:10px 16px 14px;text-align:center">'
+    +'<div class="num" id="amt" style="font-size:44px;font-weight:500;letter-spacing:-.03em;line-height:1">₹0</div>'
+    +'<div style="font-size:11.5px;color:var(--muted);margin-top:7px" id="amtsub"></div></div>';
+
+  h+='<div style="padding:0 14px 12px">';
+  if(m==='tr'){
+    h+=acctBtn('from','From')
+      +'<div style="display:flex;justify-content:center;margin:-7px 0;position:relative;z-index:1"><button class="swapbtn" aria-label="Swap accounts" onclick="swapTr()">'+svg('swap',15)+'</button></div>'
+      +acctBtn('to','To');
+    if(LG.err.tr) h+='<div class="errline">Pick two different accounts</div>';
+  } else {
+    h+=acctBtn('acc',m==='in'?'Received into':'Paid from');
+  }
+  h+='</div>';
+
+  if(m!=='tr'){
+    var list=m==='in'?INCATS:CATS, many=list.length>12, shown=many?list.slice(0,11):list;
+    var tiles=shown.map(function(c,x){
+      return '<button class="tile'+(LG.cat===x?' on':'')+'" onclick="pickCat('+x+')">'+svg(c.i)+'<b>'+esc(c.l)+'</b></button>';
+    });
+    if(many){
+      var sel=LG.cat!=null&&LG.cat>=11;
+      tiles.push('<button class="tile'+(sel?' on':'')+'" onclick="openCatPicker()">'+svg(sel?list[LG.cat].i:'dots')+'<b>'+(sel?esc(list[LG.cat].l):'Others')+'</b></button>');
+    }
+    h+='<div style="padding:0 14px"><div class="catgrid'+(LG.err.cat?' err':'')+'">'+tiles.join('')+'</div>'
+      +(LG.err.cat?'<div class="errline">Pick a category</div>':'')+'</div>';
+  }
+
+  /* note + date live in the gap above the keypad — no "Add details" panel */
+  h+='<div class="noterow">'
+    +'<label class="notefield">'+svg('note',16)
+      +'<input id="lgnote" inputmode="none" autocomplete="off" placeholder="Add a note" value="'+esc(LG.note)+'" oninput="LG.note=this.value" onfocus="showIme()" onblur="hideIme()"></label>'
+    +'<button class="datechip" onclick="pickDate()" aria-label="Change date">'+svg('calendar',15)+'<span>'+dateLbl(LG.date)+'</span></button>'
+    +'<input type="date" id="lgdateinp" class="hiddendate" value="'+LG.date+'" onchange="setDate(this.value)" tabindex="-1" aria-hidden="true">'
+  +'</div>';
+  document.getElementById('lgbody').innerHTML=h;
+}
+function acctBtn(side,label){
+  var id=LG[side], a=id!=null?ACCT[id]:null, err=side==='acc'?LG.err.acc:LG.err.tr;
+  return '<button class="acctbtn'+(err?' err':'')+'" style="'+(side==='to'?'':'')+'" onclick="pickAcct(\''+side+'\')">'
+    +'<span class="ic sm">'+svg(a?a.i:'wallet',16)+'</span>'
+    +'<span style="flex:1;min-width:0"><span class="k">'+label+(err?' · required':'')+'</span>'
+    +'<span class="v'+(a?'':' ph')+'">'+(a?esc(a.n):'Pick an account')+'</span></span>'
+    +(a?'<span class="num" style="font-size:11.5px;color:var(--muted)">'+inr(a.bal)+'</span>':'')
+    +'<span style="color:var(--dim)">'+svg('chev',15)+'</span></button>';
+}
+function addMode(m){LG.mode=m;LG.cat=null;LG.err={};renderLogger();renderAmt();}
+function pickCat(x){LG.cat=x;LG.err.cat=0;renderLogger();renderAmt();}
+function swapTr(){var t=LG.from;LG.from=LG.to;LG.to=t;renderLogger();renderAmt();}
+function pickDate(){var i=document.getElementById('lgdateinp');try{i.showPicker();}catch(e){i.focus();i.click();}}
+function setDate(v){LG.date=v||TODAY;renderLogger();renderAmt();}
+
+function pickAcct(side){
+  var title=side==='from'?'Move money out of':side==='to'?'Move money into':(LG.mode==='in'?'Received into':'Paid from');
+  var cur=LG[side];
+  openDlg(dlgHead(title,'Only this account\u2019s balance moves. Budget limits don\u2019t care which account you used.')
+    +ACCT.map(function(a,i){
+      return '<button class="pickrow'+(cur===i?' on':'')+'" onclick="chooseAcct(\''+side+'\','+i+')">'
+        +'<span class="ic sm">'+svg(a.i,16)+'</span><span style="flex:1;font-size:13px">'+esc(a.n)+'</span>'
+        +'<span class="num" style="font-size:12px;color:var(--muted)">'+inr(a.bal)+'</span></button>';
+    }).join('')
+    +'<button class="dashed" onclick="openAcctDialog({from:\'logger\',side:\''+side+'\'})">'+svg('plus',16)+'Add an account</button>');
+}
+function chooseAcct(side,i){
+  if(side==='from'&&LG.to===i) LG.to=LG.from;
+  if(side==='to'&&LG.from===i) LG.from=LG.to;
+  LG[side]=i;
+  if(side==='acc') LG.err.acc=0;
+  else if(LG.from!=null&&LG.to!=null&&LG.from!==LG.to) LG.err.tr=0;
+  closeDlg(); renderLogger(); renderAmt();
+}
+function openCatPicker(){
+  openDlg(dlgHead('All categories','The grid keeps the ones you use most. Everything else lives here.')
+    +CATS.map(function(c,i){
+      return '<button class="pickrow'+(LG.cat===i?' on':'')+'" onclick="chooseCat('+i+')">'
+        +'<span class="ic sm">'+svg(c.i,16)+'</span><span style="flex:1;font-size:13px">'+esc(c.n)+'</span>'
+        +'<span style="font-size:9.5px;letter-spacing:.07em;color:var(--dim)">'+c.b+'</span></button>';
+    }).join('')
+    +'<button class="dashed" onclick="openCatDialog({kind:\'expense\',from:\'logger\'})">'+svg('plus',16)+'New category</button>');
+}
+function chooseCat(i){LG.cat=i;LG.err.cat=0;closeDlg();renderLogger();renderAmt();}
+
+/* keypad (built once) */
+function buildKeypad(){
+  var keys=[['1'],['2'],['3'],['del','⌫'],['4'],['5'],['6'],['-','−'],['7'],['8'],['9'],['+'],['.'],['0'],['00'],['=']];
+  document.getElementById('keypad').innerHTML=keys.map(function(kv){
+    var op=/^[0-9.]|00/.test(kv[0])?'':' op';
+    return '<button class="key'+op+'" onclick="press(\''+kv[0]+'\')">'+(kv[1]||kv[0])+'</button>';
+  }).join('');
+}
+function press(x){
+  if(x==='del'){LG.expr=LG.expr.slice(0,-1);}
+  else if(x==='='){LG.expr=String(evalExpr(LG.expr)||'');}
+  else if((x==='+'||x==='-')&&(!LG.expr||/[+\-]$/.test(LG.expr))){}
+  else if(x==='.'&&/\.\d*$/.test(LG.expr.split(/[+\-]/).pop())){}
+  else{LG.expr+=x;}
+  if(evalExpr(LG.expr)>0) LG.err.amt=0;
+  renderAmt();
+}
+function evalExpr(e){
+  if(!e)return 0;
+  var parts=e.replace(/[+\-]$/,'').split(/([+\-])/),t=0,op='+';
+  parts.forEach(function(p){ if(p==='+'||p==='-'){op=p;} else if(p!==''){t = op==='+'? t+parseFloat(p) : t-parseFloat(p);} });
+  return isNaN(t)?0:t;
+}
+function renderAmt(){
+  var v=evalExpr(LG.expr), m=LG.mode;
+  var amt=document.getElementById('amt'); if(!amt)return;
+  amt.innerHTML='₹'+(LG.expr? LG.expr.replace(/\d+/g,function(d,o,str){return str[o-1]==='.'?d:Number(d).toLocaleString('en-IN');}).replace(/-/g,' − ').replace(/\+/g,' + ') : '0');
+  amt.style.color=(LG.err.amt&&!(v>0))?'var(--bad)':'';
+  var c=(m!=='tr'&&LG.cat!=null)?(m==='in'?INCATS:CATS)[LG.cat].n:null;
+  var sub=document.getElementById('amtsub');
+  if(LG.err.amt&&!(v>0)){sub.textContent='Enter an amount';sub.style.color='var(--bad)';}
+  else{sub.textContent=(LG.date===TODAY?'today':dayLbl(LG.date))+(c?' · '+c:'');sub.style.color='';}
+  var b=document.getElementById('savebtn');
+  b.textContent= LG.editId!=null ? 'Save changes'
+    : (v>0 ? (m==='in'?'Add income ':m==='tr'?'Transfer ':'Save ')+inr(v,false) : 'Enter an amount');
+  b.style.background=v>0?'var(--accent)':'var(--track)';
+  b.style.color=v>0?'var(--onAccent)':'var(--dim)';
+}
+function saveLogger(){
+  var v=evalExpr(LG.expr), m=LG.mode, err={};
+  if(!(v>0)) err.amt=1;
+  if(m==='tr'){ if(LG.from==null||LG.to==null||LG.from===LG.to) err.tr=1; }
+  else { if(LG.cat==null) err.cat=1; if(LG.acc==null) err.acc=1; }
+  LG.err=err;
+  if(Object.keys(err).length){ renderLogger(); renderAmt(); return; }
+  var editing=LG.editId!=null;
+  var t={id:editing?LG.editId:NEXTID++, mode:m, d:LG.date, a:Math.round(v*100)/100, note:LG.note.trim()};
+  if(m==='tr'){t.from=LG.from;t.to=LG.to;} else {t.c=LG.cat;t.acc=LG.acc;}
+  if(editing) TXNS=TXNS.map(function(x){return x.id===t.id?t:x});
+  else TXNS.push(t);
+  closeLogger(); drawRecords();
+  if(editing) toast('Transaction updated','Budget figures recalculated');
+  else toast((m==='in'?'Income saved · ':m==='tr'?'Transferred · ':'Saved · ')+(m==='tr'?inr(v,false):catOf(t).n+' '+inr(v,false)),
+             (m==='tr'?ACCT[t.from].n+' → '+ACCT[t.to].n:ACCT[t.acc].n)+' · streak 15');
+}
+
+/* fake Gboard: in the app this is the real system keyboard drawing over the number pad */
+function buildIme(){
+  function key(k,label,cls){return '<button class="imek'+(cls?' '+cls:'')+'" onpointerdown="event.preventDefault()" onmousedown="event.preventDefault()" onclick="imeKey(\''+k+'\')">'+(label||k)+'</button>';}
+  var r1='qwertyuiop'.split('').map(function(c){return key(c)}).join('');
+  var r2='asdfghjkl'.split('').map(function(c){return key(c)}).join('');
+  var r3=key('sh','⇧','w')+'zxcvbnm'.split('').map(function(c){return key(c)}).join('')+key('bk','⌫','w');
+  var r4=key('sym','?123','w')+key(',')+key('sp',' ','sp')+key('.')+key('ok','✓','w ok');
+  document.getElementById('ime').innerHTML='<div class="imebar"><span>UPI</span><span>EMI</span><span>paid</span></div>'
+    +'<div class="imer">'+r1+'</div><div class="imer" style="padding:0 16px">'+r2+'</div><div class="imer">'+r3+'</div><div class="imer">'+r4+'</div>';
+}
+function imeKey(k){
+  var i=document.getElementById('lgnote'); if(!i)return;
+  if(k==='bk') i.value=i.value.slice(0,-1);
+  else if(k==='ok'){i.blur();return;}
+  else if(k==='sp') i.value+=' ';
+  else if(k==='sh'||k==='sym') return;
+  else i.value+=k;
+  LG.note=i.value;
+}
+function showIme(){document.getElementById('ime').classList.add('show');}
+function hideIme(){document.getElementById('ime').classList.remove('show');}
+
+/* ===================== ICON PICKER (search + 2 sideways rows) ===================== */
+function paintIcons(elId,sel,q,fn,keys){
+  keys=keys||PICK; q=(q||'').trim().toLowerCase();
+  var list=keys.filter(function(k){return !q||k.indexOf(q)>=0||(TAGS[k]||'').indexOf(q)>=0;});
+  document.getElementById(elId).innerHTML=list.length
+    ? list.map(function(k){return '<button class="icopt'+(sel===k?' on':'')+'" aria-label="'+k+'" onclick="'+fn+'(\''+k+'\')">'+svg(k,19)+'</button>';}).join('')
+    : '<div style="grid-row:1/3;font-size:11.5px;color:var(--dim);padding:12px 4px;white-space:nowrap">No icon matches “'+esc(q)+'”</div>';
+}
+
+/* ===================== CATEGORY DIALOG ===================== */
+var CF;
+function openCatDialog(o){
+  o=o||{};
+  var kind=o.kind||'expense', list=kind==='income'?INCATS:CATS, ed=o.edit!=null?list[o.edit]:null;
+  CF={kind:kind,from:o.from||'cats',edit:o.edit==null?null:o.edit,name:ed?ed.n:'',icon:ed?ed.i:null,bucket:ed&&ed.b?ed.b:'NEEDS',q:''};
+  var h=dlgHead(CF.edit!=null?'Edit category':(kind==='income'?'New income category':'New category'));
+  h+='<div class="fl">Name</div><input class="inp" id="cfname" placeholder="e.g. Outside food" value="'+esc(CF.name)+'" oninput="CF.name=this.value">';
+  h+='<div class="fl" style="margin-top:14px">Icon</div>'
+    +'<label class="searchbox">'+svg('search',15)+'<input id="cfq" placeholder="Search — food, travel, bill…" oninput="CF.q=this.value;paintIcons(\'cficons\',CF.icon,CF.q,\'cfIcon\')"></label>'
+    +'<div class="iconrow" id="cficons"></div>';
+  if(kind==='expense') h+='<div class="fl" style="margin-top:12px">Default bucket</div><div style="display:flex;gap:6px;flex-wrap:wrap" id="cfb">'+bucketChips()+'</div>';
+  h+='<div class="errline" id="cferr" style="display:none"></div>';
+  h+='<button class="btn-p" style="margin-top:16px" onclick="commitCat()">Save category</button>';
+  openDlg(h);
+  paintIcons('cficons',CF.icon,'','cfIcon');
+}
+function bucketChips(){return BUCKETS.map(function(b){return '<button class="chip'+(CF.bucket===b?' on':'')+'" onclick="cfBucket(\''+b+'\')">'+b+'</button>';}).join('');}
+function cfBucket(b){CF.bucket=b;document.getElementById('cfb').innerHTML=bucketChips();}
+function cfIcon(k){CF.icon=k;paintIcons('cficons',CF.icon,CF.q,'cfIcon');}
+function commitCat(){
+  var name=(CF.name||'').trim(), list=CF.kind==='income'?INCATS:CATS, er=document.getElementById('cferr');
+  if(!name){er.textContent='Give it a name';er.style.display='block';return;}
+  var dup=list.some(function(c,i){return c.n.toLowerCase()===name.toLowerCase()&&i!==CF.edit;});
+  if(dup){er.textContent='You already have a category called “'+name+'”';er.style.display='block';return;}
+  var obj={n:name,l:name.split(/\s|\+/)[0].slice(0,9),i:CF.icon||'dots',b:CF.kind==='income'?null:CF.bucket};
+  var idx;
+  if(CF.edit!=null){Object.assign(list[CF.edit],obj);idx=CF.edit;} else {list.push(obj);idx=list.length-1;}
+  var from=CF.from, editing=CF.edit!=null;
+  closeDlg();
+  if(from==='logger'){LG.cat=idx;LG.err.cat=0;renderLogger();renderAmt();}
+  drawCats(CATTAB); drawBudget();
+  toast(editing?'Category updated':'Category created',name+(from==='logger'?' · selected':''));
+}
+
+/* ===================== ACCOUNT DIALOG ===================== */
+var AF;
+function openAcctDialog(o){
+  o=o||{};
+  AF={from:o.from||'accounts',side:o.side||null,name:'',bal:'',icon:'bank',q:''};
+  var h=dlgHead('New account','Your own estimate — nothing here connects to a bank.');
+  h+='<div class="fl">Name</div><input class="inp" placeholder="e.g. HDFC savings" oninput="AF.name=this.value">';
+  h+='<div class="fl" style="margin-top:14px">Current balance</div><label class="amtbox"><span>₹</span><input inputmode="decimal" placeholder="0" oninput="AF.bal=this.value"></label>';
+  h+='<div class="fl" style="margin-top:14px">Icon</div>'
+    +'<label class="searchbox">'+svg('search',15)+'<input placeholder="Search — bank, cash, card…" oninput="AF.q=this.value;paintIcons(\'aficons\',AF.icon,AF.q,\'afIcon\',AF.q?PICK:ACCT_ICONS)"></label>'
+    +'<div class="iconrow" id="aficons"></div>';
+  h+='<div class="errline" id="aferr" style="display:none">Give it a name</div>';
+  h+='<button class="btn-p" style="margin-top:16px" onclick="commitAcct()">Save account</button>';
+  openDlg(h);
+  paintIcons('aficons',AF.icon,'','afIcon',ACCT_ICONS);
+}
+function afIcon(k){AF.icon=k;paintIcons('aficons',AF.icon,AF.q,'afIcon',AF.q?PICK:ACCT_ICONS);}
+function commitAcct(){
+  var name=(AF.name||'').trim();
+  if(!name){document.getElementById('aferr').style.display='block';return;}
+  var bal=Math.round(parseFloat(String(AF.bal).replace(/[^0-9.\-]/g,''))||0);
+  ACCT.push({n:name,i:AF.icon,exp:0,inc:0,bal:bal});
+  var idx=ACCT.length-1;
+  drawAccounts(); drawAcctChart();
+  if(AF.from==='logger') chooseAcct(AF.side,idx); else closeDlg();
+  toast('Account added',name+' · '+inr(bal)+(AF.from==='logger'?' · selected':''));
+}
+
+/* ===================== BUDGET ===================== */
+var INCOME=145000;
+var PERIODS=[
+ {lbl:'28 Jul – 27 Aug',pace:58,upcoming:false,
+  spent:{13:82400,10:12000,3:8500,0:5050,11:2980,12:3200,7:1180,6:1840},
+  limits:[{c:13,li:82400,flex:1,roll:'none'},{c:10,li:12000,flex:1,roll:'none'},{c:3,li:8500,flex:1,roll:'none'},
+          {c:0,li:4000,flex:3,roll:'none'},{c:11,li:3500,flex:4,roll:'carry'},{c:12,li:3200,flex:2,roll:'none'},{c:7,li:2500,flex:5,roll:'none'}]},
+ {lbl:'28 Aug – 27 Sep',pace:0,upcoming:true,spent:{},limits:[]}   /* upcoming: starts EMPTY, nothing auto-carried */
+];
+var PI=0;
+function budStatus(sp,li,pace){
+  var pct=sp/li*100;
+  if(sp>li) return {t:'Breached',c:'bad',w:100};
+  if(pct>=90) return {t:'Over pace',c:'bad',w:pct};
+  if(pct>pace) return {t:'Over pace',c:'warn',w:pct};
+  if(pct<pace-15) return {t:'Under pace',c:'ok',w:pct};
+  return {t:'On pace',c:'ok',w:pct};
+}
+function budNav(d){PI=Math.max(0,Math.min(PERIODS.length-1,PI+d));drawBudget();}
+function drawBudget(){
+  var P=PERIODS[PI], prev=PERIODS[PI-1];
+  document.getElementById('budlbl').textContent=P.lbl;
+  document.getElementById('budprev').disabled=PI===0;
+  document.getElementById('budnext').disabled=PI===PERIODS.length-1;
+  function sp(c){return P.spent[c]||0;}
+  var alloc=P.limits.reduce(function(s,l){return s+l.li},0);
+  var spent=P.limits.reduce(function(s,l){return s+sp(l.c)},0);
+  var unal=INCOME-alloc;
+
+  var h='';
+  if(P.upcoming) h+='<p style="margin:0 3px 12px;font-size:11.5px;color:var(--muted);line-height:1.45">An upcoming period. Limits you set here start when it begins.</p>';
+  h+='<button class="card" style="width:100%;text-align:left">'
+    +'<div class="stat3" style="margin-top:0">'
+      +'<div><div class="k">Income</div><div class="v num">'+inr(INCOME)+'</div></div><div class="vr"></div>'
+      +'<div><div class="k">Allocated</div><div class="v num">'+inr(alloc)+'</div></div><div class="vr"></div>'
+      +'<div><div class="k">'+(unal<0?'Over-allocated':'Unallocated')+'</div><div class="v num"'+(unal<0?' style="color:var(--bad)"':'')+'>'+inr(Math.abs(unal))+'</div></div>'
+    +'</div>'
+    +'<div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:11px;border-top:0.5px solid var(--divider)">'
+      +'<span class="num" style="font-size:10.5px;color:var(--muted)">'+inr(spent)+' spent of '+inr(alloc)+' · pace '+P.pace+'%</span>'
+      +'<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--accent)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h4l10-10-4-4L4 16z"/></svg>Edit</span>'
+    +'</div></button>';
+
+  var right=P.limits.length?(P.copied?'Copied from last month':(P.upcoming?'':'Carried from last period')):'';
+  h+='<div style="display:flex;justify-content:space-between;align-items:baseline;padding:16px 3px 9px">'
+    +'<span style="font-size:11.5px;font-weight:500">Budgeted categories</span>'
+    +'<span style="font-size:10px;color:var(--dim)">'+right+'</span></div>';
+
+  var canCopy=!P.limits.length&&prev&&prev.limits.length;
+  if(!P.limits.length){
+    h+='<div class="emptybox">No limits yet. Set one on any category below'+(canCopy?', or copy last month\u2019s budget.':'.')+'</div>';
+  } else {
+    h+='<div style="display:flex;flex-direction:column;gap:9px">'+P.limits.map(function(l){
+      var c=CATS[l.c], s=sp(l.c), st=budStatus(s,l.li,P.pace), rem=l.li-s, over=rem<0;
+      var grad='linear-gradient(90deg,var(--ok) 0%,var(--warn) 62%,var(--bad) 100%)';
+      var size=(10000/Math.max(st.w,1)).toFixed(1)+'% 100%';
+      var meta=c.b+' · '+(l.flex===1?'committed':'flex '+l.flex);
+      return '<button class="card" style="width:100%;text-align:left;padding:13px 13px 11px;margin:0" onclick="openLimit('+l.c+')">'
+        +'<div style="display:flex;align-items:center;gap:10px;margin-bottom:11px">'
+          +'<span class="ic sm">'+svg(c.i,15)+'</span>'
+          +'<span style="flex:1;min-width:0"><b style="display:block;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(c.n)+'</b>'
+            +'<span style="display:block;font-size:9px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);margin-top:2px">'+meta+'</span></span>'
+          +'<span class="tag" style="background:color-mix(in srgb,var(--'+st.c+') 17%,transparent);color:var(--'+st.c+')">'+st.t+'</span>'
+        +'</div>'
+        +'<div style="position:relative;padding:3px 0">'
+          +'<div class="bar" style="height:4px"><i style="width:'+st.w.toFixed(1)+'%;background:'+grad+';background-size:'+size+'"></i></div>'
+          +'<span style="position:absolute;top:0;bottom:0;left:'+P.pace+'%;width:1.5px;border-radius:2px;background:var(--ink);opacity:.55"></span>'
+        +'</div>'
+        +'<div style="display:flex;justify-content:space-between;margin-top:7px;font-size:10.5px">'
+          +'<span class="num" style="color:var(--muted)">'+inr(s)+' spent of '+inr(l.li)+'</span>'
+          +'<span class="num" style="color:var(--'+(over?'bad':'muted')+')">'+(over?inr(-rem)+' over':inr(rem)+' left')+'</span></div>'
+      +'</button>';
+    }).join('')+'</div>';
+  }
+
+  var nb=CATS.map(function(c,i){return i;}).filter(function(i){return !P.limits.some(function(l){return l.c===i});});
+  if(nb.length){
+    h+='<div style="font-size:11.5px;font-weight:500;padding:18px 3px 9px">Not budgeted this month</div><div class="grp">'
+      +nb.map(function(i){
+        var c=CATS[i], s=sp(i);
+        return '<button class="row" onclick="openLimit('+i+')">'
+          +'<span class="ic sm">'+svg(c.i,15)+'</span>'
+          +'<span style="flex:1;min-width:0"><b style="display:block;font-size:12.5px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(c.n)+'</b>'
+          +'<span style="display:block;font-size:10px;color:var(--muted);margin-top:1px">'+(s?inr(s)+' spent with no limit':'Nothing spent, no limit')+'</span></span>'
+          +'<span class="pillbtn">Set limit</span></button>';
+      }).join('')+'</div>';
+  }
+
+  h+='<div style="display:flex;flex-direction:column;gap:9px;margin-top:14px">';
+  if(canCopy) h+='<button class="btn-p" onclick="copyLast()">'+svg('copy',16)+'Set budget from last month</button>';
+  h+='<button class="btn-o" onclick="openCatDialog({kind:\'expense\',from:\'budget\'})">'+svg('plus',16)+'New category</button></div>';
+
+  document.getElementById('budwrap').innerHTML=h;
+}
+function copyLast(){
+  var P=PERIODS[PI], prev=PERIODS[PI-1];
+  P.limits=prev.limits.map(function(l){return {c:l.c,li:l.li,flex:l.flex,roll:l.roll};});
+  P.copied=true; drawBudget();
+  toast('Copied '+P.limits.length+' limits from last month','Change any of them before the period starts');
+}
+
+/* ===================== SET LIMIT DIALOG ===================== */
+var LF;
+function openLimit(c){
+  var P=PERIODS[PI], ex=P.limits.filter(function(l){return l.c===c})[0], cat=CATS[c];
+  LF={c:c,amt:ex?String(ex.li):'',roll:ex?ex.roll:'none',flex:ex?ex.flex:(cat.b==='DEBT'?1:3),exists:!!ex};
+  var h='<div style="display:flex;align-items:center;gap:11px;margin-bottom:16px">'
+    +'<span class="ic">'+svg(cat.i)+'</span>'
+    +'<span style="flex:1;min-width:0"><span class="dlgtitle" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(cat.n)+'</span>'
+    +'<span class="dlgsub">'+cat.b+' bucket · '+P.lbl+'</span></span>'
+    +'<button class="iconbtn" style="width:32px;height:32px;margin:-6px -6px 0 0" onclick="closeDlg()" aria-label="Close">'+svg('x',17)+'</button></div>';
+  h+='<div class="fl">Limit for this period</div>'
+    +'<label class="amtbox"><span>₹</span><input id="lfamt" inputmode="decimal" placeholder="0" value="'+esc(LF.amt)+'" oninput="LF.amt=this.value"></label>'
+    +'<div class="errline" id="lferr" style="display:none">Enter a limit above ₹0</div>';
+  h+='<div class="fl" style="margin-top:14px">Leftovers</div><div style="display:flex;gap:6px" id="lfroll">'+rollChips()+'</div>';
+  h+='<div class="fl" style="margin-top:14px">Flexibility</div><div style="display:flex;gap:6px" id="lfflex">'+flexBoxes()+'</div>'
+    +'<div id="lfnote" style="font-size:10.5px;color:var(--muted);margin-top:7px">'+flexNote()+'</div>';
+  h+='<div style="display:flex;gap:9px;margin-top:18px">'
+    +(LF.exists?'<button class="trashbtn" aria-label="Remove limit" onclick="removeLimit()">'+svg('trash',18)+'</button>':'')
+    +'<button class="btn-p" style="flex:1" onclick="commitLimit()">Save limit</button></div>';
+  openDlg(h);
+}
+function rollChips(){return [['none','No rollover'],['carry','Carry leftovers']].map(function(r){return '<button class="chip'+(LF.roll===r[0]?' on':'')+'" style="text-transform:uppercase;letter-spacing:.05em" onclick="lfRoll(\''+r[0]+'\')">'+r[1]+'</button>';}).join('');}
+function flexBoxes(){return [1,2,3,4,5].map(function(n){return '<button class="flexbox'+(LF.flex===n?' on':'')+'" onclick="lfFlex('+n+')">'+n+'</button>';}).join('');}
+function flexNote(){return LF.flex===1?'Committed — excluded from safe-to-spend':'Counts as day-to-day money · '+(LF.flex>=4?'easy to cut back':'hard to cut back');}
+function lfRoll(k){LF.roll=k;document.getElementById('lfroll').innerHTML=rollChips();}
+function lfFlex(n){LF.flex=n;document.getElementById('lfflex').innerHTML=flexBoxes();document.getElementById('lfnote').textContent=flexNote();}
+function commitLimit(){
+  var v=parseFloat(String(LF.amt).replace(/[^0-9.]/g,''));
+  if(!(v>0)){document.getElementById('lferr').style.display='block';return;}
+  var P=PERIODS[PI], ex=P.limits.filter(function(l){return l.c===LF.c})[0];
+  if(ex){ex.li=v;ex.flex=LF.flex;ex.roll=LF.roll;} else P.limits.push({c:LF.c,li:v,flex:LF.flex,roll:LF.roll});
+  closeDlg(); drawBudget();
+  toast('Limit set · '+CATS[LF.c].n,inr(v)+' for '+P.lbl);
+}
+function removeLimit(){
+  var P=PERIODS[PI];
+  P.limits=P.limits.filter(function(l){return l.c!==LF.c});
+  closeDlg(); drawBudget();
+  toast('Limit removed',CATS[LF.c].n+' moved to Not budgeted');
+}
+
+/* ===================== CATEGORIES ===================== */
+var CATTAB=0;
+function drawCats(tab){
+  if(tab==null)tab=CATTAB; CATTAB=tab;
+  var spent=PERIODS[0].spent, incStat={Grants:'₹2,000 this month',Refunds:'₹1,852 this month'};
+  var list=tab?INCATS:CATS;
+  document.getElementById('catcount').textContent=list.length+' active · '+(tab?0:2)+' archived · sprawl is what kills a category set';
+  document.getElementById('catlist').innerHTML=list.map(function(c,i){
+    var stat=tab?(incStat[c.n]||'Never used'):(spent[i]?inr(spent[i])+' this month':'Never used');
+    return '<button class="row" onclick="openCatDialog({kind:\''+(tab?'income':'expense')+'\',edit:'+i+',from:\'cats\'})">'
+      +'<span class="ic">'+svg(c.i)+'</span>'
+      +'<span style="flex:1;min-width:0"><b style="display:block;font-size:12.5px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(c.n)+'</b>'
+      +'<span style="display:block;font-size:10px;color:var(--muted);margin-top:1px">'+(tab?'Income':c.b)+'</span></span>'
+      +'<span class="num" style="font-size:10.5px;color:var(--muted);text-align:right">'+stat+'</span>'
+    +'</button>';
+  }).join('');
+}
+function catTab(b,t){document.querySelectorAll('#s-categories .seg button').forEach(function(x){x.classList.remove('on')});b.classList.add('on');drawCats(t);}
+
+/* ===================== ACCOUNTS ===================== */
+function drawAccounts(){
+  document.getElementById('accttotal').textContent=inr(ACCT.reduce(function(s,a){return s+a.bal},0));
+  document.getElementById('acctcount').textContent=ACCT.length+' accounts · your own estimates, never synced';
+  document.getElementById('acctrows').innerHTML=ACCT.map(function(a){
+    var n=a.exp>0?Math.round(a.exp/900):0;
+    return '<button class="row">'
+      +'<span class="ic">'+svg(a.i)+'</span>'
+      +'<span style="flex:1;min-width:0"><b style="display:block;font-size:13px;font-weight:400">'+esc(a.n)+'</b>'
+      +'<span style="display:block;font-size:10.5px;color:var(--'+(n?'muted':'dim')+');margin-top:1px">'+(n?n+' transactions logged here':'Nothing logged here yet')+'</span></span>'
+      +'<span class="num" style="font-size:13.5px'+(a.bal<0?';color:var(--neg)':'')+'">'+inr(a.bal)+'</span>'
+    +'</button>';
+  }).join('');
+}
+
+/* ===================== ANALYSIS ===================== */
+function toggleAnMenu(){document.getElementById('anmenu').classList.toggle('open');}
+function setPane(p,b){
+  document.querySelectorAll('.pane').forEach(function(e){e.classList.remove('active')});
+  document.getElementById('p-'+p).classList.add('active');
+  document.querySelectorAll('#anmenu button').forEach(function(x){x.classList.remove('on')});
+  b.classList.add('on');
+  document.getElementById('anlabel').textContent=b.textContent;
+  document.getElementById('anmenu').classList.remove('open');
+}
+
+function dcol(i){return 'var(--d'+Math.min(9,i+1)+')';}
+
+function drawDonut(el,legEl,items,listEl,isIncome){
+  var top = items.length>8 ? items.slice(0,8) : items;
+  var restV = items.slice(8).reduce(function(s,x){return s+x.v},0);
+  var restP = items.slice(8).reduce(function(s,x){return s+x.p},0);
+  var slices = top.map(function(x,i){return {n:x.n,p:x.p,c:dcol(i)}});
+  if(restV>0) slices.push({n:'Other ('+(items.length-8)+')',p:restP,c:'var(--d9)'});
+
+  var acc=0, stops=[];
+  slices.forEach(function(s){ stops.push(s.c+' '+acc.toFixed(2)+'% '+(acc+s.p).toFixed(2)+'%'); acc+=s.p; });
+  if(acc<100) stops.push('var(--d9) '+acc.toFixed(2)+'% 100%');
+  document.getElementById(el).style.background='conic-gradient('+stops.join(',')+')';
+
+  document.getElementById(legEl).innerHTML=slices.map(function(s){
+    return '<span><i style="background:'+s.c+'"></i><b>'+s.n+'</b></span>';
+  }).join('');
+
+  document.getElementById(listEl).innerHTML=items.map(function(x,i){
+    var c = i<8 ? dcol(i) : 'var(--d9)';
+    return '<div class="catrow">'
+      +'<span class="ic">'+svg(x.i)+'</span>'
+      +'<span class="meta"><b class="nm">'+x.n+'</b>'
+        +'<span class="bar" style="height:6px;margin-top:6px"><i style="width:'+Math.max(2,x.p)+'%;background:'+c+'"></i></span></span>'
+      +'<span class="num" style="font-size:11.5px;color:var(--'+(isIncome?'pos':'neg')+');white-space:nowrap">'+(isIncome?'+':'−')+'₹'+x.v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})+'</span>'
+      +'<span class="pc num">'+x.p.toFixed(2)+'%</span>'
+    +'</div>';
+  }).join('');
+}
+
+function drawAcctChart(){
+  var max=Math.max.apply(null,ACCT.map(function(a){return Math.max(a.exp,a.inc)}));
+  var W=326,H=150,padL=56,n=ACCT.length,gw=(W-padL)/n,top=12;
+  var s='<svg viewBox="0 0 '+W+' '+(H+34)+'" width="100%" height="'+(H+34)+'" role="img" aria-label="Expense and income by account">';
+  [0,.25,.5,.75,1].forEach(function(f){
+    var y=H-f*(H-top);
+    s+='<line x1="'+padL+'" y1="'+y.toFixed(1)+'" x2="'+W+'" y2="'+y.toFixed(1)+'" stroke="var(--grid)" stroke-width="1"/>';
+    if(f===0||f===1) s+='<text x="'+(padL-6)+'" y="'+(y+3).toFixed(1)+'" font-size="9" fill="var(--dim)" text-anchor="end" font-family="system-ui,sans-serif">'+inr(Math.round(max*f))+'</text>';
+  });
+  s+='<line x1="'+padL+'" y1="'+H+'" x2="'+W+'" y2="'+H+'" stroke="var(--axis)" stroke-width="1"/>';
+  ACCT.forEach(function(a,i){
+    var cx=padL+i*gw+gw/2;
+    var he=Math.max(a.exp>0?2:0,a.exp/max*(H-top)), hi=Math.max(a.inc>0?2:0,a.inc/max*(H-top));
+    s+='<rect x="'+(cx-12).toFixed(1)+'" y="'+(H-he).toFixed(1)+'" width="11" height="'+he.toFixed(1)+'" rx="2.5" fill="var(--neg)"/>';
+    s+='<rect x="'+(cx+1).toFixed(1)+'" y="'+(H-hi).toFixed(1)+'" width="11" height="'+hi.toFixed(1)+'" rx="2.5" fill="var(--pos)"/>';
+    var nm=a.n.length>8?a.n.slice(0,7)+'…':a.n;
+    s+='<text x="'+cx.toFixed(1)+'" y="'+(H+15)+'" font-size="8.5" fill="var(--muted)" text-anchor="middle" font-family="system-ui,sans-serif">'+esc(nm)+'</text>';
+  });
+  s+='</svg>';
+  document.getElementById('acctchart').innerHTML=s;
+
+  document.getElementById('acctlist').innerHTML=ACCT.map(function(a){
+    return '<div class="catrow">'
+      +'<span class="ic">'+svg(a.i)+'</span>'
+      +'<span class="meta"><b class="nm">'+esc(a.n)+'</b>'
+      +'<span style="display:block;font-size:10px;color:var(--dim);margin-top:3px">This period</span></span>'
+      +'<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">'
+        +'<span class="num" style="font-size:10.5px;padding:3px 7px;border-radius:7px;border:0.5px solid var(--neg);color:var(--neg)">−₹'+a.exp.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})+'</span>'
+        +'<span class="num" style="font-size:10.5px;padding:3px 7px;border-radius:7px;border:0.5px solid var(--pos);color:var(--pos)">₹'+a.inc.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})+'</span>'
+      +'</span>'
+    +'</div>';
+  }).join('');
+}
+
+function drawFlow(elId,data,colorVar,neg){
+  var W=326,H=150,padL=58,padR=6;
+  var max=Math.max.apply(null,data)||1;
+  var step=(W-padL-padR)/(data.length-1);
+  var pts=data.map(function(v,i){ return [padL+i*step, H-(v/max)*(H-14)]; });
+  var d=pts.map(function(p,i){return (i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)}).join(' ');
+  var s='<svg viewBox="0 0 '+W+' '+(H+26)+'" width="100%" height="'+(H+26)+'" role="img" aria-label="Daily flow across the month">';
+  [0,.33,.66,1].forEach(function(f){
+    var y=H-f*(H-14);
+    s+='<line x1="'+padL+'" y1="'+y.toFixed(1)+'" x2="'+W+'" y2="'+y.toFixed(1)+'" stroke="var(--grid)" stroke-width="1"/>';
+    s+='<text x="'+(padL-6)+'" y="'+(y+3).toFixed(1)+'" font-size="9" fill="var(--dim)" text-anchor="end" font-family="system-ui,sans-serif">'+(neg&&f>0?'−':'')+'₹'+Math.round(max*f).toLocaleString('en-IN')+'</text>';
+  });
+  s+='<path d="'+d+'" fill="none" stroke="var('+colorVar+')" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+  pts.forEach(function(p){ s+='<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="2.4" fill="var(--surf)" stroke="var('+colorVar+')" stroke-width="1.5"/>'; });
+  [0,8,15,23,30].forEach(function(i,n){
+    var anc = n===0?'start' : (n===4?'end':'middle');
+    s+='<text x="'+pts[i][0].toFixed(1)+'" y="'+(H+16)+'" font-size="9" fill="var(--muted)" text-anchor="'+anc+'" font-family="system-ui,sans-serif">Aug '+(i+1)+'</text>';
+  });
+  s+='</svg>';
+  document.getElementById(elId).innerHTML=s;
+}
+
+function drawCal(elId,data,neg){
+  var first=6; /* 1 Aug 2026 is a Saturday */
+  var h='';
+  for(var i=0;i<first;i++) h+='<div></div>';
+  for(var d=1;d<=31;d++){
+    var v=data[d-1];
+    var txt = v? (neg?'−':'')+k(Math.round(v*10)/10) : '·';
+    var col = v? (neg?'var(--neg)':'var(--pos)') : 'var(--dim)';
+    h+='<div><div class="d">'+d+'</div><div class="a num" style="color:'+col+'">'+txt+'</div></div>';
+  }
+  var rem=(first+31)%7; if(rem) for(var j=0;j<7-rem;j++) h+='<div></div>';
+  document.getElementById(elId).innerHTML=h;
+}
+
+/* ===================== BOOT ===================== */
+function drawAll(){
+  paintThemeGrid();
+  drawAtRisk(); drawRecords(); drawBudget(); drawCats(); drawAccounts();
+  drawDonut('exdonut','exlegend',EXP,'exlist',false);
+  drawDonut('indonut','inlegend',INC,'inlist',true);
+  drawAcctChart();
+  drawFlow('exflow',EXD,'--neg',true);
+  drawFlow('inflow',IND,'--pos',false);
+  drawCal('excal',EXD,true);
+  drawCal('incal',IND,false);
+}
+buildKeypad(); buildIme();
+initDrag('ov-logger',closeLogger);
+initDrag('ov-txn',function(){closeOv('ov-txn')});
+drawAll();
+
+
+function openHomeMenu(){
+  var chev='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--dim)" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg>';
+  function row(ic,t,act,right,dim){return '<button style="display:flex;align-items:center;gap:16px;width:100%;padding:16px 18px;border-top:0.5px solid var(--line);text-align:left;'+(dim?'color:var(--muted)':'')+'" '+(act?'onclick="'+act+'"':'disabled')+'>'+svg(ic,19)+'<span style="flex:1;font-size:14px">'+t+'</span>'+right+'</button>';}
+  var grid='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><circle cx="17" cy="17" r="3"/></svg>';
+  var rep='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 12V9a3 3 0 0 1 3-3h13l-3-3M20 12v3a3 3 0 0 1-3 3H4l3 3"/></svg>';
+  document.getElementById('txnsheet').innerHTML='<div class="grab"><div class="handle"></div></div><div style="padding-bottom:18px">'+
+    row('x','Categories',"go('categories')",chev).replace(svg('x',19),grid)+
+    row('wallet','Accounts',"go('accounts')",chev)+
+    row('x','Recurring',null,'<span style="font-size:10.5px;letter-spacing:.08em;color:var(--muted)">PHASE 2</span>',true).replace(svg('x',19),rep)+'</div>';
+  openOv('ov-txn');
+}
+/* ===================== FIRST RUN ===================== */
+var FR_DAY=28, PIN='1 2 3'.split(' ');
+var FR_CATS=[['Food','food','WANTS',3150,1],['Groceries','basket','NEEDS',2946,1],['Transport','bus','NEEDS',1607,1],
+ ['Rent & Housing','home','NEEDS',6027,1],['Bills & Utilities','bolt','NEEDS',1205,1],['Health','heart','NEEDS',804,1],
+ ['Personal care','spark','NEEDS',536,1],['Shopping','cart','WANTS',2363,1],['Entertainment','film','WANTS',1050,1],
+ ['Education','book','NEEDS',1300,0],['EMI & Loans','receipt','DEBT',0,0],['Others','plus','WANTS',800,0]];
+function frBack(n){go(n===1?'welcome':'ob'+(n-1));}
+function pickDay(d){FR_DAY=d;drawDays();}
+function drawDays(){
+  var g='';for(var i=1;i<=28;i++)g+='<button class="num'+(FR_DAY===i?' on':'')+'" onclick="pickDay('+i+')">'+i+'</button>';
+  document.getElementById('dgrid').innerHTML=g;
+  document.getElementById('dlast').classList.toggle('on',FR_DAY===0);
+  document.getElementById('dnote').textContent=FR_DAY?'Each budget month starts on day '+FR_DAY+'.':'Each budget month starts on the last day of the month.';
+}
+function drawFrCats(){
+  var shown=FR_CATS.filter(function(c){return c[0]!=='Others'||true}).slice(0,10).concat([FR_CATS[10],FR_CATS[11]]);
+  document.getElementById('cgrid').innerHTML=shown.map(function(c){var i=FR_CATS.indexOf(c);
+    return '<button class="'+(c[4]?'on':'')+'" onclick="FR_CATS['+i+'][4]^=1;drawFrCats()">'+svg(c[1],18)+'<span>'+c[0]+'</span></button>';}).join('');
+  var n=FR_CATS.filter(function(c){return c[4]}).length;
+  var tot=FR_CATS.length-1;n-=FR_CATS[11][4];document.getElementById('cchosen').textContent=n+' of '+tot+' chosen';
+  drawBlist();
+}
+function drawBlist(){
+  document.getElementById('blist').innerHTML=FR_CATS.filter(function(c){return c[4]}).map(function(c){
+    return '<div class="brow"><span style="color:var(--muted);display:flex">'+svg(c[1],18)+'</span><div class="nm">'+c[0]+'<small>'+c[2]+'</small></div>'+
+      '<input inputmode="numeric" placeholder="₹'+c[3].toLocaleString('en-IN')+'"></div>';}).join('');
+}
+function useSugg(){
+  var rows=document.querySelectorAll('#blist input');
+  rows.forEach(function(inp){inp.value=inp.placeholder;});
+  toast('Suggested amounts filled','Change any of them, or clear one for no limit');
+}
+function drawPin(){
+  var d='';for(var i=0;i<Math.max(4,PIN.length);i++)d+='<span class="pd'+(i<PIN.length?' f':'')+'"></span>';
+  document.getElementById('pindots').innerHTML=d;
+  document.getElementById('pinok').classList.toggle('ready',PIN.length>=4);
+}
+function buildPin(){
+  var k='';[1,2,3,4,5,6,7,8,9].forEach(function(n){k+='<button class="pk num" onclick="pinKey(\''+n+'\')">'+n+'</button>';});
+  k+='<span></span><button class="pk num" onclick="pinKey(\'0\')">0</button><button class="pk bare" aria-label="Delete" onclick="PIN.pop();drawPin()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 6H9l-6 6 6 6h11a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1z"/><path d="M12 10l4 4M16 10l-4 4"/></svg></button>';
+  document.getElementById('pinpad').innerHTML=k;
+}
+function pinKey(n){if(PIN.length<8){PIN.push(n);drawPin();}}
+drawDays(); drawFrCats(); buildPin(); drawPin();
+document.querySelector('.sugg').innerHTML=svg('spark',15)+' Use suggested amounts';
+(function(){var s=(location.hash||'').slice(1);
+  var ok=['welcome','ob1','ob2','ob3','setpin','home','records','budget','analysis','categories','accounts','settings','lock'];
+  go(ok.indexOf(s)>=0?s:'welcome');})();
+</script>
+</body>
+</html>
