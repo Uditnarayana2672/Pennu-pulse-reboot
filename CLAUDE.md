@@ -10,6 +10,17 @@
 **Least friction.** Every control has to earn its place. Between two working designs pick the one with fewer taps, fields and words.
 Do not add a field, toggle, confirmation or explanatory line the comp does not show without asking first.
 
+## Phase 2 (from 16 Nov 2026)
+- Work on branch `Penny-Pulse-Phase-2`. `Penny-Pulse-Phase-1` is the frozen base.
+- Design: the vault's `09 Design/LLD/` notes (index: LLD 00) and `09 Design/THEME.md`.
+  Build only what is decided there; `proposed` items need Udit's approval.
+- Session prompts live in `docs/prompts/`.
+- Principles, in this order when they conflict: KISS, YAGNI, loose coupling at module
+  boundaries, DRY for knowledge (rule of three), no premature optimisation, SOLID.
+- Feature modules never import `app.pennypulse.core.data.*` or `app.pennypulse.core.database.*`.
+  Today's exceptions are listed in `android/konsist/konsist-baseline.txt`; that list only shrinks.
+- New code returns `PennyResult`; every write goes through `ActionExecutor`.
+
 ## Never break these
 1. :core:domain is pure Kotlin. No android.*, no androidx.*, no Room, no Compose imports.
 2. Money is Long minor units. The token "Double" or "Float" must not appear in money code.
@@ -32,6 +43,8 @@ migrations 0001-0010 > architecture.md Part A > specs.md > spec.txt / API docx >
 - Anything that would break an ADR
 - Any requirement in specs.md that is ambiguous or contradicts the comp
 - Any new third-party dependency
+- Adding a file to the Konsist baseline, or a method to a shared interface (port)
+- Anything that sends data off the phone
 
 ## Definition of done for a milestone
 - Every listed S-id has a passing test or a recorded screenshot
