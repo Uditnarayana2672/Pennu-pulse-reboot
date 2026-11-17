@@ -4,6 +4,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Test
@@ -54,6 +57,14 @@ class ConfigCacheAndRepositoryTest {
         assertEquals(Accepted.Rejected(ConfigRepository.NOT_NEWER), repo.accept(kit.signedConfig(3)))
         assertEquals(Accepted.Rejected(ConfigRepository.NOT_NEWER), repo.accept(kit.signedConfig(4)))
         assertEquals(4, repo.now().configVersion)
+    }
+
+    @Test fun twoRunsDeliveringTheSameFileAtOnceApplyItOnlyOnce() = runTest {
+        val repo = kit.repository()
+        val file = kit.signedConfig(2)
+        val results = List(2) { async(Dispatchers.Default) { repo.accept(file) } }.awaitAll()
+        assertEquals(1, results.count { it is Accepted.Applied })
+        assertEquals(1, results.count { it == Accepted.Rejected(ConfigRepository.NOT_NEWER) })
     }
 
     @Test fun aReplayIsRejectedEvenIfTheCacheFileWasDeleted() = runTest {

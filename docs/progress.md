@@ -574,9 +574,11 @@ Done:
 - Debug URL `https://pennypulse.co.in/config/v1/test.json`, release `.../prod.json` (BuildConfig). Nothing is published there yet.
 - 27 tests in `:core:config` (plain JVM; no `work-testing` in the catalog and no new dependencies, so the worker is a thin shell over the tested `ConfigRefresher`).
 - Green: ktlintCheck, detekt, test (Konsist included), assembleDebug, assembleRelease.
-- Not done yet: the end-to-end proof on a debug build (needs the test file published by Udit), part D.
+- End-to-end proof (debug build, API 37 emulator, 2026-11-17): signed `test.json` v2 (kill switch on the unused key `learn`) published to `penny-pulse-site` -> fresh install logged `config applied v=2` (version only, no payload); then v3 (no kill switch) published -> fresh install logged `config applied v=3`; no crash. A restart within 6 h did not re-fetch. A forced WorkManager run before its schedule is refused by WorkManager, so a true v2->v3 update without clearing data takes 6 h; v1(bundled)->v3 was shown instead.
+- Bug found by the proof and fixed: the start-up run and the periodic run overlapped and both applied v2. `ConfigRepository.accept` is now serialised by a Mutex (`twoRunsDeliveringTheSameFileAtOnceApplyItOnlyOnce`).
+- The remote prompt now carries PP-D76: `prod.json` must enable only `screens_all` and `reads_basic`, plus a `config/source/example.json`. NOT done yet (prod.json is still all-free, and the release bundled copy was signed from it). To do before part D: edit prod.json, add example.json, re-sign `app/src/release/assets/config/bundled.json` with prod-1, re-read the updated parts C and D of the prompt for other differences.
 
-P9 next part: D (after the end-to-end proof).
+P9 next part: D.
 
 ### P8 Final (2026-11-17) — Step 1 complete
 - Spec tests: the chip rules (`RecordFilterTest`, written from the prompt in part A), the policy table (`PolicyEngineTest`, LLD 04 §4, P8a) and the catalogue rules (`CatalogueTest`, LLD 04 §7, part G) cover the Final list; added Konsist rule 5 `featureCodeNeverHoldsAWritePort` (feature code never imports a write port nor calls `eraseAll`), proved by a temporary `BudgetWriter` import in BudgetViewModel that failed the rule (file restored).

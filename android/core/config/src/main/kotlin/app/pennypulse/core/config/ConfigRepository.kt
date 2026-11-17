@@ -8,6 +8,8 @@ import app.pennypulse.formats.VerifiedConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 fun interface ConfigLog {
     /** Only codes and the config version, never the payload. */
@@ -33,13 +35,17 @@ class ConfigRepository(
     private val channel: String,
     private val log: ConfigLog,
 ) {
+    /** The start-up run and the periodic run can overlap; the newer-than-cached check and the swap must not interleave. */
+    private val lock = Mutex()
     private val current = MutableStateFlow(load())
     val config: StateFlow<VerifiedConfig> = current.asStateFlow()
 
     fun now(): VerifiedConfig = current.value
 
     /** A downloaded file: verify, right channel, strictly newer (P9-C7), then swap and publish. */
-    suspend fun accept(envelopeJson: String): Accepted {
+    suspend fun accept(envelopeJson: String): Accepted = lock.withLock { acceptLocked(envelopeJson) }
+
+    private suspend fun acceptLocked(envelopeJson: String): Accepted {
         val verified = when (val result = verifier.verify(envelopeJson)) {
             is PennyResult.Ok -> result.value
             is PennyResult.Err -> return reject((result.error as PennyError.Unexpected).code)
