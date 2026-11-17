@@ -41,7 +41,7 @@ class LogTransactionAction(private val writer: TransactionWriter) : Action<Trans
     override suspend fun run(
         input: TransactionDraft,
         ctx: ActionContext,
-    ): PennyResult<SaveSummary> = writer.saveTransaction(input)
+    ): PennyResult<SaveSummary> = writer.saveTransaction(input.copy(channel = ctx.channel))
 
     companion object {
         val NAME = ActionName("log_transaction")
@@ -59,7 +59,7 @@ class EditTransactionAction(private val writer: TransactionWriter) : Action<Edit
     override suspend fun run(
         input: EditTransactionInput,
         ctx: ActionContext,
-    ): PennyResult<Unit> = writer.editTransaction(input.id, input.edit)
+    ): PennyResult<Unit> = writer.editTransaction(input.id, input.edit.copy(channel = ctx.channel))
 
     companion object {
         val NAME = ActionName("edit_transaction")

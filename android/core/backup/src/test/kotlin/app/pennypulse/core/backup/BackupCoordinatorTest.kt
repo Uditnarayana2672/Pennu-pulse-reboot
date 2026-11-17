@@ -23,6 +23,7 @@ class BackupCoordinatorTest {
     private lateinit var context: Context
     private lateinit var db: PennyDatabase
     private lateinit var coordinator: BackupCoordinator
+    private var rebuilds = 0
     private lateinit var drive: FakeDrive
     private lateinit var settings: FakeSettings
     private val instant = "2026-08-11T06:30:00Z"
@@ -35,7 +36,7 @@ class BackupCoordinatorTest {
         db = PennyDatabase.build(context)
         drive = FakeDrive()
         settings = FakeSettings()
-        coordinator = BackupCoordinator(context, db, clock, settings, drive)
+        coordinator = BackupCoordinator(context, db, clock, settings, drive) { rebuilds++ }
         io {
             val sql = db.openHelper.writableDatabase
             sql.enableWriteAheadLogging()
@@ -71,6 +72,7 @@ class BackupCoordinatorTest {
         assertFalse(before == rows())
         coordinator.restore(snapshot.id, secret.toCharArray(), confirmed = true)
         assertEquals(before, rows())
+        assertEquals(1, rebuilds, "the rule stats are rebuilt from the restored txn")
         val restored = db.profileDao().get()!!
         assertEquals(2_625_001L, restored.monthlyIncomeMinor)
         db.profileDao().update(restored.copy(displayName = "usable after restore"))

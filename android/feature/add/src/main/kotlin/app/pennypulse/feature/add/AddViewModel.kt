@@ -13,6 +13,8 @@ import app.pennypulse.domain.budget.AddRules
 import app.pennypulse.domain.budget.SaveSummary
 import app.pennypulse.domain.budget.TransactionDraft
 import app.pennypulse.domain.budget.TxnEdit
+import app.pennypulse.domain.gate.FeatureGate
+import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.model.CategoryWithStats
@@ -27,6 +29,11 @@ import app.pennypulse.domain.port.TransactionLookup
 import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.rules.AfterLogPreferences
+import app.pennypulse.rules.CheckContext
+import app.pennypulse.rules.CheckDraft
+import app.pennypulse.rules.CheckOutcome
+import app.pennypulse.rules.PreSaveCheck
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
 import java.time.LocalDate
@@ -37,6 +44,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -74,6 +82,23 @@ data class AddUiState(
     val busy: Boolean = false,
     /** Why the last save was refused; the screen turns it into today's text (S1-C5). */
     val error: PennyError? = null,
+    /** The "Check before saving" dialog, open while the mistake check has a suggestion (S4-C1). */
+    val check: MistakeDialog? = null,
+)
+
+/**
+ * What the dialog shows (THEME.md §5). [fixAmount] / [fixCategory] are the suggested fix (either may equal the entry), [usual] the
+ * amount it was compared with and [keyword] the note word behind it. [fixPicked] is the chosen pick row; the fix is chosen first.
+ */
+data class MistakeDialog(
+    val amount: Money,
+    val category: Category,
+    val fixAmount: Money,
+    val fixCategory: Category,
+    val usual: Money?,
+    val keyword: String?,
+    val patternKeys: List<String>,
+    val fixPicked: Boolean = true,
 )
 
 sealed interface AddEffect {
@@ -96,6 +121,9 @@ class AddViewModel @Inject constructor(
     private val actions: ActionExecutor,
     private val clock: Clock,
     private val saved: SavedStateHandle,
+    private val mistakeCheck: PreSaveCheck,
+    private val gate: FeatureGate,
+    private val afterLog: AfterLogPreferences,
 ) : ViewModel() {
     private val open = MutableStateFlow(saved["open"] ?: false)
     private val editId = MutableStateFlow<String?>(saved["editId"])
@@ -113,6 +141,7 @@ class AddViewModel @Inject constructor(
     private val shake = MutableStateFlow(0)
     private val busy = MutableStateFlow(false)
     private val error = MutableStateFlow<PennyError?>(null)
+    private val check = MutableStateFlow<MistakeDialog?>(null)
     private val effects = Channel<AddEffect>(Channel.BUFFERED)
     val effectFlow = effects.receiveAsFlow()
 
@@ -122,12 +151,12 @@ class AddViewModel @Inject constructor(
 
     private data class Fields(val mode: AddMode, val expr: String, val cat: String?, val acct: String?, val from: String?, val to: String?, val date: String?)
 
-    private data class Extras(val open: Boolean, val editId: String?, val note: String, val sheet: String?)
+    private data class Extras(val open: Boolean, val editId: String?, val note: String, val sheet: String?, val check: MistakeDialog?)
 
     private val fields = combine(mode, expression, categoryId, accountId, combine(fromId, toId, date) { f, t, d -> Triple(f, t, d) }) { m, e, c, a, ftd ->
         Fields(m, e, c, a, ftd.first, ftd.second, ftd.third)
     }
-    private val extras = combine(open, editId, note, sheet) { o, id, n, s -> Extras(o, id, n, s) }
+    private val extras = combine(open, editId, note, sheet, check) { o, id, n, s, k -> Extras(o, id, n, s, k) }
     private val data = combine(
         categories.observe(CategoryKind.EXPENSE),
         categories.observe(CategoryKind.INCOME),
@@ -168,7 +197,7 @@ class AddViewModel @Inject constructor(
             picker = picker, category = category, categoryInOthers = category != null && grid.none { it.id == category.id }, accounts = accounts,
             account = account, from = from, to = to, date = date, today = today, note = x.note,
             sheet = x.sheet?.let(AddSheet::valueOf), missing = missing, errors = flags.attempted intersect missing, shake = flags.shake,
-            busy = flags.busy, error = flags.error,
+            busy = flags.busy, error = flags.error, check = x.check,
         )
     }
 
@@ -195,6 +224,9 @@ class AddViewModel @Inject constructor(
             toId.value = p.toAccountId
             date.value = p.date.toString().takeUnless { p.date == LocalDate.now(clock) }
             note.value = p.note.orEmpty()
+            // S4-C9: an edit is checked again only if its amount or category changes.
+            saved["origAmt"] = p.amount.minor
+            saved["origCat"] = p.categoryId
             open.value = true
             persist()
         }
@@ -204,6 +236,7 @@ class AddViewModel @Inject constructor(
         open.value = false
         sheet.value = null
         error.value = null
+        check.value = null
         persist()
     }
 
@@ -307,45 +340,129 @@ class AddViewModel @Inject constructor(
         busy.value = true
         error.value = null
         viewModelScope.launch {
-            try {
-                val editing = editId.value
-                if (editing != null) {
-                    val edit = TxnEdit(amount, s.category?.id, s.date, s.note, s.account?.account?.id, s.from?.account?.id, s.to?.account?.id)
-                    when (val result = actions.run<Unit>(EditTransactionAction.NAME, EditTransactionInput(editing, edit))) {
-                        is PennyResult.Ok -> {
-                            close()
-                            effects.send(AddEffect.Updated)
-                        }
-                        is PennyResult.Err -> error.value = result.error
-                    }
-                } else {
-                    val draft = TransactionDraft(
-                        id = draftIdValue, mode = s.mode, amount = amount, categoryId = s.category?.id, accountId = s.account?.account?.id,
-                        fromAccountId = s.from?.account?.id, toAccountId = s.to?.account?.id, date = s.date.takeUnless { it == s.today },
-                        note = s.note, entryDurationMs = (clock.millis() - openedAtMs).coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
-                        editedBeforeSave = edited,
-                    )
-                    when (val result = actions.run<SaveSummary>(LogTransactionAction.NAME, draft)) {
-                        is PennyResult.Ok -> {
-                            close()
-                            reset()
-                            effects.send(AddEffect.Saved(result.value))
-                        }
-                        is PennyResult.Err -> error.value = result.error
-                    }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-                error.value = PennyError.Unexpected(e::class.simpleName ?: "unknown")
-            } finally {
-                busy.value = false
+            guarded {
+                val dialog = suggestion(s, amount)
+                if (dialog != null) check.value = dialog else commit(s, amount, s.category?.id, emptyList())
             }
+        }
+    }
+
+    /** A pick row in the "Check before saving" dialog. */
+    fun pickCheck(fix: Boolean) {
+        check.value = check.value?.copy(fixPicked = fix)
+    }
+
+    /** Close (✕, scrim, back): nothing is saved and the logger stays as it was. */
+    fun dismissCheck() {
+        check.value = null
+    }
+
+    /**
+     * The dialog's Save. The fix fills the logger with the suggested amount and category and saves them; "It's right" saves the entry
+     * as it is and remembers the pattern, in the same transaction, so it is never flagged again (S4-C1, A6).
+     */
+    fun saveCheck() {
+        val d = check.value ?: return
+        if (busy.value) return
+        check.value = null
+        busy.value = true
+        error.value = null
+        if (d.fixPicked) {
+            expression.value = Keypad.minorToPlain(d.fixAmount.minor)
+            categoryId.value = d.fixCategory.id
+            persist()
+        }
+        val s = state.value
+        viewModelScope.launch {
+            guarded {
+                if (d.fixPicked) {
+                    commit(s, d.fixAmount, d.fixCategory.id, emptyList())
+                } else {
+                    commit(s, d.amount, d.category.id, d.patternKeys)
+                }
+            }
+        }
+    }
+
+    /**
+     * S4-C1: a manual expense is checked before it is written, when the gate allows `mistake_check` and Settings has it on. An edit
+     * is checked only if its amount or category changed (S4-C9). The check never blocks: any failure just saves.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun suggestion(s: AddUiState, amount: Money): MistakeDialog? {
+        val category = s.category ?: return null
+        if (s.mode != AddMode.EXPENSE) return null
+        val editing = editId.value
+        if (editing != null && amount.minor == saved.get<Long>("origAmt") && category.id == saved.get<String>("origCat")) return null
+        return try {
+            if (!gate.canUse(FeatureKeys.MISTAKE_CHECK) || !afterLog.prefs.first().checkUnusualAmounts) return null
+            val active = s.picker.associateBy { it.id }
+            when (val out = mistakeCheck.check(CheckDraft(amount.minor, category.id, s.note), CheckContext(active.keys))) {
+                CheckOutcome.LooksFine -> null
+                is CheckOutcome.Suggest -> MistakeDialog(
+                    amount = amount,
+                    category = category,
+                    fixAmount = Money(out.amountMinor),
+                    fixCategory = active[out.categoryId] ?: return null,
+                    usual = out.usualMinor?.let(::Money),
+                    keyword = out.keyword,
+                    patternKeys = out.patternKeys,
+                )
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Saves through the executor as before, with [amount] and [category] as decided (P8: every write is an action). */
+    private suspend fun commit(s: AddUiState, amount: Money, category: String?, suppressions: List<String>) {
+        val editing = editId.value
+        if (editing != null) {
+            val edit = TxnEdit(amount, category, s.date, s.note, s.account?.account?.id, s.from?.account?.id, s.to?.account?.id, suppressions)
+            when (val result = actions.run<Unit>(EditTransactionAction.NAME, EditTransactionInput(editing, edit))) {
+                is PennyResult.Ok -> {
+                    close()
+                    effects.send(AddEffect.Updated)
+                }
+                is PennyResult.Err -> error.value = result.error
+            }
+        } else {
+            val draft = TransactionDraft(
+                id = draftIdValue, mode = s.mode, amount = amount, categoryId = category, accountId = s.account?.account?.id,
+                fromAccountId = s.from?.account?.id, toAccountId = s.to?.account?.id, date = s.date.takeUnless { it == s.today },
+                note = s.note, entryDurationMs = (clock.millis() - openedAtMs).coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
+                editedBeforeSave = edited, mistakeSuppressions = suppressions,
+            )
+            when (val result = actions.run<SaveSummary>(LogTransactionAction.NAME, draft)) {
+                is PennyResult.Ok -> {
+                    close()
+                    reset()
+                    effects.send(AddEffect.Saved(result.value))
+                }
+                is PennyResult.Err -> error.value = result.error
+            }
+        }
+    }
+
+    private suspend fun guarded(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            error.value = PennyError.Unexpected(e::class.simpleName ?: "unknown")
+        } finally {
+            busy.value = false
         }
     }
 
     private fun reset() {
         editId.value = null
+        saved.remove<Long>("origAmt")
+        saved.remove<String>("origCat")
+        check.value = null
         expression.value = ""
         categoryId.value = null
         accountId.value = null

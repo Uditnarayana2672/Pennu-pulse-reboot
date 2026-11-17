@@ -13,15 +13,24 @@ import app.pennypulse.core.data.RoomCategoryRepository
 import app.pennypulse.core.data.RoomOnboardingRepository
 import app.pennypulse.core.data.accounts.AccountRepository
 import app.pennypulse.core.data.budget.TransactionRepository
+import app.pennypulse.core.data.rules.RuleStatsRepository
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.AddRules
 import app.pennypulse.domain.budget.TransactionDraft
+import app.pennypulse.domain.event.DomainEventBus
+import app.pennypulse.domain.gate.FeatureGate
+import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
 import app.pennypulse.domain.onboarding.OnboardingRules
 import app.pennypulse.domain.repo.IdGenerator
+import app.pennypulse.domain.rules.AfterLogPreferences
+import app.pennypulse.domain.rules.AfterLogPrefs
+import app.pennypulse.domain.rules.MistakeCheckLimits
+import app.pennypulse.rules.MistakeCheck
+import app.pennypulse.rules.StatsUpdater
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
@@ -34,6 +43,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -68,6 +78,9 @@ class AddViewModelTest {
         db.close()
     }
 
+    private val gateOn = MutableStateFlow(true)
+    private val afterLog = MutableStateFlow(AfterLogPrefs())
+
     private fun model(handle: SavedStateHandle = SavedStateHandle()) = AddViewModel(
         TransactionRepository(db, clock, ids),
         RoomCategoryRepository(db, clock, ids),
@@ -77,6 +90,11 @@ class AddViewModelTest {
         },
         clock,
         handle,
+        MistakeCheck(RuleStatsRepository(db)) { MistakeCheckLimits() },
+        FeatureGate { key -> key != FeatureKeys.MISTAKE_CHECK || gateOn.value },
+        object : AfterLogPreferences {
+            override val prefs = afterLog
+        },
     )
 
     private suspend fun AddViewModel.await(what: (AddUiState) -> Boolean): AddUiState = withTimeout(10_000) { state.first(what) }
@@ -408,5 +426,114 @@ class AddViewModelTest {
         val vm = model()
         vm.openAdd(categoryId = categoryId("food"))
         assertEquals("Food", vm.await { it.open && it.category != null }.category?.name)
+    }
+
+    // A7 (P10 part A): the "Check before saving" dialog around a manual save (S4-C1, LLD 06 §8).
+
+    /** Five lunches around ₹240-260 under Food, no note, and the stats built from them. */
+    private suspend fun lunchHistory(): Pair<String, String> {
+        val (hdfc, _) = accounts()
+        val food = categoryId("food")
+        val repo = TransactionRepository(db, clock, ids)
+        repeat(5) { repo.save(TransactionDraft("h$it", AddMode.EXPENSE, Money(24_000 + it * 500L), categoryId = food, accountId = hdfc)) }
+        StatsUpdater(RuleStatsRepository(db), DomainEventBus(), clock).rebuild()
+        return hdfc to food
+    }
+
+    private suspend fun ready(hdfc: String, food: String, rupees: String): AddViewModel {
+        val vm = model()
+        vm.openAdd()
+        vm.await { it.open && it.picker.isNotEmpty() && it.accounts.size == 2 }
+        vm.pickCategory(food)
+        vm.pickAccount(AddSheet.AccountPaid, hdfc)
+        type(vm, rupees)
+        vm.await { it.category != null && it.account != null && it.amount == Money(rupees.toLong() * 100) }
+        return vm
+    }
+
+    private suspend fun rows(n: Int) = withTimeout(10_000) {
+        while (db.txnDao().count() < n) kotlinx.coroutines.yield()
+        db.txnDao().between("2026-01-01", "2026-12-31")
+    }
+
+    @Test fun aClearlyWrongAmountOpensTheCheckAndWritesNothing() = runBlocking {
+        val (hdfc, food) = lunchHistory()
+        val vm = ready(hdfc, food, "2400")
+        vm.save()
+        val d = vm.await { it.check != null }.check!!
+        assertEquals(Money(240_000), d.amount)
+        assertEquals(Money(24_000), d.fixAmount)
+        assertEquals(food, d.fixCategory.id)
+        assertTrue(d.fixPicked, "the fix is the chosen row")
+        assertEquals(5, db.txnDao().count())
+        vm.dismissCheck()
+        assertNull(vm.await { it.check == null }.check)
+        assertTrue(vm.state.value.open, "closing the dialog leaves the logger as it was")
+        assertEquals(5, db.txnDao().count())
+    }
+
+    @Test fun aNormalAmountNeverSeesTheCheck() = runBlocking {
+        val (hdfc, food) = lunchHistory()
+        val vm = ready(hdfc, food, "262")
+        vm.save()
+        assertEquals(1, rows(6).count { it.amountMinor == 26_200L })
+        assertNull(vm.state.value.check)
+    }
+
+    @Test fun theFixSavesTheSuggestedAmount() = runBlocking {
+        val (hdfc, food) = lunchHistory()
+        val vm = ready(hdfc, food, "2400")
+        vm.save()
+        vm.await { it.check != null }
+        vm.saveCheck()
+        assertEquals(6, rows(6).count { it.amountMinor in 24_000L..26_000L })
+        assertEquals(0, db.ruleDao().suppressionCount())
+    }
+
+    @Test fun itsRightSavesAsItIsAndIsNotAskedAgain() = runBlocking {
+        val (hdfc, food) = lunchHistory()
+        val vm = ready(hdfc, food, "2400")
+        vm.save()
+        vm.await { it.check != null }
+        vm.pickCheck(false)
+        vm.await { it.check?.fixPicked == false }
+        vm.saveCheck()
+        assertEquals(1, rows(6).count { it.amountMinor == 240_000L })
+        assertEquals(1, db.ruleDao().suppressionCount())
+        val again = ready(hdfc, food, "2400")
+        again.save()
+        assertEquals(2, rows(7).count { it.amountMinor == 240_000L })
+        assertNull(again.state.value.check)
+    }
+
+    @Test fun theGateKeyAndTheSettingSwitchItOff() = runBlocking {
+        val (hdfc, food) = lunchHistory()
+        gateOn.value = false
+        ready(hdfc, food, "2400").save()
+        rows(6)
+        gateOn.value = true
+        afterLog.value = AfterLogPrefs(checkUnusualAmounts = false)
+        ready(hdfc, food, "2400").save()
+        assertEquals(2, rows(7).count { it.amountMinor == 240_000L })
+    }
+
+    /** S4-C9: an edit is checked again only if its amount or category changed. */
+    @Test fun anEditIsCheckedOnlyWhenTheAmountOrCategoryChanges() = runBlocking {
+        val (hdfc, food) = lunchHistory()
+        TransactionRepository(db, clock, ids).save(TransactionDraft("w", AddMode.EXPENSE, Money(240_000), categoryId = food, accountId = hdfc))
+        val vm = model()
+        vm.openEdit("w")
+        vm.await { it.editing && it.amount != null && it.picker.isNotEmpty() }
+        vm.setNote("team lunch")
+        vm.await { it.note == "team lunch" }
+        vm.save()
+        withTimeout(10_000) { while (db.txnDao().get("w")!!.note != "team lunch") kotlinx.coroutines.yield() }
+        assertNull(vm.state.value.check)
+        vm.openEdit("w")
+        vm.await { it.editing && it.amount != null }
+        vm.key("0")
+        vm.await { it.amount == Money(2_400_000) }
+        vm.save()
+        assertEquals(Money(24_000), vm.await { it.check != null }.check?.fixAmount)
     }
 }

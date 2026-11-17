@@ -13,6 +13,8 @@ import app.pennypulse.core.data.budget.RecordsRepository
 import app.pennypulse.core.data.budget.StreakService
 import app.pennypulse.core.data.budget.TransactionRepository
 import app.pennypulse.core.data.export.DataExporter
+import app.pennypulse.core.data.rules.AfterLogStore
+import app.pennypulse.core.data.rules.RuleStatsRepository
 import app.pennypulse.core.data.settings.SalaryDateService
 import app.pennypulse.core.data.settings.SettingsRepository
 import app.pennypulse.domain.port.AccountReader
@@ -37,6 +39,9 @@ import app.pennypulse.domain.repo.CategoryWriter
 import app.pennypulse.domain.repo.IconCatalogRepository
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.repo.OnboardingRepository
+import app.pennypulse.domain.rules.AfterLogPreferences
+import app.pennypulse.domain.rules.RuleStatsReader
+import app.pennypulse.domain.rules.RuleStatsStore
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -102,6 +107,13 @@ abstract class DataBindings {
     @Binds abstract fun salaryDate(impl: SalaryDateService): SalaryDateChanger
 
     @Binds abstract fun exporter(impl: DataExporter): app.pennypulse.domain.port.DataExporter
+
+    // Step 4 (P10): the rule engines' history, read by the mistake check and kept up to date by the stats updater.
+    @Binds abstract fun ruleStatsReader(impl: RuleStatsRepository): RuleStatsReader
+
+    @Binds abstract fun ruleStatsStore(impl: RuleStatsRepository): RuleStatsStore
+
+    @Binds abstract fun afterLog(impl: AfterLogStore): AfterLogPreferences
 }
 
 @Module

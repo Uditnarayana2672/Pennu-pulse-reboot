@@ -1,5 +1,6 @@
 package app.pennypulse.domain.budget
 
+import app.pennypulse.domain.gate.Channel
 import app.pennypulse.domain.money.Money
 import java.time.LocalDate
 
@@ -20,6 +21,10 @@ data class TransactionDraft(
     val note: String? = null,
     val entryDurationMs: Int? = null,
     val editedBeforeSave: Boolean = false,
+    /** Where the save came from; `log_transaction` sets it from the action context. Carried on the saved event (LLD 03 §4). */
+    val channel: Channel = Channel.MANUAL,
+    /** Mistake-check patterns the user answered "It's right" for; stored with the row in the same transaction (LLD 06 §3). */
+    val mistakeSuppressions: List<String> = emptyList(),
 )
 
 /** What the toast after saving needs (S-AD-14). [remaining] is null when the category has no limit in that period. */
@@ -48,6 +53,10 @@ data class TxnEdit(
     val accountId: String?,
     val fromAccountId: String? = null,
     val toAccountId: String? = null,
+    /** As [TransactionDraft.mistakeSuppressions]. */
+    val mistakeSuppressions: List<String> = emptyList(),
+    /** As [TransactionDraft.channel]; `edit_transaction` sets it. */
+    val channel: Channel = Channel.MANUAL,
 )
 
 /** A stored transaction as the logger opens it in edit mode (P7 §0.2.1). For a transfer, [from] and [to] are the two legs' accounts. */

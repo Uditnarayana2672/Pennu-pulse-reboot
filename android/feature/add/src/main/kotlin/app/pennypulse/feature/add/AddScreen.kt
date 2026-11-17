@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -61,11 +62,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.pennypulse.core.ui.components.ButtonSize
 import app.pennypulse.core.ui.components.DashedRow
 import app.pennypulse.core.ui.components.DialogHeader
 import app.pennypulse.core.ui.components.ErrorLine
 import app.pennypulse.core.ui.components.IconTile
 import app.pennypulse.core.ui.components.LocalToast
+import app.pennypulse.core.ui.components.PennyButton
 import app.pennypulse.core.ui.components.PennyDialog
 import app.pennypulse.core.ui.components.PennySheet
 import app.pennypulse.core.ui.components.PennySheetScope
@@ -81,6 +84,7 @@ import app.pennypulse.core.ui.theme.SelectedBorderWidth
 import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.heading
+import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.core.ui.theme.tightLine
@@ -111,6 +115,9 @@ class AddActions(
     val onNewCategory: (AddMode) -> Unit = {},
     val onNewAccount: (AddSheet) -> Unit = {},
     val onSave: () -> Unit = {},
+    val onPickCheck: (Boolean) -> Unit = {},
+    val onDismissCheck: () -> Unit = {},
+    val onSaveCheck: () -> Unit = {},
 )
 
 /**
@@ -140,6 +147,7 @@ fun LoggerHost(viewModel: AddViewModel, onNewCategory: (AddMode) -> Unit, onNewA
         AddActions(
             viewModel::close, viewModel::setMode, viewModel::key, viewModel::openSheet, viewModel::pickCategory, viewModel::pickAccount,
             viewModel::swapAccounts, viewModel::setDate, viewModel::setNote, onNewCategory, onNewAccount, viewModel::save,
+            viewModel::pickCheck, viewModel::dismissCheck, viewModel::saveCheck,
         ),
     )
 }
@@ -205,8 +213,86 @@ fun AddContent(state: AddUiState, actions: AddActions) {
             AddSheet.AccountPaid, AddSheet.AccountFrom, AddSheet.AccountTo -> AccountPicker(state, requireNotNull(state.sheet), actions)
             null -> Unit
         }
+        state.check?.let { CheckDialog(it, actions) }
     }
 }
+
+/**
+ * THEME.md §5 "Check before saving" (the comp's `needsCheck`): a dialog in the Set limit pattern. Category icon, title and subtitle,
+ * one sentence, two pick rows (the fix, chosen first, and "It's right · save as it is"), Save, and where to turn it off.
+ */
+@Composable
+private fun CheckDialog(d: MistakeDialog, actions: AddActions) {
+    val c = PennyTheme.colors
+    val title = stringResource(R.string.check_title)
+    PennyDialog(title, actions.onDismissCheck) {
+        DialogHeader(
+            title,
+            actions.onDismissCheck,
+            subtitle = stringResource(R.string.check_sub),
+            leading = {
+                IconTile(glyph = "", size = 34.dp, radius = PennyTheme.radii.r10, content = { TokenIcon(d.category.icon, size = 17.dp, tint = c.muted) })
+            },
+        )
+        BasicText(
+            checkSentence(d),
+            style = PennyTheme.type.s13.leading(CHECK_LEADING),
+            modifier = Modifier.padding(bottom = PennyTheme.spacing.s14),
+        )
+        val amountChanged = d.fixAmount != d.amount
+        val categoryChanged = d.fixCategory.id != d.category.id
+        val fixLabel = when {
+            amountChanged && categoryChanged -> stringResource(R.string.check_fix_both, d.fixCategory.name)
+            amountChanged -> stringResource(R.string.check_fix_zero)
+            else -> stringResource(R.string.check_fix_category, d.fixCategory.name)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7)) {
+            CheckRow(d.fixAmount, fixLabel, d.fixPicked) { actions.onPickCheck(true) }
+            CheckRow(d.amount, stringResource(R.string.check_as_is), !d.fixPicked) { actions.onPickCheck(false) }
+        }
+        PennyButton(
+            stringResource(R.string.check_save),
+            actions.onSaveCheck,
+            Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s16),
+            size = ButtonSize.Compact,
+            radius = PennyTheme.radii.r11,
+        )
+        BasicText(
+            stringResource(R.string.check_off_hint),
+            style = PennyTheme.type.s105.colored(c.mutedDim).copy(textAlign = TextAlign.Center),
+            modifier = Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s10),
+        )
+    }
+}
+
+/** `.pickrow` with the amount first (`num`, 15sp medium), then the choice in `muted`. */
+@Composable
+private fun CheckRow(amount: Money, label: String, selected: Boolean, onClick: () -> Unit) {
+    PickRow(label, selected = selected, onClick = onClick) {
+        BasicText(MoneyFormatter.format(amount), style = PennyTheme.type.s15.medium(), modifier = Modifier.widthIn(min = 70.dp))
+    }
+}
+
+/** One sentence: how far off the amount is (when the fix changes it), then where the note's word usually goes (when that changes). */
+@Composable
+private fun checkSentence(d: MistakeDialog): String {
+    val parts = mutableListOf<String>()
+    val usual = d.usual
+    if (d.fixAmount != d.amount && usual != null && usual.minor > 0) {
+        val times = ((d.amount.minor + usual.minor / 2) / usual.minor).toInt()
+        val amount = MoneyFormatter.format(d.amount)
+        val usualText = MoneyFormatter.format(usual)
+        parts += if (d.keyword != null) {
+            stringResource(R.string.check_amount_keyword, amount, d.keyword, times, usualText)
+        } else {
+            stringResource(R.string.check_amount_category, amount, d.category.name, times, usualText)
+        }
+    }
+    if (d.fixCategory.id != d.category.id && d.keyword != null) parts += stringResource(R.string.check_category, d.keyword, d.fixCategory.name)
+    return parts.joinToString(" ")
+}
+
+private const val CHECK_LEADING = 1.5f
 
 /** `.lgtop`: close, then the type tabs (add) or "Edit expense" (edit: the type can't change). The sheet's header, so part of its grab area. */
 @Composable

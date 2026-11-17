@@ -16,6 +16,7 @@ import app.pennypulse.core.database.dao.IconDao
 import app.pennypulse.core.database.dao.MaintenanceDao
 import app.pennypulse.core.database.dao.Phase2Daos
 import app.pennypulse.core.database.dao.ProfileDao
+import app.pennypulse.core.database.dao.RuleDao
 import app.pennypulse.core.database.dao.SeedDao
 import app.pennypulse.core.database.dao.StreakDao
 import app.pennypulse.core.database.dao.TemplateDao
@@ -25,19 +26,25 @@ import app.pennypulse.core.database.entity.AnalysisBlockEntity
 import app.pennypulse.core.database.entity.BalanceAnchorEntity
 import app.pennypulse.core.database.entity.BudgetLimitEntity
 import app.pennypulse.core.database.entity.BudgetPeriodEntity
+import app.pennypulse.core.database.entity.CategoryAmountStatEntity
 import app.pennypulse.core.database.entity.CategoryEntity
 import app.pennypulse.core.database.entity.CategoryTemplateEntity
 import app.pennypulse.core.database.entity.ColourSwatchEntity
+import app.pennypulse.core.database.entity.ContentShownEntity
 import app.pennypulse.core.database.entity.CurrencyEntity
 import app.pennypulse.core.database.entity.HabitLogEntity
 import app.pennypulse.core.database.entity.IconAssetEntity
 import app.pennypulse.core.database.entity.IconAssetKeywordEntity
 import app.pennypulse.core.database.entity.IconPackEntity
+import app.pennypulse.core.database.entity.KeywordAmountStatEntity
+import app.pennypulse.core.database.entity.KeywordCategoryStatEntity
 import app.pennypulse.core.database.entity.MerchantRuleEntity
+import app.pennypulse.core.database.entity.MistakeSuppressionEntity
 import app.pennypulse.core.database.entity.NotificationLedgerEntity
 import app.pennypulse.core.database.entity.ProfileEntity
 import app.pennypulse.core.database.entity.RecurringEntity
 import app.pennypulse.core.database.entity.StreakEntity
+import app.pennypulse.core.database.entity.ThresholdCrossingEntity
 import app.pennypulse.core.database.entity.TxnEntity
 import app.pennypulse.core.database.schema.PortedSchema
 
@@ -58,6 +65,8 @@ import app.pennypulse.core.database.schema.PortedSchema
         HabitLogEntity::class, StreakEntity::class, IconPackEntity::class, IconAssetEntity::class,
         IconAssetKeywordEntity::class, ColourSwatchEntity::class, CurrencyEntity::class, AnalysisBlockEntity::class,
         NotificationLedgerEntity::class, RecurringEntity::class, MerchantRuleEntity::class,
+        KeywordCategoryStatEntity::class, KeywordAmountStatEntity::class, CategoryAmountStatEntity::class,
+        MistakeSuppressionEntity::class, ContentShownEntity::class, ThresholdCrossingEntity::class,
     ],
 )
 abstract class PennyDatabase : RoomDatabase() {
@@ -86,8 +95,10 @@ abstract class PennyDatabase : RoomDatabase() {
 
     abstract fun phase2(): Phase2Daos
 
+    abstract fun ruleDao(): RuleDao
+
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         const val FILE_NAME = "penny_pulse.db"
         const val SEED_ASSET = "penny_seed.sql"
 
@@ -95,7 +106,17 @@ abstract class PennyDatabase : RoomDatabase() {
          * One entry per version bump, appended and NEVER edited once shipped (CLAUDE.md rule 8). Each needs a
          * migration test and a committed schemas/<version>.json.
          */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+
+        /** The rule engines' tables (v3). Not in [PortedSchema], so backup, restore and export leave them out; restore empties them. */
+        val RULE_TABLES: List<String> = listOf(
+            "keyword_category_stat",
+            "keyword_amount_stat",
+            "category_amount_stat",
+            "mistake_suppression",
+            "content_shown",
+            "threshold_crossing",
+        )
 
         fun build(
             context: Context,

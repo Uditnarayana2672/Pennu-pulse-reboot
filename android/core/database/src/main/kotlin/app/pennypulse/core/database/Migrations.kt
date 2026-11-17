@@ -51,3 +51,31 @@ internal val MIGRATION_1_2 =
             db.execSQL("ALTER TABLE profile_v2 RENAME TO profile")
         }
     }
+
+/**
+ * v2 -> v3 (P10 S4-C7, approved in PP-D78): the six rule-engine tables, empty. Nothing existing changes. The DDL is Room's own
+ * (schemas/3.json), frozen here. The stats fill themselves from txn on the next save, edit, delete or rebuild.
+ */
+internal val MIGRATION_2_3 =
+    object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            V3_TABLES.forEach(db::execSQL)
+        }
+    }
+
+private val V3_TABLES = listOf(
+    "CREATE TABLE IF NOT EXISTS `keyword_category_stat` (`keyword` TEXT NOT NULL, `category_id` TEXT NOT NULL, `count` INTEGER NOT NULL, " +
+        "`last_seen_at` TEXT NOT NULL, PRIMARY KEY(`keyword`, `category_id`))",
+    "CREATE INDEX IF NOT EXISTS `keyword_category_stat_category` ON `keyword_category_stat` (`category_id`)",
+    "CREATE TABLE IF NOT EXISTS `keyword_amount_stat` (`keyword` TEXT NOT NULL, `median_minor` INTEGER NOT NULL, `spread_minor` INTEGER NOT NULL, " +
+        "`count` INTEGER NOT NULL, PRIMARY KEY(`keyword`))",
+    "CREATE TABLE IF NOT EXISTS `category_amount_stat` (`category_id` TEXT NOT NULL, `median_minor` INTEGER NOT NULL, " +
+        "`spread_minor` INTEGER NOT NULL, `count` INTEGER NOT NULL, PRIMARY KEY(`category_id`))",
+    "CREATE TABLE IF NOT EXISTS `mistake_suppression` (`id` TEXT NOT NULL, `pattern_key` TEXT NOT NULL, `created_at` TEXT NOT NULL, PRIMARY KEY(`id`))",
+    "CREATE UNIQUE INDEX IF NOT EXISTS `mistake_suppression_pattern` ON `mistake_suppression` (`pattern_key`)",
+    "CREATE TABLE IF NOT EXISTS `content_shown` (`content_id` TEXT NOT NULL, `content_type` TEXT NOT NULL, `last_shown_at` TEXT NOT NULL, " +
+        "`times_shown` INTEGER NOT NULL, PRIMARY KEY(`content_id`))",
+    "CREATE INDEX IF NOT EXISTS `content_shown_last` ON `content_shown` (`last_shown_at`)",
+    "CREATE TABLE IF NOT EXISTS `threshold_crossing` (`category_id` TEXT NOT NULL, `period_id` TEXT NOT NULL, `threshold` INTEGER NOT NULL, " +
+        "`crossed_at` TEXT NOT NULL, PRIMARY KEY(`category_id`, `period_id`, `threshold`))",
+)

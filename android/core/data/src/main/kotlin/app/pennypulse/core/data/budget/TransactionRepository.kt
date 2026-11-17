@@ -6,6 +6,7 @@ import app.pennypulse.core.data.toDbTime
 import app.pennypulse.core.database.LocalUser
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.entity.HabitLogEntity
+import app.pennypulse.core.database.entity.MistakeSuppressionEntity
 import app.pennypulse.core.database.entity.TxnEntity
 import app.pennypulse.core.database.serializedTransaction
 import app.pennypulse.domain.budget.AddMode
@@ -14,6 +15,11 @@ import app.pennypulse.domain.budget.TransactionDraft
 import app.pennypulse.domain.budget.TransactionProblem
 import app.pennypulse.domain.budget.TxnEdit
 import app.pennypulse.domain.budget.TxnPrefill
+import app.pennypulse.domain.event.DomainEventBus
+import app.pennypulse.domain.event.TransactionDeleted
+import app.pennypulse.domain.event.TransactionSaved
+import app.pennypulse.domain.event.TxnDirection
+import app.pennypulse.domain.gate.Channel
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.period.TransactionDates
@@ -32,19 +38,31 @@ import java.time.LocalTime
 import java.util.UUID
 import javax.inject.Inject
 
-class TransactionRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock, private val ids: IdGenerator) :
-    TransactionDeleter,
+class TransactionRepository @Inject constructor(
+    private val db: PennyDatabase,
+    private val clock: Clock,
+    private val ids: IdGenerator,
+    /** Told only after a transaction commits (S4-C3). Hilt passes the app's single bus; tests that don't listen may leave the default. */
+    private val events: DomainEventBus = DomainEventBus(),
+) : TransactionDeleter,
     TransactionWriter,
     TransactionLookup {
     private val periods = PeriodService(db, clock, ids)
 
     /**
      * D4: ONE Room transaction. Replay check -> validate -> resolve or materialise the period for the DATE -> insert row(s) with the
-     * bucket frozen -> upsert habit_log -> evaluate the streak. No account balance is written: it is derived (ADR-01).
+     * bucket frozen -> upsert habit_log -> store any "It's right" mistake-check patterns -> evaluate the streak. No account balance
+     * is written: it is derived (ADR-01). [TransactionSaved] goes out after the commit; a replay writes nothing and tells nothing.
      */
-    suspend fun save(draft: TransactionDraft): SaveSummary = db.serializedTransaction {
+    suspend fun save(draft: TransactionDraft): SaveSummary {
+        val (summary, event) = db.serializedTransaction { saveInTransaction(draft) }
+        event?.let { events.publish(it) }
+        return summary
+    }
+
+    private suspend fun saveInTransaction(draft: TransactionDraft): Pair<SaveSummary, TransactionSaved?> {
         val existing = db.txnDao().get(draft.id)
-        if (existing != null) return@serializedTransaction summary(draft, existing, duplicate = true)
+        if (existing != null) return summary(draft, existing, duplicate = true) to null
 
         require(draft.amount.minor in 1..Money.MAX_ENTRY.minor) { TransactionProblem.AMOUNT_RANGE.key }
         val now = Instant.now(clock)
@@ -75,14 +93,26 @@ class TransactionRepository @Inject constructor(private val db: PennyDatabase, p
         }
         db.txnDao().insertAll(rows)
         if (draft.mode != AddMode.TRANSFER) recordHabit(dates.createdOnLocal.toString(), stamp)
-        summary(draft, rows.first(), duplicate = false)
+        suppress(draft.mistakeSuppressions, stamp)
+        val first = rows.first()
+        val event = TransactionSaved(
+            id = first.id, direction = direction(first.direction), amountMinor = first.amountMinor, categoryId = first.categoryId,
+            accountId = first.accountId, channel = draft.channel, isEdit = false,
+            isBackfill = dates.occurredOnLocal.isBefore(dates.createdOnLocal), occurredOn = dates.occurredOnLocal,
+        )
+        return summary(draft, first, duplicate = false) to event
     }
 
     /**
      * C-07 / C-08 / ADR-07: changing a date recomputes the authoritative period from the NEW date, materialising it if needed, and
      * moves both legs of a transfer together. Spend in the old and new periods then re-derives by itself; nothing else is stored.
      */
-    suspend fun changeDate(id: String, newDate: LocalDate): Unit = db.serializedTransaction {
+    suspend fun changeDate(id: String, newDate: LocalDate) {
+        val event = db.serializedTransaction { changeDateInTransaction(id, newDate) }
+        events.publish(event)
+    }
+
+    private suspend fun changeDateInTransaction(id: String, newDate: LocalDate): TransactionSaved {
         val row = checkNotNull(db.txnDao().get(id)?.takeIf { it.deletedAt == null }) { TransactionProblem.NOT_FOUND.key }
         require(!newDate.isAfter(LocalDate.now(clock))) { TransactionProblem.FUTURE_DATE.key }
         val earliest = db.budgetPeriodDao().all().first().let { LocalDate.parse(it.startsOn) }
@@ -102,6 +132,7 @@ class TransactionRepository @Inject constructor(private val db: PennyDatabase, p
                 ),
             )
         }
+        return editedEvent(legs.firstOrNull { it.transferRole != "to" } ?: row, newDate)
     }
 
     /**
@@ -110,7 +141,12 @@ class TransactionRepository @Inject constructor(private val db: PennyDatabase, p
      * Bucket (P7 §0.2.7): the same category keeps the row's stored bucket; a new category brings its default. `why` survives only
      * while the bucket stays WANTS. Merchant and instrument are never touched.
      */
-    suspend fun edit(id: String, edit: TxnEdit): Unit = db.serializedTransaction {
+    suspend fun edit(id: String, edit: TxnEdit) {
+        val event = db.serializedTransaction { editInTransaction(id, edit) }
+        events.publish(event)
+    }
+
+    private suspend fun editInTransaction(id: String, edit: TxnEdit): TransactionSaved {
         val row = checkNotNull(db.txnDao().get(id)?.takeIf { it.deletedAt == null }) { TransactionProblem.NOT_FOUND.key }
         require(edit.amount.minor in 1..Money.MAX_ENTRY.minor) { TransactionProblem.AMOUNT_RANGE.key }
         val today = LocalDate.now(clock)
@@ -138,26 +174,46 @@ class TransactionRepository @Inject constructor(private val db: PennyDatabase, p
             val from = keptOrLive(edit.fromAccountId ?: fromLeg.accountId, fromLeg.accountId)
             val to = keptOrLive(edit.toAccountId ?: toLeg?.accountId, toLeg?.accountId)
             require(from != to) { TransactionProblem.TWO_ACCOUNTS.key }
-            db.txnDao().update(fromLeg.moved().copy(accountId = from))
+            val movedFrom = fromLeg.moved().copy(accountId = from)
+            db.txnDao().update(movedFrom)
             toLeg?.let { db.txnDao().update(it.moved().copy(accountId = to)) }
-            return@serializedTransaction
+            return editedEvent(movedFrom, edit.date, edit.channel)
         }
         val categoryId = requireNotNull(edit.categoryId) { TransactionProblem.PICK_CATEGORY.key }
         val category = checkNotNull(db.categoryDao().get(categoryId)?.takeIf { it.deletedAt == null }) { TransactionProblem.CATEGORY_GONE.key }
         // Keeping a row's own (possibly archived) category is always allowed; moving to a new one needs an active category.
         require(categoryId == row.categoryId || !category.isArchived) { TransactionProblem.CATEGORY_ARCHIVED.key }
         val base = row.moved().copy(categoryId = categoryId, accountId = edit.accountId?.let { keptOrLive(it, row.accountId) })
-        db.txnDao().update(
-            if (row.direction == "in") {
-                require(category.kind == "income") { TransactionProblem.PICK_INCOME_CATEGORY.key }
-                base
-            } else {
-                require(category.kind == "expense") { TransactionProblem.PICK_EXPENSE_CATEGORY.key }
-                val bucket = row.bucket?.takeIf { categoryId == row.categoryId }?.let(Bucket::parse)
-                    ?: category.defaultBucket?.let(Bucket::parse) ?: error("Category has no bucket")
-                base.copy(bucket = bucket.name, isExcluded = bucket == Bucket.EXCLUDED, why = row.why?.takeIf { bucket == Bucket.WANTS })
-            },
-        )
+        val updated = if (row.direction == "in") {
+            require(category.kind == "income") { TransactionProblem.PICK_INCOME_CATEGORY.key }
+            base
+        } else {
+            require(category.kind == "expense") { TransactionProblem.PICK_EXPENSE_CATEGORY.key }
+            val bucket = row.bucket?.takeIf { categoryId == row.categoryId }?.let(Bucket::parse)
+                ?: category.defaultBucket?.let(Bucket::parse) ?: error("Category has no bucket")
+            base.copy(bucket = bucket.name, isExcluded = bucket == Bucket.EXCLUDED, why = row.why?.takeIf { bucket == Bucket.WANTS })
+        }
+        db.txnDao().update(updated)
+        suppress(edit.mistakeSuppressions, stamp)
+        return editedEvent(updated, edit.date, edit.channel)
+    }
+
+    /** An edit (or a date change) as an event: the row's values after the change. Backfill is judged against the day it was entered. */
+    private fun editedEvent(row: TxnEntity, occurredOn: LocalDate, channel: Channel = Channel.MANUAL) = TransactionSaved(
+        id = row.id, direction = direction(row.direction), amountMinor = row.amountMinor, categoryId = row.categoryId, accountId = row.accountId,
+        channel = channel, isEdit = true, isBackfill = occurredOn.isBefore(LocalDate.parse(row.createdOnLocal)), occurredOn = occurredOn,
+    )
+
+    private fun direction(stored: String): TxnDirection = when (stored) {
+        "in" -> TxnDirection.IN
+        "transfer" -> TxnDirection.TRANSFER
+        else -> TxnDirection.OUT
+    }
+
+    /** "It's right" on the mistake check: the patterns are stored with the save, in its transaction (CLAUDE.md rule 6). */
+    private suspend fun suppress(patterns: List<String>, stamp: String) {
+        if (patterns.isEmpty()) return
+        db.ruleDao().insertSuppressions(patterns.distinct().map { MistakeSuppressionEntity(id = ids.newId(), patternKey = it, createdAt = stamp) })
     }
 
     /** P7 §0.2.1: what the logger needs to open [id] in edit mode; either leg of a transfer opens the pair. Null once deleted. */
@@ -191,12 +247,16 @@ class TransactionRepository @Inject constructor(private val db: PennyDatabase, p
     }
 
     /** S-RE-10: soft delete; either leg of a transfer removes both. habit_log is never touched (S-HO-13), so the streak is unaffected. */
-    suspend fun delete(id: String): Unit = db.serializedTransaction {
-        val row = checkNotNull(db.txnDao().get(id)?.takeIf { it.deletedAt == null }) { TransactionProblem.NOT_FOUND.key }
-        val stamp = Instant.now(clock).toDbTime()
-        listOfNotNull(row, row.transferPeerTxnId?.let { db.txnDao().get(it) }).filter { it.deletedAt == null }.forEach {
-            db.txnDao().update(it.copy(deletedAt = stamp, updatedAt = stamp, version = it.version + 1))
+    suspend fun delete(id: String) {
+        val event = db.serializedTransaction {
+            val row = checkNotNull(db.txnDao().get(id)?.takeIf { it.deletedAt == null }) { TransactionProblem.NOT_FOUND.key }
+            val stamp = Instant.now(clock).toDbTime()
+            listOfNotNull(row, row.transferPeerTxnId?.let { db.txnDao().get(it) }).filter { it.deletedAt == null }.forEach {
+                db.txnDao().update(it.copy(deletedAt = stamp, updatedAt = stamp, version = it.version + 1))
+            }
+            TransactionDeleted(id = row.id, categoryId = row.categoryId, amountMinor = row.amountMinor)
         }
+        events.publish(event)
     }
 
     /** The ports' edge (S1-C5): a broken rule is `Validation` with a [TransactionProblem] key, never an exception. */

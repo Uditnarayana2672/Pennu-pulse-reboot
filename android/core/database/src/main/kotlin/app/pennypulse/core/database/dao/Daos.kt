@@ -547,8 +547,33 @@ interface MaintenanceDao {
     @Query("DELETE FROM profile")
     suspend fun clearProfile()
 
+    // The rule engines' tables (Room v3) hold note keywords and history too, so they go as well.
+    @Query("DELETE FROM keyword_category_stat")
+    suspend fun clearKeywordCategoryStats()
+
+    @Query("DELETE FROM keyword_amount_stat")
+    suspend fun clearKeywordAmountStats()
+
+    @Query("DELETE FROM category_amount_stat")
+    suspend fun clearCategoryAmountStats()
+
+    @Query("DELETE FROM mistake_suppression")
+    suspend fun clearMistakeSuppressions()
+
+    @Query("DELETE FROM content_shown")
+    suspend fun clearContentShown()
+
+    @Query("DELETE FROM threshold_crossing")
+    suspend fun clearThresholdCrossings()
+
     @Transaction
     suspend fun clearAllUserData() {
+        clearKeywordCategoryStats()
+        clearKeywordAmountStats()
+        clearCategoryAmountStats()
+        clearMistakeSuppressions()
+        clearContentShown()
+        clearThresholdCrossings()
         clearHabitLog()
         clearStreak()
         clearBalanceAnchors()

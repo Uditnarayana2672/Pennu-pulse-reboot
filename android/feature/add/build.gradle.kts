@@ -28,6 +28,7 @@ kotlin {
 dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:actions"))
+    implementation(project(":core:rules"))
     implementation(project(":core:ui"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

@@ -44,7 +44,7 @@ class Migration1To2Test {
         val db = PennyDatabase.build(context, name)
         try {
             val sql = db.openHelper.writableDatabase
-            assertEquals(2, sql.version)
+            assertEquals(PennyDatabase.VERSION, sql.version, "v1 runs the whole chain")
             val p = runBlocking { db.profileDao().get() }!!
             assertEquals(28, p.monthStartDay)
             assertEquals("kept", p.displayName)

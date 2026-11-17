@@ -71,4 +71,16 @@
     <string name="txn_pick_income_category">Pick an income category</string>
     <string name="txn_pick_expense_category">Pick an expense category</string>
     <string name="txn_account_unavailable">That account is not available</string>
+    <!-- Check before saving (THEME.md §5, the comp's needsCheck) -->
+    <string name="check_title">Check before saving</string>
+    <string name="check_sub">Mistake check · rules on this phone</string>
+    <string name="check_amount_category">%1$s on %2$s is about %3$d× what you usually spend here (%4$s).</string>
+    <string name="check_amount_keyword">%1$s for %2$s is about %3$d× what you usually pay (%4$s).</string>
+    <string name="check_category">You usually put “%1$s” under %2$s.</string>
+    <string name="check_fix_zero">Fix it · I typed an extra zero</string>
+    <string name="check_fix_category">Fix it · move to %1$s</string>
+    <string name="check_fix_both">Fix it · extra zero, %1$s</string>
+    <string name="check_as_is">It\'s right · save as it is</string>
+    <string name="check_save">Save</string>
+    <string name="check_off_hint">Turn this check off in Settings → After you log</string>
 </resources>

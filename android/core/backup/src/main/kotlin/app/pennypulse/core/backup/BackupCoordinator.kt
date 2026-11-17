@@ -13,6 +13,7 @@ import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.schema.PortedSchema
 import app.pennypulse.domain.period.PeriodPlanner
 import app.pennypulse.domain.period.PeriodSpan
+import app.pennypulse.domain.rules.RuleStatsRebuilder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.time.Clock
@@ -37,6 +38,8 @@ class BackupCoordinator @Inject constructor(
     private val clock: Clock,
     private val preferences: BackupSettings,
     private val drive: DriveTransport,
+    /** The mistake check's history is derived from txn and not in the snapshot, so it is rebuilt after a restore (S4-C7). */
+    private val ruleStats: RuleStatsRebuilder,
 ) {
     private val operation = Mutex()
 
@@ -189,12 +192,21 @@ class BackupCoordinator @Inject constructor(
                             live.execSQL("PRAGMA defer_foreign_keys = ON")
                             PortedSchema.tableNames.reversed().forEach { live.execSQL("DELETE FROM main.\"$it\"") }
                             PortedSchema.tableNames.forEach { live.execSQL("INSERT INTO main.\"$it\" SELECT * FROM restored.\"$it\"") }
+                            // The rule tables are not in the snapshot; what they held belonged to the replaced data.
+                            PennyDatabase.RULE_TABLES.forEach { live.execSQL("DELETE FROM main.\"$it\"") }
                             live.query("PRAGMA foreign_key_check").use { require(!it.moveToFirst()) { "Restore reference check failed" } }
                         }
                     } finally {
                         live.execSQL("DETACH DATABASE restored")
                     }
                     db.invalidationTracker.refreshAsync()
+                }
+                try {
+                    ruleStats.rebuild()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (@Suppress("TooGenericExceptionCaught") _: Exception) {
+                    // The restore itself succeeded; the history fills in again on the next save or app start.
                 }
             } finally {
                 dir.deleteRecursively()

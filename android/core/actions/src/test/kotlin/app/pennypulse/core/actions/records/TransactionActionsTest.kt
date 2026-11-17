@@ -74,6 +74,7 @@ class TransactionActionsTest {
         runTest {
             val locked = ActionContext(Channel.WIDGET, locked = true)
             assertEquals(PennyResult.Ok(summary), executor().run<SaveSummary>(LogTransactionAction.NAME, draft, locked))
+            assertEquals(listOf(Channel.WIDGET), saved.map { it.channel }, "the channel reaches the save, so its event carries it")
         }
 
     @Test fun aLockedEditIsRefused() =
