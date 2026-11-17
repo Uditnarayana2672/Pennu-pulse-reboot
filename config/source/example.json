@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "schemaVersion": 1,
+    "configVersion": 1,
+    "channel": "test",
+    "issuedAt": "2026-11-17T00:00:00Z"
+  },
+  "killSwitches": {
+    "tips": false
+  },
+  "features": {
+    "screens_all": [
+      "free"
+    ],
+    "reads_basic": [
+      "free"
+    ],
+    "insights": [
+      "free"
+    ],
+    "tips": [
+      "free"
+    ]
+  },
+  "limits": {
+    "examplePlaceholder": "display only"
+  },
+  "campaigns": [
+    {
+      "id": "example-campaign",
+      "title": "PLACEHOLDER campaign (documentation only)",
+      "startsAt": "2026-12-01T00:00:00Z",
+      "endsAt": "2026-12-31T00:00:00Z"
+    }
+  ],
+  "content": {
+    "tips": [
+      {
+        "id": "example-tip",
+        "text": "PLACEHOLDER tip text (documentation only)"
+      }
+    ]
+  }
+}

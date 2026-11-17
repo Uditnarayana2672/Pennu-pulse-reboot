@@ -12,42 +12,6 @@
     ],
     "reads_basic": [
       "free"
-    ],
-    "mistake_check": [
-      "free"
-    ],
-    "insights": [
-      "free"
-    ],
-    "quotes": [
-      "free"
-    ],
-    "tips": [
-      "free"
-    ],
-    "sms_reader": [
-      "free"
-    ],
-    "cloud_allowance": [
-      "free"
-    ],
-    "slm_logging": [
-      "free"
-    ],
-    "voice_cloud": [
-      "free"
-    ],
-    "workflows": [
-      "free"
-    ],
-    "open_loop": [
-      "free"
-    ],
-    "learn": [
-      "free"
-    ],
-    "ads": [
-      "free"
     ]
   }
 }

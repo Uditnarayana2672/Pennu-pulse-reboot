@@ -9,6 +9,6 @@ Formats that are expensive to change later. Each is written down as code and loc
 | Action names | step 1 (33 actions) | [action-names.txt](action-names.txt) | `CatalogueTest.everyFrozenActionNameStillResolves` |
 | Workflow file | v1 | `core/formats` `Workflow.kt` | `WorkflowFormatTest` (samples in `src/test/resources/workflows`) |
 | Visual spec | v1 | `core/formats` `Visual.kt` | `VisualFormatTest` (samples in `src/test/resources/visuals`) |
-| Signed config | schema 1 | [config.md](config.md), `core/formats` | `ConfigVerifierTest` |
+| Signed config | schema 1 | [config.md](config.md), `core/formats` | `ConfigVerifierTest`, `ConfigSourceFilesTest`, `core/config` tests |
 
 Nothing uses the workflow or visual formats yet. Chart limits count "Other" inside the total: HBAR 8, DONUT 7, VBAR 12, PROGRESS 8, TABLE 20, LINE 3 series x 60 points; BAR_LINE is one bar and one line series in the same unit.

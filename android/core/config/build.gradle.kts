@@ -14,7 +14,7 @@ android {
     }
     buildFeatures { buildConfig = true }
     buildTypes {
-        // Debug builds follow the test channel and trust the dev key; release follows prod and trusts only the prod key (P9 part C).
+        // Debug follows the test channel and trusts the dev key; release follows prod and trusts only the prod key (P9 part C).
         debug {
             buildConfigField("String", "CONFIG_CHANNEL", "\"test\"")
             buildConfigField("String", "CONFIG_URL", "\"https://pennypulse.co.in/config/v1/test.json\"")
@@ -22,6 +22,13 @@ android {
         release {
             buildConfigField("String", "CONFIG_CHANNEL", "\"prod\"")
             buildConfigField("String", "CONFIG_URL", "\"https://pennypulse.co.in/config/v1/prod.json\"")
+        }
+        // Testers' build (PP-D76): test channel, trusts dev AND prod keys. Trust is fixed at build time; config can never change it.
+        create("internal") {
+            initWith(getByName("release"))
+            buildConfigField("String", "CONFIG_CHANNEL", "\"test\"")
+            buildConfigField("String", "CONFIG_URL", "\"https://pennypulse.co.in/config/v1/test.json\"")
+            matchingFallbacks += "release"
         }
     }
 }

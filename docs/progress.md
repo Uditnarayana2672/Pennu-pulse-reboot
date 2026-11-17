@@ -576,9 +576,39 @@ Done:
 - Green: ktlintCheck, detekt, test (Konsist included), assembleDebug, assembleRelease.
 - End-to-end proof (debug build, API 37 emulator, 2026-11-17): signed `test.json` v2 (kill switch on the unused key `learn`) published to `penny-pulse-site` -> fresh install logged `config applied v=2` (version only, no payload); then v3 (no kill switch) published -> fresh install logged `config applied v=3`; no crash. A restart within 6 h did not re-fetch. A forced WorkManager run before its schedule is refused by WorkManager, so a true v2->v3 update without clearing data takes 6 h; v1(bundled)->v3 was shown instead.
 - Bug found by the proof and fixed: the start-up run and the periodic run overlapped and both applied v2. `ConfigRepository.accept` is now serialised by a Mutex (`twoRunsDeliveringTheSameFileAtOnceApplyItOnlyOnce`).
-- The remote prompt now carries PP-D76: `prod.json` must enable only `screens_all` and `reads_basic`, plus a `config/source/example.json`. NOT done yet (prod.json is still all-free, and the release bundled copy was signed from it). To do before part D: edit prod.json, add example.json, re-sign `app/src/release/assets/config/bundled.json` with prod-1, re-read the updated parts C and D of the prompt for other differences.
+- PP-D76 changes from the revised prompt were applied in part D (below).
 
-P9 next part: D.
+### P9 part D (2026-11-17) — Steps 2 and 3 complete
+- PP-D76 applied: `config/source/prod.json` enables only `screens_all` and `reads_basic` (every other key absent, so the gate says no); `test.json` keeps all 14 keys free; new `config/source/example.json` (placeholder campaigns and content, never signed or published); new `internal` build type for testers (signed like release, test channel, pins `dev-1` and `prod-1`; trust fixed at build time) in `:app` and `:core:config`, with its own bundled test copy. The release bundled copy was re-signed from the narrowed prod.json with `prod-1` and verified.
+- New tests: `ConfigSourceFilesTest` (what each source file may contain), `BundledConfigTest` (shipped copies verify against the pinned key). The verifier, cache and gate tests were written from LLD 05 and the prompt's lists, not from the code.
+- Docs: `docs/formats/config.md` (source files, build types and trust, the exact publishing steps, rollback, public keys), `docs/formats/README.md`, `architecture.md` ADR-14 (signed config) and ADR-15 (frozen formats).
+- Checks green: `ktlintCheck detekt test verifyRoborazziDebug assembleDebug assembleRelease assembleInternal`; 1,093 tests, 0 failures, 0 skipped; `tools/check_tokens.sh` and `scripts/check-no-sample-data.sh` pass. No key file anywhere in the repo.
+- Nothing on screen changed (no golden touched).
+
+**P9 — Steps 2 and 3 complete.**
+
+Frozen formats:
+
+| Format | Version | Locked by |
+| --- | --- | --- |
+| Backup file | v1 (`PPB1`, `.ppb`) | `goldenV1Backup_alwaysRestores`, `BackupCryptoTest` |
+| Feature keys | 14 (LLD 05 §3) | `FeatureKeysTest` |
+| Action names | 33 | `CatalogueTest.everyFrozenActionNameStillResolves` |
+| Workflow file | v1 | `WorkflowFormatTest` |
+| Visual spec | v1 | `VisualFormatTest` |
+| Signed config | schema 1 | `ConfigVerifierTest`, `ConfigSourceFilesTest`, `:core:config` tests |
+
+Public keys: `dev-1` and `prod-1` (full values in `docs/formats/config.md`). Private keys are in `~/.pennypulse/keys/` only.
+
+Design corrections for Udit (Claude Code does not edit the vault):
+1. LLD 05 §5, FC-30 and the Signed Remote Config note say Ed25519; the build uses ECDSA P-256 / SHA-256 (Ed25519 is built into Android only from API 33; minSdk is 26).
+2. LLD 05 §3 says the keys live in `:core:domain` (done); the P9 prompt's earlier draft said `:core:actions`.
+3. LLD 11 §3 does not say whether "the rest as Other" counts inside the cap: built as inside (HBAR 8, DONUT 7); it also does not define `unit`, `link`, series roles; BAR_LINE needs the unit on each series (done).
+4. LLD 08 §4 example uses a `bar` visual kind; the kinds are HBAR and VBAR.
+5. LLD 05's config payload lists a `campaigns` section that the prompt omitted; it is carried like the other later sections.
+6. LLD 16 §2 describes backup v2 (`PPBK`, Argon2id, recovery code); only the v1 registry exists, v2 waits for PP-Q44 and should be built before public launch.
+
+What is next: step 4 (see the build order in the vault). Not yet checked on the physical phone; the end-to-end proof ran on the API 37 emulator.
 
 ### P8 Final (2026-11-17) — Step 1 complete
 - Spec tests: the chip rules (`RecordFilterTest`, written from the prompt in part A), the policy table (`PolicyEngineTest`, LLD 04 §4, P8a) and the catalogue rules (`CatalogueTest`, LLD 04 §7, part G) cover the Final list; added Konsist rule 5 `featureCodeNeverHoldsAWritePort` (feature code never imports a write port nor calls `eraseAll`), proved by a temporary `BudgetWriter` import in BudgetViewModel that failed the rule (file restored).

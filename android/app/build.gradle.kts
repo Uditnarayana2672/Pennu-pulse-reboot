@@ -41,6 +41,11 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // For testers (PP-D76): built and signed like release, but follows the test config channel and also trusts the dev key.
+        create("internal") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

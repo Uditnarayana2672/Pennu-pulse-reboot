@@ -17,7 +17,7 @@ A JSON file the app downloads, checks against pinned public keys, caches and rea
 - Unknown sections, fields and feature keys are ignored. A section that fails validation is skipped and the rest applies. A bad `meta` rejects the file.
 - `configVersion` must be strictly greater than the cached one (checked by the cache in `:core:config`).
 - Any failure keeps the last good copy; first install uses the bundled copy. `screens_all` and `reads_basic` can never be switched off.
-- Step 3: every key lists `"free"`. The full plan resolution (LLD 05 §2) replaces that later; nothing should hard-code "free".
+- Step 3: a key the file lists with `"free"` is allowed; a key not listed is not. The full plan resolution (LLD 05 §2) replaces that later; nothing should hard-code "free".
 
 ## Signing
 ```
@@ -27,5 +27,31 @@ A JSON file the app downloads, checks against pinned public keys, caches and rea
 ```
 Relative paths are from the repository root.
 
+## Source files
+`config/source/prod.json` enables only keys whose code exists today (`screens_all`, `reads_basic`); every other key is absent, so the gate says no. `test.json` may enable more for testing. `example.json` holds placeholder campaigns and content for documentation and tests and is never signed or published. `ConfigSourceFilesTest` locks these rules.
+
+## Build types and trust
+| Build | Channel and URL | Trusts | Bundled copy |
+| --- | --- | --- | --- |
+| debug | test, `https://pennypulse.co.in/config/v1/test.json` | `dev-1` | `app/src/debug/assets/config/bundled.json` (test, signed `dev-1`) |
+| internal (testers, signed like release) | test, same URL | `dev-1` and `prod-1` | `app/src/internal/assets/config/bundled.json` |
+| release | prod, `https://pennypulse.co.in/config/v1/prod.json` | `prod-1` only | `app/src/release/assets/config/bundled.json` (prod, signed `prod-1`) |
+
 ## Publishing
-See part D of `docs/prompts/P9-steps2-3-formats-and-config.md` (filled in at the end of P9): edit `config/source/<channel>.json`, bump `configVersion`, sign, copy to `penny-pulse-site` at `config/v1/<channel>.json`, push.
+1. Edit `config/source/<channel>.json` (`test` or `prod`).
+2. Raise `meta.configVersion` by at least one. A file that is not newer than what the app has is rejected.
+3. Sign from the repository root (use `dev-1` for test, `prod-1` for prod):
+   ```
+   ./gradlew :tools:configsigner:run --args="sign --in config/source/<channel>.json --key $HOME/.pennypulse/keys/<keyId>.key --keyId <keyId> --out build/signed/<channel>.json"
+   ```
+4. Check it: `... --args="verify --in build/signed/<channel>.json --pub <public key base64>"` must print `OK`.
+5. Copy `build/signed/<channel>.json` to the `penny-pulse-site` repository as `config/v1/<channel>.json`, commit and push. GitHub Pages serves it at `https://pennypulse.co.in/config/v1/<channel>.json` within a few minutes (`cache-control: max-age=600`).
+6. Phones pick it up at the next 6-hour refresh or the next app start after 6 hours. A debug build logs `config applied v=<n>` (tag `PennyConfig`; the version only, never the payload).
+
+To roll back a bad publish, publish a corrected file with a higher `configVersion`; never republish an older number.
+
+When a new release should start with newer defaults, re-sign the bundled copy for that build type and rebuild. The app uses the newest valid of cache, previous and bundled.
+
+## Public keys
+`dev-1`: `MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBrQrFFzZxpLpftGQ/MGlzaUN9wKUNLfjpng12vUxYN7RBknd/dV2sLqsEzCAbsxvZl7UIW9VukRp/rItsr8JLQ==`
+`prod-1`: `MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE2ZrBsuMsxQ5IWW7OM7G9fWBFqvEOHbEOL7S/uObtQgQ3fG9Bom8uKVO0j8EyBcPHkhh9RlHzLFhZiBTcPg5Gog==`
