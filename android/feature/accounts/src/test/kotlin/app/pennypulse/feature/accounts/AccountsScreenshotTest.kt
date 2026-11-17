@@ -60,6 +60,12 @@ class AccountsScreenshotTest {
         state.copy(form = AccountForm(account.id, account.name, error = "12 transactions still point at it")),
     )
 
+    /** "Delete this account?" over the edit dialog (Udit, 17 Nov 2026), the same card as the Records delete question. */
+    @Test fun deleteConfirm() = shoot(
+        "sheet-account-delete",
+        state.copy(form = AccountForm(account.id, account.name, account.icon!!, account.type, "12400.00", 1240000L, confirmDelete = true)),
+    )
+
     @Test fun accountsDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("accounts-daylight", state) }
 
     @Test fun accountsParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("accounts-parchment", state) }

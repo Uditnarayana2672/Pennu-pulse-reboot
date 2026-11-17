@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * THEME.md §9 and the §10 checklist: text contrast at least 4.5:1, checked for `muted` on `bg` and `surf` and `onAccent` on `accent` in
+ * THEME.md §9 and the §10 checklist: text contrast at least 4.5:1, checked for `muted` on `bg` and `surf`, `onAccent` on `accent` and `accent` on `bg` (the accent is used as text too) in
  * every theme (P8 part H, when Lilac joined). The AI pair `onSoft` on `soft` waits for the AI tokens (S1-C8).
  */
 class ThemeContrastTest {
@@ -28,8 +28,8 @@ class ThemeContrastTest {
                     Triple("muted on bg", ratio(c.muted, c.bg), TEXT),
                     Triple("muted on surf", ratio(c.muted, c.surface), TEXT),
                     Triple("ink on bg", ratio(c.ink, c.bg), TEXT),
-                    // Parchment's vault value (#FAF7F0 on clay #C4521F) is 4.29:1: an open design item, held at the large-text bar.
-                    Triple("onAccent on accent", ratio(c.onAccent, c.accent), if (id == ThemeId.PARCHMENT) LARGE_TEXT else TEXT),
+                    Triple("onAccent on accent", ratio(c.onAccent, c.accent), TEXT),
+                    Triple("accent on bg", ratio(c.accent, c.bg), TEXT),
                 ).filter { (_, value, min) -> value < min }.map { (pair, value, min) -> "$id $pair = %.2f (needs %.1f)".format(value, min) }
             }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
@@ -37,6 +37,5 @@ class ThemeContrastTest {
 
     private companion object {
         const val TEXT = 4.5
-        const val LARGE_TEXT = 3.0
     }
 }

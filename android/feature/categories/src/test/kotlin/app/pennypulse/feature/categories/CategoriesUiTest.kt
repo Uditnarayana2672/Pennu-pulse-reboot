@@ -1,5 +1,6 @@
 package app.pennypulse.feature.categories
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -136,12 +137,29 @@ class CategoriesUiTest {
     @Test fun editCategoryStillOffersMergeArchiveAndDelete() {
         var merge = 0
         var archive = 0
+        var ask = 0
         var delete = 0
-        show(list.copy(form = editForm()), CategoriesActions(onOpenMerge = { merge++ }, onArchiveOrRestore = { archive++ }, onDelete = { delete++ }))
+        show(
+            list.copy(form = editForm()),
+            CategoriesActions(onOpenMerge = { merge++ }, onArchiveOrRestore = { archive++ }, onAskDelete = { ask++ }, onDelete = { delete++ }),
+        )
         rule.onNodeWithText("Merge").performClick()
         rule.onNodeWithText("Archive").performClick()
         rule.onNodeWithContentDescription("Delete category").performClick()
-        assertEquals(listOf(1, 1, 1), listOf(merge, archive, delete))
+        assertEquals(listOf(1, 1, 1, 0), listOf(merge, archive, ask, delete), "the trash button asks; it never deletes")
+    }
+
+    /** "Delete this category?" over the name: No only closes it, Yes deletes. */
+    @Test fun theDeleteQuestionNamesTheCategoryAndNoAndYesDoWhatTheySay() {
+        var keep = 0
+        var delete = 0
+        show(list.copy(form = editForm().copy(name = "Pets", confirmDelete = true)), CategoriesActions(onKeep = { keep++ }, onDelete = { delete++ }))
+        rule.onNodeWithText("Delete this category?").assertIsDisplayed()
+        rule.onAllNodesWithText("Pets").assertCountEquals(2) // the name field and the question's summary line
+        rule.onNodeWithText("No").performClick()
+        assertEquals(listOf(1, 0), listOf(keep, delete))
+        rule.onNodeWithText("Yes").performClick()
+        assertEquals(listOf(1, 1), listOf(keep, delete))
     }
 
     @Test fun newCategoryDialogHasNoPinToggle() {

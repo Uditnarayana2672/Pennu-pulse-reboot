@@ -60,6 +60,8 @@ data class CategoryForm(
     val archived: Boolean = false,
     val iconQuery: String = "",
     val error: FormError? = null,
+    /** "Delete this category?" is showing; [CategoriesViewModel.hardDelete] only runs while it is. */
+    val confirmDelete: Boolean = false,
 ) {
     val isEditing: Boolean get() = id != null
     val isExpense: Boolean get() = kind == CategoryKind.EXPENSE
@@ -276,8 +278,19 @@ class CategoriesViewModel @Inject constructor(
         }
     }
 
+    /** The trash button asks first: it only opens "Delete this category?" (the same question entries get). */
+    fun askDelete() {
+        form.value?.takeIf { it.isEditing }?.let { f -> form.value = f.copy(confirmDelete = true) }
+    }
+
+    /** "No": back to the form, nothing deleted. */
+    fun keepCategory() {
+        form.update { it?.copy(confirmDelete = false) }
+    }
+
+    /** "Yes". Runs only while the question is showing. */
     fun hardDelete() {
-        val id = form.value?.id ?: return
+        val id = form.value?.takeIf { it.confirmDelete }?.id ?: return
         viewModelScope.launch {
             // The edit dialog's own delete button is the confirmation, as before P8; only an unused category can go (ADR-03).
             when (val outcome = write(DeleteCategoryAction.NAME, id, confirmed) ?: return@launch) {
@@ -286,9 +299,12 @@ class CategoriesViewModel @Inject constructor(
                     effects.send(CategoriesEffect.Toast(texts?.deleted.orEmpty(), texts?.deletedSub))
                 }
                 is CategoryOutcome.Rejected -> form.update {
-                    it?.copy(error = FormError(outcome.error.code.name, outcome.error.message, soft = false))
+                    it?.copy(error = FormError(outcome.error.code.name, outcome.error.message, soft = false), confirmDelete = false)
                 }
-                is CategoryOutcome.NeedsConfirmation -> showError(outcome.warning)
+                is CategoryOutcome.NeedsConfirmation -> {
+                    form.update { it?.copy(confirmDelete = false) }
+                    showError(outcome.warning)
+                }
             }
         }
     }

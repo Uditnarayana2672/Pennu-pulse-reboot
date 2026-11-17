@@ -79,7 +79,7 @@ fun AccountsRoute(onBack: () -> Unit, onCreated: ((String) -> Unit)? = null, sta
         state,
         AccountsActions(
             onBack, vm::openNew, vm::openEdit, vm::close, vm::name, vm::balance,
-            vm::type, vm::icon, vm::searchIcons, vm::save, vm::archiveOrRestore, vm::delete,
+            vm::type, vm::icon, vm::searchIcons, vm::save, vm::archiveOrRestore, vm::delete, vm::askDelete, vm::keep,
         ),
     )
 }
@@ -96,7 +96,12 @@ class AccountsActions(
     val query: (String) -> Unit = {},
     val save: () -> Unit = {},
     val archive: () -> Unit = {},
+    /** "Yes" in "Delete this account?". */
     val delete: () -> Unit = {},
+    /** The "Delete account" button: opens the question. */
+    val askDelete: () -> Unit = {},
+    /** "No" in the question. */
+    val keep: () -> Unit = {},
 )
 
 @Composable
@@ -156,6 +161,7 @@ fun AccountsContent(state: AccountsUiState, actions: AccountsActions) {
                 }
             }
             state.form?.let { AccountDialog(it, state, actions) }
+            state.form?.takeIf { it.confirmDelete }?.let { DeleteAccountDialog(it, actions) }
         }
     }
 }
@@ -273,7 +279,7 @@ private fun AccountDialog(form: AccountForm, state: AccountsUiState, actions: Ac
                 )
                 PennyButton(
                     stringResource(R.string.delete_action),
-                    actions.delete,
+                    actions.askDelete,
                     Modifier.weight(1f),
                     enabled = allowed,
                     style = ButtonStyle.Quiet,
@@ -283,4 +289,18 @@ private fun AccountDialog(form: AccountForm, state: AccountsUiState, actions: Ac
             }
         }
     }
+}
+
+/** "Delete this account?" over the account's name; No closes only the question, Yes soft-deletes (refused while transactions point at it). */
+@Composable
+private fun DeleteAccountDialog(form: AccountForm, actions: AccountsActions) {
+    PennyConfirmDialog(
+        glyph = "trash",
+        title = stringResource(R.string.account_confirm_delete_title),
+        summary = form.name.trim(),
+        no = stringResource(R.string.account_confirm_delete_no),
+        yes = stringResource(R.string.account_confirm_delete_yes),
+        onNo = actions.keep,
+        onYes = actions.delete,
+    )
 }

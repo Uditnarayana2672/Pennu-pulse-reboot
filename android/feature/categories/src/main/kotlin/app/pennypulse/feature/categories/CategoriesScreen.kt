@@ -47,6 +47,7 @@ import app.pennypulse.core.ui.components.OutlineAction
 import app.pennypulse.core.ui.components.OutlineIconButton
 import app.pennypulse.core.ui.components.PennyButton
 import app.pennypulse.core.ui.components.PennyCard
+import app.pennypulse.core.ui.components.PennyConfirmDialog
 import app.pennypulse.core.ui.components.PennyDialog
 import app.pennypulse.core.ui.components.PennySheet
 import app.pennypulse.core.ui.components.PennyTopBar
@@ -85,6 +86,10 @@ class CategoriesActions(
     val onPickMergeTarget: (String) -> Unit = {},
     val onCloseMerge: () -> Unit = {},
     val onConfirmMerge: () -> Unit = {},
+    /** The trash button: opens "Delete this category?". [onDelete] is its "Yes". */
+    val onAskDelete: () -> Unit = {},
+    /** "No" in the question. */
+    val onKeep: () -> Unit = {},
 )
 
 /** Stateful entry. [onCreated] hands a newly created category back to a caller such as the + page (S-CA-4). */
@@ -122,7 +127,7 @@ private fun actionsFor(viewModel: CategoriesViewModel, onBack: () -> Unit, onClo
     onBack, viewModel::selectKind, viewModel::openNew, viewModel::openEdit, onClose, viewModel::setName, viewModel::setIcon,
     { viewModel.searchIcons(it) }, viewModel::setBucket, viewModel::togglePin, viewModel::toggleApplyPast,
     { viewModel.save() }, { viewModel.save(confirmWarning = true) }, viewModel::openMerge, viewModel::archiveOrRestore, viewModel::hardDelete,
-    viewModel::pickMergeTarget, viewModel::closeMerge, viewModel::confirmMerge,
+    viewModel::pickMergeTarget, viewModel::closeMerge, viewModel::confirmMerge, viewModel::askDelete, viewModel::keepCategory,
 )
 
 /**
@@ -231,6 +236,7 @@ fun CategoriesContent(state: CategoriesUiState, actions: CategoriesActions) {
             }
         }
         state.form?.let { CategoryDialog(it, state.iconChoices, actions) }
+        state.form?.takeIf { it.confirmDelete }?.let { DeleteCategoryDialog(it, actions) }
         state.merge?.let { MergeSheet(it, actions) }
     }
 }
@@ -370,7 +376,7 @@ fun CategoryDialog(form: CategoryForm, choices: List<app.pennypulse.domain.repo.
                     actions.onArchiveOrRestore,
                     Modifier.weight(1f),
                 )
-                OutlineIconButton("trash", stringResource(R.string.category_delete), actions.onDelete)
+                OutlineIconButton("trash", stringResource(R.string.category_delete), actions.onAskDelete)
             }
         }
     }
@@ -470,4 +476,18 @@ fun MergeSheet(merge: MergeForm, actions: CategoriesActions) {
             )
         }
     }
+}
+
+/** "Delete this category?" over the category's name; No closes only the question, Yes deletes a category nothing ever used (ADR-03). */
+@Composable
+private fun DeleteCategoryDialog(form: CategoryForm, actions: CategoriesActions) {
+    PennyConfirmDialog(
+        glyph = "trash",
+        title = stringResource(R.string.category_confirm_delete_title),
+        summary = form.name.trim(),
+        no = stringResource(R.string.category_confirm_delete_no),
+        yes = stringResource(R.string.category_confirm_delete_yes),
+        onNo = actions.onKeep,
+        onYes = actions.onDelete,
+    )
 }

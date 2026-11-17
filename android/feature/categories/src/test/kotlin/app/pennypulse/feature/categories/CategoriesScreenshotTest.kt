@@ -57,6 +57,9 @@ class CategoriesScreenshotTest {
 
     @Test fun sheetEdit() = shoot("sheet-category", list.copy(form = editForm()))
 
+    /** "Delete this category?" over the edit dialog (Udit, 17 Nov 2026), the same card as the Records delete question. */
+    @Test fun sheetDeleteConfirm() = shoot("sheet-category-delete", list.copy(form = editForm().copy(confirmDelete = true)))
+
     @Test fun sheetNew() = shoot("sheet-category-new", list.copy(form = CategoryForm(id = null, kind = CategoryKind.EXPENSE)))
 
     @Test fun sheetApplyPast() = shoot("sheet-category-apply-past", list.copy(form = editForm().copy(bucket = Bucket.NEEDS)))

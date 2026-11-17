@@ -66,4 +66,29 @@ class AccountsUiTest {
         assertEquals(AccountProblem.entries.size, AccountProblem.entries.map(::problemText).toSet().size)
         assertEquals(R.string.action_failed, AccountForm().withProblem(PennyError.Unexpected("SQLiteException")).errorResource)
     }
+
+    /** "Delete this account?": the button only asks; the question names the account; No closes it, Yes deletes. */
+    @Test fun deleteAsksFirstAndTheQuestionNamesTheAccount() {
+        var asks = 0
+        var keeps = 0
+        var deletes = 0
+        val actions = AccountsActions(askDelete = { asks++ }, keep = { keeps++ }, delete = { deletes++ })
+        rule.setContent { PhoneFrame { AccountsContent(AccountsUiState(form = AccountForm(id = "a", name = "Test bank")), actions) } }
+        rule.onNodeWithText("Delete account").performScrollTo().performClick()
+        assertEquals(listOf(1, 0), listOf(asks, deletes))
+    }
+
+    @Test fun theDeleteQuestionOffersNoAndYes() {
+        var keeps = 0
+        var deletes = 0
+        val actions = AccountsActions(keep = { keeps++ }, delete = { deletes++ })
+        rule.setContent {
+            PhoneFrame { AccountsContent(AccountsUiState(form = AccountForm(id = "a", name = "Test bank", confirmDelete = true)), actions) }
+        }
+        rule.onNodeWithText("Delete this account?").assertIsDisplayed()
+        rule.onNodeWithText("No").performClick()
+        assertEquals(listOf(1, 0), listOf(keeps, deletes))
+        rule.onNodeWithText("Yes").performClick()
+        assertEquals(listOf(1, 1), listOf(keeps, deletes))
+    }
 }

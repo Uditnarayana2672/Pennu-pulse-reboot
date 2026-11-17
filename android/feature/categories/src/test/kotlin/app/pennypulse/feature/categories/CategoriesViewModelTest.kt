@@ -36,6 +36,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -444,8 +445,10 @@ class CategoriesViewModelTest {
     @Test fun hardDeleteOfACategoryWithTransactionsShowsCategoryNotEmpty() = runTest(dispatcher) {
         vm().collectState { v ->
             v.openEdit(v.item("food"))
+            v.askDelete()
             v.hardDelete()
             val e = assertNotNull(v.state.value.form?.error)
+            assertFalse(v.state.value.form!!.confirmDelete, "a refused delete closes the question so its words show on the form")
             assertEquals("CATEGORY_NOT_EMPTY", e.code)
             assertTrue(e.message.startsWith("12 transactions"))
         }
@@ -455,6 +458,7 @@ class CategoriesViewModelTest {
         vm().collectState { v ->
             repo.txnCount = 0
             v.openEdit(v.item("education"))
+            v.askDelete()
             v.hardDelete()
             assertEquals(null, v.state.value.form)
             assertTrue(v.state.value.items.none { it.category.templateKey == "education" })
@@ -465,8 +469,42 @@ class CategoriesViewModelTest {
         vm().collectState { v ->
             repo.txnCount = 0
             v.openEdit(v.item("other"))
+            v.askDelete()
             v.hardDelete()
             assertEquals(CategoryErrorCode.SYSTEM_CATEGORY.name, v.state.value.form?.error?.code)
+        }
+    }
+
+    /** Udit, 17 Nov 2026: deleting asks first, like an entry does. The trash button only asks; "No" changes nothing. */
+    @Test fun theTrashButtonOnlyAsksAndNoDeletesNothing() = runTest(dispatcher) {
+        vm().collectState { v ->
+            repo.txnCount = 0
+            v.openEdit(v.item("education"))
+            assertFalse(v.state.value.form!!.confirmDelete)
+            v.askDelete()
+            assertTrue(v.state.value.form!!.confirmDelete)
+            assertTrue(v.state.value.items.any { it.category.templateKey == "education" }, "asking deletes nothing")
+            v.keepCategory()
+            assertFalse(v.state.value.form!!.confirmDelete)
+            assertTrue(v.state.value.items.any { it.category.templateKey == "education" }, "No deletes nothing")
+        }
+    }
+
+    @Test fun deletingWithoutAskingDoesNothing() = runTest(dispatcher) {
+        vm().collectState { v ->
+            repo.txnCount = 0
+            v.openEdit(v.item("education"))
+            v.hardDelete()
+            assertTrue(v.state.value.items.any { it.category.templateKey == "education" })
+            assertNull(v.state.value.form!!.error)
+        }
+    }
+
+    @Test fun anAddCategoryFormHasNothingToDelete() = runTest(dispatcher) {
+        vm().collectState { v ->
+            v.openNew()
+            v.askDelete()
+            assertFalse(v.state.value.form!!.confirmDelete)
         }
     }
 

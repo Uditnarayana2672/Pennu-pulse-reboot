@@ -59,8 +59,12 @@ class AppViewModel @Inject constructor(
         viewModelScope.launch { tour.restart() }
     }
 
-    /** The chosen theme. The small DataStore read is awaited once so the first frame is already in the right theme, never a flash of Midnight. */
-    val theme: StateFlow<ThemeId> = themeStore.theme.stateIn(viewModelScope, SharingStarted.Eagerly, runBlocking { themeStore.current() })
+    /**
+     * The chosen theme. The small DataStore read is awaited once so the first frame is already in the right theme, never a flash of
+     * another one. With nothing stored, an install that already has a profile keeps Midnight and a fresh install starts in Lilac.
+     */
+    val theme: StateFlow<ThemeId> =
+        themeStore.theme.stateIn(viewModelScope, SharingStarted.Eagerly, runBlocking { themeStore.settle { onboarding.profileExists() } })
     private val _start = MutableStateFlow<String?>(null)
     val startRoute: StateFlow<String?> = _start.asStateFlow()
     private val _resolver = MutableStateFlow(IconResolver.Empty)

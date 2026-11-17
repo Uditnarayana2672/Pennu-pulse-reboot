@@ -52,4 +52,8 @@
     <string name="pinned">Pinned</string>
     <string name="category_form_new_income">New income category</string>
     <string name="category_icon_hint">Search — food, travel, bill…</string>
+    <!-- "Delete this category?" (Udit, 17 Nov 2026): named per module so it never collides with another module's strings. -->
+    <string name="category_confirm_delete_title">Delete this category?</string>
+    <string name="category_confirm_delete_no">No</string>
+    <string name="category_confirm_delete_yes">Yes</string>
 </resources>

@@ -71,7 +71,13 @@ private class TestAccounts :
 
     override suspend fun restore(id: String): PennyResult<Unit> = PennyResult.Ok(Unit)
 
-    override suspend fun delete(id: String): PennyResult<Unit> = PennyResult.Err(AccountProblem.IN_USE.state("12 transactions …", "12").toError())
+    var deletes = 0
+    var deleteResult: PennyResult<Unit> = PennyResult.Err(AccountProblem.IN_USE.state("12 transactions …", "12").toError())
+
+    override suspend fun delete(id: String): PennyResult<Unit> {
+        deletes++
+        return deleteResult
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -199,8 +205,10 @@ class AccountsViewModelTest {
     @Test fun blockedDeleteKeepsFormAndArchiveRemainsUsable() = runTest(dispatcher) {
         val vm = model()
         vm.openEdit(item)
+        vm.askDelete()
         vm.delete()
         runCurrent()
+        assertFalse(vm.state.value.form!!.confirmDelete, "a refused delete closes the question so its words show on the form")
         assertEquals(R.string.account_in_use, vm.state.value.form?.errorResource)
         assertEquals(listOf("12"), vm.state.value.form?.errorArgs)
         assertFalse(vm.state.value.busy)
@@ -208,6 +216,38 @@ class AccountsViewModelTest {
         runCurrent()
         assertEquals(1, store.archives)
         assertNull(vm.state.value.form)
+    }
+
+    /** Udit, 17 Nov 2026: deleting asks first, like an entry does. The button only asks; "No" changes nothing; nothing deletes unasked. */
+    @Test fun deleteAsksFirstAndNoDeletesNothing() = runTest(dispatcher) {
+        val vm = model()
+        vm.openEdit(item)
+        vm.delete()
+        runCurrent()
+        assertEquals(0, store.deletes, "deleting without the question does nothing")
+        vm.askDelete()
+        runCurrent()
+        assertTrue(vm.state.value.form!!.confirmDelete)
+        vm.keep()
+        runCurrent()
+        assertFalse(vm.state.value.form!!.confirmDelete)
+        assertEquals(0, store.deletes)
+        vm.askDelete()
+        runCurrent()
+        store.deleteResult = PennyResult.Ok(Unit)
+        vm.delete()
+        runCurrent()
+        assertEquals(1, store.deletes)
+        assertNull(vm.state.value.form)
+    }
+
+    @Test fun aNewAccountHasNothingToDelete() = runTest(dispatcher) {
+        val vm = model()
+        vm.openNew()
+        runCurrent()
+        vm.askDelete()
+        runCurrent()
+        assertFalse(vm.state.value.form!!.confirmDelete)
     }
 
     @Test fun anUnexpectedFailureSaysCouldNotUpdate() = runTest(dispatcher) {

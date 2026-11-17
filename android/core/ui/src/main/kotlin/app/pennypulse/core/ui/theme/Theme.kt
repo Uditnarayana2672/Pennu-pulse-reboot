@@ -228,8 +228,9 @@ object PennyPalettes {
             bg = 0xFFF0EDE4, surf = 0xFFFAF7F0, raised = 0xFFFFFDF8,
             ink = 0xFF2A211A, muted = 0xFF6B5E52, dim = 0xFF94877A,
             line = 0x1F2A211A, track = 0x172A211A, divider = 0x142A211A,
-            accent = 0xFFC4521F, onAccent = 0xFFFAF7F0,
-            c = listOf(0xFFC4521F, 0xFF018E6F, 0xFFB07D00, 0xFF8E3D7F),
+            // The clay was #C4521F (4.29:1 under the button text); #B34A1B reaches 5.02:1 (approved by Udit, 17 Nov 2026).
+            accent = 0xFFB34A1B, onAccent = 0xFFFAF7F0,
+            c = listOf(0xFFB34A1B, 0xFF018E6F, 0xFFB07D00, 0xFF8E3D7F),
             pos = 0xFF1C6B4A, neg = 0xFFB03A22,
             sem = listOf(0xFF2B9A5F, 0xFFD98A14, 0xFFC93C2B),
             grid = 0xFFE3DCCD, axis = 0xFFC8BEAA,

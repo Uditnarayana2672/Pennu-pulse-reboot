@@ -46,6 +46,8 @@ data class AccountForm(
     val errorResource: Int? = null,
     /** Fills [errorResource]'s placeholders (an account rule's arguments, e.g. how many transactions point at it). */
     val errorArgs: List<String> = emptyList(),
+    /** "Delete this account?" is showing; [AccountsViewModel.delete] only runs while it is. */
+    val confirmDelete: Boolean = false,
 )
 
 data class AccountsUiState(
@@ -107,7 +109,7 @@ class AccountsViewModel @Inject constructor(
             saved["id"], saved["name"] ?: "", saved["icon"] ?: "tabler:building-bank",
             saved["type"] ?: "bank", saved["balance"] ?: "", saved["original"],
             saved["archived"] ?: false, saved["query"] ?: "", saved["error"], saved["errorResource"],
-            saved.get<ArrayList<String>>("errorArgs").orEmpty(),
+            saved.get<ArrayList<String>>("errorArgs").orEmpty(), saved["confirmDelete"] ?: false,
         )
     }
 
@@ -125,6 +127,7 @@ class AccountsViewModel @Inject constructor(
         saved["error"] = f?.error
         saved["errorResource"] = f?.errorResource
         saved["errorArgs"] = f?.errorArgs?.let(::ArrayList)
+        saved["confirmDelete"] = f?.confirmDelete
     }
 
     fun openNew() {
@@ -199,9 +202,21 @@ class AccountsViewModel @Inject constructor(
         perform<Unit>(if (f.archived) RestoreAccountAction.NAME else ArchiveAccountAction.NAME, id) { put(null) }
     }
 
-    /** The dialog's own "Delete account" button is the confirmation, as before P8 (no extra dialog, least friction). */
+    /** The "Delete account" button asks first: it only opens "Delete this account?" (the same question entries get). */
+    fun askDelete() {
+        val f = form.value ?: return
+        if (f.id != null && !busy.value) put(f.copy(confirmDelete = true))
+    }
+
+    /** "No": back to the form, nothing deleted. */
+    fun keep() {
+        if (!busy.value) form.value?.let { put(it.copy(confirmDelete = false)) }
+    }
+
+    /** "Yes". Runs only while the question is showing; that dialog is the confirmation the executor needs. */
     fun delete() {
-        val id = form.value?.id ?: return
+        val f = form.value?.takeIf { it.confirmDelete } ?: return
+        val id = f.id ?: return
         perform<Unit>(DeleteAccountAction.NAME, id, ActionContext.MANUAL.copy(confirmedBy = Confirmation.Dialog)) { put(null) }
     }
 
@@ -232,7 +247,12 @@ internal fun AccountForm.withProblem(error: PennyError): AccountForm {
     val fields = (error as? PennyError.Validation)?.fields.orEmpty()
     val problem = AccountProblem.fromKey(fields[AccountProblem.FIELD])
     val args = generateSequence(0) { it + 1 }.map { fields[KeyedProblem.argKey(AccountProblem.FIELD, it)] }.takeWhile { it != null }
-    return copy(error = null, errorResource = problem?.let(::problemText) ?: R.string.action_failed, errorArgs = args.filterNotNull().toList())
+    return copy(
+        error = null,
+        errorResource = problem?.let(::problemText) ?: R.string.action_failed,
+        errorArgs = args.filterNotNull().toList(),
+        confirmDelete = false, // a refused delete (e.g. "12 transactions still point at this account") shows its words on the form
+    )
 }
 
 @StringRes
