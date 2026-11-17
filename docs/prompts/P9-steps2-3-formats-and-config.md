@@ -60,16 +60,17 @@ PHASE 0 — research (parallel read-only subagents, then STOP)
   Present the plan, file list and any conflict. >>> WAIT FOR UDIT <<<
 
 PART A — step 2: frozen formats
-  A1 Backup format versioning (no new format, no user-visible change)
+  A1 Backup format versioning (no new format, no user-visible change; v2 with a recovery code is
+     NOT in scope, it waits for PP-Q44)
      - Make decryption dispatch on the magic number through a small registry:
        "PPB1" -> the existing v1 codec, unchanged. Unknown magic -> PennyError-style message key
        "backup_format_unknown" (the app needs updating).
      - Commit a golden v1 backup fixture (made by today's code from a tiny seeded DB with a test
-       passphrase) under core/backup/src/test/resources/fixtures/backup-v1.ppbk, and a test that
+       passphrase) under core/backup/src/test/resources/fixtures/backup-v1.ppb, and a test that
        it always restores. This test must never be deleted or changed.
      - Document the v1 layout in docs/formats/backup.md.
   A2 Feature keys
-     - One file FeatureKeys.kt in :core:actions listing every key from LLD 05 §3 as constants
+     - One file FeatureKeys.kt in :core:domain (shared by actions and config, PP-D76) listing every key from LLD 05 §3 as constants
        (screens_all, reads_basic, mistake_check, insights, quotes, tips, sms_reader,
        cloud_allowance, slm_logging, voice_cloud, workflows, open_loop, learn, ads).
      - docs/formats/feature-keys.txt: the same list. Test: every key in the file exists in code
@@ -79,7 +80,8 @@ PART A — step 2: frozen formats
        still resolvable through the catalogue (directly or as an alias). Removing a name fails;
        renaming needs an alias.
   A4 Workflow file format v1 (types and tests only, no runner)
-     - New pure Kotlin module :core:formats (depends on kotlinx-serialization-json only).
+     - New pure Kotlin module :core:formats (depends on kotlinx-serialization-json and :core:domain,
+       for PennyResult; :core:domain never depends on it, PP-D76).
      - @Serializable WorkflowFile(id, version, minAppVersion, featureKey, examples: List<String>,
        slots: List<Slot>, steps: List<Step(action, args: Map<String,String>)>,
        explain: Explain(instruction? , template?), visual: VisualTemplate?).
@@ -90,8 +92,9 @@ PART A — step 2: frozen formats
   A5 Visual spec format v1 (types and tests only, no renderer)
      - In :core:formats: @Serializable VisualSpec(v, kind, title, unit, series, xAxis, link, alt)
        with VisualKind = STAT, HBAR, VBAR, LINE, BAR_LINE, DONUT, PROGRESS, CALENDAR, TABLE and
-       the limits from LLD 11 §3 as a validate() function (e.g. DONUT at most 6 slices + Other,
-       BAR_LINE both series same unit). Unknown kind decodes to TABLE (fallback).
+       the limits from LLD 11 §3 as a validate() function. "Other" counts inside the total:
+       HBAR at most 8 bars (7 + Other), DONUT at most 7 slices (6 + Other). Every Series carries
+       its own unit; BAR_LINE fails validation if the units differ. Unknown kind decodes to TABLE.
      - Sample specs in test resources for every kind; tests for each limit.
   A6 docs/formats/README.md: one paragraph per format with its version and where its test lives.
 
@@ -115,8 +118,11 @@ PART B — step 3a: signed config format and verification (pure Kotlin)
       verify  --in <signed.json> --pub <base64>
     Run with ./gradlew :tools:configsigner:run --args="...". It refuses to write a key inside
     the repository folder.
-  - config/source/test.json and config/source/prod.json: configVersion 1, channel set, killSwitches
-    {}, features: every key from A2 mapped to ["free"] (everything free).
+  - config/source/test.json, config/source/prod.json and config/source/example.json (PP-D76):
+    configVersion 1, channel set, killSwitches {}. prod.json enables ONLY keys whose code and
+    services exist today (screens_all, reads_basic); every other key is absent, so the gate says
+    no. test.json may enable more for testing. example.json holds placeholder campaigns and
+    content for documentation and tests and is never published.
   - docs/formats/config.md: format, signing steps, key handling, publishing steps.
   - STOP at the end of this part and ask Udit to run keygen twice (dev and prod), store the
     private keys outside the repo (e.g. ~/.pennypulse/keys/) and in a password manager, and paste
@@ -124,8 +130,9 @@ PART B — step 3a: signed config format and verification (pure Kotlin)
 
 PART C — step 3b: download, cache, bundled copy, gate (Android)
   - New Android module :core:config (depends on :core:domain, :core:formats).
-  - PinnedKeys: debug source set pins the dev public key; release pins the prod public key
-    (both, if Udit wants the dev key accepted in internal builds; ask).
+  - PinnedKeys per build (PP-D76): debug pins the dev key; a new `internal` build type (for
+    testers, signed like release) pins dev AND prod and fetches the test channel; release pins
+    the PROD key only and fetches prod. Trust is fixed at build time; config can never change it.
   - Bundled copy: a signed test or prod config in app/src/main/assets/config/bundled.json, verified
     exactly like a download.
   - ConfigCache: last good verified payload in filesDir/config/current.json + previous.json, and
