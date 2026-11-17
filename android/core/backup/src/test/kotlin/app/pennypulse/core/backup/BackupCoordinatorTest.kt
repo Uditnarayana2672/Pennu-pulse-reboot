@@ -77,6 +77,27 @@ class BackupCoordinatorTest {
         assertEquals("usable after restore", db.profileDao().get()!!.displayName)
     }
 
+    /** P9 A1: this fixture was written by the v1 code on 2026-11-17. Never delete or change it. */
+    @Test fun goldenV1Backup_alwaysRestores() = io {
+        val golden = checkNotNull(javaClass.classLoader.getResourceAsStream("fixtures/backup-v1.ppb")) { "golden fixture missing" }.use { it.readBytes() }
+        assertEquals(0x50504231, java.nio.ByteBuffer.wrap(golden).int)
+        drive.bytes["golden"] = golden
+        drive.files["golden"] = RemoteSnapshot("golden", "PennyPulse-golden.ppb", golden.size.toLong(), instant, emptyMap())
+        val profile = db.profileDao().get()!!
+        db.profileDao().update(profile.copy(displayName = "changed", monthlyIncomeMinor = 1L))
+        coordinator.restore("golden", secret.toCharArray(), confirmed = true)
+        val restored = db.profileDao().get()!!
+        assertEquals("नमस्ते ₹ original", restored.displayName)
+        assertEquals(2_625_001L, restored.monthlyIncomeMinor)
+    }
+
+    @Test fun unknownBackupMagic_failsWithTheFormatKey() {
+        val encrypted = BackupCrypto.encrypt(ByteArray(32), secret.toCharArray())
+        val future = encrypted.copyOf().also { it[0] = 'X'.code.toByte() }
+        val error = assertFailsWith<UnknownBackupFormatException> { BackupCrypto.decrypt(future, secret.toCharArray()) }
+        assertEquals("backup_format_unknown", error.message)
+    }
+
     @Test fun corruptedCiphertext_refusesRestoreAndLeavesEveryLocalTableUntouched() = io {
         coordinator.backUpNow()
         val snapshot = coordinator.listSnapshots().single()

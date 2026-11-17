@@ -72,6 +72,16 @@ class CatalogueTest {
     private val policy = PolicyEngine { true }
     private val people = listOf(Channel.VOICE, Channel.CHAT, Channel.AGENT)
 
+    /** P9 A3: docs/formats/action-names.txt is append-only. A renamed action keeps its old name as an alias. */
+    @Test fun everyFrozenActionNameStillResolves() {
+        val frozen = java.io.File("../../../docs/formats/action-names.txt").readLines().map { it.trim() }.filter { it.isNotEmpty() }
+        val catalog = SetActionCatalog(all.toSet())
+        val gone = frozen.filter { catalog.find(ActionName(it)) == null }
+        assertTrue(gone.isEmpty(), "action names removed without an alias: $gone")
+        val unlisted = specs.map { it.name.value } - frozen.toSet()
+        assertTrue(unlisted.isEmpty(), "add new actions to docs/formats/action-names.txt: $unlisted")
+    }
+
     @Test fun theStepOneCatalogueIsComplete() {
         val expected =
             setOf(

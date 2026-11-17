@@ -1,0 +1,28 @@
+{
+  "id": "budget_tight",
+  "version": 2,
+  "minAppVersion": "0.3.0",
+  "examples": [
+    "which budgets are tight"
+  ],
+  "slots": [],
+  "steps": [
+    {
+      "action": "get_budget_status"
+    },
+    {
+      "action": "budget_pace",
+      "args": {
+        "only": "over_pace"
+      }
+    }
+  ],
+  "explain": {
+    "instruction": "List budgets that are close to their limit."
+  },
+  "visual": {
+    "kind": "PROGRESS",
+    "title": "Tight budgets",
+    "unit": "PERCENT"
+  }
+}

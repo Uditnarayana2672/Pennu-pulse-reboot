@@ -40,6 +40,7 @@ import app.pennypulse.core.actions.settings.ChangeSalaryDateAction
 import app.pennypulse.core.actions.settings.DeleteAllDataAction
 import app.pennypulse.core.actions.settings.ExportDataAction
 import app.pennypulse.core.actions.settings.SetPreferenceAction
+import app.pennypulse.core.config.ConfigFeatureGate
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.AccountWriter
@@ -189,7 +190,7 @@ abstract class ActionsModule {
         ): Action<*, *> = SearchTransactionsAction(periods, records)
 
         @Provides @Singleton
-        fun gate(): FeatureGate = FeatureGate { true }
+        fun gate(impl: ConfigFeatureGate): FeatureGate = impl
 
         @Provides @Singleton
         fun reviewSink(): ReviewSink = NoReviewSink

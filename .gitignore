@@ -12,3 +12,7 @@ local.properties
 *.keystore
 
 signing.properties
+
+# Config signing keys never enter the repository (P9-C4)
+*.key
+*.pem

@@ -1,0 +1,14 @@
+# Frozen formats
+
+Formats that are expensive to change later. Each is written down as code and locked by a test. Adding is fine; removing or renaming fails a test.
+
+| Format | Version | Where defined | Locked by |
+| --- | --- | --- | --- |
+| Backup file | v1 (`PPB1`) | [backup.md](backup.md), `core/backup` | `BackupCoordinatorTest.goldenV1Backup_alwaysRestores`, `BackupCryptoTest` |
+| Feature keys | LLD 05 §3 (14 keys) | `core/domain` `FeatureKeys`, [feature-keys.txt](feature-keys.txt) | `FeatureKeysTest` |
+| Action names | step 1 (33 actions) | [action-names.txt](action-names.txt) | `CatalogueTest.everyFrozenActionNameStillResolves` |
+| Workflow file | v1 | `core/formats` `Workflow.kt` | `WorkflowFormatTest` (samples in `src/test/resources/workflows`) |
+| Visual spec | v1 | `core/formats` `Visual.kt` | `VisualFormatTest` (samples in `src/test/resources/visuals`) |
+| Signed config | schema 1 | [config.md](config.md), `core/formats` | `ConfigVerifierTest` |
+
+Nothing uses the workflow or visual formats yet. Chart limits count "Other" inside the total: HBAR 8, DONUT 7, VBAR 12, PROGRESS 8, TABLE 20, LINE 3 series x 60 points; BAR_LINE is one bar and one line series in the same unit.

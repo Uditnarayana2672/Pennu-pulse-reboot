@@ -1,0 +1,28 @@
+{
+  "v": 1,
+  "kind": "STAT",
+  "title": "Sample STAT",
+  "unit": "INR",
+  "series": [
+    {
+      "name": "Saved",
+      "points": [
+        {
+          "x": "c0",
+          "y": 10000
+        }
+      ]
+    },
+    {
+      "name": "Change",
+      "role": "DELTA",
+      "points": [
+        {
+          "x": "c0",
+          "y": 10000
+        }
+      ]
+    }
+  ],
+  "alt": "Sample stat for tests"
+}

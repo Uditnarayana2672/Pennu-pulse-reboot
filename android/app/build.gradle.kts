@@ -61,6 +61,7 @@ dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:database"))
     implementation(project(":core:backup"))
+    implementation(project(":core:config"))
     implementation(project(":feature:onboarding"))
     implementation(project(":feature:categories"))
     implementation(project(":feature:settings"))

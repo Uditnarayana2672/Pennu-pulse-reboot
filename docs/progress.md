@@ -560,6 +560,24 @@ Done:
 - Pixel review against the Lilac targets (tools/pixel_sbs.py; Pillow in a scratch venv): home, records, budget, add, settings, lock, categories, accounts, analysis. Colours, hairlines, chip and pill fills, donut and bar ramps match; layouts are identical to the other themes. Remaining differences are the existing deliberate ones, the same in every theme (Home's ⋮ menu, Budget's Buckets card, the lock screen's ✓ key, fixture data instead of sample data). The picker swatch was the one Lilac difference and is fixed.
 - `ThemeContrastTest` (THEME.md §9/§10): muted on bg and surf, ink on bg, onAccent on accent ≥ 4.5:1 for every theme. Lilac's lowest pair is 6.46:1. **Parchment's onAccent on accent is 4.29:1** (vault values), held at 3.0 in the test and listed for Udit below.
 
+### P9 parts A and B (2026-11-17) — frozen formats; signed config format and signer (run together at Udit's request)
+- Part A: backup decryption dispatches on the magic number (`BackupCrypto` registry; unknown magic -> `UnknownBackupFormatException`, key `backup_format_unknown`); golden fixture `core/backup/src/test/resources/fixtures/backup-v1.ppb` (extension is `.ppb`, not `.ppbk`) restored by `goldenV1Backup_alwaysRestores`; `FeatureKeys` (14 keys) in `:core:domain` (not `:core:actions`, so config and actions share it; Udit approved); `docs/formats/feature-keys.txt` and `action-names.txt` (33 names) locked by `FeatureKeysTest` and `CatalogueTest.everyFrozenActionNameStillResolves`; new pure module `:core:formats` with the workflow and visual formats (limits count "Other" inside the total; BAR_LINE unit per series) and 17 tests; `docs/formats/README.md` and `backup.md`.
+- Part B: `ConfigEnvelope`, `ConfigPayload`, `ConfigVerifier` (ECDSA P-256/SHA-256, per-section validation, 10 tests) in `:core:formats`, which depends on `:core:domain` for `PennyResult` (approved); `:tools:configsigner` (keygen, sign, verify; keygen refuses any folder inside a git repository; 3 tests); `config/source/test.json` and `prod.json` (configVersion 1, every key `["free"]`); `.gitignore` blocks `*.key` and `*.pem`; `docs/formats/config.md`.
+- Not committed (Udit commits). ktlintCheck, detekt, Konsist and the module tests are green.
+- Needs the JDK from Android Studio: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
+
+
+### P9 part C (2026-11-17) — signed config downloaded, cached and read by the feature gate
+- Keys: `dev-1` (debug builds pin it) and `prod-1` (release pins it), public halves in `core/config/src/{debug,release}/.../PinnedKeys.kt`. Private keys are in `~/.pennypulse/keys/` only. Release does not accept the dev key; no key trust comes from downloaded config.
+- New Android module `:core:config`: `ConfigCache` (current.json + previous.json, atomic rename, signed envelope stored so every read is verified again), `ConfigState` (DataStore: highest accepted version, ETag, last check), `ConfigRepository` (newest valid of cache, previous and bundled; channel and strictly-newer checks), `ConfigRefresher` + `HttpsConfigHttp` (If-None-Match, HTTPS only, 256 KB cap), `ConfigRefreshWorker` (6 h, network required; server or network failure retries up to 3 times with backoff; a rejected file does not retry), `ConfigScheduler` (also one run at start when the last check is 6 h old), `ConfigFeatureGate` (replaces `FeatureGate { true }` in `ActionsModule`).
+- Bundled copies are signed by the tool and verified like a download: `app/src/debug/assets/config/bundled.json` (test, dev-1) and `app/src/release/assets/config/bundled.json` (prod, prod-1). Split by build type instead of `src/main` because the two builds pin different keys.
+- Debug URL `https://pennypulse.co.in/config/v1/test.json`, release `.../prod.json` (BuildConfig). Nothing is published there yet.
+- 27 tests in `:core:config` (plain JVM; no `work-testing` in the catalog and no new dependencies, so the worker is a thin shell over the tested `ConfigRefresher`).
+- Green: ktlintCheck, detekt, test (Konsist included), assembleDebug, assembleRelease.
+- Not done yet: the end-to-end proof on a debug build (needs the test file published by Udit), part D.
+
+P9 next part: D (after the end-to-end proof).
+
 ### P8 Final (2026-11-17) — Step 1 complete
 - Spec tests: the chip rules (`RecordFilterTest`, written from the prompt in part A), the policy table (`PolicyEngineTest`, LLD 04 §4, P8a) and the catalogue rules (`CatalogueTest`, LLD 04 §7, part G) cover the Final list; added Konsist rule 5 `featureCodeNeverHoldsAWritePort` (feature code never imports a write port nor calls `eraseAll`), proved by a temporary `BudgetWriter` import in BudgetViewModel that failed the rule (file restored).
 - `./gradlew ktlintCheck detekt test verifyRoborazziDebug assembleDebug --rerun-tasks` green: 1,007 tests, 0 failures, 0 skipped. `tools/check_tokens.sh` and `scripts/check-no-sample-data.sh` pass.

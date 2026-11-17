@@ -1,17 +1,18 @@
 package app.pennypulse.core.actions
 
 import app.pennypulse.domain.gate.Channel
+import app.pennypulse.domain.gate.FeatureKeys
 
 /** An action's stable name, as screens, voice, chat and the agent call it (LLD 04 §1). */
 @JvmInline
 value class ActionName(val value: String)
 
-/** Which entitlement an action needs (LLD 05). Only the step-1 keys exist so far. */
+/** Which entitlement an action needs (LLD 05). All known keys are in [FeatureKeys]. */
 @JvmInline
 value class FeatureKey(val value: String) {
     companion object {
-        val SCREENS_ALL = FeatureKey("screens_all")
-        val READS_BASIC = FeatureKey("reads_basic")
+        val SCREENS_ALL = FeatureKey(FeatureKeys.SCREENS_ALL)
+        val READS_BASIC = FeatureKey(FeatureKeys.READS_BASIC)
     }
 }
 

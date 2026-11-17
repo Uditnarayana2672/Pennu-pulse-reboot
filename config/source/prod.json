@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "schemaVersion": 1,
+    "configVersion": 1,
+    "channel": "prod",
+    "issuedAt": "2026-11-17T00:00:00Z"
+  },
+  "killSwitches": {},
+  "features": {
+    "screens_all": [
+      "free"
+    ],
+    "reads_basic": [
+      "free"
+    ],
+    "mistake_check": [
+      "free"
+    ],
+    "insights": [
+      "free"
+    ],
+    "quotes": [
+      "free"
+    ],
+    "tips": [
+      "free"
+    ],
+    "sms_reader": [
+      "free"
+    ],
+    "cloud_allowance": [
+      "free"
+    ],
+    "slm_logging": [
+      "free"
+    ],
+    "voice_cloud": [
+      "free"
+    ],
+    "workflows": [
+      "free"
+    ],
+    "open_loop": [
+      "free"
+    ],
+    "learn": [
+      "free"
+    ],
+    "ads": [
+      "free"
+    ]
+  }
+}

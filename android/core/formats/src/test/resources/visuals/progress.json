@@ -1,0 +1,46 @@
+{
+  "v": 1,
+  "kind": "PROGRESS",
+  "title": "Sample PROGRESS",
+  "unit": "PERCENT",
+  "series": [
+    {
+      "name": "Limits",
+      "points": [
+        {
+          "x": "c0",
+          "y": 10000
+        },
+        {
+          "x": "c1",
+          "y": 20000
+        },
+        {
+          "x": "c2",
+          "y": 30000
+        },
+        {
+          "x": "c3",
+          "y": 40000
+        },
+        {
+          "x": "c4",
+          "y": 50000
+        },
+        {
+          "x": "c5",
+          "y": 60000
+        },
+        {
+          "x": "c6",
+          "y": 70000
+        },
+        {
+          "x": "c7",
+          "y": 80000
+        }
+      ]
+    }
+  ],
+  "alt": "Sample progress for tests"
+}

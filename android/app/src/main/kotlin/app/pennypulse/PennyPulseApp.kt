@@ -8,6 +8,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import app.pennypulse.core.backup.BackupCoordinator
+import app.pennypulse.core.config.ConfigScheduler
 import app.pennypulse.core.data.settings.SettingsRepository
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.domain.reminder.ReminderPlanner
@@ -28,6 +29,8 @@ class PennyPulseApp :
 
     @Inject lateinit var backup: BackupCoordinator
 
+    @Inject lateinit var configScheduler: ConfigScheduler
+
     @Inject lateinit var database: PennyDatabase
     override val workManagerConfiguration: Configuration get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
@@ -45,6 +48,7 @@ class PennyPulseApp :
         // WorkManager creates its own database on first use; doing it on the main thread delays the first frame (S-NF-1).
         CoroutineScope(Dispatchers.Default).launch {
             backup.schedule()
+            configScheduler.start()
             scheduleStreakRollover()
             // Re-arm the daily reminder on every launch: cheap, idempotent, and repairs an alarm the system dropped.
             reminders.schedule(ReminderPlanner.parse(settings.profile.first()?.notifyTimeLocal))

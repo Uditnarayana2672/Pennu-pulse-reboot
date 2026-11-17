@@ -1,0 +1,33 @@
+{
+  "id": "monthly_savings",
+  "version": 1,
+  "minAppVersion": "0.3.0",
+  "featureKey": "workflows",
+  "examples": [
+    "how much did I save this month"
+  ],
+  "slots": [
+    {
+      "name": "period",
+      "type": "Period",
+      "default": "this_period"
+    }
+  ],
+  "steps": [
+    {
+      "action": "savings_this_month",
+      "args": {
+        "period": "$period"
+      }
+    }
+  ],
+  "explain": {
+    "template": "You saved {saved} this month."
+  },
+  "visual": {
+    "kind": "STAT",
+    "title": "Saved this month",
+    "unit": "INR"
+  },
+  "futureField": "ignored"
+}

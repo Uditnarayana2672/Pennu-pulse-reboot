@@ -1,0 +1,9 @@
+{
+  "id": "",
+  "version": 0,
+  "steps": [
+    {
+      "action": "send_money"
+    }
+  ]
+}
