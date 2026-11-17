@@ -6,6 +6,7 @@ import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.entity.HabitLogEntity
 import app.pennypulse.core.database.entity.StreakEntity
 import app.pennypulse.core.database.serializedTransaction
+import app.pennypulse.domain.port.StreakKeeper
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.streak.StreakCalculator
 import app.pennypulse.domain.streak.StreakEvaluation
@@ -22,11 +23,11 @@ import javax.inject.Inject
  * Idempotent by construction: it recomputes from history every time, so running it on launch, from the daily job, and twice in a row
  * writes the same rows. After a long absence the replay walks every missed day in order. A backwards clock writes nothing.
  */
-class StreakService @Inject constructor(private val db: PennyDatabase, private val clock: Clock, private val ids: IdGenerator) {
+class StreakService @Inject constructor(private val db: PennyDatabase, private val clock: Clock, private val ids: IdGenerator) : StreakKeeper {
     private val calculator = StreakCalculator(clock)
 
     /** Evaluate through yesterday, persist, and return the snapshot (null when the clock went backwards: nothing was written). */
-    suspend fun rollover(): StreakSnapshot? = db.serializedTransaction {
+    override suspend fun rollover(): StreakSnapshot? = db.serializedTransaction {
         // Nothing to roll before onboarding: the row is created with the profile (S-ON-5).
         if (db.profileDao().count() == 0) return@serializedTransaction null
         val dates = db.txnDao().manualCreatedDates().map(LocalDate::parse).toSet()

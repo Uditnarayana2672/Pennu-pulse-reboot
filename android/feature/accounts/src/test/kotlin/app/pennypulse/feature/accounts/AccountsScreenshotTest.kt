@@ -2,11 +2,11 @@ package app.pennypulse.feature.accounts
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
-import app.pennypulse.core.data.accounts.AccountWithBalance
-import app.pennypulse.core.database.entity.AccountEntity
 import app.pennypulse.core.ui.preview.DevIcons
 import app.pennypulse.core.ui.preview.PhoneFrame
 import app.pennypulse.core.ui.preview.PreviewTheme
+import app.pennypulse.domain.accounts.Account
+import app.pennypulse.domain.accounts.AccountWithBalance
 import app.pennypulse.domain.theme.ThemeId
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
@@ -23,16 +23,7 @@ class AccountsScreenshotTest {
     @get:Rule val rule = createComposeRule()
 
     private val account =
-        AccountEntity(
-            id = "hdfc",
-            userId = "local",
-            name = "HDFC",
-            nameNormalized = "hdfc",
-            type = "bank",
-            icon = "tabler:building-bank",
-            createdAt = "2026-08-11T00:00:00Z",
-            updatedAt = "2026-08-11T00:00:00Z",
-        )
+        Account(id = "hdfc", name = "HDFC", type = "bank", icon = "tabler:building-bank", isArchived = false)
 
     private val catalog = DevIcons.choices
 
@@ -40,10 +31,10 @@ class AccountsScreenshotTest {
     private val state = AccountsUiState(
         items = listOf(
             AccountWithBalance(account, 1240000L, 12),
-            AccountWithBalance(account.copy(id = "cash", name = "Cash", nameNormalized = "cash", type = "cash", icon = "tabler:cash"), 50000L, 0),
-            AccountWithBalance(account.copy(id = "icici", name = "ICICI", nameNormalized = "icici"), 386000L, 3),
+            AccountWithBalance(account.copy(id = "cash", name = "Cash", type = "cash", icon = "tabler:cash"), 50000L, 0),
+            AccountWithBalance(account.copy(id = "icici", name = "ICICI"), 386000L, 3),
             AccountWithBalance(
-                account.copy(id = "upi", name = "UPI wallet", nameNormalized = "upi wallet", type = "wallet", icon = "tabler:device-mobile"),
+                account.copy(id = "upi", name = "UPI wallet", type = "wallet", icon = "tabler:device-mobile"),
                 92500L,
                 0,
             ),

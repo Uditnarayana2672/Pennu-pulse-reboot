@@ -32,4 +32,12 @@
     <string name="debit_warning">A debit card uses a bank account. Choose Bank for the account it draws from.</string>
     <string name="account_dialog_sub">Your own estimate — nothing here connects to a bank.</string>
     <string name="account_icon_hint">Search — bank, cash, card…</string>
+    <!-- A refused account write (P8 part E): the same words the repository used to throw. -->
+    <string name="account_name_required">Account name is required</string>
+    <string name="account_type_not_offered">Choose cash, bank or wallet; legacy account types can only be preserved</string>
+    <string name="account_opening_balance_required">Opening balance is required when creating an account</string>
+    <string name="account_name_taken">An active account named \'%1$s\' already exists</string>
+    <string name="account_default_taken">Another active account is already the default</string>
+    <string name="account_in_use">%1$s transactions still point at this account (including deleted transactions). Archive it instead.</string>
+    <string name="account_not_found">Account does not exist or has been deleted: %1$s</string>
 </resources>

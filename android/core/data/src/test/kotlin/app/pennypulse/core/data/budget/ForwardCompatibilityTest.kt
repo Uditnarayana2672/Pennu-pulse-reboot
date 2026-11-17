@@ -17,7 +17,10 @@ import app.pennypulse.core.database.entity.MerchantRuleEntity
 import app.pennypulse.core.database.entity.NotificationLedgerEntity
 import app.pennypulse.core.database.entity.RecurringEntity
 import app.pennypulse.domain.budget.AddMode
+import app.pennypulse.domain.budget.BoardView
+import app.pennypulse.domain.budget.HomeView
 import app.pennypulse.domain.budget.RecordsView
+import app.pennypulse.domain.budget.TransactionDraft
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.Money
 import java.time.Clock
@@ -84,9 +87,9 @@ class ForwardCompatibilityTest {
     }
 
     private data class Snapshot(
-        val board: BoardData?,
+        val board: BoardView?,
         val records: RecordsView?,
-        val home: HomeData,
+        val home: HomeView,
         val balances: List<Pair<String, Long>>,
         val expenseStats: List<Pair<String, Int>>,
     )

@@ -3,14 +3,20 @@ package app.pennypulse.feature.add
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import app.pennypulse.core.actions.ActionExecutor
+import app.pennypulse.core.actions.NoReviewSink
+import app.pennypulse.core.actions.PolicyEngine
+import app.pennypulse.core.actions.SetActionCatalog
+import app.pennypulse.core.actions.records.EditTransactionAction
+import app.pennypulse.core.actions.records.LogTransactionAction
 import app.pennypulse.core.data.RoomCategoryRepository
 import app.pennypulse.core.data.RoomOnboardingRepository
 import app.pennypulse.core.data.accounts.AccountRepository
-import app.pennypulse.core.data.budget.TransactionDraft
 import app.pennypulse.core.data.budget.TransactionRepository
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.AddRules
+import app.pennypulse.domain.budget.TransactionDraft
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
@@ -66,6 +72,9 @@ class AddViewModelTest {
         TransactionRepository(db, clock, ids),
         RoomCategoryRepository(db, clock, ids),
         AccountRepository(db, clock, ids),
+        TransactionRepository(db, clock, ids).let { txns ->
+            ActionExecutor(SetActionCatalog(setOf(LogTransactionAction(txns), EditTransactionAction(txns))), PolicyEngine { true }, NoReviewSink)
+        },
         clock,
         handle,
     )

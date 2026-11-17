@@ -59,4 +59,16 @@
     <string name="updated_sub">Budget figures recalculated</string>
     <string name="add_required">required</string>
     <string name="acct_blurb">Only this account’s balance moves. Budget limits don’t care which account you used.</string>
+    <!-- Why a save was refused (TransactionProblem keys, P8 part B): the same words the data layer used to throw. -->
+    <string name="txn_amount_range">Enter an amount between ₹0.01 and ₹99,99,99,999</string>
+    <string name="txn_future_date">Future dates can\'t be logged yet</string>
+    <string name="txn_too_old">That date is too far in the past</string>
+    <string name="txn_not_found">Transaction not found</string>
+    <string name="txn_two_accounts">Pick two different accounts</string>
+    <string name="txn_pick_category">Pick a category</string>
+    <string name="txn_category_gone">That category no longer exists</string>
+    <string name="txn_category_archived">That category is archived</string>
+    <string name="txn_pick_income_category">Pick an income category</string>
+    <string name="txn_pick_expense_category">Pick an expense category</string>
+    <string name="txn_account_unavailable">That account is not available</string>
 </resources>

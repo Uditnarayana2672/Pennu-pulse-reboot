@@ -36,7 +36,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.pennypulse.core.data.budget.HomeData
 import app.pennypulse.core.ui.components.BarFill
 import app.pennypulse.core.ui.components.IconTile
 import app.pennypulse.core.ui.components.PaceProgressBar
@@ -62,6 +61,7 @@ import app.pennypulse.domain.budget.ForecastResult
 import app.pennypulse.domain.budget.ForecastStatus
 import app.pennypulse.domain.budget.HomeModel
 import app.pennypulse.domain.budget.HomeState
+import app.pennypulse.domain.budget.HomeView
 import app.pennypulse.domain.format.DateLabels
 import app.pennypulse.domain.money.MoneyFormatter
 import java.util.Locale
@@ -122,7 +122,7 @@ fun HomeContent(state: HomeUiState, actions: HomeActions) {
 }
 
 @Composable
-private fun Header(data: HomeData?, actions: HomeActions) {
+private fun Header(data: HomeView?, actions: HomeActions) {
     val c = PennyTheme.colors
     val model = data?.model
     PennyHeaderBar {
@@ -527,7 +527,7 @@ private fun paceLabel(paceTenths: Int): String = "${paceTenths / 10}.${paceTenth
 
 /** S-HO-14: a read-only preview of the one daily nudge (Phase 2 owns the real thing). */
 @Composable
-fun BellSheet(data: HomeData, actions: HomeActions) {
+fun BellSheet(data: HomeView, actions: HomeActions) {
     val c = PennyTheme.colors
     val r = data.reminder
     PennySheet(onDismiss = actions.onCloseSheet) {

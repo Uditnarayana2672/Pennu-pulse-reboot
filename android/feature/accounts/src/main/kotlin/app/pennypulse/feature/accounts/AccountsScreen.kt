@@ -19,13 +19,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.pennypulse.core.data.accounts.AccountWithBalance
 import app.pennypulse.core.ui.components.*
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.tightLine
+import app.pennypulse.domain.accounts.AccountWithBalance
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import java.math.BigInteger
@@ -250,7 +250,7 @@ private fun AccountDialog(form: AccountForm, state: AccountsUiState, actions: Ac
             { if (allowed) actions.icon(it) },
             placeholder = stringResource(R.string.account_icon_hint),
         )
-        val error = form.errorResource?.let { stringResource(it) } ?: form.error
+        val error = form.errorResource?.let { stringResource(it, *form.errorArgs.toTypedArray()) } ?: form.error
         error?.let { ErrorLine(it) }
         PennyButton(
             stringResource(if (state.busy) R.string.saving else R.string.save_account),

@@ -2,10 +2,10 @@ package app.pennypulse.feature.add
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
-import app.pennypulse.core.data.accounts.AccountWithBalance
-import app.pennypulse.core.database.entity.AccountEntity
 import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.core.ui.preview.PhoneFrame
+import app.pennypulse.domain.accounts.Account
+import app.pennypulse.domain.accounts.AccountWithBalance
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.AddRules
 import app.pennypulse.domain.money.Money
@@ -26,16 +26,7 @@ class StoreScreenshotTest {
     @get:Rule val rule = createComposeRule()
 
     private fun account(id: String, name: String, icon: String, balance: Long, type: String = "bank") = AccountWithBalance(
-        AccountEntity(
-            id = id,
-            userId = "local",
-            name = name,
-            nameNormalized = name.lowercase(),
-            type = type,
-            icon = icon,
-            createdAt = "2026-08-11T00:00:00Z",
-            updatedAt = "2026-08-11T00:00:00Z",
-        ),
+        Account(id = id, name = name, type = type, icon = icon, isArchived = false),
         balance,
         0,
     )

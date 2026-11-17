@@ -1,5 +1,6 @@
 package app.pennypulse.feature.add
 
+import android.content.Context
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasClickAction
@@ -14,14 +15,18 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
-import app.pennypulse.core.data.accounts.AccountWithBalance
-import app.pennypulse.core.database.entity.AccountEntity
+import androidx.test.core.app.ApplicationProvider
 import app.pennypulse.core.ui.components.SHEET_HANDLE_TAG
 import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.core.ui.preview.PhoneFrame
+import app.pennypulse.domain.accounts.Account
+import app.pennypulse.domain.accounts.AccountWithBalance
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.AddRules
+import app.pennypulse.domain.budget.SaveSummary
+import app.pennypulse.domain.budget.TransactionProblem
 import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.result.PennyError
 import java.time.LocalDate
 import kotlin.test.assertEquals
 import org.junit.Rule
@@ -36,16 +41,7 @@ class AddUiTest {
     @get:Rule val rule = createComposeRule()
 
     private fun account(id: String, name: String, balance: Long) = AccountWithBalance(
-        AccountEntity(
-            id = id,
-            userId = "local",
-            name = name,
-            nameNormalized = name.lowercase(),
-            type = "bank",
-            icon = "tabler:cash",
-            createdAt = "t",
-            updatedAt = "t",
-        ),
+        Account(id = id, name = name, type = "bank", icon = "tabler:cash", isArchived = false),
         balance,
         0,
     )
@@ -236,7 +232,7 @@ class AddUiTest {
         val res = { id: Int, args: Array<Any> ->
             androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(id, *args)
         }
-        val expense = app.pennypulse.core.data.budget.SaveSummary(AddMode.EXPENSE, Money(26_000), "Food", "HDFC", null, Money(36_000), 4, false)
+        val expense = SaveSummary(AddMode.EXPENSE, Money(26_000), "Food", "HDFC", null, Money(36_000), 4, false)
         assertEquals("Saved · Food ₹260" to "HDFC · ₹360 left this month · streak 4", toastText(expense, res))
         assertEquals("Saved · Food ₹260" to "No limit on this category · streak 4", toastText(expense.copy(accountName = null, remaining = null), res))
         assertEquals("Saved · Food ₹260" to "HDFC · ₹40 over this month · streak 4", toastText(expense.copy(remaining = Money(-4_000)), res))
@@ -244,5 +240,16 @@ class AddUiTest {
         assertEquals("Income saved · Salary ₹26,250" to "HDFC · streak 4", toastText(income, res))
         val transfer = expense.copy(mode = AddMode.TRANSFER, amount = Money(500_000), categoryName = null, toAccountName = "Cash")
         assertEquals("Transferred ₹5,000" to "HDFC → Cash · not counted as spending", toastText(transfer, res))
+    }
+
+    /** P8 part B, S1-C5: a refused save shows the same words the data layer used to throw; anything else says try again. */
+    @Test fun aRefusedSaveShowsTodaysWords() {
+        val res = ApplicationProvider.getApplicationContext<Context>()
+        fun text(problem: TransactionProblem) = res.getString(errorText(PennyError.Validation(mapOf(TransactionProblem.FIELD to problem.key))))
+        assertEquals("Future dates can't be logged yet", text(TransactionProblem.FUTURE_DATE))
+        assertEquals("Enter an amount between ₹0.01 and ₹99,99,99,999", text(TransactionProblem.AMOUNT_RANGE))
+        assertEquals("That account is not available", text(TransactionProblem.ACCOUNT_UNAVAILABLE))
+        assertEquals(TransactionProblem.entries.size, TransactionProblem.entries.map(::text).toSet().size, "every problem has its own words")
+        assertEquals("That didn't save. Try again.", res.getString(errorText(PennyError.Unexpected("SQLiteException"))))
     }
 }

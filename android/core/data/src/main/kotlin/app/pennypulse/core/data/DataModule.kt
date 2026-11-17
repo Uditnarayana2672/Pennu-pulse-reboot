@@ -5,14 +5,26 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
+import app.pennypulse.core.data.accounts.AccountRepository
 import app.pennypulse.core.data.budget.BudgetRepository
+import app.pennypulse.core.data.budget.HomeRepository
 import app.pennypulse.core.data.budget.RecordsRepository
+import app.pennypulse.core.data.budget.StreakService
 import app.pennypulse.core.data.budget.TransactionRepository
+import app.pennypulse.domain.port.AccountReader
+import app.pennypulse.domain.port.AccountWriter
+import app.pennypulse.domain.port.BudgetBoardReader
+import app.pennypulse.domain.port.BudgetWriter
+import app.pennypulse.domain.port.HomeReader
 import app.pennypulse.domain.port.PeriodNavigator
 import app.pennypulse.domain.port.RecordsReader
+import app.pennypulse.domain.port.StreakKeeper
 import app.pennypulse.domain.port.TransactionDeleter
+import app.pennypulse.domain.port.TransactionLookup
+import app.pennypulse.domain.port.TransactionWriter
 import app.pennypulse.domain.repo.AppLockRepository
-import app.pennypulse.domain.repo.CategoryRepository
+import app.pennypulse.domain.repo.CategoryReader
+import app.pennypulse.domain.repo.CategoryWriter
 import app.pennypulse.domain.repo.IconCatalogRepository
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.repo.OnboardingRepository
@@ -38,7 +50,10 @@ annotation class AppBuild
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class DataBindings {
-    @Binds abstract fun categories(impl: RoomCategoryRepository): CategoryRepository
+    // Categories are bound as reader and writer only, so a screen can read but every write goes through an action (P8 part E).
+    @Binds abstract fun categoryReader(impl: RoomCategoryRepository): CategoryReader
+
+    @Binds abstract fun categoryWriter(impl: RoomCategoryRepository): CategoryWriter
 
     @Binds abstract fun onboarding(impl: RoomOnboardingRepository): OnboardingRepository
 
@@ -50,6 +65,22 @@ abstract class DataBindings {
     @Binds abstract fun records(impl: RecordsRepository): RecordsReader
 
     @Binds abstract fun deleter(impl: TransactionRepository): TransactionDeleter
+
+    @Binds abstract fun writer(impl: TransactionRepository): TransactionWriter
+
+    @Binds abstract fun lookup(impl: TransactionRepository): TransactionLookup
+
+    @Binds abstract fun accounts(impl: AccountRepository): AccountReader
+
+    @Binds abstract fun accountWriter(impl: AccountRepository): AccountWriter
+
+    @Binds abstract fun board(impl: BudgetRepository): BudgetBoardReader
+
+    @Binds abstract fun budgetWriter(impl: BudgetRepository): BudgetWriter
+
+    @Binds abstract fun home(impl: HomeRepository): HomeReader
+
+    @Binds abstract fun streaks(impl: StreakService): StreakKeeper
 }
 
 @Module

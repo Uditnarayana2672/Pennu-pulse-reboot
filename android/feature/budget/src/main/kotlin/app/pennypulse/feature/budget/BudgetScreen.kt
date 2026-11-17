@@ -1,5 +1,6 @@
 package app.pennypulse.feature.budget
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +37,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.pennypulse.core.data.budget.BoardData
 import app.pennypulse.core.ui.components.BarFill
 import app.pennypulse.core.ui.components.ButtonSize
 import app.pennypulse.core.ui.components.ButtonStyle
@@ -79,14 +79,18 @@ import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.domain.budget.BoardUnbudgeted
+import app.pennypulse.domain.budget.BoardView
 import app.pennypulse.domain.budget.BucketRow
 import app.pennypulse.domain.budget.BudgetBoardBuilder
+import app.pennypulse.domain.budget.BudgetProblem
 import app.pennypulse.domain.budget.BudgetStatus
 import app.pennypulse.domain.budget.BudgetedRow
+import app.pennypulse.domain.budget.CLOSED_PERIOD
 import app.pennypulse.domain.budget.RolloverMode
 import app.pennypulse.domain.format.DateLabels
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.money.MoneyFormatter
+import app.pennypulse.domain.result.PennyError
 
 data class BudgetActions(
     val onPrevious: () -> Unit = {},
@@ -139,7 +143,7 @@ fun BudgetRoute(
                 is BudgetEffect.LimitRemoved -> toast.show(res.getString(R.string.limit_removed_title), res.getString(R.string.limit_removed_sub, e.name))
                 BudgetEffect.IncomeSaved -> toast.show(res.getString(R.string.income_saved_title), res.getString(R.string.income_saved_sub))
                 is BudgetEffect.Copied -> toast.show(res.getString(R.string.budget_copied_title, e.count), res.getString(R.string.budget_copied_sub))
-                is BudgetEffect.Failed -> toast.show(res.getString(R.string.action_failed), e.message)
+                is BudgetEffect.Failed -> toast.show(res.getString(R.string.action_failed), failureDetail(e.error, res::getString))
             }
         }
     }
@@ -152,6 +156,33 @@ fun BudgetRoute(
         ),
     )
 }
+
+/**
+ * The second line of the "That didn't save" toast: exactly what the page showed before the writes moved behind actions (S1-C1).
+ * A closed period says nothing more; a database rule shows its code; anything unexpected shows no detail.
+ */
+internal fun failureDetail(
+    error: PennyError,
+    text: (Int) -> String,
+): String? =
+    when (error) {
+        is PennyError.Conflict -> error.reason.takeIf { it != CLOSED_PERIOD }
+        is PennyError.Validation -> BudgetProblem.fromKey(error.fields[BudgetProblem.FIELD])?.let { text(problemText(it)) }
+        else -> null
+    }
+
+@StringRes
+internal fun problemText(problem: BudgetProblem): Int =
+    when (problem) {
+        BudgetProblem.LIMIT_RANGE -> R.string.budget_limit_range
+        BudgetProblem.FLEXIBILITY_RANGE -> R.string.budget_flexibility_range
+        BudgetProblem.CATEGORY_NOT_FOUND -> R.string.budget_category_not_found
+        BudgetProblem.ALREADY_HAS_LIMITS -> R.string.budget_already_has_limits
+        BudgetProblem.NO_PREVIOUS_PERIOD -> R.string.budget_no_previous_period
+        BudgetProblem.PERIOD_NOT_FOUND -> R.string.budget_period_not_found
+        BudgetProblem.INCOME_RANGE -> R.string.budget_income_range
+        BudgetProblem.PERCENTAGES_INVALID -> R.string.budget_percentages_invalid
+    }
 
 @Composable
 fun BudgetContent(state: BudgetUiState, actions: BudgetActions) {
@@ -191,7 +222,7 @@ fun BudgetContent(state: BudgetUiState, actions: BudgetActions) {
 }
 
 @Composable
-private fun Header(board: BoardData?, actions: BudgetActions) {
+private fun Header(board: BoardView?, actions: BudgetActions) {
     PennyHeaderBar {
         BasicText(
             stringResource(R.string.budget_title),
@@ -219,7 +250,7 @@ private fun Banner(text: String) {
 }
 
 @Composable
-private fun SummaryCard(board: BoardData, onClick: (() -> Unit)?) {
+private fun SummaryCard(board: BoardView, onClick: (() -> Unit)?) {
     val c = PennyTheme.colors
     val h = board.model.header
     val over = h.unallocated.isNegative
@@ -316,7 +347,7 @@ private fun BucketLine(row: BucketRow) {
 
 /** "Budgeted categories" with, on the right: copied / carried / first period; nothing for an upcoming or empty period (P7 §0.5). */
 @Composable
-private fun SectionHeader(board: BoardData) {
+private fun SectionHeader(board: BoardView) {
     val hasLimits = board.model.rows.isNotEmpty()
     val note = when {
         !hasLimits -> null

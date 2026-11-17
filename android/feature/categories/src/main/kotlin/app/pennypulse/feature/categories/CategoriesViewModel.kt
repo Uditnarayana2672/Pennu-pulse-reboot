@@ -2,6 +2,19 @@ package app.pennypulse.feature.categories
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.pennypulse.core.actions.ActionContext
+import app.pennypulse.core.actions.ActionExecutor
+import app.pennypulse.core.actions.ActionName
+import app.pennypulse.core.actions.Confirmation
+import app.pennypulse.core.actions.categories.ArchiveCategoryAction
+import app.pennypulse.core.actions.categories.CreateCategoryAction
+import app.pennypulse.core.actions.categories.CreateCategoryInput
+import app.pennypulse.core.actions.categories.DeleteCategoryAction
+import app.pennypulse.core.actions.categories.MergeCategoriesAction
+import app.pennypulse.core.actions.categories.MergeCategoriesInput
+import app.pennypulse.core.actions.categories.RenameCategoryAction
+import app.pennypulse.core.actions.categories.RestoreCategoryAction
+import app.pennypulse.core.actions.categories.UpdateCategoryInput
 import app.pennypulse.domain.category.CategoryOrdering
 import app.pennypulse.domain.category.CategoryValidation
 import app.pennypulse.domain.category.CategoryWarningCode
@@ -11,11 +24,12 @@ import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.model.CategoryWithStats
 import app.pennypulse.domain.repo.CategoryEdit
 import app.pennypulse.domain.repo.CategoryOutcome
-import app.pennypulse.domain.repo.CategoryRepository
+import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.repo.IconCatalogRepository
 import app.pennypulse.domain.repo.IconChoice
 import app.pennypulse.domain.repo.MergeOutcome
 import app.pennypulse.domain.repo.NewCategory
+import app.pennypulse.domain.result.getOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -95,7 +109,11 @@ data class CategoryTexts(
 
 @HiltViewModel
 @OptIn(ExperimentalCoroutinesApi::class)
-class CategoriesViewModel @Inject constructor(private val repo: CategoryRepository, private val icons: IconCatalogRepository) : ViewModel() {
+class CategoriesViewModel @Inject constructor(
+    private val repo: CategoryReader,
+    private val actions: ActionExecutor,
+    private val icons: IconCatalogRepository,
+) : ViewModel() {
     private val kind = MutableStateFlow(CategoryKind.EXPENSE)
     private val form = MutableStateFlow<CategoryForm?>(null)
     private val merge = MutableStateFlow<MergeForm?>(null)
@@ -159,36 +177,43 @@ class CategoriesViewModel @Inject constructor(private val repo: CategoryReposito
     fun save(confirmWarning: Boolean = false) {
         val f = form.value ?: return
         viewModelScope.launch {
-            val outcome = if (f.id == null) {
-                repo.create(
-                    NewCategory(
-                        f.name,
-                        f.icon,
-                        f.kind,
-                        f.bucket.takeIf {
-                            f.isExpense
-                        },
-                        null, // P7: flexibility is set per period in Set limit; the repository picks the category's starting default
-                        f.pinned,
+            val result = if (f.id == null) {
+                write(
+                    CreateCategoryAction.NAME,
+                    CreateCategoryInput(
+                        NewCategory(
+                            f.name,
+                            f.icon,
+                            f.kind,
+                            f.bucket.takeIf {
+                                f.isExpense
+                            },
+                            null, // P7: flexibility is set per period in Set limit; the repository picks the category's starting default
+                            f.pinned,
+                        ),
+                        confirmWarning,
                     ),
-                    confirmWarning,
                 )
             } else {
-                repo.update(
-                    f.id,
-                    CategoryEdit(
-                        f.name,
-                        f.icon,
-                        f.bucket.takeIf {
-                            f.isExpense
-                        },
-                        null, // P7: an edit leaves the category's default flexibility as it is
-                        f.pinned,
-                        f.applyToPast,
+                write(
+                    RenameCategoryAction.NAME,
+                    UpdateCategoryInput(
+                        f.id,
+                        CategoryEdit(
+                            f.name,
+                            f.icon,
+                            f.bucket.takeIf {
+                                f.isExpense
+                            },
+                            null, // P7: an edit leaves the category's default flexibility as it is
+                            f.pinned,
+                            f.applyToPast,
+                        ),
+                        confirmWarning,
                     ),
-                    confirmWarning,
                 )
             }
+            val outcome = result ?: return@launch
             when (outcome) {
                 is CategoryOutcome.Saved -> {
                     form.value = null
@@ -231,7 +256,7 @@ class CategoriesViewModel @Inject constructor(private val repo: CategoryReposito
         val f = form.value ?: return
         val id = f.id ?: return
         viewModelScope.launch {
-            val outcome = if (f.archived) repo.restore(id) else repo.archive(id)
+            val outcome = write(if (f.archived) RestoreCategoryAction.NAME else ArchiveCategoryAction.NAME, id) ?: return@launch
             when (outcome) {
                 is CategoryOutcome.Saved -> {
                     form.value = null
@@ -254,7 +279,8 @@ class CategoriesViewModel @Inject constructor(private val repo: CategoryReposito
     fun hardDelete() {
         val id = form.value?.id ?: return
         viewModelScope.launch {
-            when (val outcome = repo.hardDelete(id)) {
+            // The edit dialog's own delete button is the confirmation, as before P8; only an unused category can go (ADR-03).
+            when (val outcome = write(DeleteCategoryAction.NAME, id, confirmed) ?: return@launch) {
                 is CategoryOutcome.Saved -> {
                     form.value = null
                     effects.send(CategoriesEffect.Toast(texts?.deleted.orEmpty(), texts?.deletedSub))
@@ -286,7 +312,8 @@ class CategoriesViewModel @Inject constructor(private val repo: CategoryReposito
         val m = merge.value ?: return
         val target = m.targetId ?: return
         viewModelScope.launch {
-            when (val r = repo.merge(m.source.id, target)) {
+            val r = actions.run<MergeOutcome>(MergeCategoriesAction.NAME, MergeCategoriesInput(m.source.id, target), confirmed).getOrNull() ?: return@launch
+            when (r) {
                 is MergeOutcome.Merged -> {
                     merge.value = null
                     form.value = null
@@ -305,4 +332,17 @@ class CategoriesViewModel @Inject constructor(private val repo: CategoryReposito
             }
         }
     }
+
+    /**
+     * Every write goes through the executor (S1-C2). The repository's own outcome (saved, warning, rejected) comes back as Ok and is
+     * shown exactly as before. A MANUAL tap is never denied while the gate allows everything; when gating arrives (step 3) a denial
+     * leaves the dialog open and unchanged.
+     */
+    private suspend fun write(
+        name: ActionName,
+        input: Any,
+        ctx: ActionContext = ActionContext.MANUAL,
+    ): CategoryOutcome? = actions.run<CategoryOutcome>(name, input, ctx).getOrNull()
+
+    private val confirmed = ActionContext.MANUAL.copy(confirmedBy = Confirmation.Dialog)
 }

@@ -4,7 +4,12 @@ import app.pennypulse.core.data.newDb
 import app.pennypulse.core.database.LocalUser
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.entity.TxnEntity
+import app.pennypulse.domain.accounts.AccountDraft
+import app.pennypulse.domain.accounts.AccountProblem
+import app.pennypulse.domain.accounts.AccountWithBalance
 import app.pennypulse.domain.repo.IdGenerator
+import app.pennypulse.domain.result.PennyError
+import app.pennypulse.domain.result.PennyResult
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -250,4 +255,34 @@ class AccountRepositoryTest {
         assertEquals(-100L, correction.gapMinor)
         assertEquals(800L, repo(at.plusSeconds(3)).getDerivedBalance(id))
     }
+
+    /** S1-C5: through the port, refusals come back as keyed errors with their arguments, and nothing is written. */
+    @Test fun thePortReturnsRefusalsAsKeyedErrors() =
+        runBlocking<Unit> {
+            val id = create()
+            db.txnDao().insert(txn("ref", id, at.plusSeconds(1)))
+            assertEquals(
+                PennyResult.Err(PennyError.Validation(mapOf("account" to AccountProblem.IN_USE.key, "account.0" to "1"))),
+                repo().delete(id),
+            )
+            assertNull(db.accountDao().get(id)!!.deletedAt)
+            assertEquals(
+                PennyResult.Err(PennyError.Validation(mapOf("account" to AccountProblem.NAME_TAKEN.key, "account.0" to "bank"))),
+                repo().saveAccount(AccountDraft(null, "BANK", "tabler:wallet", "bank", 0)),
+            )
+            assertEquals(
+                PennyResult.Err(PennyError.Validation(mapOf("account" to AccountProblem.NOT_FOUND.key, "account.0" to "missing"))),
+                repo().archive("missing"),
+            )
+            assertEquals(1, db.accountDao().allLive().size)
+        }
+
+    @Test fun thePortCreatesAndReturnsTheId() =
+        runBlocking<Unit> {
+            val result = repo().saveAccount(AccountDraft(null, "Cash", "tabler:cash", "cash", 5_000))
+            val id = (result as PennyResult.Ok).value
+            assertEquals("Cash", db.accountDao().get(id)!!.name)
+            assertEquals(PennyResult.Ok(Unit), repo().archive(id))
+            assertTrue(db.accountDao().get(id)!!.isArchived)
+        }
 }

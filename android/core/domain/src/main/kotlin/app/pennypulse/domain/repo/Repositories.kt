@@ -59,12 +59,18 @@ sealed interface MergeOutcome {
     data class Rejected(val code: CategoryErrorCode, val message: String) : MergeOutcome
 }
 
-interface CategoryRepository {
+/** What the category screens and pickers read (P8 part E: role-sized, S1-C3). */
+interface CategoryReader {
     /** All categories of a kind (archived included), sorted for the list screen, with usage stats. */
     fun observe(kind: CategoryKind): Flow<List<CategoryWithStats>>
 
     suspend fun get(id: String): Category?
 
+    suspend fun transactionCount(id: String): Int
+}
+
+/** Category writes. Called only by the category actions (P8 part E). */
+interface CategoryWriter {
     suspend fun create(new: NewCategory, confirmWarning: Boolean = false): CategoryOutcome
 
     suspend fun update(id: String, edit: CategoryEdit, confirmWarning: Boolean = false): CategoryOutcome
@@ -74,13 +80,16 @@ interface CategoryRepository {
     /** Restoring can collide with a name created while it was archived (C-17). */
     suspend fun restore(id: String): CategoryOutcome
 
-    suspend fun transactionCount(id: String): Int
-
     /** Tombstone merge in one transaction (ADR-11, C-18, C-19). */
     suspend fun merge(sourceId: String, targetId: String): MergeOutcome
 
     suspend fun hardDelete(id: String): CategoryOutcome
 }
+
+/** Both sides, as `RoomCategoryRepository` implements them. */
+interface CategoryRepository :
+    CategoryReader,
+    CategoryWriter
 
 interface OnboardingRepository {
     suspend fun templates(): List<CategoryTemplate>

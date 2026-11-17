@@ -61,8 +61,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.pennypulse.core.data.accounts.AccountWithBalance
-import app.pennypulse.core.data.budget.SaveSummary
 import app.pennypulse.core.ui.components.DashedRow
 import app.pennypulse.core.ui.components.DialogHeader
 import app.pennypulse.core.ui.components.ErrorLine
@@ -86,13 +84,17 @@ import app.pennypulse.core.ui.theme.heading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.core.ui.theme.tightLine
+import app.pennypulse.domain.accounts.AccountWithBalance
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.AddRules
+import app.pennypulse.domain.budget.SaveSummary
+import app.pennypulse.domain.budget.TransactionProblem
 import app.pennypulse.domain.format.DateLabels
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.money.Keypad
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
+import app.pennypulse.domain.result.PennyError
 import java.time.LocalDate
 import java.util.Locale
 
@@ -159,6 +161,25 @@ internal fun toastText(s: SaveSummary, string: (Int, Array<Any>) -> String): Pai
     return title to listOfNotNull(s.accountName, left, string(R.string.saved_streak, arrayOf(s.streak))).joinToString(" · ")
 }
 
+/** The words for a refused save: a broken rule says which, anything else says try again (S1-C5). */
+internal fun errorText(error: PennyError): Int {
+    val problem = (error as? PennyError.Validation)?.fields?.get(TransactionProblem.FIELD)?.let(TransactionProblem::fromKey)
+    return when (problem) {
+        TransactionProblem.AMOUNT_RANGE -> R.string.txn_amount_range
+        TransactionProblem.FUTURE_DATE -> R.string.txn_future_date
+        TransactionProblem.TOO_OLD -> R.string.txn_too_old
+        TransactionProblem.NOT_FOUND -> R.string.txn_not_found
+        TransactionProblem.TWO_ACCOUNTS -> R.string.txn_two_accounts
+        TransactionProblem.PICK_CATEGORY -> R.string.txn_pick_category
+        TransactionProblem.CATEGORY_GONE -> R.string.txn_category_gone
+        TransactionProblem.CATEGORY_ARCHIVED -> R.string.txn_category_archived
+        TransactionProblem.PICK_INCOME_CATEGORY -> R.string.txn_pick_income_category
+        TransactionProblem.PICK_EXPENSE_CATEGORY -> R.string.txn_pick_expense_category
+        TransactionProblem.ACCOUNT_UNAVAILABLE -> R.string.txn_account_unavailable
+        null -> R.string.add_error_save
+    }
+}
+
 /** The comp's `#ov-logger`: grab (handle + top bar), the body, then the note row, keypad and save button pinned above the bottom. */
 @Composable
 fun AddContent(state: AddUiState, actions: AddActions) {
@@ -169,7 +190,7 @@ fun AddContent(state: AddUiState, actions: AddActions) {
                 if (state.mode == AddMode.TRANSFER) TransferAccounts(state, actions) else AccountAndGrid(state, actions)
                 if (state.error != null) {
                     BasicText(
-                        state.error,
+                        stringResource(errorText(state.error)),
                         style = PennyTheme.type.s115.colored(PennyTheme.colors.bad),
                         modifier = Modifier.padding(horizontal = PennyTheme.spacing.s14, vertical = PennyTheme.spacing.s8),
                     )

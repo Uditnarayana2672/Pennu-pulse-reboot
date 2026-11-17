@@ -8,7 +8,12 @@ import app.pennypulse.core.data.onboard
 import app.pennypulse.core.data.runUnit
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.domain.budget.AddMode
+import app.pennypulse.domain.budget.TransactionDraft
+import app.pennypulse.domain.budget.TransactionProblem
+import app.pennypulse.domain.budget.TxnEdit
 import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.result.PennyError
+import app.pennypulse.domain.result.PennyResult
 import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -231,5 +236,19 @@ class TransactionRepositoryTest {
     @Test fun anExpenseWithNoAccountIsValid() = runUnit {
         repo.save(expense("n", cat("food"), 100))
         assertNull(db.txnDao().get("n")!!.accountId)
+    }
+
+    /** P8 part B, S1-C5: through the port a broken rule is Validation with its key, never an exception, and nothing is written. */
+    @Test fun thePortReturnsABrokenRuleAsItsKey() = runUnit {
+        val future = repo.saveTransaction(expense("f", cat("food"), 100, date = LocalDate.parse("2026-08-12")))
+        assertEquals(PennyResult.Err(PennyError.Validation(mapOf(TransactionProblem.FIELD to TransactionProblem.FUTURE_DATE.key))), future)
+        assertNull(db.txnDao().get("f"))
+        val gone = repo.editTransaction("missing", TxnEdit(Money(100), cat("food"), LocalDate.parse("2026-08-11"), null, null))
+        assertEquals(PennyResult.Err(PennyError.Validation(mapOf(TransactionProblem.FIELD to TransactionProblem.NOT_FOUND.key))), gone)
+    }
+
+    @Test fun thePortSavesAndReturnsTheSummary() = runUnit {
+        val saved = repo.saveTransaction(expense("ok", cat("food"), 26_000))
+        assertEquals(1, (saved as PennyResult.Ok).value.streak)
     }
 }

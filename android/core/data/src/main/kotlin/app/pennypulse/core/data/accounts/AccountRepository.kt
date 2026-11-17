@@ -1,17 +1,25 @@
 package app.pennypulse.core.data.accounts
 
 import androidx.room.withTransaction
+import app.pennypulse.core.data.adapterEdge
 import app.pennypulse.core.data.toDbTime
 import app.pennypulse.core.database.LocalUser
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.entity.AccountEntity
 import app.pennypulse.core.database.entity.BalanceAnchorEntity
 import app.pennypulse.core.database.serializedTransaction
+import app.pennypulse.domain.accounts.Account
 import app.pennypulse.domain.accounts.AccountBalanceCalculator
+import app.pennypulse.domain.accounts.AccountDraft
 import app.pennypulse.domain.accounts.AccountMovement
+import app.pennypulse.domain.accounts.AccountProblem
 import app.pennypulse.domain.accounts.AccountRules
+import app.pennypulse.domain.accounts.AccountWithBalance
 import app.pennypulse.domain.accounts.BalanceObservation
+import app.pennypulse.domain.port.AccountReader
+import app.pennypulse.domain.port.AccountWriter
 import app.pennypulse.domain.repo.IdGenerator
+import app.pennypulse.domain.result.PennyResult
 import java.time.Clock
 import java.time.Instant
 import javax.inject.Inject
@@ -20,13 +28,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 @Singleton
-class AccountRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock, private val ids: IdGenerator) {
-    fun observeAccountsWithBalances(): Flow<List<AccountWithBalance>> =
+class AccountRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock, private val ids: IdGenerator) :
+    AccountReader,
+    AccountWriter {
+    override fun observeAccountsWithBalances(): Flow<List<AccountWithBalance>> =
         db.invalidationTracker.createFlow("account", "balance_anchor", "txn").map {
             db.withTransaction {
                 val at = Instant.now(clock)
                 db.accountDao().allLive().map { account ->
-                    AccountWithBalance(account, balanceAt(account.id, at), db.txnDao().liveAccountRowCount(account.id))
+                    AccountWithBalance(account.toDomain(), balanceAt(account.id, at), db.txnDao().liveAccountRowCount(account.id))
                 }
             }
         }
@@ -41,14 +51,16 @@ class AccountRepository @Inject constructor(private val db: PennyDatabase, priva
         val existing = id?.let { liveAccount(it) }
         val normalized = AccountRules.normalizedName(name)
         AccountRules.validateType(type, existing?.type)
-        if (existing == null) requireNotNull(balanceMinor) { "Opening balance is required when creating an account" }
+        if (existing == null && balanceMinor == null) {
+            throw AccountProblem.OPENING_BALANCE_REQUIRED.input("Opening balance is required when creating an account")
+        }
         if (existing?.isArchived != true) requireUniqueName(normalized, id)
         val stamp = Instant.now(clock).toDbTime()
         val at = Instant.parse(stamp)
         val accountId = existing?.id ?: ids.newId()
         // Freeze evidence before adding the new observation, without creating a transaction.
         val estimate = if (existing != null && balanceMinor != null) balanceAt(accountId, at) else null
-        val gap = if (estimate != null) Math.subtractExact(requireNotNull(balanceMinor), estimate) else null
+        val gap = if (estimate != null && balanceMinor != null) Math.subtractExact(balanceMinor, estimate) else null
         if (existing == null) {
             db.accountDao().insert(
                 AccountEntity(
@@ -93,8 +105,8 @@ class AccountRepository @Inject constructor(private val db: PennyDatabase, priva
         val account = liveAccount(accountId)
         if (account.isArchived) {
             requireUniqueName(account.nameNormalized, accountId)
-            check(!account.isDefault || db.accountDao().allLive().none { it.id != accountId && !it.isArchived && it.isDefault }) {
-                "Another active account is already the default"
+            if (account.isDefault && db.accountDao().allLive().any { it.id != accountId && !it.isArchived && it.isDefault }) {
+                throw AccountProblem.DEFAULT_TAKEN.state("Another active account is already the default")
             }
             db.accountDao().update(
                 account.copy(isArchived = false, archivedAt = null, updatedAt = Instant.now(clock).toDbTime(), version = Math.incrementExact(account.version)),
@@ -109,12 +121,23 @@ class AccountRepository @Inject constructor(private val db: PennyDatabase, priva
         db.accountDao().update(account.copy(deletedAt = stamp, updatedAt = stamp, version = Math.incrementExact(account.version)))
     }
 
+    // AccountWriter (P8 part E): the methods above keep their logic; these return results instead of throwing (S1-C5).
+    override suspend fun saveAccount(draft: AccountDraft): PennyResult<String> =
+        adapterEdge { save(draft.id, draft.name, draft.icon, draft.type, draft.balanceMinor) }
+
+    override suspend fun archive(id: String): PennyResult<Unit> = adapterEdge { archiveAccount(id) }
+
+    override suspend fun restore(id: String): PennyResult<Unit> = adapterEdge { restoreAccount(id) }
+
+    override suspend fun delete(id: String): PennyResult<Unit> = adapterEdge { deleteAccount(id) }
+
     private suspend fun liveAccount(id: String): AccountEntity =
-        checkNotNull(db.accountDao().get(id)?.takeIf { it.deletedAt == null }) { "Account does not exist or has been deleted: $id" }
+        db.accountDao().get(id)?.takeIf { it.deletedAt == null }
+            ?: throw AccountProblem.NOT_FOUND.state("Account does not exist or has been deleted: $id", id)
 
     private suspend fun requireUniqueName(normalized: String, exceptId: String?) {
-        require(db.accountDao().allLive().none { it.id != exceptId && !it.isArchived && it.nameNormalized == normalized }) {
-            "An active account named '$normalized' already exists"
+        if (db.accountDao().allLive().any { it.id != exceptId && !it.isArchived && it.nameNormalized == normalized }) {
+            throw AccountProblem.NAME_TAKEN.input("An active account named '$normalized' already exists", normalized)
         }
     }
 
@@ -133,4 +156,5 @@ class AccountRepository @Inject constructor(private val db: PennyDatabase, priva
     )
 }
 
-data class AccountWithBalance(val account: AccountEntity, val balanceMinor: Long, val transactionCount: Int)
+/** The screen's view of a Room row (P8 part B). */
+private fun AccountEntity.toDomain() = Account(id, name, type, icon, isArchived)

@@ -3,14 +3,16 @@ package app.pennypulse.feature.add
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.pennypulse.core.data.accounts.AccountRepository
-import app.pennypulse.core.data.accounts.AccountWithBalance
-import app.pennypulse.core.data.budget.SaveSummary
-import app.pennypulse.core.data.budget.TransactionDraft
-import app.pennypulse.core.data.budget.TransactionRepository
-import app.pennypulse.core.data.budget.TxnEdit
+import app.pennypulse.core.actions.ActionExecutor
+import app.pennypulse.core.actions.records.EditTransactionAction
+import app.pennypulse.core.actions.records.EditTransactionInput
+import app.pennypulse.core.actions.records.LogTransactionAction
+import app.pennypulse.domain.accounts.AccountWithBalance
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.AddRules
+import app.pennypulse.domain.budget.SaveSummary
+import app.pennypulse.domain.budget.TransactionDraft
+import app.pennypulse.domain.budget.TxnEdit
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.model.CategoryWithStats
@@ -20,7 +22,11 @@ import app.pennypulse.domain.money.ExpressionResult
 import app.pennypulse.domain.money.Keypad
 import app.pennypulse.domain.money.KeypadResult
 import app.pennypulse.domain.money.Money
-import app.pennypulse.domain.repo.CategoryRepository
+import app.pennypulse.domain.port.AccountReader
+import app.pennypulse.domain.port.TransactionLookup
+import app.pennypulse.domain.repo.CategoryReader
+import app.pennypulse.domain.result.PennyError
+import app.pennypulse.domain.result.PennyResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
 import java.time.LocalDate
@@ -66,7 +72,8 @@ data class AddUiState(
     /** Bumped by every rejected save so the erroring fields shake once (P7 §0.2.6). */
     val shake: Int = 0,
     val busy: Boolean = false,
-    val error: String? = null,
+    /** Why the last save was refused; the screen turns it into today's text (S1-C5). */
+    val error: PennyError? = null,
 )
 
 sealed interface AddEffect {
@@ -83,9 +90,10 @@ sealed interface AddEffect {
  */
 @HiltViewModel
 class AddViewModel @Inject constructor(
-    private val transactions: TransactionRepository,
-    private val categories: CategoryRepository,
-    accountsRepo: AccountRepository,
+    private val transactions: TransactionLookup,
+    private val categories: CategoryReader,
+    accountsRepo: AccountReader,
+    private val actions: ActionExecutor,
     private val clock: Clock,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
@@ -104,7 +112,7 @@ class AddViewModel @Inject constructor(
     private val attempted = MutableStateFlow<Set<AddRules.Missing>>(emptySet())
     private val shake = MutableStateFlow(0)
     private val busy = MutableStateFlow(false)
-    private val error = MutableStateFlow<String?>(null)
+    private val error = MutableStateFlow<PennyError?>(null)
     private val effects = Channel<AddEffect>(Channel.BUFFERED)
     val effectFlow = effects.receiveAsFlow()
 
@@ -126,7 +134,7 @@ class AddViewModel @Inject constructor(
         accountsRepo.observeAccountsWithBalances(),
     ) { e, i, a -> Triple(e, i, a) }
 
-    private data class Flags(val capHit: Boolean, val busy: Boolean, val error: String?, val attempted: Set<AddRules.Missing>, val shake: Int)
+    private data class Flags(val capHit: Boolean, val busy: Boolean, val error: PennyError?, val attempted: Set<AddRules.Missing>, val shake: Int)
 
     val state = combine(fields, extras, data, combine(capHit, busy, error, attempted, shake) { c, b, e, a, k -> Flags(c, b, e, a, k) }) { f, x, d, flags ->
         build(f, x, d.first, d.second, d.third, flags)
@@ -302,12 +310,14 @@ class AddViewModel @Inject constructor(
             try {
                 val editing = editId.value
                 if (editing != null) {
-                    transactions.edit(
-                        editing,
-                        TxnEdit(amount, s.category?.id, s.date, s.note, s.account?.account?.id, s.from?.account?.id, s.to?.account?.id),
-                    )
-                    close()
-                    effects.send(AddEffect.Updated)
+                    val edit = TxnEdit(amount, s.category?.id, s.date, s.note, s.account?.account?.id, s.from?.account?.id, s.to?.account?.id)
+                    when (val result = actions.run<Unit>(EditTransactionAction.NAME, EditTransactionInput(editing, edit))) {
+                        is PennyResult.Ok -> {
+                            close()
+                            effects.send(AddEffect.Updated)
+                        }
+                        is PennyResult.Err -> error.value = result.error
+                    }
                 } else {
                     val draft = TransactionDraft(
                         id = draftIdValue, mode = s.mode, amount = amount, categoryId = s.category?.id, accountId = s.account?.account?.id,
@@ -315,15 +325,19 @@ class AddViewModel @Inject constructor(
                         note = s.note, entryDurationMs = (clock.millis() - openedAtMs).coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
                         editedBeforeSave = edited,
                     )
-                    val summary = transactions.save(draft)
-                    close()
-                    reset()
-                    effects.send(AddEffect.Saved(summary))
+                    when (val result = actions.run<SaveSummary>(LogTransactionAction.NAME, draft)) {
+                        is PennyResult.Ok -> {
+                            close()
+                            reset()
+                            effects.send(AddEffect.Saved(result.value))
+                        }
+                        is PennyResult.Err -> error.value = result.error
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-                error.value = e.message
+                error.value = PennyError.Unexpected(e::class.simpleName ?: "unknown")
             } finally {
                 busy.value = false
             }

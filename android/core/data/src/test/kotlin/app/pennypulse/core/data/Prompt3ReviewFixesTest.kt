@@ -7,6 +7,7 @@ import app.pennypulse.core.data.export.DataExporter
 import app.pennypulse.core.data.settings.SalaryDateService
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.serializedTransaction
+import app.pennypulse.domain.budget.TransactionDraft
 import java.io.File
 import java.util.zip.ZipFile
 import kotlin.test.assertEquals
@@ -75,7 +76,7 @@ class Prompt3ReviewFixesTest {
         // Spend lands in the stretched period after the change: the next period's carry must follow it.
         val txns = app.pennypulse.core.data.budget.TransactionRepository(db, clockOn("2026-08-11"), SeqIds("t"))
         txns.save(
-            app.pennypulse.core.data.budget.TransactionDraft(
+            TransactionDraft(
                 "x",
                 app.pennypulse.domain.budget.AddMode.EXPENSE,
                 app.pennypulse.domain.money.Money(100_000),

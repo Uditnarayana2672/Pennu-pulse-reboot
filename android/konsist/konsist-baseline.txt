@@ -1,16 +1,7 @@
 # Feature files that still import app.pennypulse.core.data.* or app.pennypulse.core.database.* (P8a, 17 Nov 2026).
 # This list only shrinks (P8-C3). A file leaves when its screen moves behind domain ports and actions (P8b-P8f).
 # Nothing joins it without Udit's approval. Paths are relative to android/.
-feature/accounts/src/main/kotlin/app/pennypulse/feature/accounts/AccountsScreen.kt
-feature/accounts/src/main/kotlin/app/pennypulse/feature/accounts/AccountsStore.kt
-feature/accounts/src/main/kotlin/app/pennypulse/feature/accounts/AccountsViewModel.kt
-feature/add/src/main/kotlin/app/pennypulse/feature/add/AddScreen.kt
-feature/add/src/main/kotlin/app/pennypulse/feature/add/AddViewModel.kt
 feature/analysis/src/main/kotlin/app/pennypulse/feature/analysis/AnalysisScreen.kt
 feature/analysis/src/main/kotlin/app/pennypulse/feature/analysis/AnalysisViewModel.kt
-feature/budget/src/main/kotlin/app/pennypulse/feature/budget/BudgetScreen.kt
-feature/budget/src/main/kotlin/app/pennypulse/feature/budget/BudgetViewModel.kt
-feature/home/src/main/kotlin/app/pennypulse/feature/home/HomeScreen.kt
-feature/home/src/main/kotlin/app/pennypulse/feature/home/HomeViewModel.kt
 feature/settings/src/main/kotlin/app/pennypulse/feature/settings/SettingsScreen.kt
 feature/settings/src/main/kotlin/app/pennypulse/feature/settings/SettingsViewModel.kt

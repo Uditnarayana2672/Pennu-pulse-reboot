@@ -1,9 +1,9 @@
 package app.pennypulse.feature.budget
 
-import app.pennypulse.core.data.budget.BoardData
 import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.domain.budget.BoardLimit
 import app.pennypulse.domain.budget.BoardUnbudgeted
+import app.pennypulse.domain.budget.BoardView
 import app.pennypulse.domain.budget.BudgetBoardBuilder
 import app.pennypulse.domain.budget.RolloverMode
 import app.pennypulse.domain.model.Bucket
@@ -31,7 +31,7 @@ object BudgetFixtures {
         carried: Boolean = true,
         income: Long = 2_625_000L,
         pct: BucketPercentages = BucketPercentages(50, 30, 20, 0),
-    ): BoardData {
+    ): BoardView {
         val cats = DevData.expenseCategories.map { it.category }.filter { it.templateKey in limits.keys }
         val boardLimits = if (withLimits) {
             cats.map {
@@ -51,7 +51,7 @@ object BudgetFixtures {
             }
         }
         val model = BudgetBoardBuilder.build(period, asOf, Money(income), pct, boardLimits, unbudgeted, carried)
-        return BoardData(period.id, period, closed = closed, isCurrent = !closed, hasPrevious = true, hasNext = !closed, percentages = pct, model = model)
+        return BoardView(period.id, period, closed = closed, isCurrent = !closed, hasPrevious = true, hasNext = !closed, percentages = pct, model = model)
     }
 
     fun limitForm(exists: Boolean = true, flexibility: Int = 4) = LimitForm(

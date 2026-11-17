@@ -2,16 +2,22 @@ package app.pennypulse.core.data.budget
 
 import androidx.room.withTransaction
 import app.pennypulse.core.data.ClosedPeriodFreezer
+import app.pennypulse.core.data.adapterEdge
 import app.pennypulse.core.data.toDbTime
 import app.pennypulse.core.database.LocalUser
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.entity.BudgetLimitEntity
 import app.pennypulse.core.database.entity.BudgetPeriodEntity
 import app.pennypulse.core.database.serializedTransaction
-import app.pennypulse.domain.budget.BoardModel
 import app.pennypulse.domain.budget.BoardUnbudgeted
+import app.pennypulse.domain.budget.BoardView
 import app.pennypulse.domain.budget.BudgetBoardBuilder
+import app.pennypulse.domain.budget.BudgetProblem
 import app.pennypulse.domain.budget.IncomeSplit
+import app.pennypulse.domain.budget.IncomeSplitChange
+import app.pennypulse.domain.budget.LimitChange
+import app.pennypulse.domain.budget.LimitKey
+import app.pennypulse.domain.budget.LimitSeed
 import app.pennypulse.domain.budget.RolloverMode
 import app.pennypulse.domain.category.BudgetLimitValidator
 import app.pennypulse.domain.model.Bucket
@@ -19,9 +25,12 @@ import app.pennypulse.domain.model.BucketPercentages
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.period.PeriodPlanner
-import app.pennypulse.domain.period.PeriodSpan
+import app.pennypulse.domain.port.BudgetBoardReader
+import app.pennypulse.domain.port.BudgetWriter
 import app.pennypulse.domain.port.PeriodNavigator
 import app.pennypulse.domain.repo.IdGenerator
+import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.result.getOrNull
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -29,41 +38,12 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/** One screenful for the Budget page. */
-data class BoardData(
-    val periodId: String,
-    val span: PeriodSpan,
-    val closed: Boolean,
-    val isCurrent: Boolean,
-    val hasPrevious: Boolean,
-    /** S-BU-1 / C-15: forward is allowed from the current period or any earlier one, never from the +1 period. */
-    val hasNext: Boolean,
-    val percentages: BucketPercentages,
-    val model: BoardModel,
-    /** Starts after today (P7 §0.5): "An upcoming period. Limits you set here start when it begins." */
-    val isUpcoming: Boolean = false,
-    /** "Set budget from last month" is offered: this period has no limits and the one before it has some. */
-    val canCopyPrevious: Boolean = false,
-    /** The limits came from "Set budget from last month". */
-    val copiedFromPrevious: Boolean = false,
-)
-
-/** What the limit sheet opens with. */
-data class LimitSeed(
-    val categoryId: String,
-    val name: String,
-    val icon: String,
-    val bucket: Bucket,
-    val exists: Boolean,
-    val limit: Money?,
-    val rollover: RolloverMode,
-    val flexibility: Int,
-    val categoryFlexibility: Int,
-)
-
 class ClosedPeriodException : IllegalStateException("Closed periods never change")
 
-class BudgetRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock, private val ids: IdGenerator) : PeriodNavigator {
+class BudgetRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock, private val ids: IdGenerator) :
+    PeriodNavigator,
+    BudgetBoardReader,
+    BudgetWriter {
     private val periods = PeriodService(db, clock, ids)
     private val planner = PeriodPlanner(clock)
 
@@ -92,10 +72,10 @@ class BudgetRepository @Inject constructor(private val db: PennyDatabase, privat
         if (index > 0) all[index - 1].id else null
     }
 
-    fun observeBoard(periodId: String): Flow<BoardData?> =
+    override fun observeBoard(periodId: String): Flow<BoardView?> =
         db.invalidationTracker.createFlow("budget_period", "budget_limit", "txn", "category").map { db.withTransaction { board(periodId) } }
 
-    private suspend fun board(periodId: String): BoardData? {
+    private suspend fun board(periodId: String): BoardView? {
         val all = db.budgetPeriodDao().all()
         val period = all.firstOrNull { it.id == periodId } ?: return null
         val span = with(periods) { period.span() }
@@ -126,7 +106,7 @@ class BudgetRepository @Inject constructor(private val db: PennyDatabase, privat
         val index = all.indexOfFirst { it.id == periodId }
         val previous = all.getOrNull(index - 1)
         val closed = periods.isClosed(period)
-        return BoardData(
+        return BoardView(
             periodId,
             span,
             closed = closed,
@@ -148,15 +128,15 @@ class BudgetRepository @Inject constructor(private val db: PennyDatabase, privat
      */
     suspend fun copyFromPrevious(periodId: String): Int = db.serializedTransaction {
         val period = openPeriod(periodId)
-        require(db.budgetLimitDao().forPeriod(period.id).isEmpty()) { "This period already has limits" }
+        require(db.budgetLimitDao().forPeriod(period.id).isEmpty()) { BudgetProblem.ALREADY_HAS_LIMITS.key }
         val all = db.budgetPeriodDao().all()
-        val previous = checkNotNull(all.getOrNull(all.indexOfFirst { it.id == period.id } - 1)) { "No previous period" }
+        val previous = checkNotNull(all.getOrNull(all.indexOfFirst { it.id == period.id } - 1)) { BudgetProblem.NO_PREVIOUS_PERIOD.key }
         periods.copyPlan(previous, period, adjacent = true, copied = true)
         db.budgetLimitDao().forPeriod(period.id).size
     }
 
     suspend fun limitSeed(periodId: String, categoryId: String): LimitSeed = db.withTransaction {
-        val c = checkNotNull(db.categoryDao().get(categoryId)) { "Category not found" }
+        val c = checkNotNull(db.categoryDao().get(categoryId)) { BudgetProblem.CATEGORY_NOT_FOUND.key }
         val l = db.budgetLimitDao().find(periodId, categoryId)
         // P7 §0.4.4: the category's stored default, else 1 for DEBT (committed) and 3 for the rest.
         val categoryFlex = c.flexibility ?: if (c.defaultBucket == Bucket.DEBT.name) 1 else DEFAULT_FLEX
@@ -177,9 +157,9 @@ class BudgetRepository @Inject constructor(private val db: PennyDatabase, privat
      */
     suspend fun saveLimit(periodId: String, categoryId: String, limit: Money, rollover: RolloverMode?, flexibility: Int?) = db.serializedTransaction {
         val period = openPeriod(periodId)
-        require(limit.minor in 0..Money.MAX_ENTRY.minor) { "Enter a limit between ₹0 and ₹99,99,99,999" }
-        require(flexibility == null || flexibility in 1..5) { "Flexibility is 1 to 5" }
-        val category = checkNotNull(db.categoryDao().get(categoryId)?.takeIf { it.deletedAt == null }) { "Category not found" }
+        require(limit.minor in 0..Money.MAX_ENTRY.minor) { BudgetProblem.LIMIT_RANGE.key }
+        require(flexibility == null || flexibility in 1..5) { BudgetProblem.FLEXIBILITY_RANGE.key }
+        val category = checkNotNull(db.categoryDao().get(categoryId)?.takeIf { it.deletedAt == null }) { BudgetProblem.CATEGORY_NOT_FOUND.key }
         BudgetLimitValidator.validate(CategoryKind.valueOf(category.kind.uppercase()), category.defaultBucket?.let(Bucket::parse))?.let {
             throw app.pennypulse.core.database.dao.RuleViolationException(it)
         }
@@ -218,8 +198,8 @@ class BudgetRepository @Inject constructor(private val db: PennyDatabase, privat
     /** S-BU-3: this period only. The baseline in Settings is untouched. */
     suspend fun saveIncomeSplit(periodId: String, income: Money, pct: BucketPercentages) = db.serializedTransaction {
         val period = openPeriod(periodId)
-        require(income.minor in 1..Money.MAX_ENTRY.minor) { "Enter your expected income" }
-        require(IncomeSplit.isValid(pct)) { "BUCKET_PERCENTAGES_INVALID" }
+        require(income.minor in 1..Money.MAX_ENTRY.minor) { BudgetProblem.INCOME_RANGE.key }
+        require(IncomeSplit.isValid(pct)) { BudgetProblem.PERCENTAGES_INVALID.key }
         db.budgetPeriodDao().update(
             period.copy(
                 expectedIncomeMinor = income.minor,
@@ -233,10 +213,24 @@ class BudgetRepository @Inject constructor(private val db: PennyDatabase, privat
         )
     }
 
+    // Ports (P8 part C): the methods above keep their logic; these return results instead of throwing (S1-C5).
+    override suspend fun limitSeed(key: LimitKey): LimitSeed? =
+        adapterEdge { limitSeed(key.periodId, key.categoryId) }.getOrNull()
+
+    override suspend fun setLimit(change: LimitChange): PennyResult<Unit> =
+        adapterEdge { saveLimit(change.key.periodId, change.key.categoryId, change.limit, change.rollover, change.flexibility) }
+
+    override suspend fun clearLimit(key: LimitKey): PennyResult<Unit> = adapterEdge { removeLimit(key.periodId, key.categoryId) }
+
+    override suspend fun copyPlanFromPrevious(periodId: String): PennyResult<Int> = adapterEdge { copyFromPrevious(periodId) }
+
+    override suspend fun setIncomeSplit(change: IncomeSplitChange): PennyResult<Unit> =
+        adapterEdge { saveIncomeSplit(change.periodId, change.income, change.percentages) }
+
     suspend fun period(periodId: String): BudgetPeriodEntity? = db.budgetPeriodDao().get(periodId)
 
     private suspend fun openPeriod(periodId: String): BudgetPeriodEntity {
-        val period = checkNotNull(db.budgetPeriodDao().get(periodId)?.takeIf { it.deletedAt == null }) { "Period not found" }
+        val period = checkNotNull(db.budgetPeriodDao().get(periodId)?.takeIf { it.deletedAt == null }) { BudgetProblem.PERIOD_NOT_FOUND.key }
         if (periods.isClosed(period)) throw ClosedPeriodException()
         return period
     }

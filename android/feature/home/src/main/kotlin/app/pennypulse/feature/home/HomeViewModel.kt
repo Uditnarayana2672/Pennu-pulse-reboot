@@ -3,10 +3,10 @@ package app.pennypulse.feature.home
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.pennypulse.core.data.budget.BudgetRepository
-import app.pennypulse.core.data.budget.HomeData
-import app.pennypulse.core.data.budget.HomeRepository
-import app.pennypulse.core.data.budget.StreakService
+import app.pennypulse.domain.budget.HomeView
+import app.pennypulse.domain.port.HomeReader
+import app.pennypulse.domain.port.PeriodNavigator
+import app.pennypulse.domain.port.StreakKeeper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,13 +17,13 @@ import kotlinx.coroutines.launch
 
 enum class HomeSheet { Bell, Menu }
 
-data class HomeUiState(val data: HomeData? = null, val sheet: HomeSheet? = null)
+data class HomeUiState(val data: HomeView? = null, val sheet: HomeSheet? = null)
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
-    home: HomeRepository,
-    private val budget: BudgetRepository,
-    private val streaks: StreakService,
+    home: HomeReader,
+    private val periods: PeriodNavigator,
+    private val streaks: StreakKeeper,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
     private val sheet = MutableStateFlow(saved.get<String>("sheet")?.let(HomeSheet::valueOf))
@@ -41,7 +41,7 @@ class HomeViewModel @Inject constructor(
      */
     fun refresh() {
         viewModelScope.launch {
-            runCatching { budget.prepareCurrent() }
+            runCatching { periods.prepareCurrent() }
             runCatching { streaks.rollover() }
         }
     }

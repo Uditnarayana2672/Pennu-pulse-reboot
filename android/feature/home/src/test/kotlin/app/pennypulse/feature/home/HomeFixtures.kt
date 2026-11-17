@@ -1,12 +1,12 @@
 package app.pennypulse.feature.home
 
-import app.pennypulse.core.data.budget.HomeData
-import app.pennypulse.core.data.budget.ReminderInfo
 import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.domain.budget.BoardLimit
 import app.pennypulse.domain.budget.HomeBoard
 import app.pennypulse.domain.budget.HomeModel
 import app.pennypulse.domain.budget.HomeState
+import app.pennypulse.domain.budget.HomeView
+import app.pennypulse.domain.budget.ReminderInfo
 import app.pennypulse.domain.budget.RolloverMode
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.money.Money
@@ -46,7 +46,7 @@ object HomeFixtures {
     fun model(asOf: String = "2026-08-11", withSpend: Boolean = true, streak: StreakSnapshot? = streak()): HomeModel =
         HomeBoard.build(period, LocalDate.parse(asOf), boardLimits(withSpend), streak)
 
-    fun data(model: HomeModel?, loggedToday: Boolean = false) = HomeData(
+    fun data(model: HomeModel?, loggedToday: Boolean = false) = HomeView(
         model,
         hasProfile = true,
         loggedToday = loggedToday,

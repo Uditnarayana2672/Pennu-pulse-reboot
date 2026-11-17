@@ -11,13 +11,21 @@ import app.pennypulse.core.database.dao.RuleViolationException
 import app.pennypulse.core.database.entity.BudgetLimitEntity
 import app.pennypulse.core.database.entity.BudgetPeriodEntity
 import app.pennypulse.domain.budget.AddMode
+import app.pennypulse.domain.budget.BudgetProblem
+import app.pennypulse.domain.budget.CLOSED_PERIOD
+import app.pennypulse.domain.budget.IncomeSplitChange
+import app.pennypulse.domain.budget.LimitChange
+import app.pennypulse.domain.budget.LimitKey
 import app.pennypulse.domain.budget.RolloverMode
+import app.pennypulse.domain.budget.TransactionDraft
 import app.pennypulse.domain.category.LimitErrorCode
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.BucketPercentages
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.repo.CategoryEdit
 import app.pennypulse.domain.repo.CategoryOutcome
+import app.pennypulse.domain.result.PennyError
+import app.pennypulse.domain.result.PennyResult
 import java.time.Clock
 import java.time.LocalDate
 import kotlin.test.assertEquals
@@ -106,6 +114,34 @@ class BudgetRepositoryTest {
         assertFailsWith<ClosedPeriodException> { budget().saveLimit(closed.id, food, Money(1), null, null) }
         assertFailsWith<ClosedPeriodException> { budget().removeLimit(closed.id, food) }
         assertFailsWith<ClosedPeriodException> { budget().saveIncomeSplit(closed.id, Money(1_000), BucketPercentages(50, 30, 20, 0)) }
+    }
+
+    /** S1-C5: through the port, the same refusals come back as results, and nothing is written. */
+    @Test fun thePortReturnsRefusalsAsErrors() = runUnit {
+        val closed = closedPeriod()
+        val food = cat("food")
+        val before = snapshotOf(closed.id)
+        val closedConflict = PennyResult.Err(PennyError.Conflict(CLOSED_PERIOD))
+        assertEquals(closedConflict, budget().setLimit(LimitChange(LimitKey(closed.id, food), Money(1), null, null)))
+        assertEquals(closedConflict, budget().clearLimit(LimitKey(closed.id, food)))
+        assertEquals(closedConflict, budget().setIncomeSplit(IncomeSplitChange(closed.id, Money(1_000), BucketPercentages(50, 30, 20, 0))))
+        assertEquals(before, snapshotOf(closed.id))
+        assertEquals(
+            PennyResult.Err(PennyError.Conflict(LimitErrorCode.INCOME_CATEGORY_NOT_BUDGETABLE.name)),
+            budget().setLimit(LimitChange(LimitKey(currentId(), cat("salary")), Money(1_000), null, null)),
+        )
+        assertEquals(
+            PennyResult.Err(PennyError.Validation(mapOf(BudgetProblem.FIELD to BudgetProblem.ALREADY_HAS_LIMITS.key))),
+            budget().copyPlanFromPrevious(currentId()),
+        )
+        assertNull(budget().limitSeed(LimitKey(currentId(), "gone")))
+    }
+
+    @Test fun thePortSavesALimitAndReturnsOk() = runUnit {
+        val food = cat("food")
+        assertEquals(PennyResult.Ok(Unit), budget().setLimit(LimitChange(LimitKey(currentId(), food), Money(410_000), null, null)))
+        assertEquals(410_000L, db.budgetLimitDao().find(currentId(), food)!!.limitMinor)
+        assertEquals(410_000L, budget().limitSeed(LimitKey(currentId(), food))!!.limit!!.minor)
     }
 
     @Test fun aLimitCannotBeSetOnAnIncomeCategory() = runUnit {

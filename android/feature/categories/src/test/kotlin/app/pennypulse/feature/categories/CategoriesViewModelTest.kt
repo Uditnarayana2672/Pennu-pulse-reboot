@@ -1,5 +1,15 @@
 package app.pennypulse.feature.categories
 
+import app.pennypulse.core.actions.ActionExecutor
+import app.pennypulse.core.actions.NoReviewSink
+import app.pennypulse.core.actions.PolicyEngine
+import app.pennypulse.core.actions.SetActionCatalog
+import app.pennypulse.core.actions.categories.ArchiveCategoryAction
+import app.pennypulse.core.actions.categories.CreateCategoryAction
+import app.pennypulse.core.actions.categories.DeleteCategoryAction
+import app.pennypulse.core.actions.categories.MergeCategoriesAction
+import app.pennypulse.core.actions.categories.RenameCategoryAction
+import app.pennypulse.core.actions.categories.RestoreCategoryAction
 import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.core.ui.preview.DevIcons
 import app.pennypulse.domain.category.CategoryDraft
@@ -165,7 +175,17 @@ class CategoriesViewModelTest {
 
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun vm() = CategoriesViewModel(repo, icons).also { it.texts = texts }
+    private fun vm(): CategoriesViewModel {
+        val writes = setOf(
+            CreateCategoryAction(repo),
+            RenameCategoryAction(repo),
+            ArchiveCategoryAction(repo),
+            RestoreCategoryAction(repo),
+            DeleteCategoryAction(repo),
+            MergeCategoriesAction(repo),
+        )
+        return CategoriesViewModel(repo, ActionExecutor(SetActionCatalog(writes), PolicyEngine { true }, NoReviewSink), icons).also { it.texts = texts }
+    }
 
     private suspend fun CategoriesViewModel.collectState(block: suspend (CategoriesViewModel) -> Unit) {
         val scope = kotlinx.coroutines.CoroutineScope(dispatcher)

@@ -58,6 +58,15 @@
     <string name="income_saved_title">Budget updated</string>
     <string name="income_saved_sub">This period only — your baseline is unchanged</string>
     <string name="action_failed">That didn\'t save. Try again.</string>
+    <!-- A refused budget write (P8 part C): the same words the repository used to throw. -->
+    <string name="budget_limit_range">Enter a limit between ₹0 and ₹99,99,99,999</string>
+    <string name="budget_flexibility_range">Flexibility is 1 to 5</string>
+    <string name="budget_category_not_found">Category not found</string>
+    <string name="budget_already_has_limits">This period already has limits</string>
+    <string name="budget_no_previous_period">No previous period</string>
+    <string name="budget_period_not_found">Period not found</string>
+    <string name="budget_income_range">Enter your expected income</string>
+    <string name="budget_percentages_invalid">BUCKET_PERCENTAGES_INVALID</string>
     <string name="status_breached">Breached</string>
     <string name="status_over_pace">Over pace</string>
     <string name="status_under_pace">Under pace</string>

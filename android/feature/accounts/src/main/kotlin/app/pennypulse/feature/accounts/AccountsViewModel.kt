@@ -1,12 +1,27 @@
 package app.pennypulse.feature.accounts
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.pennypulse.core.data.accounts.AccountRepository
-import app.pennypulse.core.data.accounts.AccountWithBalance
+import app.pennypulse.core.actions.ActionContext
+import app.pennypulse.core.actions.ActionExecutor
+import app.pennypulse.core.actions.ActionName
+import app.pennypulse.core.actions.Confirmation
+import app.pennypulse.core.actions.accounts.ArchiveAccountAction
+import app.pennypulse.core.actions.accounts.CreateAccountAction
+import app.pennypulse.core.actions.accounts.DeleteAccountAction
+import app.pennypulse.core.actions.accounts.RestoreAccountAction
+import app.pennypulse.core.actions.accounts.UpdateAccountAction
+import app.pennypulse.domain.accounts.AccountDraft
+import app.pennypulse.domain.accounts.AccountProblem
+import app.pennypulse.domain.accounts.AccountWithBalance
+import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.repo.IconCatalogRepository
 import app.pennypulse.domain.repo.IconChoice
+import app.pennypulse.domain.result.KeyedProblem
+import app.pennypulse.domain.result.PennyError
+import app.pennypulse.domain.result.PennyResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -29,6 +44,8 @@ data class AccountForm(
     val query: String = "",
     val error: String? = null,
     val errorResource: Int? = null,
+    /** Fills [errorResource]'s placeholders (an account rule's arguments, e.g. how many transactions point at it). */
+    val errorArgs: List<String> = emptyList(),
 )
 
 data class AccountsUiState(
@@ -41,14 +58,12 @@ data class AccountsUiState(
 )
 
 @HiltViewModel
-class AccountsViewModel internal constructor(
-    private val repository: AccountsStore,
+class AccountsViewModel @Inject constructor(
+    private val accounts: AccountReader,
+    private val actions: ActionExecutor,
     private val icons: IconCatalogRepository,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
-    @Inject constructor(repository: AccountRepository, icons: IconCatalogRepository, saved: SavedStateHandle) :
-        this(RepositoryAccountsStore(repository), icons, saved)
-
     private val items = MutableStateFlow<List<AccountWithBalance>>(emptyList())
     private val form = MutableStateFlow(restoreForm())
     private val choices = MutableStateFlow<List<IconChoice>>(emptyList())
@@ -67,7 +82,7 @@ class AccountsViewModel internal constructor(
     init {
         viewModelScope.launch {
             try {
-                repository.observeAccountsWithBalances().collect { items.value = it }
+                accounts.observeAccountsWithBalances().collect { items.value = it }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
@@ -92,6 +107,7 @@ class AccountsViewModel internal constructor(
             saved["id"], saved["name"] ?: "", saved["icon"] ?: "tabler:building-bank",
             saved["type"] ?: "bank", saved["balance"] ?: "", saved["original"],
             saved["archived"] ?: false, saved["query"] ?: "", saved["error"], saved["errorResource"],
+            saved.get<ArrayList<String>>("errorArgs").orEmpty(),
         )
     }
 
@@ -108,6 +124,7 @@ class AccountsViewModel internal constructor(
         saved["query"] = f?.query
         saved["error"] = f?.error
         saved["errorResource"] = f?.errorResource
+        saved["errorArgs"] = f?.errorArgs?.let(::ArrayList)
     }
 
     fun openNew() {
@@ -169,8 +186,8 @@ class AccountsViewModel internal constructor(
             put(f.copy(errorResource = R.string.balance_invalid))
             return
         }
-        perform {
-            val id = repository.save(f.id, f.name, f.icon, f.type, amount)
+        val draft = AccountDraft(f.id, f.name, f.icon, f.type, amount)
+        perform<String>(if (f.id == null) CreateAccountAction.NAME else UpdateAccountAction.NAME, draft) { id ->
             put(null)
             if (f.id == null) created.send(id)
         }
@@ -179,33 +196,53 @@ class AccountsViewModel internal constructor(
     fun archiveOrRestore() {
         val f = form.value ?: return
         val id = f.id ?: return
-        perform {
-            if (f.archived) repository.restoreAccount(id) else repository.archiveAccount(id)
-            put(null)
-        }
+        perform<Unit>(if (f.archived) RestoreAccountAction.NAME else ArchiveAccountAction.NAME, id) { put(null) }
     }
 
+    /** The dialog's own "Delete account" button is the confirmation, as before P8 (no extra dialog, least friction). */
     fun delete() {
         val id = form.value?.id ?: return
-        perform {
-            repository.deleteAccount(id)
-            put(null)
-        }
+        perform<Unit>(DeleteAccountAction.NAME, id, ActionContext.MANUAL.copy(confirmedBy = Confirmation.Dialog)) { put(null) }
     }
 
-    private fun perform(action: suspend () -> Unit) {
+    /** Every write goes through the executor (S1-C2). A refusal keeps the form and its fields, so the user can fix and retry. */
+    private fun <O> perform(
+        name: ActionName,
+        input: Any,
+        ctx: ActionContext = ActionContext.MANUAL,
+        onOk: suspend (O) -> Unit,
+    ) {
         if (busy.value) return
         busy.value = true
         viewModelScope.launch {
             try {
-                action()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-                form.value?.let { put(it.copy(error = e.message, errorResource = if (e.message == null) R.string.action_failed else null)) }
+                when (val result = actions.run<O>(name, input, ctx)) {
+                    is PennyResult.Ok -> onOk(result.value)
+                    is PennyResult.Err -> form.value?.let { put(it.withProblem(result.error)) }
+                }
             } finally {
                 busy.value = false
             }
         }
     }
 }
+
+/** An account rule's own words (the same the repository used to throw); anything else is "Could not update this account". */
+internal fun AccountForm.withProblem(error: PennyError): AccountForm {
+    val fields = (error as? PennyError.Validation)?.fields.orEmpty()
+    val problem = AccountProblem.fromKey(fields[AccountProblem.FIELD])
+    val args = generateSequence(0) { it + 1 }.map { fields[KeyedProblem.argKey(AccountProblem.FIELD, it)] }.takeWhile { it != null }
+    return copy(error = null, errorResource = problem?.let(::problemText) ?: R.string.action_failed, errorArgs = args.filterNotNull().toList())
+}
+
+@StringRes
+internal fun problemText(problem: AccountProblem): Int =
+    when (problem) {
+        AccountProblem.NAME_REQUIRED -> R.string.account_name_required
+        AccountProblem.TYPE_NOT_OFFERED -> R.string.account_type_not_offered
+        AccountProblem.OPENING_BALANCE_REQUIRED -> R.string.account_opening_balance_required
+        AccountProblem.NAME_TAKEN -> R.string.account_name_taken
+        AccountProblem.DEFAULT_TAKEN -> R.string.account_default_taken
+        AccountProblem.IN_USE -> R.string.account_in_use
+        AccountProblem.NOT_FOUND -> R.string.account_not_found
+    }

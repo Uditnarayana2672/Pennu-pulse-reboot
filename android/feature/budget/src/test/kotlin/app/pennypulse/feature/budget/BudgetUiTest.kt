@@ -1,5 +1,6 @@
 package app.pennypulse.feature.budget
 
+import android.content.Context
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -10,11 +11,16 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
 import app.pennypulse.core.ui.preview.PhoneFrame
+import app.pennypulse.domain.budget.BudgetProblem
+import app.pennypulse.domain.budget.CLOSED_PERIOD
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.BucketPercentages
+import app.pennypulse.domain.result.PennyError
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -214,5 +220,18 @@ class BudgetUiTest {
         rule.onNodeWithText("50 · 30 · 20 · 0").assertExists()
         rule.onNodeWithText("Buckets").performClick()
         rule.onNodeWithText("Nothing allocated yet").assertExists() // FUTURE has a target and no limits
+    }
+
+    /** S1-C1: a refused write says exactly what the page said before the writes moved behind actions. */
+    @Test fun aRefusedWriteShowsTodaysWords() {
+        val res = ApplicationProvider.getApplicationContext<Context>()
+        fun detail(error: PennyError) = failureDetail(error, res::getString)
+        fun problem(p: BudgetProblem) = detail(PennyError.Validation(mapOf(BudgetProblem.FIELD to p.key)))
+        assertNull(detail(PennyError.Conflict(CLOSED_PERIOD)))
+        assertEquals("INCOME_CATEGORY_NOT_BUDGETABLE", detail(PennyError.Conflict("INCOME_CATEGORY_NOT_BUDGETABLE")))
+        assertEquals("This period already has limits", problem(BudgetProblem.ALREADY_HAS_LIMITS))
+        assertEquals("Enter a limit between ₹0 and ₹99,99,99,999", problem(BudgetProblem.LIMIT_RANGE))
+        assertEquals(BudgetProblem.entries.size, BudgetProblem.entries.map(::problem).toSet().size, "every problem has its own words")
+        assertNull(detail(PennyError.Unexpected("SQLiteException")))
     }
 }

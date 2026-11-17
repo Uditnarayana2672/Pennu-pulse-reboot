@@ -3,20 +3,31 @@ package app.pennypulse.feature.budget
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import app.pennypulse.core.actions.ActionExecutor
+import app.pennypulse.core.actions.NoReviewSink
+import app.pennypulse.core.actions.PolicyEngine
+import app.pennypulse.core.actions.SetActionCatalog
+import app.pennypulse.core.actions.budget.CopyBudgetsFromLastMonthAction
+import app.pennypulse.core.actions.budget.RemoveLimitAction
+import app.pennypulse.core.actions.budget.SetBudgetAction
+import app.pennypulse.core.actions.budget.SetIncomeSplitAction
 import app.pennypulse.core.data.RoomOnboardingRepository
 import app.pennypulse.core.data.budget.BudgetRepository
 import app.pennypulse.core.database.PennyDatabase
+import app.pennypulse.domain.budget.CLOSED_PERIOD
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
 import app.pennypulse.domain.onboarding.OnboardingRules
 import app.pennypulse.domain.repo.IdGenerator
+import app.pennypulse.domain.result.PennyError
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -54,11 +65,17 @@ class BudgetViewModelTest {
         db.close()
     }
 
+    private fun viewModel(saved: SavedStateHandle = SavedStateHandle()): BudgetViewModel {
+        val repo = BudgetRepository(db, clock, ids)
+        val writes = setOf(SetBudgetAction(repo), RemoveLimitAction(repo), CopyBudgetsFromLastMonthAction(repo), SetIncomeSplitAction(repo))
+        return BudgetViewModel(repo, repo, ActionExecutor(SetActionCatalog(writes), PolicyEngine { true }, NoReviewSink), saved)
+    }
+
     private suspend fun BudgetViewModel.await(what: (BudgetUiState) -> Boolean) = withTimeout(10_000) { state.first(what) }
 
     /** P7 §0.4.4: an empty or zero limit shows "Enter a limit above ₹0" and writes nothing. */
     @Test fun aZeroLimitIsRefusedAndNothingIsWritten() = runBlocking<Unit> {
-        val vm = BudgetViewModel(BudgetRepository(db, clock, ids), SavedStateHandle())
+        val vm = viewModel()
         val board = vm.await { it.board != null }.board!!
         val food = db.categoryDao().allLive().first { it.templateKey == "food" }.id
         val before = db.budgetLimitDao().find(board.periodId, food)!!.limitMinor
@@ -72,7 +89,7 @@ class BudgetViewModelTest {
 
     /** P7 §0.5.2: "Set budget from last month" from the page fills the upcoming period. */
     @Test fun copyingFromThePageFillsTheUpcomingPeriod() = runBlocking<Unit> {
-        val vm = BudgetViewModel(BudgetRepository(db, clock, ids), SavedStateHandle())
+        val vm = viewModel()
         val current = vm.await { it.board != null }.board!!
         vm.next()
         val upcoming = vm.await { it.board?.periodId != current.periodId && it.board?.canCopyPrevious == true }.board!!
@@ -80,5 +97,38 @@ class BudgetViewModelTest {
         val after = vm.await { it.board?.copiedFromPrevious == true }.board!!
         assertEquals(upcoming.periodId, after.periodId)
         assertEquals(db.budgetLimitDao().forPeriod(current.periodId).size, db.budgetLimitDao().forPeriod(upcoming.periodId).size)
+    }
+
+    /** A limit saved through the executor lands in this period only, and the sheet closes with the saved toast. */
+    @Test fun savingALimitWritesItThroughTheAction() = runBlocking<Unit> {
+        val vm = viewModel()
+        val board = vm.await { it.board != null }.board!!
+        val food = db.categoryDao().allLive().first { it.templateKey == "food" }.id
+        vm.openLimit(food)
+        vm.await { it.limit != null }
+        vm.setLimitAmount("4200")
+        vm.saveLimit()
+        assertNull(vm.await { it.limit == null }.limit)
+        assertEquals(420_000L, db.budgetLimitDao().find(board.periodId, food)!!.limitMinor)
+        assertEquals(BudgetEffect.LimitSaved("Food", Money(420_000)), withTimeout(10_000) { vm.effectFlow.first() })
+    }
+
+    /** A write to a closed period is refused as `Conflict(closed_period)`, the sheet closes and nothing changes (as before P8). */
+    @Test fun aClosedPeriodRefusesTheWriteAndClosesTheSheet() = runBlocking<Unit> {
+        val current = db.budgetPeriodDao().all().single()
+        db.budgetPeriodDao().insert(current.copy(id = "closed", startsOn = "2026-06-28", endsOn = "2026-07-27", carriedFromBudgetPeriodId = null))
+        val vm = viewModel()
+        vm.await { it.board?.periodId == current.id }
+        vm.previous()
+        val closed = vm.await { it.board?.closed == true }.board!!
+        val food = db.categoryDao().allLive().first { it.templateKey == "food" }.id
+        vm.openLimit(food)
+        vm.await { it.limit != null }
+        vm.setLimitAmount("4200")
+        vm.saveLimit()
+        assertNull(vm.await { it.limit == null }.limit)
+        assertEquals(BudgetEffect.Failed(PennyError.Conflict(CLOSED_PERIOD)), withTimeout(10_000) { vm.effectFlow.first() })
+        assertEquals("closed", closed.periodId)
+        assertNull(db.budgetLimitDao().find(closed.periodId, food))
     }
 }

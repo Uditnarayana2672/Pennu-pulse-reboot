@@ -475,6 +475,52 @@ Surprises: `AddViewModelTest` failed twice in one full parallel run with "Dispat
 Not done: device check of the chips; commit (Udit commits).
 Next session should start by: P8 part B (Add page: `AccountReader`, `TransactionWriter`, `log_transaction`, `edit_transaction`).
 
+### P8 part B (2026-11-17) — Add page behind ports and actions
+Goal: Part B of `docs/prompts/P8-step1-complete.md`.
+Done:
+- Domain: `budget.TransactionDraft`, `SaveSummary`, `TxnEdit`, `TxnPrefill` moved from :core:data (unchanged); `accounts.Account` (id, name, type, icon, isArchived: the only fields any screen reads) and `accounts.AccountWithBalance` now wrap it instead of `AccountEntity`; `budget.TransactionProblem` (11 rule keys).
+- Ports `TransactionWriter` (`saveTransaction`, `editTransaction` → `PennyResult`), `TransactionLookup` (`prefill`), `AccountReader` (`observeAccountsWithBalances`), implemented by TransactionRepository / AccountRepository.
+- `TransactionRepository`: the 11 `require`/`check` messages are now `TransactionProblem` keys (logic untouched); `adapterEdge` turns an `IllegalArgument/StateException` carrying one of those keys into `Validation(transaction → key)`, anything else into `Unexpected`.
+- Actions `log_transaction` (WRITE, lock-safe, transfers via mode TRANSFER) and `edit_transaction` (WRITE) in `records.TransactionActions`; Add's save and edit go through `ActionExecutor`; validation, shake and "· required" unchanged (AddRules in the VM).
+- Add screen: `errorText(PennyError)` maps each key to exactly the words the repository used to throw (new `txn_*` strings); anything else shows the existing "That didn't save. Try again." (before: the raw exception message).
+- `:feature:add` depends on `:core:actions`, not `:core:data`/`:core:database` (test scope only). Baseline 13 → 10: AddScreen, AddViewModel, and AccountsScreen (its only data import was `AccountWithBalance`, now domain).
+Tests added (passing): `TransactionActionsTest` (7: specs and sensitivities, manual save, locked quick-add saves, locked edit refused, manual edit, spoken log goes to review and saves nothing), `TransactionRepositoryTest.thePortReturnsABrokenRuleAsItsKey` / `thePortSavesAndReturnsTheSummary`, `AddUiTest.aRefusedSaveShowsTodaysWords`. Account fixtures in Add and Accounts tests now build the domain `Account`.
+Verified: `./gradlew ktlintCheck detekt test verifyRoborazziDebug assembleDebug` green, token and sample-data guards pass; no golden changed.
+Not done: device check; commit (Udit commits).
+Next session should start by: P8 part C (Budget: `BudgetBoardReader`, `BudgetWriter`, `set_budget`, `remove_limit`, `copy_budgets_from_last_month`, `set_income_split`, `get_budget_status`, `budget_pace`).
+
+### P8 part C (2026-11-17) — Budget behind ports and actions
+Goal: Part C of `docs/prompts/P8-step1-complete.md`.
+Done:
+- Domain `budget.BudgetViews`: `BoardView` (was `BoardData`) and `LimitSeed` moved from :core:data unchanged; `LimitKey`, `LimitChange`, `IncomeSplitChange` (action inputs); `BudgetProblem` (8 rule keys); `CLOSED_PERIOD` moved here from :core:data.
+- Ports `BudgetBoardReader` (`observeBoard`, `limitSeed` → null when the category has gone) and `BudgetWriter` (`setLimit`, `clearLimit`, `copyPlanFromPrevious`, `setIncomeSplit` → `PennyResult`), implemented by `BudgetRepository` through `adapterEdge`; its existing methods and logic are unchanged except that the 8 `require`/`check` messages are now `BudgetProblem` keys.
+- Actions (`core.actions.budget`): `set_budget`, `remove_limit`, `copy_budgets_from_last_month` (output `copied` PUBLIC), `set_income_split` (all WRITE, screens_all, not lock-safe); READ `get_budget_status` (period dates and per-category effective limit / spent / left PUBLIC, `expected_income` CORE) and `budget_pace` (period elapsed and per-category status and spent % PUBLIC), both reads_basic, one look at the board port; no screen calls the reads.
+- Budget page: every write goes through `ActionExecutor` (MANUAL); `prepareCurrent`/previous/next through `PeriodNavigator`. A closed-period refusal still closes the open sheet. The "That didn't save. Try again." toast keeps its second line: nothing for a closed period, the rule code for a database rule, the old words for each `BudgetProblem` (new `budget_*` strings); an unexpected error now has no second line (before: the raw exception text). Opening the limit sheet for a category that has gone now does nothing (before: an uncaught exception).
+- `:feature:budget` depends on `:core:actions`; `:core:data`/`:core:database` test scope only. Baseline 10 → 8 (BudgetScreen, BudgetViewModel).
+Tests added (passing): `BudgetActionsTest` (10: specs, kinds, keys and sensitivities; each write reaches the writer; locked write refused; spoken limit goes to review and writes nothing; status figures; pace verdicts; unknown period NotFound), `BudgetRepositoryTest.thePortReturnsRefusalsAsErrors` / `thePortSavesALimitAndReturnsOk`, `BudgetViewModelTest.savingALimitWritesItThroughTheAction` / `aClosedPeriodRefusesTheWriteAndClosesTheSheet`, `BudgetUiTest.aRefusedWriteShowsTodaysWords`.
+Verified: `./gradlew ktlintCheck detekt test verifyRoborazziDebug assembleDebug` green, token and sample-data guards pass; no golden changed.
+Not done: device check; commit (Udit commits; part B is not committed yet either).
+Next session should start by: P8 part D (Home: `HomeReader`, `StreakKeeper`; Home observes only).
+
+### P8 parts D and E (2026-11-17) — Home, Accounts and Categories behind ports and actions
+Goal: Parts D and E of `docs/prompts/P8-step1-complete.md` (run together at Udit's request).
+Done (D, Home):
+- Domain `budget.HomeView` (was `HomeData`) and `ReminderInfo` moved from :core:data unchanged.
+- Ports `HomeReader` (`observe`, HomeRepository) and `StreakKeeper` (`rollover`, StreakService; housekeeping, not an action, Phase 0 point 3). Home's `prepareCurrent` goes through `PeriodNavigator`. Home has no writes and no actions.
+- `:feature:home` no longer depends on `:core:data`/`:core:database` at all.
+Done (E, Accounts and Categories):
+- Domain: `accounts.AccountDraft`; `accounts.AccountProblem` (7 keys); `result.KeyedProblem` with `InvalidInputException` / `InvalidStateException` (subclasses of the same `IllegalArgument/StateException` as before, same English message, plus a key and arguments). `AccountRules` and `AccountRepository` throw these instead of `require`/`check`; logic unchanged. `adapterEdge` turns a `KeyedProblem` into `Validation(field → key, "field.N" → argument N)`.
+- Port `AccountWriter` (`saveAccount`, `archive`, `restore`, `delete` → `PennyResult`), implemented by AccountRepository. `CategoryRepository` split into `CategoryReader` (`observe`, `get`, `transactionCount`) and `CategoryWriter` (create, update, archive, restore, merge, hardDelete); `CategoryRepository` is now both and is no longer bound in Hilt, so screens can only read categories. `AddViewModel` takes `CategoryReader`.
+- Actions: `create_account`, `update_account` (id PUBLIC; balance correction stays inside update, Phase 0 point 2), `archive_account`, `restore_account` (WRITE), `delete_account` (DESTRUCTIVE), `list_accounts` (READ: names and balances CORE), `get_balance` (READ, reads_basic, CORE); `create_category`, `rename_category` (the edit dialog's save), `archive_category`, `restore_category` (WRITE), `delete_category`, `merge_categories` (DESTRUCTIVE), `list_categories` (READ). Category actions return the repository's own `CategoryOutcome` / `MergeOutcome` as Ok, so warnings and rejections show exactly as before.
+- Accounts: `AccountsStore` removed; the VM reads `AccountReader` and writes through the executor. A refusal keeps the form; each `AccountProblem` shows the repository's old words with its argument (new `account_*` strings, `AccountForm.errorArgs`, saved across process death); an unexpected error shows the existing "Could not update this account. Please try again." (before: the raw exception text).
+- Categories: the VM reads `CategoryReader` and writes through the executor.
+- **Deletes and confirmation (for Udit):** account delete and category delete have no confirm dialog today; the edit dialog's own Delete button is passed as `Confirmation.Dialog` (no new dialog: least friction, S1-C1). Merge's sheet is its confirmation. Category delete only works on a never-used category (ADR-03); account delete only with no transactions.
+- `:feature:accounts` and `:feature:categories` depend on `:core:actions`. Baseline 8 → 4 (HomeScreen, HomeViewModel, AccountsStore, AccountsViewModel): only Analysis and Settings remain.
+Tests added (passing): `AccountActionsTest` (7), `CategoryActionsTest` (5), `AccountRepositoryTest.thePortReturnsRefusalsAsKeyedErrors` / `thePortCreatesAndReturnsTheId`, `AccountsViewModelTest.anUnexpectedFailureSaysCouldNotUpdate` (the VM tests now use fake ports with the real actions; the name-taken and in-use tests assert the key and argument), `AccountsUiTest.aRefusedWriteShowsTodaysWords`. Categories VM tests unchanged except construction.
+Verified: `./gradlew ktlintCheck detekt test verifyRoborazziDebug assembleDebug` green, token and sample-data guards pass; no golden changed.
+Not done: device check; commit (Udit commits; parts B and C are not committed yet either).
+Next session should start by: P8 part F (Settings and Analysis; the baseline becomes empty and the rule loses its baseline).
+
 ## 8. Handover — what is left before Phase 1 is truly shipped, and where Phase 2 starts
 
 **Before shipping (nothing here needs code unless it finds a bug)**
@@ -503,14 +549,40 @@ Branch `Penny-Pulse-Phase-2`. Design: vault `09 Design/LLD/` (LLD 00 index) and 
 |---|---|---|---|
 | P8a | Guardrails: `PennyResult`/`PennyError`, `:core:actions` frame (no actions), `:konsist` architecture tests, coupling baseline | ✅ done; all checks green, no screen changed | 2026-11-17 |
 | P8 part A | Records behind ports; `delete_transaction`; `Confirmation`; All / Expense / Income chips | ✅ done (tests and goldens; not yet on a phone) | 2026-11-17 |
+| P8 part B | Add page behind ports; `log_transaction`, `edit_transaction`; save errors as keys | ✅ done (tests; no golden changed; not yet on a phone) | 2026-11-17 |
+| P8 part C | Budget behind ports; `set_budget`, `remove_limit`, `copy_budgets_from_last_month`, `set_income_split`, `get_budget_status`, `budget_pace` | ✅ done (tests; no golden changed; not yet on a phone) | 2026-11-17 |
+| P8 parts D, E | Home behind `HomeReader`/`StreakKeeper`; Accounts and Categories behind ports; 14 account and category actions; account errors as keys | ✅ done (tests; no golden changed; not yet on a phone) | 2026-11-17 |
 
-**P8 (`docs/prompts/P8-step1-complete.md`) — next part: B** (Add page). Phase 0 plan approved by Udit on 2026-11-17, including the
+**P8 (`docs/prompts/P8-step1-complete.md`) — next part: F** (Settings and Analysis). Phase 0 plan approved by Udit on 2026-11-17, including the
 eight points: add `set_income_split`, `restore_account`, `delete_account`, `restore_category`, `delete_category`; account balance stays
 inside `update_account`; Home's `prepareCurrent` / streak rollover are housekeeping ports, not actions; `DataEraser` port in `:app` for
 delete-all; error keys map to today's exact strings; chips reuse `ChoiceChip`; Lilac AI tokens skipped; typed `ActionExecutor.run`.
 
-- **Coupling baseline:** 13 feature files (`android/konsist/konsist-baseline.txt`). It only shrinks; parts B–F bring it to 0.
+- **Coupling baseline:** 4 feature files (Analysis, Settings) (`android/konsist/konsist-baseline.txt`). It only shrinks; parts B–F bring it to 0.
 - **New modules:** `:core:actions` (pure Kotlin), `:konsist` (test only, Konsist 0.18.1).
 - **Ports so far** (`app.pennypulse.domain.port`): `PeriodNavigator` (BudgetRepository), `RecordsReader` (RecordsRepository),
-  `TransactionDeleter` (TransactionRepository). Bound in `:core:data` `DataBindings`.
-- **Actions so far:** `delete_transaction` (DESTRUCTIVE, screens_all, not lock-safe, no output fields). Provided `@IntoSet` in `:app` `ActionsModule`.
+  `TransactionDeleter`, `TransactionWriter`, `TransactionLookup` (TransactionRepository), `AccountReader` (AccountRepository),
+  `BudgetBoardReader`, `BudgetWriter` (BudgetRepository), `HomeReader` (HomeRepository), `StreakKeeper` (StreakService),
+  `AccountWriter` (AccountRepository), `CategoryReader` / `CategoryWriter` (RoomCategoryRepository).
+  Bound in `:core:data` `DataBindings`.
+- **Actions so far** (provided `@IntoSet` in `:app` `ActionsModule`):
+
+  | Action | Kind | Key | Lock-safe | Output fields |
+  |---|---|---|---|---|
+  | `delete_transaction` | DESTRUCTIVE | screens_all | no | none |
+  | `log_transaction` | WRITE | screens_all | **yes** | mode, amount, category_name, remaining, streak, duplicate PUBLIC; account_name, to_account_name CORE |
+  | `edit_transaction` | WRITE | screens_all | no | none |
+  | `set_budget` | WRITE | screens_all | no | none |
+  | `remove_limit` | WRITE | screens_all | no | none |
+  | `copy_budgets_from_last_month` | WRITE | screens_all | no | copied PUBLIC |
+  | `set_income_split` | WRITE | screens_all | no | none |
+  | `get_budget_status` | READ | reads_basic | no | starts_on, ends_on, categories PUBLIC; expected_income CORE |
+  | `budget_pace` | READ | reads_basic | no | period_elapsed, categories PUBLIC |
+  | `create_account`, `update_account` | WRITE | screens_all | no | id PUBLIC |
+  | `archive_account`, `restore_account` | WRITE | screens_all | no | none |
+  | `delete_account` | DESTRUCTIVE | screens_all | no | none |
+  | `list_accounts` | READ | screens_all | no | id, type, archived PUBLIC; name, balance CORE |
+  | `get_balance` | READ | reads_basic | no | balance CORE |
+  | `create_category`, `rename_category`, `archive_category`, `restore_category` | WRITE | screens_all | no | outcome PUBLIC |
+  | `delete_category`, `merge_categories` | DESTRUCTIVE | screens_all | no | outcome PUBLIC |
+  | `list_categories` | READ | screens_all | no | id, name, bucket, archived, usage PUBLIC |

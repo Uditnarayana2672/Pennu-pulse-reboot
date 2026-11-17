@@ -7,15 +7,22 @@ object AccountRules {
 
     fun normalizedName(name: String): String {
         val normalized = NameNormalizer.normalize(name).replace(Regex("\\s+"), " ")
-        require(normalized.isNotBlank()) { "Account name is required" }
+        if (normalized.isBlank()) throw AccountProblem.NAME_REQUIRED.input("Account name is required")
         return normalized
     }
 
     fun validateType(type: String, existingType: String?) {
-        require(type in offeredTypes || type == existingType) { "Choose cash, bank or wallet; legacy account types can only be preserved" }
+        if (type !in offeredTypes && type != existingType) {
+            throw AccountProblem.TYPE_NOT_OFFERED.input("Choose cash, bank or wallet; legacy account types can only be preserved")
+        }
     }
 
     fun requireUnreferenced(referenceCount: Int) {
-        check(referenceCount == 0) { "$referenceCount transactions still point at this account (including deleted transactions). Archive it instead." }
+        if (referenceCount != 0) {
+            throw AccountProblem.IN_USE.state(
+                "$referenceCount transactions still point at this account (including deleted transactions). Archive it instead.",
+                referenceCount.toString(),
+            )
+        }
     }
 }
