@@ -103,6 +103,7 @@ From `architecture.md` Part A. Any session that finds a reason to break one of t
 | ADR-10 | `icon_pack` + `icon_asset` ported as-is; new icons are inserts, not code | `icon_pack` + `icon_asset` ported, 63 assets seeded, keywords in `icon_asset_keyword` (`SeedCountsTest`) |
 | ADR-11 | Merge sets `merged_into_category_id` and archives; never deletes | `category.merged_into_category_id` + `category_not_merged_into_self` (`categoryCannotBeMergedIntoItself`); merge use case done in P2 (`CategoryRepositoryTest.theSourceIsATombstoneNotADeletion`) |
 | ADR-12 | Onboarding replay uses `onboarding_first_completed_at` | `profile.onboarding_completed_at` / `onboarding_first_completed_at` columns (`profileSupportsTheOnboardingReplayPairAndQuietHours`); first run stamps both, replay moves one (`OnboardingRepositoryTest.aReplayOnASurvivingProfileMovesOnlyOnboardingCompletedAt`) |
+| ADR-13 | Phase 2: every use case is an `Action` run through `ActionExecutor`; feature modules never import `core.data`/`core.database` beyond a shrinking baseline | `:core:actions` (`PolicyEngineTest`, `ActionExecutorTest`, `SetActionCatalogTest`); `:konsist` `ArchitectureTest` with `android/konsist/konsist-baseline.txt` (14 files) |
 | — | The Room schema is a **port** of the deployed Postgres schema (Part F′) | `tools/gen_room.py` generates entities, raw DDL and seeds from `docs/migrations/deployed/*.sql`; `SchemaFidelityTest` audits every column, CHECK and index; deviations listed in `docs/migrations/PORT_NOTES.md` |
 
 ---
@@ -442,6 +443,21 @@ Goldens: new `logger-add/-errors/acct-picker` ×4 themes, `budget-upcoming`×4, 
 Remaining differences from the comp (deliberate): inputs, chips' touch targets and flex boxes at 48dp (comp 44); New category preselects the `dots` icon (comp: none); Budget keeps the collapsed "Buckets" card (§6 #28).
 Not done: device checks (keyboard over the keypad on a real phone, dialogs with the keyboard open, TalkBack, 1.3× font) — need the phone.
 
+### P8a (2026-11-17) — Phase 2 step 1a: guardrails and the action frame
+Goal: guardrails before any screen moves; the action-registry frame with no actions (prompt `docs/prompts/P8a-guardrails.md`).
+Done:
+- `:core:domain`: `domain.result.PennyResult` (Ok/Err, `map`, `flatMap`, `getOrNull`) and `PennyError` (Validation, NotFound, Conflict, NotAllowed, Locked, NeedsConfirmation, Unavailable, QuotaExhausted, Unexpected; each carries a message key). `domain.gate.FeatureGate` port and `domain.gate.Channel`.
+- New `:core:actions` (pure Kotlin/JVM, depends on domain only): `ActionName`, `FeatureKey` (SCREENS_ALL, READS_BASIC), `ActionKind`, `Sensitivity`, `OutputField` (no default sensitivity), `ActionSpec`, `ActionContext`, `Action`, `ActionCatalog` + `SetActionCatalog` (aliases, duplicate names rejected), `PolicyEngine` + `PolicyDecision`/`DenyReason` (LLD 04 §4), `ReviewSink` + `NoReviewSink`, `Proposed`, `ActionExecutor`.
+- `:app` `di/ActionsModule`: empty `@Multibinds Set<Action>`, catalog, allow-all gate, `NoReviewSink`, policy, executor. Nothing calls the executor yet.
+- New test-only `:konsist` (Konsist 0.18.1, built for Kotlin 2.4.21): rule 1 feature files vs `konsist/konsist-baseline.txt` (two-way), rule 2 `:core:actions` purity, rule 3 no zero-argument system-clock calls in `src/main` outside domain. Runs in `./gradlew test`; no CI change.
+- `architecture.md` A16 / ADR-13.
+Tests added (passing): `PennyResultTest` (5), `PolicyEngineTest` (8, every kind × channel cell plus locked, confirmed and gate rows, written from the LLD table), `ActionExecutorTest` (7), `SetActionCatalogTest` (4), `ArchitectureTest` (3).
+Verified: `./gradlew ktlintCheck detekt test verifyRoborazziDebug assembleDebug` green; `tools/check_tokens.sh` and `scripts/check-no-sample-data.sh` pass; no screenshot changed (P8-C1). Guard proof: a temporary `import app.pennypulse.core.data.budget.BudgetRepository` in `RecordsScreen.kt` failed `:konsist:test` with a message naming the file and import; the file was restored.
+Decisions taken (and by whom): Udit said "execute" on the Phase 0 findings: baseline is **14** files, not the prompt's 13 (`AccountsStore.kt` was missed); `Channel` lives in `:core:domain` (LLD 03), not `:core:actions` as the prompt said, because the data layer will need it; rule 3 matches only zero-argument `now()` because `now(clock)` is the correct pattern; the ADR is numbered 13 because ADR-09..12 were already taken in Part A′.
+Surprises: the system has no Java on PATH; Gradle runs with `JAVA_HOME` = Android Studio's JBR (as §5 says).
+Not done: no commit (waiting for Udit). The prompt's "scratch branch" proof was done as a temporary edit on the working tree instead.
+Next session should start by: P8b (Records behind ports and actions; `RecordsViewModel.kt` leaves the baseline).
+
 ## 8. Handover — what is left before Phase 1 is truly shipped, and where Phase 2 starts
 
 **Before shipping (nothing here needs code unless it finds a bug)**
@@ -459,3 +475,16 @@ Not done: device checks (keyboard over the keypad on a real phone, dialogs with 
 - The capture-rate figure (ADR-01): every manual balance correction stores `estimated_at_time_minor` and `gap_minor` on its anchor.
 
 **Things I would look at first in Phase 2:** a "copy last period's limits" action on Budget; the period-card copy when the user logs nothing for a week (the streak handles it, Home does not say much); moving the streak from a full-history replay to an incremental one if a user ever reaches tens of thousands of transactions (it is a single-column scan today, ~5 ms at 2,000 rows).
+
+---
+
+## 9. Phase 2
+
+Branch `Penny-Pulse-Phase-2`. Design: vault `09 Design/LLD/` (LLD 00 index) and `09 Design/THEME.md`. Prompts in `docs/prompts/`.
+
+| Prompt | Scope | Status | Date |
+|---|---|---|---|
+| P8a | Guardrails: `PennyResult`/`PennyError`, `:core:actions` frame (no actions), `:konsist` architecture tests, coupling baseline | ✅ done; all checks green, no screen changed | 2026-11-17 |
+
+- **Coupling baseline:** 14 feature files (`android/konsist/konsist-baseline.txt`). It only shrinks; P8b–P8f bring it to 0.
+- **New modules:** `:core:actions` (pure Kotlin), `:konsist` (test only, Konsist 0.18.1).

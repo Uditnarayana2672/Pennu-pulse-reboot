@@ -149,6 +149,16 @@ Seed data worth porting now: `icon_pack` (2), `icon_asset` (63), `colour_swatch`
 
 ---
 
+## Part A″ — Phase 2
+
+### A16. Action registry and the coupling baseline (P8a)
+
+**v2 decision (ADR-13):** every use case that screens, voice, chat, SMS or the agent can call is an `Action` in the pure-Kotlin `:core:actions` module, and every call goes through `ActionExecutor`: catalog lookup (unknown names are never guessed), then `PolicyEngine` (LLD 04 §4: manual writes run, voice/chat/agent/SMS/import writes go to review, destructive actions confirm, a locked phone allows only lock-safe actions, a closed `FeatureGate` denies), then the action. Results are `PennyResult` / `PennyError` (message keys, never text) from `:core:domain`, where `Channel` and the `FeatureGate` port also live so the data layer can use them. Design: vault `09 Design/LLD/LLD 04 Action Registry` and `LLD 03 Core Contracts`.
+
+Feature modules must not import `core.data` or `core.database` (vault `LLD 01 Modules and Dependencies`). The 14 files that did on 17 Nov 2026 are listed in `android/konsist/konsist-baseline.txt`; the Konsist test `ArchitectureTest` fails on any new importer and on any listed file that no longer imports, so the list can only shrink, and it is meant to reach empty by P8f. The same module keeps `:core:actions` free of Android, DI and storage imports and keeps the system clock out of `src/main` outside the domain (the domain is covered by `DomainBoundaryTest`).
+
+---
+
 ## Part B — Principles
 
 1. **The phone owns the data.** Room is the source of truth. Nothing leaves the device unless the user enables Drive backup.

@@ -17,7 +17,8 @@ dependencyResolutionManagement {
 rootProject.name = "penny-pulse"
 
 include(":app")
-include(":core:domain", ":core:database", ":core:data", ":core:backup", ":core:ui")
+include(":core:domain", ":core:actions", ":core:database", ":core:data", ":core:backup", ":core:ui")
+include(":konsist")
 include(
     ":feature:onboarding",
     ":feature:categories",

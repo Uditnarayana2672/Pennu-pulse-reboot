@@ -23,6 +23,7 @@ roborazzi = "1.76.0"
 androidxTest = "1.7.0"
 detekt = "1.23.8"
 ktlintPlugin = "14.2.0"
+konsist = "0.18.1"
 
 [libraries]
 google-auth = { module = "com.google.android.gms:play-services-auth", version = "22.0.0" }
@@ -67,6 +68,7 @@ robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectr
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
 roborazzi-junit-rule = { module = "io.github.takahirom.roborazzi:roborazzi-junit-rule", version.ref = "roborazzi" }
+konsist = { module = "com.lemonappdev:konsist", version.ref = "konsist" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
