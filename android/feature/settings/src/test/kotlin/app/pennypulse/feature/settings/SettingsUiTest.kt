@@ -1,11 +1,17 @@
 package app.pennypulse.feature.settings
 
+import android.content.Context
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
-import app.pennypulse.core.database.entity.ProfileEntity
+import androidx.test.core.app.ApplicationProvider
 import app.pennypulse.core.ui.preview.PhoneFrame
+import app.pennypulse.core.ui.preview.PreviewTheme
 import app.pennypulse.domain.onboarding.DataCounts
 import app.pennypulse.domain.period.PeriodPlanner
+import app.pennypulse.domain.result.PennyError
+import app.pennypulse.domain.settings.Profile
+import app.pennypulse.domain.settings.SettingsProblem
+import app.pennypulse.domain.theme.ThemeId
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -20,17 +26,22 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "w390dp-h844dp-xhdpi")
 class SettingsUiTest {
     @get:Rule val rule = createComposeRule()
-    private val profile = ProfileEntity(
-        "local", displayName = "Udit", monthlyIncomeMinor = 2_625_000, monthStartDay = 28,
-        notifyTimeLocal = "21:30", implementationIntention = "After I lock my phone for the night, I log my spending.", theme = "dark",
-        createdAt = "2026-08-11T06:30:00Z", updatedAt = "2026-08-11T06:30:00Z",
+    private val profile = Profile(
+        displayName = "Udit",
+        monthlyIncomeMinor = 2_625_000,
+        monthStartDay = 28,
+        notifyTimeLocal = "21:30",
+        implementationIntention = "After I lock my phone for the night, I log my spending.",
     )
-    private fun screen(sheet: String? = null) {
+    private fun screen(
+        sheet: String? = null,
+        theme: ThemeId = ThemeId.MIDNIGHT,
+    ) {
         rule.setContent {
             PhoneFrame {
                 SettingsScreen(
                     profile, {}, {}, {}, {}, {}, onUpdate = {}, onSalaryDay = {}, onExport = {}, onDelete = { _, _ -> },
-                    counts = { DataCounts(12, 16, 2, 12) }, initialSheet = sheet,
+                    counts = { DataCounts(12, 16, 2, 12) }, theme = theme, initialSheet = sheet,
                 )
             }
         }
@@ -40,6 +51,13 @@ class SettingsUiTest {
         screen()
         rule.onRoot().captureRoboImage("src/test/screenshots/settings.png")
     }
+
+    /** P8 part H: Lilac on the whole page, and the Appearance grid with its fifth card selected. */
+    @Test fun settingsLilac() =
+        PreviewTheme.with(ThemeId.LILAC) {
+            screen(theme = ThemeId.LILAC)
+            rule.onRoot().captureRoboImage("src/test/screenshots/settings-lilac.png")
+        }
 
     @Test fun salaryDateSheet() {
         screen("salary")
@@ -79,5 +97,16 @@ class SettingsUiTest {
         screen()
         rule.onNodeWithText("Sign out").assertDoesNotExist()
         rule.onNodeWithText("Feature flags").assertDoesNotExist()
+    }
+
+    /** S1-C1: a refused settings write says what it said before; anything unexpected says the old "Could not save". */
+    @Test fun aRefusedWriteShowsTodaysWords() {
+        val res = ApplicationProvider.getApplicationContext<Context>().resources
+        fun text(problem: SettingsProblem) = settingsErrorText(PennyError.Validation(mapOf(SettingsProblem.FIELD to problem.key)), res)
+        assertEquals("Set both quiet-hour times or clear both", text(SettingsProblem.QUIET_HOURS_PAIR))
+        assertEquals("Salary date must be 1–28 or the last day of the month", text(SettingsProblem.SALARY_DAY_INVALID))
+        assertEquals("Type DELETE to confirm", text(SettingsProblem.TYPE_DELETE))
+        assertEquals(SettingsProblem.entries.size, SettingsProblem.entries.map(::text).toSet().size)
+        assertEquals("Could not save", settingsErrorText(PennyError.Unexpected("IOException"), res))
     }
 }

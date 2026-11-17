@@ -1,9 +1,16 @@
 package app.pennypulse.core.data
 
+import app.pennypulse.core.data.settings.SalaryDateService
 import app.pennypulse.core.data.settings.SettingsRepository
 import app.pennypulse.core.database.PennyDatabase
+import app.pennypulse.domain.result.PennyError
+import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.settings.Preference
+import app.pennypulse.domain.settings.SettingsProblem
 import java.time.Instant
+import java.time.LocalTime
 import kotlin.test.*
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -81,5 +88,21 @@ class SettingsRepositoryTest {
         assertNull(db.profileDao().get())
         assertEquals(30, db.seedDao().categoryTemplates())
         assertEquals(63, db.seedDao().iconAssets())
+    }
+
+    /** S1-C5: through the ports, a broken rule comes back as its key and nothing is written; a good write shows on the profile flow. */
+    @Test fun thePortsReturnRefusalsAsKeysAndSavesShowOnTheProfile() = runUnit {
+        val before = db.profileDao().get()
+        assertEquals(
+            PennyResult.Err(PennyError.Validation(mapOf(SettingsProblem.FIELD to SettingsProblem.QUIET_HOURS_PAIR.key))),
+            repository.setPreference(Preference.QuietHours("22:00", null)),
+        )
+        assertEquals(before, db.profileDao().get())
+        assertEquals(
+            PennyResult.Err(PennyError.Validation(mapOf(SettingsProblem.FIELD to SettingsProblem.SALARY_DAY_INVALID.key))),
+            SalaryDateService(db, clock, SeqIds("s")).changeSalaryDate(0),
+        )
+        assertEquals(PennyResult.Ok(Unit), repository.setPreference(Preference.ReminderAt(LocalTime.of(21, 30))))
+        assertEquals("21:30", repository.profile.first()!!.notifyTimeLocal)
     }
 }

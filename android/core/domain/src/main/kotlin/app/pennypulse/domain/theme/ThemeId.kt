@@ -1,11 +1,12 @@
 package app.pennypulse.domain.theme
 
-/** The four user-selectable themes. Chosen manually; never follows the system dark mode. */
+/** The five user-selectable themes (Lilac added in P8 part H). Chosen manually; never follows the system dark mode. */
 enum class ThemeId(val key: String) {
     MIDNIGHT("midnight"),
     DAYLIGHT("daylight"),
     PARCHMENT("parchment"),
     ROYAL("royal"),
+    LILAC("lilac"),
     ;
 
     companion object {

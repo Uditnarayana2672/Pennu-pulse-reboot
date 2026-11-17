@@ -97,9 +97,11 @@ data class PennyColors(
     val scrim: Color = Color(0x8C000000),
     /** Text on a filled `bad` button (`.btn-danger`: #fff), the same in every theme. */
     val onBad: Color = Color.White,
+    /** The second square on this theme's Appearance card (the comp's `THEMES[].s`): the surface, except Lilac's lilac. */
+    val swatch: Color = surface,
 )
 
-/** The comp's four theme blocks, ported 1:1 from `:root[data-theme=…]` in design/reference/Penny_Pulse.html. */
+/** The comp's five theme blocks, ported 1:1 from `:root[data-theme=…]` in design/reference/Penny_Pulse.html. */
 object PennyPalettes {
     fun of(id: ThemeId): PennyColors =
         when (id) {
@@ -107,6 +109,7 @@ object PennyPalettes {
             ThemeId.DAYLIGHT -> daylight
             ThemeId.PARCHMENT -> parchment
             ThemeId.ROYAL -> royal
+            ThemeId.LILAC -> lilac
         }
 
     /**
@@ -137,6 +140,7 @@ object PennyPalettes {
         h: List<Long>,
         shadow: Long,
         divider: Long,
+        swatch: Long = surf,
     ): PennyColors {
         val inkC = Color(ink)
         val bgC = Color(bg)
@@ -182,6 +186,7 @@ object PennyPalettes {
             donut = d.map(::Color),
             heat = h.map(::Color),
             shadow = Color(shadow),
+            swatch = Color(swatch),
         )
     }
 
@@ -247,6 +252,28 @@ object PennyPalettes {
             d = listOf(0xFFF3B394, 0xFFEF9A72, 0xFFE8805A, 0xFFE0703C, 0xFFCE6228, 0xFFB45420, 0xFF9A4B1E, 0xFF7E3C18, 0xFF7D6E5E),
             h = listOf(0xFF4A2410, 0xFF6E3617, 0xFF9A4B1E, 0xFFC45C24, 0xFFEF9A72),
             shadow = 0x80000000,
+        )
+    }
+
+    /**
+     * THEME E, Lilac (P8 part H): THEME.md §2.1 and `:root[data-theme="lilac"]` in design/Penny_Pulse_Themes.html, which agree on
+     * every value. Cream canvas, white paper, ink text, cobalt for every action. The AI tokens (soft, hi, signal) wait for step 2 (S1-C8).
+     */
+    val lilac: PennyColors by lazy {
+        palette(
+            ThemeId.LILAC, dark = false,
+            bg = 0xFFFBF8EE, surf = 0xFFFFFFFF, raised = 0xFFF3EEE2,
+            ink = 0xFF121212, muted = 0xFF5E5A52, dim = 0xFF8D887D,
+            line = 0x1A121212, track = 0x12121212, divider = 0x12121212,
+            accent = 0xFF1D3FD6, onAccent = 0xFFFFFFFF,
+            c = listOf(0xFF1D3FD6, 0xFFD9A400, 0xFF1F7A4C, 0xFF8E62D4),
+            pos = 0xFF1F7A4C, neg = 0xFFC2412D,
+            sem = listOf(0xFF1F7A4C, 0xFF9A6B00, 0xFFC2412D),
+            grid = 0xFFE7E1D3, axis = 0xFFD6CFBF,
+            d = listOf(0xFFE7D6FB, 0xFFD3BAF5, 0xFFBE9CEE, 0xFFA67FE3, 0xFF8E62D4, 0xFF1D3FD6, 0xFF3553DB, 0xFF5B72E2, 0xFF8D887D),
+            h = listOf(0xFFF1EBFB, 0xFFDCC8F7, 0xFFB490E8, 0xFF7E5BC4, 0xFF3B2470),
+            shadow = 0x14121212,
+            swatch = 0xFFE7D6FB,
         )
     }
 }
@@ -328,7 +355,7 @@ private const val LINE_HEIGHT_RATIO = 1.22f
 /** One TextStyle per size step used in the comp (px -> sp). Weight defaults to 400; use [medium] / [semibold]. */
 @Immutable
 class PennyTypography internal constructor(private val c: PennyColors) {
-    /** Fraunces in Parchment and Royal, Instrument Sans elsewhere: headings and the wordmark only. */
+    /** Fraunces in Parchment and Royal, Instrument Sans elsewhere (Midnight, Daylight, Lilac; THEME.md §3): headings and the wordmark only. */
     val headingFamily: FontFamily =
         if (c.themeId == ThemeId.PARCHMENT || c.themeId == ThemeId.ROYAL) Fraunces else InstrumentSans
 
@@ -444,7 +471,7 @@ object PennyTheme {
         get() = LocalType.current
 }
 
-/** [themeId] picks one of the four comp palettes; the choice is stored by the app and never follows the system setting. */
+/** [themeId] picks one of the five comp palettes; the choice is stored by the app and never follows the system setting. */
 @Composable
 fun PennyTheme(
     themeId: ThemeId = ThemeId.MIDNIGHT,

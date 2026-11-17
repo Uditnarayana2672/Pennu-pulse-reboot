@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.pennypulse.core.data.analysis.AnalysisData
 import app.pennypulse.core.ui.components.HeaderStat
 import app.pennypulse.core.ui.components.IconTile
 import app.pennypulse.core.ui.components.PennyButton
@@ -56,6 +55,7 @@ import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.core.ui.theme.semibold
 import app.pennypulse.domain.analysis.AnalysisMath
 import app.pennypulse.domain.analysis.AnalysisSnapshot
+import app.pennypulse.domain.analysis.AnalysisView
 import app.pennypulse.domain.analysis.CategoryShare
 import app.pennypulse.domain.analysis.DayValue
 import app.pennypulse.domain.analysis.Rollup
@@ -116,7 +116,7 @@ fun AnalysisContent(
 
 @Composable
 private fun Header(
-    data: AnalysisData?,
+    data: AnalysisView?,
     actions: AnalysisActions,
 ) {
     val c = PennyTheme.colors
@@ -204,7 +204,7 @@ private const val PICKER_TRACKING = 0.08f
 @Composable
 private fun Pane(
     pane: AnalysisPane,
-    data: AnalysisData,
+    data: AnalysisView,
     today: LocalDate,
 ) {
     val snap = data.snapshot

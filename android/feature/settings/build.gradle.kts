@@ -27,7 +27,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core:domain"))
-    implementation(project(":core:data"))
+    implementation(project(":core:actions"))
     implementation(project(":core:backup"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.google.auth)

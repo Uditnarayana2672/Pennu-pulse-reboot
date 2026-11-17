@@ -89,11 +89,15 @@ class AddScreenshotTest {
 
     @Test fun loggerAddRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("logger-add-royal", blank) }
 
+    @Test fun loggerAddLilac() = PreviewTheme.with(ThemeId.LILAC) { shoot("logger-add-lilac", blank) }
+
     @Test fun loggerErrorsDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("logger-errors-daylight", errors) }
 
     @Test fun loggerErrorsParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("logger-errors-parchment", errors) }
 
     @Test fun loggerErrorsRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("logger-errors-royal", errors) }
+
+    @Test fun loggerErrorsLilac() = PreviewTheme.with(ThemeId.LILAC) { shoot("logger-errors-lilac", errors) }
 
     @Test fun accountPickerDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("acct-picker-daylight", picker) }
 
@@ -101,11 +105,15 @@ class AddScreenshotTest {
 
     @Test fun accountPickerRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("acct-picker-royal", picker) }
 
+    @Test fun accountPickerLilac() = PreviewTheme.with(ThemeId.LILAC) { shoot("acct-picker-lilac", picker) }
+
     @Test fun loggerEditDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("logger-edit-daylight", edit) }
 
     @Test fun loggerEditParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("logger-edit-parchment", edit) }
 
     @Test fun loggerEditRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("logger-edit-royal", edit) }
+
+    @Test fun loggerEditLilac() = PreviewTheme.with(ThemeId.LILAC) { shoot("logger-edit-lilac", edit) }
 
     @Test fun sheetCategories() = shoot("sheet-catpick", base().copy(sheet = AddSheet.Categories))
 
@@ -118,4 +126,6 @@ class AddScreenshotTest {
     @Test fun addParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("add-parchment", base()) }
 
     @Test fun addRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("add-royal", base()) }
+
+    @Test fun addLilac() = PreviewTheme.with(ThemeId.LILAC) { shoot("add-lilac", base()) }
 }

@@ -17,8 +17,8 @@ Do not add a field, toggle, confirmation or explanatory line the comp does not s
 - Session prompts live in `docs/prompts/`.
 - Principles, in this order when they conflict: KISS, YAGNI, loose coupling at module
   boundaries, DRY for knowledge (rule of three), no premature optimisation, SOLID.
-- Feature modules never import `app.pennypulse.core.data.*` or `app.pennypulse.core.database.*`.
-  Today's exceptions are listed in `android/konsist/konsist-baseline.txt`; that list only shrinks.
+- Feature modules never import `app.pennypulse.core.data.*` or `app.pennypulse.core.database.*` (Konsist `ArchitectureTest`;
+  the P8a baseline reached empty in P8 part F and is gone, so there are no exceptions).
 - New code returns `PennyResult`; every write goes through `ActionExecutor`.
 
 ## Never break these
@@ -43,7 +43,7 @@ migrations 0001-0010 > architecture.md Part A > specs.md > spec.txt / API docx >
 - Anything that would break an ADR
 - Any requirement in specs.md that is ambiguous or contradicts the comp
 - Any new third-party dependency
-- Adding a file to the Konsist baseline, or a method to a shared interface (port)
+- Any exception to the Konsist rules, or a method added to a shared interface (port)
 - Anything that sends data off the phone
 
 ## Definition of done for a milestone

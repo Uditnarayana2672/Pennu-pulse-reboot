@@ -82,4 +82,11 @@
     <string name="reminder_open_settings">Open notification settings</string>
     <string name="reminder_off">Turn reminder off</string>
     <string name="backup_toggle_waiting">Automatic backup turns on once your Google account is connected.</string>
+    <!-- A refused settings write (P8 part F): the same words as before. -->
+    <string name="settings_quiet_hours_pair">Set both quiet-hour times or clear both</string>
+    <string name="settings_salary_day_invalid">Salary date must be 1–28 or the last day of the month</string>
+    <string name="settings_no_budget">Create a budget first</string>
+    <string name="settings_no_current_period">No current budget period</string>
+    <string name="settings_type_delete">Type DELETE to confirm</string>
+    <string name="settings_could_not_save">Could not save</string>
 </resources>

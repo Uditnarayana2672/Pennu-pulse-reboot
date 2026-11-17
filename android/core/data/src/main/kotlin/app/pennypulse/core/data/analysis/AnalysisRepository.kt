@@ -5,31 +5,31 @@ import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.domain.analysis.AccountTotal
 import app.pennypulse.domain.analysis.AnalysisMath
 import app.pennypulse.domain.analysis.AnalysisSnapshot
+import app.pennypulse.domain.analysis.AnalysisView
 import app.pennypulse.domain.analysis.CategoryTotal
 import app.pennypulse.domain.analysis.DayTotal
 import app.pennypulse.domain.analysis.Label
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.period.PeriodPlanner
 import app.pennypulse.domain.period.PeriodSpan
+import app.pennypulse.domain.port.AnalysisReader
 import java.time.Clock
 import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-data class AnalysisData(val span: PeriodSpan, val hasPrevious: Boolean, val hasNext: Boolean, val snapshot: AnalysisSnapshot)
-
 /**
  * The Analysis page's read side (S-AN-*). Every aggregate is one SQL `GROUP BY`; nothing loads transactions and loops. Transfers are
  * never counted (their direction is `transfer`), and the page re-queries whenever a transaction, category or account changes.
  */
-class AnalysisRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock) {
+class AnalysisRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock) : AnalysisReader {
     private val planner = PeriodPlanner(clock)
 
-    fun observe(periodId: String): Flow<AnalysisData?> =
+    override fun observe(periodId: String): Flow<AnalysisView?> =
         db.invalidationTracker.createFlow("budget_period", "txn", "category", "account").map { db.withTransaction { load(periodId) } }
 
-    internal suspend fun load(periodId: String): AnalysisData? {
+    internal suspend fun load(periodId: String): AnalysisView? {
         val all = db.budgetPeriodDao().all()
         val period = all.firstOrNull { it.id == periodId } ?: return null
         val span = PeriodSpan(period.id, LocalDate.parse(period.startsOn), LocalDate.parse(period.endsOn))
@@ -46,7 +46,7 @@ class AnalysisRepository @Inject constructor(private val db: PennyDatabase, priv
         val incomeDays = txns.analysisByDay(periodId, IN).map { DayTotal(LocalDate.parse(it.day), Money(it.totalMinor)) }
         val expenseRollup = AnalysisMath.rollup(expenseByCategory, categoryLabel)
         val incomeRollup = AnalysisMath.rollup(incomeByCategory, categoryLabel)
-        return AnalysisData(
+        return AnalysisView(
             span = span,
             hasPrevious = all.indexOfFirst { it.id == periodId } > 0,
             hasNext = planner.canNavigateForward(span, spans, LocalDate.now(clock)),

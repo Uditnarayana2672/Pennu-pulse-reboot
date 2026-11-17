@@ -5,9 +5,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.core.ui.preview.PhoneFrame
+import app.pennypulse.core.ui.preview.PreviewTheme
 import app.pennypulse.domain.lock.AppLockSettings
 import app.pennypulse.domain.lock.AutoLockDelay
 import app.pennypulse.domain.onboarding.OnboardingRules
+import app.pennypulse.domain.theme.ThemeId
 import app.pennypulse.feature.onboarding.lock.AppLockSettingsContent
 import app.pennypulse.feature.onboarding.lock.PinEntryState
 import app.pennypulse.feature.onboarding.lock.PinMessage
@@ -59,6 +61,11 @@ class OnboardingScreenshotTest {
     @Test fun step1Empty() = shoot("onboarding-1-empty", content(OnboardingUiState(templates = DevData.templates)))
 
     @Test fun lockScreen() = shoot("lock") { PinScreenContent("Enter your PIN", null, PinEntryState("12"), {}, {}, {}, showLogo = true) }
+
+    @Test fun lockScreenLilac() =
+        PreviewTheme.with(ThemeId.LILAC) {
+            shoot("lock-lilac") { PinScreenContent("Enter your PIN", null, PinEntryState("12"), {}, {}, {}, showLogo = true) }
+        }
 
     @Test fun lockScreenWrongPin() = shoot("lock-wrong") {
         PinScreenContent("Enter your PIN", null, PinEntryState("", PinMessage.Wrong(4)), {}, {}, {}, showLogo = true)

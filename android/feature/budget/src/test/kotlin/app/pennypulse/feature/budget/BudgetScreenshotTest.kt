@@ -56,15 +56,21 @@ class BudgetScreenshotTest {
 
     @Test fun budgetUpcomingRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("budget-upcoming-royal", upcoming) }
 
+    @Test fun budgetUpcomingLilac() = PreviewTheme.with(ThemeId.LILAC) { shoot("budget-upcoming-lilac", upcoming) }
+
     @Test fun setLimitDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("sheet-limit-daylight", setLimit) }
 
     @Test fun setLimitParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("sheet-limit-parchment", setLimit) }
 
     @Test fun setLimitRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("sheet-limit-royal", setLimit) }
 
+    @Test fun setLimitLilac() = PreviewTheme.with(ThemeId.LILAC) { shoot("sheet-limit-lilac", setLimit) }
+
     @Test fun budgetDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("budget-daylight", state) }
 
     @Test fun budgetParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("budget-parchment", state) }
 
     @Test fun budgetRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("budget-royal", state) }
+
+    @Test fun budgetLilac() = PreviewTheme.with(ThemeId.LILAC) { shoot("budget-lilac", state) }
 }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,9 +40,13 @@ private fun ThemeId.copy() =
         ThemeId.DAYLIGHT -> ThemeCopy(R.string.theme_daylight, R.string.theme_daylight_desc)
         ThemeId.PARCHMENT -> ThemeCopy(R.string.theme_parchment, R.string.theme_parchment_desc)
         ThemeId.ROYAL -> ThemeCopy(R.string.theme_royal, R.string.theme_royal_desc)
+        ThemeId.LILAC -> ThemeCopy(R.string.theme_lilac, R.string.theme_lilac_desc)
     }
 
-/** The Appearance picker of the comp: a 2×2 grid of cards, each previewing its own palette; the selected one is outlined and ticked. */
+/**
+ * The Appearance picker of the comp: a two-column grid of cards (the fifth sits alone in the left column, as CSS grid places it),
+ * each previewing its own palette; the selected one is outlined and ticked.
+ */
 @Composable
 fun ThemePicker(
     selected: ThemeId,
@@ -52,6 +57,7 @@ fun ThemePicker(
         ThemeId.entries.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9)) {
                 pair.forEach { id -> ThemeCard(id, id == selected, { onSelect(id) }, Modifier.weight(1f)) }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -86,7 +92,7 @@ private fun ThemeCard(
                 val chip = RoundedCornerShape(PennyTheme.radii.r4)
                 Box(Modifier.size(PennyTheme.spacing.s15).background(target.accent, chip))
                 Box(
-                    Modifier.size(PennyTheme.spacing.s15).background(target.surface, chip)
+                    Modifier.size(PennyTheme.spacing.s15).background(target.swatch, chip)
                         .pennyBorder(Color.Gray.copy(alpha = 0.35f), chip),
                 )
             }

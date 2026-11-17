@@ -1,9 +1,9 @@
 package app.pennypulse.feature.analysis
 
-import app.pennypulse.core.data.analysis.AnalysisData
 import app.pennypulse.domain.analysis.AccountTotal
 import app.pennypulse.domain.analysis.AnalysisMath
 import app.pennypulse.domain.analysis.AnalysisSnapshot
+import app.pennypulse.domain.analysis.AnalysisView
 import app.pennypulse.domain.analysis.CategoryTotal
 import app.pennypulse.domain.analysis.DayTotal
 import app.pennypulse.domain.analysis.Label
@@ -22,7 +22,7 @@ object AnalysisFixtures {
     fun data(
         expenses: List<CategoryTotal> = defaultExpenses,
         incomes: List<CategoryTotal> = listOf(CategoryTotal("salary", Money(500_000))),
-    ): AnalysisData {
+    ): AnalysisView {
         val days = listOf(DayTotal(LocalDate.parse("2026-08-03"), Money(120_000)), DayTotal(LocalDate.parse("2026-08-09"), Money(45_000)))
         val snap = AnalysisSnapshot(
             period = period,
@@ -37,7 +37,7 @@ object AnalysisFixtures {
             expenseDaily = AnalysisMath.daily(period, days),
             incomeDaily = AnalysisMath.daily(period, listOf(DayTotal(LocalDate.parse("2026-08-01"), Money(500_000)))),
         )
-        return AnalysisData(period, hasPrevious = true, hasNext = true, snapshot = snap)
+        return AnalysisView(period, hasPrevious = true, hasNext = true, snapshot = snap)
     }
 
     val defaultExpenses = listOf(
@@ -51,5 +51,5 @@ object AnalysisFixtures {
 
     val twentyCategories = (1..20).map { CategoryTotal("n$it", Money(it * 1_000L)) }
 
-    fun ready(pane: AnalysisPane, data: AnalysisData = data()) = AnalysisUiState(AnalysisLoad.Ready(data), pane)
+    fun ready(pane: AnalysisPane, data: AnalysisView = data()) = AnalysisUiState(AnalysisLoad.Ready(data), pane)
 }

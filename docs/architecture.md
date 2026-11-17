@@ -155,7 +155,33 @@ Seed data worth porting now: `icon_pack` (2), `icon_asset` (63), `colour_swatch`
 
 **v2 decision (ADR-13):** every use case that screens, voice, chat, SMS or the agent can call is an `Action` in the pure-Kotlin `:core:actions` module, and every call goes through `ActionExecutor`: catalog lookup (unknown names are never guessed), then `PolicyEngine` (LLD 04 §4: manual writes run, voice/chat/agent/SMS/import writes go to review, destructive actions confirm, a locked phone allows only lock-safe actions, a closed `FeatureGate` denies), then the action. Results are `PennyResult` / `PennyError` (message keys, never text) from `:core:domain`, where `Channel` and the `FeatureGate` port also live so the data layer can use them. Design: vault `09 Design/LLD/LLD 04 Action Registry` and `LLD 03 Core Contracts`.
 
-Feature modules must not import `core.data` or `core.database` (vault `LLD 01 Modules and Dependencies`). The 14 files that did on 17 Nov 2026 are listed in `android/konsist/konsist-baseline.txt`; the Konsist test `ArchitectureTest` fails on any new importer and on any listed file that no longer imports, so the list can only shrink, and it is meant to reach empty by P8f. The same module keeps `:core:actions` free of Android, DI and storage imports and keeps the system clock out of `src/main` outside the domain (the domain is covered by `DomainBoundaryTest`).
+Feature modules must not import `core.data` or `core.database` (vault `LLD 01 Modules and Dependencies`). On 17 Nov 2026 14 files did; P8a listed them in a baseline that could only shrink, and P8 parts A-F moved every screen behind domain ports and actions, so the baseline reached empty in part F and was deleted. The Konsist test `ArchitectureTest` now fails on any feature file that imports, or names fully qualified, anything in those packages; feature modules use them only in test scope. The same module keeps `:core:actions` free of Android, DI and storage imports and keeps the system clock out of `src/main` outside the domain (the domain is covered by `DomainBoundaryTest`).
+
+**ADR-13, as built at the end of Phase 2 step 1 (P8, 17 Nov 2026).** Screens observe through role-sized read ports in `:core:domain` (`app.pennypulse.domain.port` unless noted) and write only through `ActionExecutor`; the existing repositories implement the ports, and data-layer exceptions become `PennyError` keys at one adapter edge (`core.data.adapterEdge`; a rule broken inside a repository is a `KeyedProblem` or a problem-enum key).
+
+| Port | Methods | Implemented by | Used by |
+|---|---|---|---|
+| `PeriodNavigator` | `prepareCurrent`, `previousPeriodId`, `nextPeriodId` | BudgetRepository | Records, Budget, Home, Analysis, `search_transactions` (housekeeping, not an action) |
+| `RecordsReader` | `observe(periodId)` | RecordsRepository | Records, `search_transactions` |
+| `TransactionDeleter` | `deleteTransaction` | TransactionRepository | `delete_transaction` |
+| `TransactionWriter` | `saveTransaction`, `editTransaction` | TransactionRepository | `log_transaction`, `edit_transaction` |
+| `TransactionLookup` | `prefill` | TransactionRepository | Add (edit mode) |
+| `AccountReader` | `observeAccountsWithBalances` | AccountRepository | Add, Accounts, `list_accounts`, `get_balance` |
+| `AccountWriter` | `saveAccount`, `archive`, `restore`, `delete` | AccountRepository | account actions |
+| `BudgetBoardReader` | `observeBoard`, `limitSeed` | BudgetRepository | Budget, `get_budget_status`, `budget_pace` |
+| `BudgetWriter` | `setLimit`, `clearLimit`, `copyPlanFromPrevious`, `setIncomeSplit` | BudgetRepository | budget actions |
+| `HomeReader` | `observe` | HomeRepository | Home |
+| `StreakKeeper` | `rollover` | StreakService | Home on resume, the daily worker (housekeeping, not an action) |
+| `AnalysisReader` | `observe(periodId)` | AnalysisRepository | Analysis, the chat reads |
+| `domain.repo.CategoryReader` | `observe`, `get`, `transactionCount` | RoomCategoryRepository | Categories, Add, `list_categories` |
+| `domain.repo.CategoryWriter` | `create`, `update`, `archive`, `restore`, `merge`, `hardDelete` | RoomCategoryRepository | category actions |
+| `ProfileReader` / `ProfileWriter` | `profile` / `setPreference` | SettingsRepository | Settings / `set_preference` |
+| `ThemePreference` | `theme`, `set` | ThemeStore | Settings, `set_preference` |
+| `SalaryDateChanger` | `changeSalaryDate` | SalaryDateService | `change_salary_date` |
+| `DataExporter` | `export(format)` | core.data.export.DataExporter | `export_data` |
+| `DataEraser` | `counts`, `eraseAll` | AppDataEraser (:app) | Settings (counts), `delete_all_data` |
+
+The catalogue has 33 actions (LLD 04 §5 plus the additions approved in the P8 Phase 0 plan); `docs/progress.md` §9 lists each with kind, feature key, lock-safety and output sensitivities. Outside actions, by decision: onboarding, the app lock and PIN, Drive backup and restore, the tour, reminder scheduling, period preparation and the streak rollover. Guarded by `CatalogueTest` (LLD 04 §7 for every action) and Konsist: no feature file imports the data layer or a write port, `:core:actions` stays pure Kotlin, and every action class is provided in `ActionsModule` and covered by `CatalogueTest`.
 
 ---
 

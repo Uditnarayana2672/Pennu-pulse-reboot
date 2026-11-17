@@ -1,8 +1,10 @@
 package app.pennypulse.di
 
 import android.content.Context
+import app.pennypulse.AppDataEraser
 import app.pennypulse.core.data.AppBuild
 import app.pennypulse.core.database.PennyDatabase
+import app.pennypulse.domain.port.DataEraser
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -24,6 +26,10 @@ object AppModule {
 
     @Provides @Singleton
     fun database(@ApplicationContext context: Context): PennyDatabase = PennyDatabase.build(context)
+
+    /** Delete all data touches Drive, the database, the lock and preferences, so it lives here where all four are visible (P8 part F). */
+    @Provides
+    fun eraser(impl: AppDataEraser): DataEraser = impl
 
     /** `icon_pack.min_app_build` is compared with this (S-CA-12). */
     @Provides @AppBuild

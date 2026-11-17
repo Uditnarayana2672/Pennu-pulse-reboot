@@ -14,6 +14,11 @@ import app.pennypulse.core.actions.accounts.GetBalanceAction
 import app.pennypulse.core.actions.accounts.ListAccountsAction
 import app.pennypulse.core.actions.accounts.RestoreAccountAction
 import app.pennypulse.core.actions.accounts.UpdateAccountAction
+import app.pennypulse.core.actions.analysis.CompareMonthsAction
+import app.pennypulse.core.actions.analysis.GetIncomeAction
+import app.pennypulse.core.actions.analysis.GetSpendingAction
+import app.pennypulse.core.actions.analysis.SavingsThisMonthAction
+import app.pennypulse.core.actions.analysis.TopCategoriesAction
 import app.pennypulse.core.actions.budget.BudgetPaceAction
 import app.pennypulse.core.actions.budget.CopyBudgetsFromLastMonthAction
 import app.pennypulse.core.actions.budget.GetBudgetStatusAction
@@ -30,13 +35,27 @@ import app.pennypulse.core.actions.categories.RestoreCategoryAction
 import app.pennypulse.core.actions.records.DeleteTransactionAction
 import app.pennypulse.core.actions.records.EditTransactionAction
 import app.pennypulse.core.actions.records.LogTransactionAction
+import app.pennypulse.core.actions.records.SearchTransactionsAction
+import app.pennypulse.core.actions.settings.ChangeSalaryDateAction
+import app.pennypulse.core.actions.settings.DeleteAllDataAction
+import app.pennypulse.core.actions.settings.ExportDataAction
+import app.pennypulse.core.actions.settings.SetPreferenceAction
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.AccountWriter
+import app.pennypulse.domain.port.AnalysisReader
 import app.pennypulse.domain.port.BudgetBoardReader
 import app.pennypulse.domain.port.BudgetWriter
+import app.pennypulse.domain.port.DataEraser
+import app.pennypulse.domain.port.DataExporter
+import app.pennypulse.domain.port.PeriodNavigator
+import app.pennypulse.domain.port.ProfileWriter
+import app.pennypulse.domain.port.RecordsReader
+import app.pennypulse.domain.port.SalaryDateChanger
+import app.pennypulse.domain.port.ThemePreference
 import app.pennypulse.domain.port.TransactionDeleter
 import app.pennypulse.domain.port.TransactionWriter
+import app.pennypulse.domain.reminder.ReminderScheduler
 import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.repo.CategoryWriter
 import dagger.Module
@@ -130,6 +149,44 @@ abstract class ActionsModule {
 
         @Provides @IntoSet
         fun listCategories(reader: CategoryReader): Action<*, *> = ListCategoriesAction(reader)
+
+        @Provides @IntoSet
+        fun setPreference(
+            profile: ProfileWriter,
+            themes: ThemePreference,
+            reminders: ReminderScheduler,
+        ): Action<*, *> = SetPreferenceAction(profile, themes, reminders)
+
+        @Provides @IntoSet
+        fun changeSalaryDate(salary: SalaryDateChanger): Action<*, *> = ChangeSalaryDateAction(salary)
+
+        @Provides @IntoSet
+        fun exportData(exporter: DataExporter): Action<*, *> = ExportDataAction(exporter)
+
+        @Provides @IntoSet
+        fun deleteAllData(eraser: DataEraser): Action<*, *> = DeleteAllDataAction(eraser)
+
+        // Read actions for chat (P8 part G). No screen calls them.
+        @Provides @IntoSet
+        fun getSpending(analysis: AnalysisReader): Action<*, *> = GetSpendingAction(analysis)
+
+        @Provides @IntoSet
+        fun getIncome(analysis: AnalysisReader): Action<*, *> = GetIncomeAction(analysis)
+
+        @Provides @IntoSet
+        fun topCategories(analysis: AnalysisReader): Action<*, *> = TopCategoriesAction(analysis)
+
+        @Provides @IntoSet
+        fun compareMonths(analysis: AnalysisReader): Action<*, *> = CompareMonthsAction(analysis)
+
+        @Provides @IntoSet
+        fun savingsThisMonth(analysis: AnalysisReader): Action<*, *> = SavingsThisMonthAction(analysis)
+
+        @Provides @IntoSet
+        fun searchTransactions(
+            periods: PeriodNavigator,
+            records: RecordsReader,
+        ): Action<*, *> = SearchTransactionsAction(periods, records)
 
         @Provides @Singleton
         fun gate(): FeatureGate = FeatureGate { true }

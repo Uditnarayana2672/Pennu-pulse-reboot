@@ -65,4 +65,6 @@ class AccountsScreenshotTest {
     @Test fun accountsParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("accounts-parchment", state) }
 
     @Test fun accountsRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("accounts-royal", state) }
+
+    @Test fun accountsLilac() = PreviewTheme.with(ThemeId.LILAC) { shoot("accounts-lilac", state) }
 }

@@ -112,6 +112,26 @@
   --shadow:0 2px 20px rgba(0,0,0,.5);
   color-scheme:dark;
 }
+/* Ported verbatim from design/Penny_Pulse_Themes.html (P8 part H). The AI tokens (--soft, --hi, --signal...) wait for step 2. */
+/* ---------- THEME E · LILAC (added 15 Nov 2026) ----------
+   Same layouts and components as every other theme. Only tokens change.
+   Cream canvas, white paper, ink text, cobalt for actions, lilac for AI/soft highlights,
+   signal yellow for streak only. */
+:root[data-theme="lilac"]{--ok:#1F7A4C;--warn:#9A6B00;--bad:#C2412D;
+  --bg:#FBF8EE; --surf:#FFFFFF; --raised:#F3EEE2;
+  --ink:#121212; --muted:#5E5A52; --dim:#8D887D;
+  --line:rgba(18,18,18,.10); --divider:rgba(18,18,18,.07); --track:rgba(18,18,18,.07);
+  --accent:#1D3FD6; --onAccent:#FFFFFF;
+  --c1:#1D3FD6; --c2:#D9A400; --c3:#1F7A4C; --c4:#8E62D4;
+  --pos:#1F7A4C; --neg:#C2412D;
+  --grid:#E7E1D3; --axis:#D6CFBF;
+  --d1:#E7D6FB; --d2:#D3BAF5; --d3:#BE9CEE; --d4:#A67FE3; --d5:#8E62D4;
+  --d6:#1D3FD6; --d7:#3553DB; --d8:#5B72E2; --d9:#8D887D;
+  --h1:#F1EBFB; --h2:#DCC8F7; --h3:#B490E8; --h4:#7E5BC4; --h5:#3B2470;
+  --serif:"Instrument Sans",system-ui,sans-serif;
+  --shadow:0 2px 18px rgba(18,18,18,.08);
+  color-scheme:light;
+}
 
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -709,7 +729,8 @@ var THEMES=[
   {k:'midnight', n:'Midnight', d:'Your current dark', bg:'#0E0E10', s:'#17181A', a:'#F2F2F3'},
   {k:'daylight', n:'Daylight', d:'Bright, easy on the eyes', bg:'#F2EFE9', s:'#FAF8F4', a:'#1C1B19'},
   {k:'parchment',n:'Parchment',d:'Warm cream and clay', bg:'#F0EDE4', s:'#FAF7F0', a:'#C4521F'},
-  {k:'royal', n:'Royal', d:'Espresso, clay and brass', bg:'#15100C', s:'#221B15', a:'#E0703C'}
+  {k:'royal', n:'Royal', d:'Espresso, clay and brass', bg:'#15100C', s:'#221B15', a:'#E0703C'},
+  {k:'lilac', n:'Lilac', d:'Cream, ink, cobalt, lilac', bg:'#FBF8EE', s:'#E7D6FB', a:'#1D3FD6'}
 ];
 
 var ICON={

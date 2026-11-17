@@ -2,9 +2,12 @@ package app.pennypulse.core.data.export
 
 import android.content.Context
 import android.database.Cursor
+import app.pennypulse.core.data.adapterEdge
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.schema.PortedSchema
 import app.pennypulse.core.database.serializedTransaction
+import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.settings.ExportFormat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.util.zip.ZipEntry
@@ -16,7 +19,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Complete, consistent exports with deployed column names, exact integers and soft-deleted history. */
-class DataExporter @Inject constructor(private val db: PennyDatabase, @ApplicationContext private val context: Context) {
+class DataExporter @Inject constructor(private val db: PennyDatabase, @ApplicationContext private val context: Context) :
+    app.pennypulse.domain.port.DataExporter {
+    override suspend fun export(format: ExportFormat): PennyResult<File> =
+        adapterEdge { if (format == ExportFormat.CSV) exportCsv() else exportJson() }
+
     suspend fun exportJson(): File = withContext(Dispatchers.IO) {
         val root = db.serializedTransaction {
             JSONObject().put("schema_version", 1).put("database_schema_version", PennyDatabase.VERSION).put(

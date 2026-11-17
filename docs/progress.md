@@ -521,6 +521,62 @@ Verified: `./gradlew ktlintCheck detekt test verifyRoborazziDebug assembleDebug`
 Not done: device check; commit (Udit commits; parts B and C are not committed yet either).
 Next session should start by: P8 part F (Settings and Analysis; the baseline becomes empty and the rule loses its baseline).
 
+### P8 part F (2026-11-17) — Settings and Analysis behind ports and actions; the baseline is gone
+Goal: Part F of `docs/prompts/P8-step1-complete.md`.
+Done (Analysis):
+- Domain `analysis.AnalysisView` (was `AnalysisData`) moved unchanged; port `AnalysisReader` (AnalysisRepository); the VM uses it and `PeriodNavigator`. Observes only.
+Done (Settings):
+- Domain `settings.Profile` (the nine fields the screen shows) replaces `ProfileEntity` in the screen and VM; `Preference` (Theme, DisplayName, MonthlyIncome, Intention, QuietHours, ReminderAt); `SettingsProblem` (5 keys); `ExportFormat`.
+- Ports `ProfileReader`, `ProfileWriter` (SettingsRepository; `profile` now emits the domain `Profile`, which :app's reminder code also reads), `ThemePreference` (ThemeStore), `SalaryDateChanger` (SalaryDateService), `DataExporter` (core.data DataExporter), `DataEraser` (new `AppDataEraser` in :app: Drive, then the database, then lock and backup preferences, the same sequence moved out of the VM).
+- Actions `set_preference` (WRITE; a reminder time also arms or cancels the notification, so chat can't leave them out of step), `change_salary_date` (WRITE), `export_data` (READ, file CORE), `delete_all_data` (DESTRUCTIVE; the typed DELETE sheet is the confirmation).
+- Settings screen: `onUpdate` now takes a `Preference` instead of a `ProfileEntity` transform; the theme grid also goes through `set_preference`. Errors keep their words: quiet-hour pair, the three salary-date rules and "Type DELETE to confirm" map to the same text (new `settings_*` strings); everything else shows the existing "Could not save" (now a resource; before: the raw exception text when there was one, e.g. a bad time in the quiet-hours field or a Drive network error).
+- **Baseline empty, file deleted.** Konsist rule 1 is now "no feature file imports or fully-qualifies core.data / core.database", with no baseline and no two-way check; `konsist/build.gradle.kts` no longer passes a baseline. CLAUDE.md and architecture.md updated. No feature module depends on `:core:data`/`:core:database` outside test scope.
+Tests added (passing): `SettingsActionsTest` (5: specs, theme vs profile routing, reminder armed only on a successful save, salary and export, delete-all asks first even from chat), `SettingsRepositoryTest.thePortsReturnRefusalsAsKeysAndSavesShowOnTheProfile`, `SettingsUiTest.aRefusedWriteShowsTodaysWords`.
+Verified: `./gradlew ktlintCheck detekt test verifyRoborazziDebug assembleDebug` green, token and sample-data guards pass; no golden changed.
+Not done: device check; commit (Udit commits; parts B-E are not committed yet either).
+Next session should start by: P8 part G (read actions for chat and the catalogue-wide test).
+
+### P8 part G (2026-11-17) — read actions for chat and the catalogue-wide rules
+Goal: Part G of `docs/prompts/P8-step1-complete.md`. No screen changes; no screen calls these actions (S1-C2).
+Done:
+- `core.actions.analysis.AnalysisReads` over `AnalysisReader` (one look each; conclusions computed in the action, LLD 04 §5): `get_spending(periodId, category?)` (category by id or name, any case; PUBLIC), `get_income(periodId)` (total and per category, CORE), `top_categories(periodId, n 1-20)` (name, amount, share in hundredths; PUBLIC), `compare_months(periodA, periodB, category?)` (both amounts, change, change in tenths of a percent or null with no base, trend UP/DOWN/SAME; PUBLIC), `savings_this_month(periodId)` (income minus spending CORE, share of income kept PUBLIC, null with no income). Transfers never count (the Analysis port already leaves them out).
+- `search_transactions(text, periodId?)` over `RecordsReader` (+ `PeriodNavigator.prepareCurrent` when no period is given, the same housekeeping every screen runs on open): matches note, category or either account, any case; a transfer appears once; id/date/direction/amount/category PUBLIC, note NOTE, account CORE. Blank text is refused.
+- All six are READ, `reads_basic`, not lock-safe; provided `@IntoSet` in :app. The catalogue now has 33 actions.
+- `CatalogueTest` (LLD 04 §7), written from the policy table: the step-1 catalogue is exactly LLD 04 §5 plus the approved additions; every action has a step-1 feature key and named output fields; key money figures are CORE and notes NOTE; no action name suggests moving money or sending anything; every WRITE from VOICE, CHAT or AGENT returns ToReview through the executor and reaches the review sink; every DESTRUCTIVE asks on every channel and is not offered to SMS/IMPORT; while locked only `log_transaction` runs. Ports are dynamic proxies that fail if touched, proving the rules are decided before anything runs.
+- Konsist rule 4: every `Action` class in :core:actions must be provided in `ActionsModule` and constructed in `CatalogueTest`, so the catalogue rules cannot silently miss a new action.
+Tests added (passing): `AnalysisReadsTest` (8), `SearchTransactionsActionTest` (4), `CatalogueTest` (7), `ArchitectureTest.everyActionIsProvidedAndCoveredByTheCatalogueTest`.
+Verified: `./gradlew ktlintCheck detekt test verifyRoborazziDebug assembleDebug` green, token and sample-data guards pass; no golden changed.
+Not done: commit (Udit commits; parts B-G are not committed yet).
+Next session should start by: P8 part H (Lilac theme).
+
+### P8 part H (2026-11-17) — Lilac, the fifth theme
+Goal: Part H of `docs/prompts/P8-step1-complete.md`.
+Done:
+- `ThemeId.LILAC` ("lilac"); `PennyPalettes.lilac` from THEME.md §2.1 and `:root[data-theme="lilac"]` in design/Penny_Pulse_Themes.html (core, status, charts c1-c4, donut d1-d9, heat h1-h5, grid, axis, shadow). Headings use Instrument Sans (THEME.md §3). No AI tokens (S1-C8). The default theme stays Midnight (THEME.md §1 proposes Lilac as default: not approved, so not changed).
+- **THEME.md against the HTML: no mismatch.** Every Lilac value in THEME.md §2.1 equals the comp's block, and the vault's `Penny_Pulse_App_Themes.html` block is byte-identical to the repo's `design/Penny_Pulse_Themes.html`.
+- Settings → Appearance shows five cards in the comp's two-column grid (the fifth alone on the left, as CSS grid places it). The card's second square is a new picker-only `PennyColors.swatch`: the surface for the first four themes, lilac `#E7D6FB` for Lilac, matching the comp's `THEMES[].s`.
+- design/reference/Penny_Pulse.html: the Lilac block ported verbatim and the THEMES entry added; `design/tools/shoot.mjs` renders five themes (optional theme filter); 54 Lilac targets under `design/reference/html/lilac/`, the other four themes untouched.
+- Lilac goldens next to every Royal one (home, records, sheet-txn, delete-confirm, add, logger add/errors/edit, account picker, budget, budget-upcoming, set-limit, categories, accounts) plus Analysis (five panes and empty), Settings and the lock screen: 22 new goldens. Changed: `settings.png` and `sheet-msd.png` (the grid now has five cards). No other golden changed.
+- Pixel review against the Lilac targets (tools/pixel_sbs.py; Pillow in a scratch venv): home, records, budget, add, settings, lock, categories, accounts, analysis. Colours, hairlines, chip and pill fills, donut and bar ramps match; layouts are identical to the other themes. Remaining differences are the existing deliberate ones, the same in every theme (Home's ⋮ menu, Budget's Buckets card, the lock screen's ✓ key, fixture data instead of sample data). The picker swatch was the one Lilac difference and is fixed.
+- `ThemeContrastTest` (THEME.md §9/§10): muted on bg and surf, ink on bg, onAccent on accent ≥ 4.5:1 for every theme. Lilac's lowest pair is 6.46:1. **Parchment's onAccent on accent is 4.29:1** (vault values), held at 3.0 in the test and listed for Udit below.
+
+### P8 Final (2026-11-17) — Step 1 complete
+- Spec tests: the chip rules (`RecordFilterTest`, written from the prompt in part A), the policy table (`PolicyEngineTest`, LLD 04 §4, P8a) and the catalogue rules (`CatalogueTest`, LLD 04 §7, part G) cover the Final list; added Konsist rule 5 `featureCodeNeverHoldsAWritePort` (feature code never imports a write port nor calls `eraseAll`), proved by a temporary `BudgetWriter` import in BudgetViewModel that failed the rule (file restored).
+- `./gradlew ktlintCheck detekt test verifyRoborazziDebug assembleDebug --rerun-tasks` green: 1,007 tests, 0 failures, 0 skipped. `tools/check_tokens.sh` and `scripts/check-no-sample-data.sh` pass.
+- Device: the debug build installs and launches on the API 37 emulator with no crash (empty crash buffer) and shows its lock screen; the emulator already has a PIN this session does not know, so no screen past the lock was walked. Not tried on the physical phone.
+- DONE WHEN: konsist-baseline.txt is gone and no feature file imports core.data/core.database ✅; every write goes through ActionExecutor and deletes still ask first ✅ (Konsist rule 5; `delete_transaction` keeps its dialog, other deletes use their own sheet/button as the confirmation, see below); catalogue tests pass for all 33 actions ✅; Records has the chips, Lilac works on every screen with the same layout ✅; all checks green ✅; "behaves as before on the phone" is still open (see Device above).
+- architecture.md: ADR-13 extended with the final port table. CLAUDE.md: the baseline rule updated.
+
+**Design corrections for Udit (Claude Code does not edit the vault):**
+1. THEME.md §9: Parchment `onAccent #FAF7F0` on `accent #C4521F` is 4.29:1, below 4.5. A slightly darker clay (around `#B34A1B`) would pass; it changes the Parchment look, so it is your call.
+2. THEME.md §1: default theme "Lilac (proposed)". Not applied; new installs still start on Midnight.
+3. THEME.md: the theme card's second swatch for Lilac is lilac (`#E7D6FB`, comp `THEMES[].s`), not its surface; built as a picker-only `swatch` token. Worth one line in §2.
+4. LLD 04 §4 says a confirmed proposal re-enters "with `ctx.proposalId` set"; the code has `confirmedBy: Confirmation` (Dialog or Proposal(id)), approved in part A.
+5. LLD 04 §5 should list the 11 actions added in the Phase 0 plan: `remove_limit`, `set_income_split`, `update_account`, `archive_account`, `restore_account`, `delete_account`, `restore_category`, `delete_category`, `change_salary_date`, `export_data`, `delete_all_data`. The prompt's `correct_balance` is not built (inside `update_account`, Phase 0 point 2).
+6. The prompt's `StreakReader` is a writer (`StreakKeeper`, housekeeping).
+7. "Deletes still ask first": account and category delete never had a confirm dialog; their edit dialog's Delete button is treated as the confirmation. Add a dialog if you want one (it is a friction choice).
+8. Unexpected errors now show the screen's existing generic line instead of raw exception text (Add, Budget, Accounts, Settings); every rule the user can break keeps its exact words.
+
 ## 8. Handover — what is left before Phase 1 is truly shipped, and where Phase 2 starts
 
 **Before shipping (nothing here needs code unless it finds a bug)**
@@ -552,18 +608,26 @@ Branch `Penny-Pulse-Phase-2`. Design: vault `09 Design/LLD/` (LLD 00 index) and 
 | P8 part B | Add page behind ports; `log_transaction`, `edit_transaction`; save errors as keys | ✅ done (tests; no golden changed; not yet on a phone) | 2026-11-17 |
 | P8 part C | Budget behind ports; `set_budget`, `remove_limit`, `copy_budgets_from_last_month`, `set_income_split`, `get_budget_status`, `budget_pace` | ✅ done (tests; no golden changed; not yet on a phone) | 2026-11-17 |
 | P8 parts D, E | Home behind `HomeReader`/`StreakKeeper`; Accounts and Categories behind ports; 14 account and category actions; account errors as keys | ✅ done (tests; no golden changed; not yet on a phone) | 2026-11-17 |
+| P8 part F | Settings and Analysis behind ports; `set_preference`, `change_salary_date`, `export_data`, `delete_all_data`; Konsist baseline removed | ✅ done (tests; no golden changed; not yet on a phone) | 2026-11-17 |
+| P8 part G | Read actions for chat (`get_spending`, `get_income`, `top_categories`, `compare_months`, `savings_this_month`, `search_transactions`); catalogue-wide tests | ✅ done (tests; no screen change) | 2026-11-17 |
+| P8 part H | Lilac, the fifth theme: palette, picker, reference targets, 22 goldens, contrast test | ✅ done (pixel-reviewed against the Lilac targets) | 2026-11-17 |
+| P8 Final | Step 1 complete: all checks green (1,007 tests), write-port Konsist rule, ADR-13 port table, design corrections listed | ✅ done | 2026-11-17 |
 
-**P8 (`docs/prompts/P8-step1-complete.md`) — next part: F** (Settings and Analysis). Phase 0 plan approved by Udit on 2026-11-17, including the
+**P9 (`docs/prompts/P9-step2-freeze-formats.md`) — DRAFT, not started.** Refresh pass (PP-D73) of LLD 02/03/04/05/08/16 against the code and eight decisions for Udit (§B) are in the file; it runs only after Udit answers them and marks the notes decided.
+
+**P8 (`docs/prompts/P8-step1-complete.md`) — Step 1 complete** (all parts A–H and Final done; commits by Udit). Phase 0 plan approved by Udit on 2026-11-17, including the
 eight points: add `set_income_split`, `restore_account`, `delete_account`, `restore_category`, `delete_category`; account balance stays
 inside `update_account`; Home's `prepareCurrent` / streak rollover are housekeeping ports, not actions; `DataEraser` port in `:app` for
 delete-all; error keys map to today's exact strings; chips reuse `ChoiceChip`; Lilac AI tokens skipped; typed `ActionExecutor.run`.
 
-- **Coupling baseline:** 4 feature files (Analysis, Settings) (`android/konsist/konsist-baseline.txt`). It only shrinks; parts B–F bring it to 0.
+- **Coupling baseline:** gone (part F). No feature file imports `core.data`/`core.database`; Konsist enforces it with no exceptions.
 - **New modules:** `:core:actions` (pure Kotlin), `:konsist` (test only, Konsist 0.18.1).
 - **Ports so far** (`app.pennypulse.domain.port`): `PeriodNavigator` (BudgetRepository), `RecordsReader` (RecordsRepository),
   `TransactionDeleter`, `TransactionWriter`, `TransactionLookup` (TransactionRepository), `AccountReader` (AccountRepository),
   `BudgetBoardReader`, `BudgetWriter` (BudgetRepository), `HomeReader` (HomeRepository), `StreakKeeper` (StreakService),
-  `AccountWriter` (AccountRepository), `CategoryReader` / `CategoryWriter` (RoomCategoryRepository).
+  `AccountWriter` (AccountRepository), `CategoryReader` / `CategoryWriter` (RoomCategoryRepository), `AnalysisReader`
+  (AnalysisRepository), `ProfileReader` / `ProfileWriter` (SettingsRepository), `ThemePreference` (ThemeStore), `SalaryDateChanger`
+  (SalaryDateService), `DataExporter` (export.DataExporter); `DataEraser` (AppDataEraser, bound in :app).
   Bound in `:core:data` `DataBindings`.
 - **Actions so far** (provided `@IntoSet` in `:app` `ActionsModule`):
 
@@ -586,3 +650,10 @@ delete-all; error keys map to today's exact strings; chips reuse `ChoiceChip`; L
   | `create_category`, `rename_category`, `archive_category`, `restore_category` | WRITE | screens_all | no | outcome PUBLIC |
   | `delete_category`, `merge_categories` | DESTRUCTIVE | screens_all | no | outcome PUBLIC |
   | `list_categories` | READ | screens_all | no | id, name, bucket, archived, usage PUBLIC |
+  | `set_preference`, `change_salary_date` | WRITE | screens_all | no | none |
+  | `export_data` | READ | screens_all | no | file CORE |
+  | `delete_all_data` | DESTRUCTIVE | screens_all | no | none |
+  | `get_spending`, `top_categories`, `compare_months` | READ | reads_basic | no | all PUBLIC |
+  | `get_income` | READ | reads_basic | no | total, categories CORE |
+  | `savings_this_month` | READ | reads_basic | no | saved CORE; saved_of_income PUBLIC |
+  | `search_transactions` | READ | reads_basic | no | id, date, direction, amount, category PUBLIC; note NOTE; account CORE |

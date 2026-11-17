@@ -6,7 +6,9 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const [html = 'design/reference/Penny_Pulse.html', out = 'design/reference/html'] = process.argv.slice(2);
-const THEMES = ['midnight', 'daylight', 'parchment', 'royal'];
+const THEMES = ['midnight', 'daylight', 'parchment', 'royal', 'lilac'];
+// Pass theme keys after the two paths to render only those, e.g. `... ../reference/html lilac`.
+const ONLY = process.argv.slice(4);
 const SCREENS = ['home', 'records', 'add', 'budget', 'categories', 'accounts', 'settings', 'lock'];
 const PANES = [['acct', 1], ['exov', 2], ['exfl', 3], ['infl', 4], ['inov', 5]]; // menu order in the dropdown
 // P7 states: [name, steps]. Each runs on a freshly loaded comp (budNav/copyLast mutate state).
@@ -48,7 +50,7 @@ async function shot(dir, name) {
   }
 }
 
-for (const t of THEMES) {
+for (const t of THEMES.filter(t => ONLY.length === 0 || ONLY.includes(t))) {
   const dir = `${out}/${t}`;
   await page.reload({ waitUntil: 'load' });
   await page.evaluate(t => setTheme(t), t);

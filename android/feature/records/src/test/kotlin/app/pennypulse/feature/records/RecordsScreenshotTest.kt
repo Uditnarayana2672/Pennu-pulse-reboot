@@ -68,12 +68,16 @@ class RecordsScreenshotTest {
 
     @Test fun recordsRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("records-royal", base) }
 
+    @Test fun recordsLilac() = PreviewTheme.with(ThemeId.LILAC) { shoot("records-lilac", base) }
+
     // P7: the transaction sheet and the delete confirmation in the other three themes (targets txn-sheet / delete-confirm).
     @Test fun sheetTxnDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("sheet-txn-daylight", base.copy(selected = groceryRow)) }
 
     @Test fun sheetTxnParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("sheet-txn-parchment", base.copy(selected = groceryRow)) }
 
     @Test fun sheetTxnRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("sheet-txn-royal", base.copy(selected = groceryRow)) }
+
+    @Test fun sheetTxnLilac() = PreviewTheme.with(ThemeId.LILAC) { shoot("sheet-txn-lilac", base.copy(selected = groceryRow)) }
 
     @Test fun deleteConfirmDaylight() =
         PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("sheet-txn-delete-daylight", base.copy(selected = groceryRow, confirmDelete = true)) }
@@ -83,4 +87,7 @@ class RecordsScreenshotTest {
 
     @Test fun deleteConfirmRoyal() =
         PreviewTheme.with(ThemeId.ROYAL) { shoot("sheet-txn-delete-royal", base.copy(selected = groceryRow, confirmDelete = true)) }
+
+    @Test fun deleteConfirmLilac() =
+        PreviewTheme.with(ThemeId.LILAC) { shoot("sheet-txn-delete-lilac", base.copy(selected = groceryRow, confirmDelete = true)) }
 }

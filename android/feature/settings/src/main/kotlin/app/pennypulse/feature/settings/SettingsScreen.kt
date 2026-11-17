@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.pennypulse.core.database.entity.ProfileEntity
 import app.pennypulse.core.ui.components.*
 import app.pennypulse.core.ui.components.TourStep
 import app.pennypulse.core.ui.components.tourTarget
@@ -33,6 +32,8 @@ import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.onboarding.DataCounts
 import app.pennypulse.domain.period.PeriodPlanner
 import app.pennypulse.domain.reminder.ReminderPlanner
+import app.pennypulse.domain.settings.Preference
+import app.pennypulse.domain.settings.Profile
 import app.pennypulse.domain.theme.ThemeId
 import java.math.BigDecimal
 import java.time.LocalTime
@@ -52,10 +53,11 @@ fun SettingsRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
-    val error by viewModel.error.collectAsStateWithLifecycle()
+    val failure by viewModel.error.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val error = failure?.let { settingsErrorText(it, context.resources) }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -89,7 +91,7 @@ fun SettingsRoute(
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun SettingsScreen(
-    profile: ProfileEntity,
+    profile: Profile,
     onBack: () -> Unit,
     onCategories: () -> Unit,
     onAccounts: () -> Unit,
@@ -97,7 +99,7 @@ fun SettingsScreen(
     onAppLock: () -> Unit,
     busy: Boolean = false,
     error: String? = null,
-    onUpdate: ((ProfileEntity) -> ProfileEntity) -> Unit,
+    onUpdate: (Preference) -> Unit,
     onSalaryDay: (Int) -> Unit,
     onExport: (Boolean) -> Unit,
     onDelete: (String, Boolean) -> Unit,
@@ -272,19 +274,19 @@ fun SettingsScreen(
                             } else {
                                 null
                             }
-                            onUpdate { p ->
+                            onUpdate(
                                 when (field) {
-                                    "name" -> p.copy(displayName = input.ifEmpty { null })
-                                    "income" -> p.copy(monthlyIncomeMinor = income)
-                                    "intention" -> p.copy(implementationIntention = input.ifEmpty { null })
+                                    "name" -> Preference.DisplayName(input.ifEmpty { null })
+                                    "income" -> Preference.MonthlyIncome(income)
+                                    "intention" -> Preference.Intention(input.ifEmpty { null })
                                     "quiet" -> {
                                         val times = input.split('/')
                                         require(times.size == 2)
-                                        p.copy(quietHoursStartLocal = times[0].trim().ifEmpty { null }, quietHoursEndLocal = times[1].trim().ifEmpty { null })
+                                        Preference.QuietHours(times[0].trim().ifEmpty { null }, times[1].trim().ifEmpty { null })
                                     }
-                                    else -> p.copy(notifyTimeLocal = input.ifEmpty { null })
-                                }
-                            }
+                                    else -> Preference.ReminderAt(ReminderPlanner.parse(input))
+                                },
+                            )
                             sheet = null
                         } catch (cancelled: CancellationException) {
                             throw cancelled

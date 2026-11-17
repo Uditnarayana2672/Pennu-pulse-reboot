@@ -1,0 +1,169 @@
+package app.pennypulse.core.actions
+
+import app.pennypulse.core.actions.accounts.ArchiveAccountAction
+import app.pennypulse.core.actions.accounts.CreateAccountAction
+import app.pennypulse.core.actions.accounts.DeleteAccountAction
+import app.pennypulse.core.actions.accounts.GetBalanceAction
+import app.pennypulse.core.actions.accounts.ListAccountsAction
+import app.pennypulse.core.actions.accounts.RestoreAccountAction
+import app.pennypulse.core.actions.accounts.UpdateAccountAction
+import app.pennypulse.core.actions.analysis.CompareMonthsAction
+import app.pennypulse.core.actions.analysis.GetIncomeAction
+import app.pennypulse.core.actions.analysis.GetSpendingAction
+import app.pennypulse.core.actions.analysis.SavingsThisMonthAction
+import app.pennypulse.core.actions.analysis.TopCategoriesAction
+import app.pennypulse.core.actions.budget.BudgetPaceAction
+import app.pennypulse.core.actions.budget.CopyBudgetsFromLastMonthAction
+import app.pennypulse.core.actions.budget.GetBudgetStatusAction
+import app.pennypulse.core.actions.budget.RemoveLimitAction
+import app.pennypulse.core.actions.budget.SetBudgetAction
+import app.pennypulse.core.actions.budget.SetIncomeSplitAction
+import app.pennypulse.core.actions.categories.ArchiveCategoryAction
+import app.pennypulse.core.actions.categories.CreateCategoryAction
+import app.pennypulse.core.actions.categories.DeleteCategoryAction
+import app.pennypulse.core.actions.categories.ListCategoriesAction
+import app.pennypulse.core.actions.categories.MergeCategoriesAction
+import app.pennypulse.core.actions.categories.RenameCategoryAction
+import app.pennypulse.core.actions.categories.RestoreCategoryAction
+import app.pennypulse.core.actions.records.DeleteTransactionAction
+import app.pennypulse.core.actions.records.EditTransactionAction
+import app.pennypulse.core.actions.records.LogTransactionAction
+import app.pennypulse.core.actions.records.SearchTransactionsAction
+import app.pennypulse.core.actions.settings.ChangeSalaryDateAction
+import app.pennypulse.core.actions.settings.DeleteAllDataAction
+import app.pennypulse.core.actions.settings.ExportDataAction
+import app.pennypulse.core.actions.settings.SetPreferenceAction
+import app.pennypulse.domain.gate.Channel
+import app.pennypulse.domain.result.PennyResult
+import java.lang.reflect.Proxy
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlinx.coroutines.test.runTest
+
+/**
+ * Catalogue-wide rules (LLD 04 §7, P8 part G), checked for every action at once. Written from the policy table, not from the code.
+ * A Konsist rule keeps this list complete: every Action class in :core:actions must be constructed here and provided in :app.
+ */
+class CatalogueTest {
+    /** A port nobody may call: these rules are decided by the policy before an action runs. */
+    private inline fun <reified T : Any> unused(): T =
+        Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, _ ->
+            fail("The catalogue rules must not reach a port, but ${T::class.simpleName}.${method.name} was called")
+        } as T
+
+    private val all: List<Action<*, *>> =
+        listOf(
+            DeleteTransactionAction(unused()), LogTransactionAction(unused()), EditTransactionAction(unused()),
+            SearchTransactionsAction(unused(), unused()),
+            SetBudgetAction(unused()), RemoveLimitAction(unused()), CopyBudgetsFromLastMonthAction(unused()), SetIncomeSplitAction(unused()),
+            GetBudgetStatusAction(unused()), BudgetPaceAction(unused()),
+            CreateAccountAction(unused()), UpdateAccountAction(unused()), ArchiveAccountAction(unused()), RestoreAccountAction(unused()),
+            DeleteAccountAction(unused()), ListAccountsAction(unused()), GetBalanceAction(unused()),
+            CreateCategoryAction(unused()), RenameCategoryAction(unused()), ArchiveCategoryAction(unused()), RestoreCategoryAction(unused()),
+            DeleteCategoryAction(unused()), MergeCategoriesAction(unused()), ListCategoriesAction(unused()),
+            SetPreferenceAction(unused(), unused(), unused()), ChangeSalaryDateAction(unused()), ExportDataAction(unused()),
+            DeleteAllDataAction(unused()),
+            GetSpendingAction(unused()), GetIncomeAction(unused()), TopCategoriesAction(unused()), CompareMonthsAction(unused()),
+            SavingsThisMonthAction(unused()),
+        )
+    private val specs = all.map { it.spec }
+    private val policy = PolicyEngine { true }
+    private val people = listOf(Channel.VOICE, Channel.CHAT, Channel.AGENT)
+
+    @Test fun theStepOneCatalogueIsComplete() {
+        val expected =
+            setOf(
+                // LLD 04 §5
+                "log_transaction", "edit_transaction", "delete_transaction", "search_transactions",
+                "list_categories", "create_category", "rename_category", "archive_category", "merge_categories",
+                "list_accounts", "create_account", "get_balance",
+                "get_budget_status", "budget_pace", "set_budget", "copy_budgets_from_last_month",
+                "get_spending", "top_categories", "compare_months", "get_income", "savings_this_month", "set_preference",
+                // P8 step 1 (prompt and the Phase 0 plan approved on 2026-11-17)
+                "remove_limit", "set_income_split", "update_account", "archive_account", "restore_account", "delete_account",
+                "restore_category", "delete_category", "change_salary_date", "export_data", "delete_all_data",
+            )
+        val names = specs.map { it.name.value }
+        assertEquals(names.size, names.toSet().size, "action names are unique")
+        assertEquals(expected, names.toSet())
+    }
+
+    @Test fun everyActionHasAFeatureKeyAndASensitivityForEveryOutputField() {
+        specs.forEach { spec ->
+            assertTrue(spec.featureKey in setOf(FeatureKey.SCREENS_ALL, FeatureKey.READS_BASIC), "${spec.name.value} has a step-1 feature key")
+            val keys = spec.outputFields.map { it.key }
+            assertEquals(keys.size, keys.toSet().size, "${spec.name.value} names each output field once")
+            assertTrue(keys.all { it.isNotBlank() }, "${spec.name.value} output keys are named")
+        }
+        // Sensitivity has no default (OutputField's constructor requires it), so a field cannot exist without one.
+        assertTrue(specs.filter { it.kind == ActionKind.READ }.all { it.outputFields.isNotEmpty() }, "every read says what it returns")
+    }
+
+    @Test fun moneyFiguresAboutTheUserStayCore() {
+        fun sensitivity(
+            action: String,
+            field: String,
+        ) = specs.single { it.name.value == action }.outputFields.single { it.key == field }.sensitivity
+        assertEquals(Sensitivity.CORE, sensitivity("get_balance", "balance"))
+        assertEquals(Sensitivity.CORE, sensitivity("list_accounts", "balance"))
+        assertEquals(Sensitivity.CORE, sensitivity("list_accounts", "name"))
+        assertEquals(Sensitivity.CORE, sensitivity("get_income", "total"))
+        assertEquals(Sensitivity.CORE, sensitivity("savings_this_month", "saved"))
+        assertEquals(Sensitivity.CORE, sensitivity("get_budget_status", "expected_income"))
+        assertEquals(Sensitivity.CORE, sensitivity("export_data", "file"))
+        assertEquals(Sensitivity.NOTE, sensitivity("search_transactions", "note"))
+        assertEquals(Sensitivity.CORE, sensitivity("search_transactions", "account"))
+    }
+
+    @Test fun noActionMovesMoneyOrSendsMessages() {
+        val forbidden = Regex("pay|send|message|sms|email|mail|upi|withdraw|remit|notify|share|post|call")
+        specs.forEach { assertTrue(!forbidden.containsMatchIn(it.name.value), "${it.name.value} looks like it moves money or sends something") }
+    }
+
+    @Test fun everyWriteFromVoiceChatOrTheAgentGoesToReview() =
+        runTest {
+            val proposed = mutableListOf<String>()
+            val executor =
+                ActionExecutor(
+                    SetActionCatalog(all.toSet()),
+                    policy,
+                    ReviewSink { name, _, _ -> PennyResult.Ok(Unit).also { proposed += name.value } },
+                )
+            val writes = specs.filter { it.kind == ActionKind.WRITE }
+            assertTrue(writes.isNotEmpty())
+            writes.forEach { spec ->
+                people.forEach { channel ->
+                    assertEquals(PolicyDecision.ToReview, policy.decide(spec, ActionContext(channel, locked = false)), "${spec.name.value} from $channel")
+                    assertEquals(PennyResult.Ok(Proposed), executor.execute(spec.name, Unit, ActionContext(channel, locked = false)))
+                }
+            }
+            assertEquals(writes.size * people.size, proposed.size)
+        }
+
+    @Test fun everyDeleteAsksEveryTimeAndIsNeverOfferedToSmsOrImport() {
+        specs.filter { it.kind == ActionKind.DESTRUCTIVE }.forEach { spec ->
+            (people + Channel.MANUAL + Channel.WIDGET).forEach { channel ->
+                assertEquals(PolicyDecision.Confirm, policy.decide(spec, ActionContext(channel, locked = false)), "${spec.name.value} from $channel")
+            }
+            listOf(Channel.SMS, Channel.IMPORT).forEach { channel ->
+                assertEquals(PolicyDecision.Deny(DenyReason.NOT_OFFERED), policy.decide(spec, ActionContext(channel, locked = false)))
+            }
+        }
+    }
+
+    @Test fun whileLockedOnlyLockSafeActionsRun() {
+        assertEquals(setOf("log_transaction"), specs.filter { it.lockSafe }.map { it.name.value }.toSet(), "quick-add is the only lock-safe action")
+        specs.forEach { spec ->
+            Channel.entries.forEach { channel ->
+                val decision = policy.decide(spec, ActionContext(channel, locked = true, confirmedBy = Confirmation.Dialog))
+                if (spec.lockSafe) {
+                    assertTrue(decision != PolicyDecision.Deny(DenyReason.LOCKED), "${spec.name.value} is lock-safe")
+                } else {
+                    assertEquals(PolicyDecision.Deny(DenyReason.LOCKED), decision, "${spec.name.value} from $channel while locked")
+                }
+            }
+        }
+    }
+}

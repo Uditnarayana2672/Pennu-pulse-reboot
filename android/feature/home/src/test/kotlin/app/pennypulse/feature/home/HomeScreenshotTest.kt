@@ -60,4 +60,6 @@ class HomeScreenshotTest {
     @Test fun homeParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("home-parchment", state(HomeFixtures.forced(HomeState.Ready))) }
 
     @Test fun homeRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("home-royal", state(HomeFixtures.forced(HomeState.Ready))) }
+
+    @Test fun homeLilac() = PreviewTheme.with(ThemeId.LILAC) { shoot("home-lilac", state(HomeFixtures.forced(HomeState.Ready))) }
 }

@@ -2,12 +2,12 @@ package app.pennypulse.feature.analysis
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
-import app.pennypulse.core.data.analysis.AnalysisData
 import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.core.ui.preview.PhoneFrame
 import app.pennypulse.domain.analysis.AccountTotal
 import app.pennypulse.domain.analysis.AnalysisMath
 import app.pennypulse.domain.analysis.AnalysisSnapshot
+import app.pennypulse.domain.analysis.AnalysisView
 import app.pennypulse.domain.analysis.CategoryTotal
 import app.pennypulse.domain.analysis.DayTotal
 import app.pennypulse.domain.analysis.Label
@@ -67,7 +67,7 @@ class StoreScreenshotTest {
         day("2026-08-09", 420), day("2026-08-10", 450),
     )
 
-    private fun data(): AnalysisData {
+    private fun data(): AnalysisView {
         val snapshot = AnalysisSnapshot(
             period = period,
             expense = Money(expenses.sumOf { it.amount.minor }),
@@ -86,7 +86,7 @@ class StoreScreenshotTest {
             expenseDaily = AnalysisMath.daily(period, expenseDays),
             incomeDaily = AnalysisMath.daily(period, listOf(day("2026-07-28", 26_250))),
         )
-        return AnalysisData(period, hasPrevious = true, hasNext = true, snapshot = snapshot)
+        return AnalysisView(period, hasPrevious = true, hasNext = true, snapshot = snapshot)
     }
 
     private fun shoot(name: String, pane: AnalysisPane) {

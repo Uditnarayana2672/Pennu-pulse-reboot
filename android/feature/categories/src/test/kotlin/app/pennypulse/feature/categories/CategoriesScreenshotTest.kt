@@ -134,4 +134,6 @@ class CategoriesScreenshotTest {
     @Test fun categoriesParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("categories-parchment", list) }
 
     @Test fun categoriesRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("categories-royal", list) }
+
+    @Test fun categoriesLilac() = PreviewTheme.with(ThemeId.LILAC) { shoot("categories-lilac", list) }
 }

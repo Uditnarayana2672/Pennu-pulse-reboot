@@ -6,19 +6,28 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import app.pennypulse.core.data.accounts.AccountRepository
+import app.pennypulse.core.data.analysis.AnalysisRepository
 import app.pennypulse.core.data.budget.BudgetRepository
 import app.pennypulse.core.data.budget.HomeRepository
 import app.pennypulse.core.data.budget.RecordsRepository
 import app.pennypulse.core.data.budget.StreakService
 import app.pennypulse.core.data.budget.TransactionRepository
+import app.pennypulse.core.data.export.DataExporter
+import app.pennypulse.core.data.settings.SalaryDateService
+import app.pennypulse.core.data.settings.SettingsRepository
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.AccountWriter
+import app.pennypulse.domain.port.AnalysisReader
 import app.pennypulse.domain.port.BudgetBoardReader
 import app.pennypulse.domain.port.BudgetWriter
 import app.pennypulse.domain.port.HomeReader
 import app.pennypulse.domain.port.PeriodNavigator
+import app.pennypulse.domain.port.ProfileReader
+import app.pennypulse.domain.port.ProfileWriter
 import app.pennypulse.domain.port.RecordsReader
+import app.pennypulse.domain.port.SalaryDateChanger
 import app.pennypulse.domain.port.StreakKeeper
+import app.pennypulse.domain.port.ThemePreference
 import app.pennypulse.domain.port.TransactionDeleter
 import app.pennypulse.domain.port.TransactionLookup
 import app.pennypulse.domain.port.TransactionWriter
@@ -81,6 +90,18 @@ abstract class DataBindings {
     @Binds abstract fun home(impl: HomeRepository): HomeReader
 
     @Binds abstract fun streaks(impl: StreakService): StreakKeeper
+
+    @Binds abstract fun analysis(impl: AnalysisRepository): AnalysisReader
+
+    @Binds abstract fun profileReader(impl: SettingsRepository): ProfileReader
+
+    @Binds abstract fun profileWriter(impl: SettingsRepository): ProfileWriter
+
+    @Binds abstract fun themes(impl: ThemeStore): ThemePreference
+
+    @Binds abstract fun salaryDate(impl: SalaryDateService): SalaryDateChanger
+
+    @Binds abstract fun exporter(impl: DataExporter): app.pennypulse.domain.port.DataExporter
 }
 
 @Module

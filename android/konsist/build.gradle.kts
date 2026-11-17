@@ -19,10 +19,7 @@ dependencies {
 }
 
 tasks.test {
-    val baseline = layout.projectDirectory.file("konsist-baseline.txt")
-    systemProperty("konsist.baseline", baseline.asFile.absolutePath)
     // The rules read source files Gradle does not otherwise know about; declare them so the task reruns when they change.
-    inputs.file(baseline)
     inputs.files(
         rootProject.fileTree(rootDir) {
             include("**/src/main/**/*.kt")

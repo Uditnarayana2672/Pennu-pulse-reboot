@@ -13,7 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The five panes in the dark default and the cream theme, plus the empty period. Recorded to src/test/screenshots. */
+/** The five panes in the dark default, the cream theme and Lilac, plus the empty period. Recorded to src/test/screenshots. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w390dp-h844dp-xhdpi")
@@ -58,6 +58,22 @@ class AnalysisScreenshotTest {
     @Test fun emptyParchment() = shoot(
         "analysis-empty-parchment",
         ThemeId.PARCHMENT,
+        AnalysisFixtures.ready(AnalysisPane.EXPENSE_OVERVIEW, AnalysisFixtures.data(emptyList(), emptyList())),
+    )
+
+    @Test fun lilacAccount() = shoot("analysis-account-lilac", ThemeId.LILAC, AnalysisFixtures.ready(AnalysisPane.ACCOUNT))
+
+    @Test fun lilacExpenseOverview() = shoot("analysis-expense_overview-lilac", ThemeId.LILAC, AnalysisFixtures.ready(AnalysisPane.EXPENSE_OVERVIEW))
+
+    @Test fun lilacExpenseFlow() = shoot("analysis-expense_flow-lilac", ThemeId.LILAC, AnalysisFixtures.ready(AnalysisPane.EXPENSE_FLOW))
+
+    @Test fun lilacIncomeFlow() = shoot("analysis-income_flow-lilac", ThemeId.LILAC, AnalysisFixtures.ready(AnalysisPane.INCOME_FLOW))
+
+    @Test fun lilacIncomeOverview() = shoot("analysis-income_overview-lilac", ThemeId.LILAC, AnalysisFixtures.ready(AnalysisPane.INCOME_OVERVIEW))
+
+    @Test fun emptyLilac() = shoot(
+        "analysis-empty-lilac",
+        ThemeId.LILAC,
         AnalysisFixtures.ready(AnalysisPane.EXPENSE_OVERVIEW, AnalysisFixtures.data(emptyList(), emptyList())),
     )
 }

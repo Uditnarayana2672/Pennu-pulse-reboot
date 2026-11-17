@@ -3,9 +3,9 @@ package app.pennypulse.feature.analysis
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.pennypulse.core.data.analysis.AnalysisData
-import app.pennypulse.core.data.analysis.AnalysisRepository
-import app.pennypulse.core.data.budget.BudgetRepository
+import app.pennypulse.domain.analysis.AnalysisView
+import app.pennypulse.domain.port.AnalysisReader
+import app.pennypulse.domain.port.PeriodNavigator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -28,7 +28,7 @@ sealed interface AnalysisLoad {
 
     data object Failed : AnalysisLoad
 
-    data class Ready(val data: AnalysisData) : AnalysisLoad
+    data class Ready(val data: AnalysisView) : AnalysisLoad
 }
 
 data class AnalysisUiState(val load: AnalysisLoad = AnalysisLoad.Loading, val pane: AnalysisPane = AnalysisPane.EXPENSE_OVERVIEW)
@@ -39,7 +39,7 @@ data class AnalysisUiState(val load: AnalysisLoad = AnalysisLoad.Loading, val pa
  */
 @HiltViewModel
 @OptIn(ExperimentalCoroutinesApi::class)
-class AnalysisViewModel @Inject constructor(private val budget: BudgetRepository, analysis: AnalysisRepository, private val saved: SavedStateHandle) :
+class AnalysisViewModel @Inject constructor(private val budget: PeriodNavigator, analysis: AnalysisReader, private val saved: SavedStateHandle) :
     ViewModel() {
     private val periodId = MutableStateFlow<String?>(saved[PERIOD])
     private val pane = MutableStateFlow(saved.get<String>(PANE)?.let { runCatching { AnalysisPane.valueOf(it) }.getOrNull() } ?: AnalysisPane.EXPENSE_OVERVIEW)
@@ -51,7 +51,7 @@ class AnalysisViewModel @Inject constructor(private val budget: BudgetRepository
 
     private val load =
         combine(periodId.filterNotNull(), attempt) { id, _ -> id }.flatMapLatest { id ->
-            analysis.observe(id).map { data -> data?.let<AnalysisData, AnalysisLoad> { AnalysisLoad.Ready(it) } ?: AnalysisLoad.Loading }
+            analysis.observe(id).map { data -> data?.let<AnalysisView, AnalysisLoad> { AnalysisLoad.Ready(it) } ?: AnalysisLoad.Loading }
                 .onStart { emit(AnalysisLoad.Loading) }
                 .catch { emit(AnalysisLoad.Failed) }
         }
