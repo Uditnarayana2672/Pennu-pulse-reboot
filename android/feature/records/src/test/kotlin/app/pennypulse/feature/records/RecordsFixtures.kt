@@ -1,9 +1,9 @@
 package app.pennypulse.feature.records
 
-import app.pennypulse.core.data.budget.RecordsData
 import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.domain.budget.RecordTxn
 import app.pennypulse.domain.budget.RecordsBoard
+import app.pennypulse.domain.budget.RecordsView
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.period.PeriodSpan
 import java.time.Instant
@@ -48,7 +48,7 @@ object RecordsFixtures {
         )
     }
 
-    fun data(txns: List<RecordTxn> = this.txns) = RecordsData("p1", period, hasPrevious = true, hasNext = true, model = RecordsBoard.build(period, today, txns))
+    fun data(txns: List<RecordTxn> = this.txns) = RecordsView("p1", period, hasPrevious = true, hasNext = true, model = RecordsBoard.build(period, today, txns))
 
     val transfer = listOf(
         RecordTxn(

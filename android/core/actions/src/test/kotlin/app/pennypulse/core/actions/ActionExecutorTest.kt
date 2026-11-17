@@ -98,7 +98,7 @@ class ActionExecutorTest {
             val first = executor().execute(ActionName("delete_it"), "t1", manual)
             assertEquals(PennyResult.Err(PennyError.NeedsConfirmation("confirm_delete_it")), first)
             assertEquals(0, delete.runs)
-            assertEquals(PennyResult.Ok(Unit), executor().execute(ActionName("delete_it"), "t1", manual.copy(proposalId = "p1")))
+            assertEquals(PennyResult.Ok(Unit), executor().execute(ActionName("delete_it"), "t1", manual.copy(confirmedBy = Confirmation.Dialog)))
             assertEquals(1, delete.runs)
         }
 

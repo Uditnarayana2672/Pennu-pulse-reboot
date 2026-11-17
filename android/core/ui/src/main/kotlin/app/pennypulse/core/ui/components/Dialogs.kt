@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -53,18 +52,23 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import app.pennypulse.core.ui.R
@@ -304,28 +308,46 @@ private const val DASH = 3
 fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, upper: Boolean = false) {
     val c = PennyTheme.colors
     val shape = RoundedCornerShape(PennyTheme.radii.r9)
-    // The visible chip is 32dp like the comp's; its 48dp touch target overflows.
+    val shown = if (upper) text.uppercase(java.util.Locale.ROOT) else text
+    // The visible chip is 32dp tall like the comp's and sets the layout. A transparent 48x48dp-minimum touch target sits over it and
+    // overflows, so a short label ("All", 36dp wide) still gets a full target without moving anything (S-NF-3, P8 part A).
     Box(modifier.height(32.dp), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.requiredHeight(48.dp).clickable(role = Role.RadioButton, onClick = onClick).semantics { this.selected = selected },
+            Modifier.height(32.dp).background(if (selected) c.accent else Color.Transparent, shape)
+                .pennyBorder(if (selected) c.accent else c.hairline, shape).padding(horizontal = PennyTheme.spacing.s11)
+                .clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier.height(32.dp).background(if (selected) c.accent else Color.Transparent, shape)
-                    .pennyBorder(if (selected) c.accent else c.hairline, shape).padding(horizontal = PennyTheme.spacing.s11),
-                contentAlignment = Alignment.Center,
-            ) {
-                BasicText(
-                    if (upper) text.uppercase(java.util.Locale.ROOT) else text,
-                    style = PennyTheme.type.s11.copy(letterSpacing = if (upper) CHIP_TRACKING.em else 0.em).colored(if (selected) c.onAccent else c.muted),
-                    softWrap = false,
-                )
-            }
+            BasicText(
+                shown,
+                style = PennyTheme.type.s11.copy(letterSpacing = if (upper) CHIP_TRACKING.em else 0.em).colored(if (selected) c.onAccent else c.muted),
+                softWrap = false,
+            )
         }
+        Box(
+            Modifier.matchParentSize().atLeastTouchSize()
+                .clickable(role = Role.RadioButton, onClick = onClick)
+                .semantics {
+                    this.selected = selected
+                    this.text = AnnotatedString(shown)
+                },
+        )
     }
 }
 
 private const val CHIP_TRACKING = 0.05f
+
+/** Grows a node to at least 48x48dp around its own centre while reporting its original size, so nothing around it moves. */
+private fun Modifier.atLeastTouchSize(): Modifier =
+    layout { measurable, constraints ->
+        val min = 48.dp.roundToPx()
+        val width = maxOf(constraints.maxWidth, min)
+        val height = maxOf(constraints.maxHeight, min)
+        val placeable = measurable.measure(Constraints.fixed(width, height))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            placeable.place((constraints.maxWidth - width) / 2, (constraints.maxHeight - height) / 2)
+        }
+    }
 
 /** `.flexbox` x5: flexibility 1-5 as equal boxes, 6dp apart, the chosen one filled `accent`. */
 @Composable

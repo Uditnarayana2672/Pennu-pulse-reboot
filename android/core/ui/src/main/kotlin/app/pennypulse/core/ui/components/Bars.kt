@@ -182,6 +182,8 @@ fun PennyStatHeader(
     stats: List<HeaderStat>,
     modifier: Modifier = Modifier,
     footer: String? = null,
+    /** Below the footer, e.g. the Records filter chips (`.fchips`, margin-top 11). */
+    below: (@Composable () -> Unit)? = null,
 ) {
     val c = PennyTheme.colors
     Column(
@@ -218,6 +220,7 @@ fun PennyStatHeader(
         if (footer != null) {
             BasicText(footer, style = PennyTheme.type.s105.colored(c.mutedDim), modifier = Modifier.padding(top = PennyTheme.spacing.s10))
         }
+        if (below != null) Box(Modifier.padding(top = PennyTheme.spacing.s11)) { below() }
     }
 }
 

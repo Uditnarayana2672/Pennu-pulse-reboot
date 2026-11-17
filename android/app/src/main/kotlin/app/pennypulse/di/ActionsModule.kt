@@ -7,11 +7,14 @@ import app.pennypulse.core.actions.NoReviewSink
 import app.pennypulse.core.actions.PolicyEngine
 import app.pennypulse.core.actions.ReviewSink
 import app.pennypulse.core.actions.SetActionCatalog
+import app.pennypulse.core.actions.records.DeleteTransactionAction
 import app.pennypulse.domain.gate.FeatureGate
+import app.pennypulse.domain.port.TransactionDeleter
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
 import dagger.multibindings.Multibinds
 import javax.inject.Singleton
 
@@ -28,6 +31,10 @@ abstract class ActionsModule {
     companion object {
         @Provides @Singleton
         fun catalog(actions: Set<@JvmSuppressWildcards Action<*, *>>): ActionCatalog = SetActionCatalog(actions)
+
+        // Actions (LLD 04 §5). :core:actions has no DI annotations (P8-C2), so each one is provided here.
+        @Provides @IntoSet
+        fun deleteTransaction(deleter: TransactionDeleter): Action<*, *> = DeleteTransactionAction(deleter)
 
         @Provides @Singleton
         fun gate(): FeatureGate = FeatureGate { true }

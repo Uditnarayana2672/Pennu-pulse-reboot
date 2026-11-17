@@ -28,7 +28,7 @@ enum class DenyReason(val key: String) {
  * | WRITE       | Run            | ToReview           | ToReview     | lockSafe only |
  * | DESTRUCTIVE | Confirm        | Confirm            | not offered  | never         |
  *
- * A set [ActionContext.proposalId] means the user already confirmed, so WRITE and DESTRUCTIVE run.
+ * A set [ActionContext.confirmedBy] means the user already confirmed, so WRITE and DESTRUCTIVE run.
  * A closed gate denies before anything else.
  */
 class PolicyEngine(private val gate: FeatureGate) {
@@ -37,7 +37,7 @@ class PolicyEngine(private val gate: FeatureGate) {
         ctx: ActionContext,
     ): PolicyDecision {
         val offlineChannel = ctx.channel == Channel.SMS || ctx.channel == Channel.IMPORT
-        val confirmed = ctx.proposalId != null
+        val confirmed = ctx.confirmedBy != null
         return when {
             !gate.canUse(spec.featureKey.value) -> PolicyDecision.Deny(DenyReason.GATE_CLOSED)
             ctx.locked && (!spec.lockSafe || spec.kind == ActionKind.DESTRUCTIVE) -> PolicyDecision.Deny(DenyReason.LOCKED)

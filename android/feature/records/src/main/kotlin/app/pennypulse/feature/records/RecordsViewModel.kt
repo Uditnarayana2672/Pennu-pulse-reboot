@@ -3,11 +3,17 @@ package app.pennypulse.feature.records
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.pennypulse.core.data.budget.BudgetRepository
-import app.pennypulse.core.data.budget.RecordsData
-import app.pennypulse.core.data.budget.RecordsRepository
-import app.pennypulse.core.data.budget.TransactionRepository
+import app.pennypulse.core.actions.ActionContext
+import app.pennypulse.core.actions.ActionExecutor
+import app.pennypulse.core.actions.Confirmation
+import app.pennypulse.core.actions.records.DeleteTransactionAction
+import app.pennypulse.domain.budget.RecordFilter
 import app.pennypulse.domain.budget.RecordRow
+import app.pennypulse.domain.budget.RecordsView
+import app.pennypulse.domain.port.PeriodNavigator
+import app.pennypulse.domain.port.RecordsReader
+import app.pennypulse.domain.result.PennyError
+import app.pennypulse.domain.result.PennyResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import javax.inject.Inject
@@ -24,26 +30,28 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class RecordsUiState(
-    val data: RecordsData? = null,
+    val data: RecordsView? = null,
     val selected: RecordRow? = null,
     val confirmDelete: Boolean = false,
     val today: LocalDate = LocalDate.EPOCH,
     val busy: Boolean = false,
+    /** The All / Expense / Income chips; kept across periods and process death. */
+    val filter: RecordFilter = RecordFilter.ALL,
 )
 
 sealed interface RecordsEffect {
     data class Deleted(val transfer: Boolean) : RecordsEffect
 
-    data class Failed(val message: String?) : RecordsEffect
+    data class Failed(val error: PennyError) : RecordsEffect
 }
 
 /** Records and the transaction sheet (S-RE-1..S-RE-11, P7 §0.1). Editing happens in the logger, which the screen opens. */
 @HiltViewModel
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecordsViewModel @Inject constructor(
-    private val budget: BudgetRepository,
-    records: RecordsRepository,
-    private val transactions: TransactionRepository,
+    private val periods: PeriodNavigator,
+    records: RecordsReader,
+    private val actions: ActionExecutor,
     private val clock: java.time.Clock,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
@@ -51,18 +59,22 @@ class RecordsViewModel @Inject constructor(
     private val selectedId = MutableStateFlow<String?>(saved["selected"])
     private val confirmDelete = MutableStateFlow(false)
     private val busy = MutableStateFlow(false)
+    private val filter = MutableStateFlow(saved.get<String>("filter")?.let(RecordFilter::valueOf) ?: RecordFilter.ALL)
     private val effects = Channel<RecordsEffect>(Channel.BUFFERED)
     val effectFlow = effects.receiveAsFlow()
 
     private val data = periodId.filterNotNull().flatMapLatest { records.observe(it) }
 
-    val state = combine(data, selectedId, confirmDelete, busy) { d, sel, confirm, isBusy ->
+    private val flags = combine(confirmDelete, busy, filter) { confirm, isBusy, f -> Triple(confirm, isBusy, f) }
+
+    val state = combine(data, selectedId, flags) { d, sel, (confirm, isBusy, f) ->
         RecordsUiState(
             data = d,
             selected = sel?.let { id -> d?.model?.days?.firstNotNullOfOrNull { day -> day.rows.firstOrNull { it.txn.id == id } } },
             confirmDelete = confirm && sel != null,
             today = LocalDate.now(clock),
             busy = isBusy,
+            filter = f,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecordsUiState())
 
@@ -71,7 +83,7 @@ class RecordsViewModel @Inject constructor(
     }
 
     fun refresh() {
-        viewModelScope.launch { runCatching { budget.prepareCurrent() }.onSuccess { if (periodId.value == null) select(it) } }
+        viewModelScope.launch { runCatching { periods.prepareCurrent() }.onSuccess { if (periodId.value == null) select(it) } }
     }
 
     private fun select(id: String) {
@@ -81,12 +93,17 @@ class RecordsViewModel @Inject constructor(
 
     fun previous() {
         val id = periodId.value ?: return
-        viewModelScope.launch { budget.previousPeriodId(id)?.let(::select) }
+        viewModelScope.launch { periods.previousPeriodId(id)?.let(::select) }
     }
 
     fun next() {
         val id = periodId.value ?: return
-        viewModelScope.launch { budget.nextPeriodId(id)?.let(::select) }
+        viewModelScope.launch { periods.nextPeriodId(id)?.let(::select) }
+    }
+
+    fun setFilter(f: RecordFilter) {
+        filter.value = f
+        saved["filter"] = f.name
     }
 
     fun open(id: String) {
@@ -115,9 +132,15 @@ class RecordsViewModel @Inject constructor(
     fun delete() {
         val row = state.value.selected ?: return
         perform {
-            transactions.delete(row.txn.id)
-            close()
-            effects.send(RecordsEffect.Deleted(row.isTransfer))
+            // The delete dialog the user just answered is the confirmation (P8 part A).
+            val confirmed = ActionContext.MANUAL.copy(confirmedBy = Confirmation.Dialog)
+            when (val result = actions.run<Unit>(DeleteTransactionAction.NAME, row.txn.id, confirmed)) {
+                is PennyResult.Ok -> {
+                    close()
+                    effects.send(RecordsEffect.Deleted(row.isTransfer))
+                }
+                is PennyResult.Err -> effects.send(RecordsEffect.Failed(result.error))
+            }
         }
     }
 
@@ -130,7 +153,7 @@ class RecordsViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-                effects.send(RecordsEffect.Failed(e.message))
+                effects.send(RecordsEffect.Failed(PennyError.Unexpected(e::class.simpleName ?: "unknown")))
             } finally {
                 busy.value = false
             }

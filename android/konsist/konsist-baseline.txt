@@ -12,6 +12,5 @@ feature/budget/src/main/kotlin/app/pennypulse/feature/budget/BudgetScreen.kt
 feature/budget/src/main/kotlin/app/pennypulse/feature/budget/BudgetViewModel.kt
 feature/home/src/main/kotlin/app/pennypulse/feature/home/HomeScreen.kt
 feature/home/src/main/kotlin/app/pennypulse/feature/home/HomeViewModel.kt
-feature/records/src/main/kotlin/app/pennypulse/feature/records/RecordsViewModel.kt
 feature/settings/src/main/kotlin/app/pennypulse/feature/settings/SettingsScreen.kt
 feature/settings/src/main/kotlin/app/pennypulse/feature/settings/SettingsViewModel.kt

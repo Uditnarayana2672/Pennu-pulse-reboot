@@ -1,6 +1,8 @@
 package app.pennypulse.feature.records
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import app.pennypulse.core.ui.components.SHEET_HANDLE_TAG
 import app.pennypulse.core.ui.preview.PhoneFrame
+import app.pennypulse.domain.budget.RecordFilter
 import app.pennypulse.domain.format.DateLabels
 import app.pennypulse.domain.money.MoneyFormatter
 import kotlin.test.assertEquals
@@ -130,5 +133,23 @@ class RecordsUiTest {
         handle.performTouchInput { swipe(center, center.copy(y = center.y + 160.dp.toPx()), durationMillis = 600) }
         rule.waitForIdle()
         assertEquals(1, closed)
+    }
+
+    /** P8 part A: the chips filter the days but never the summary card or the count line. */
+    @Test fun chipsFilterTheDaysButNotTheSummary() {
+        var picked: RecordFilter? = null
+        show(base.copy(filter = RecordFilter.EXPENSE), RecordsActions(onFilter = { picked = it }))
+        rule.onNodeWithText("₹26,250").assertExists() // income in the summary card stays
+        rule.onNodeWithText("27 transactions · logged on 14 of 15 days so far").assertExists()
+        rule.onAllNodesWithText("Salary").assertCountEquals(0)
+        rule.onNode(hasText("Income") and hasClickAction()).performClick()
+        assertEquals(RecordFilter.INCOME, picked)
+    }
+
+    @Test fun anEmptyChipSaysSo() {
+        val expensesOnly = RecordsFixtures.data(RecordsFixtures.txns.filter { it.direction == "out" })
+        show(base.copy(data = expensesOnly, filter = RecordFilter.INCOME))
+        rule.onNodeWithText("No income logged this period.").assertExists()
+        rule.onAllNodesWithText("Nothing logged this period").assertCountEquals(0)
     }
 }

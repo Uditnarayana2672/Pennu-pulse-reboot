@@ -21,6 +21,11 @@ class ArchitectureTest {
     private fun KoFileDeclaration.importsAny(prefixes: List<String>): List<String> =
         imports.map { it.name }.filter { name -> prefixes.any { name.startsWith(it) } }
 
+    /** A fully qualified `app.pennypulse.core.data.X` in code couples just like an import (P8 part A found one). */
+    private fun KoFileDeclaration.qualifiedReferences(): List<String> =
+        text.lineSequence().filterNot { it.trimStart().startsWith("import ") }
+            .flatMap { line -> QUALIFIED_DATA.findAll(line).map { it.value } }.toList()
+
     // Rule 1 (P8-C3): screens never reach into the data layer, except the shrinking baseline.
     @Test fun featureFilesDoNotImportDataOrDatabaseOutsideTheBaseline() {
         val baseline =
@@ -34,7 +39,7 @@ class ArchitectureTest {
 
         val violators =
             featureFiles
-                .associate { it.relativePath to it.importsAny(DATA_LAYER) }
+                .associate { it.relativePath to (it.importsAny(DATA_LAYER) + it.qualifiedReferences()) }
                 .filterValues { it.isNotEmpty() }
 
         val newCoupling = violators.filterKeys { it !in baseline }
@@ -76,6 +81,7 @@ class ArchitectureTest {
 
     private companion object {
         val DATA_LAYER = listOf("app.pennypulse.core.data.", "app.pennypulse.core.database.")
+        val QUALIFIED_DATA = Regex("""app\.pennypulse\.core\.(data|database)\.[\w.]+""")
         val ACTIONS_FORBIDDEN = listOf("android.", "androidx.", "dagger.", "javax.inject.") + DATA_LAYER
         val SYSTEM_CLOCK = Regex("""\b(LocalDate|LocalDateTime|Instant)\.now\(\s*\)|System\.currentTimeMillis\(""")
     }

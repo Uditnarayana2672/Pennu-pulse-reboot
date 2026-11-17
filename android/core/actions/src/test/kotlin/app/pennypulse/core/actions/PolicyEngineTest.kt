@@ -57,16 +57,26 @@ class PolicyEngineTest {
 
     @Test fun aConfirmedProposalRunsWritesFromEveryChannel() {
         for (channel in listOf(VOICE, CHAT, AGENT, SMS, IMPORT)) {
-            assertEquals(run, open.decide(spec(WRITE), ActionContext(channel, locked = false, proposalId = "p1")), "WRITE from $channel")
+            assertEquals(
+                run,
+                open.decide(spec(WRITE), ActionContext(channel, locked = false, confirmedBy = Confirmation.Proposal("p1"))),
+                "WRITE from $channel",
+            )
         }
     }
 
-    @Test fun aConfirmedDialogRunsDestructiveButSmsAndImportNeverGetIt() {
-        for (channel in listOf(MANUAL, WIDGET, VOICE, CHAT, AGENT)) {
-            assertEquals(run, open.decide(spec(DESTRUCTIVE), ActionContext(channel, locked = false, proposalId = "p1")), "$channel")
-        }
-        for (channel in listOf(SMS, IMPORT)) {
-            assertEquals(notOffered, open.decide(spec(DESTRUCTIVE), ActionContext(channel, locked = false, proposalId = "p1")), "$channel")
+    @Test fun aConfirmedDialogOrProposalRunsDestructiveButSmsAndImportNeverGetIt() {
+        for (confirmation in listOf(Confirmation.Dialog, Confirmation.Proposal("p1"))) {
+            for (channel in listOf(MANUAL, WIDGET, VOICE, CHAT, AGENT)) {
+                assertEquals(run, open.decide(spec(DESTRUCTIVE), ActionContext(channel, locked = false, confirmedBy = confirmation)), "$channel $confirmation")
+            }
+            for (channel in listOf(SMS, IMPORT)) {
+                assertEquals(
+                    notOffered,
+                    open.decide(spec(DESTRUCTIVE), ActionContext(channel, locked = false, confirmedBy = confirmation)),
+                    "$channel $confirmation",
+                )
+            }
         }
     }
 
@@ -81,14 +91,17 @@ class PolicyEngineTest {
     }
 
     @Test fun destructiveIsNeverAllowedWhileLockedEvenIfMarkedLockSafeOrConfirmed() {
-        assertEquals(locked, open.decide(spec(DESTRUCTIVE, lockSafe = true), ActionContext(MANUAL, locked = true, proposalId = "p1")))
+        assertEquals(locked, open.decide(spec(DESTRUCTIVE, lockSafe = true), ActionContext(MANUAL, locked = true, confirmedBy = Confirmation.Proposal("p1"))))
     }
 
     @Test fun aClosedGateDeniesEverythingFirst() {
         val closed = PolicyEngine { false }
         for (kind in ActionKind.entries) {
             for (channel in Channel.entries) {
-                assertEquals(gateClosed, closed.decide(spec(kind, lockSafe = true), ActionContext(channel, locked = true, proposalId = "p1")))
+                assertEquals(
+                    gateClosed,
+                    closed.decide(spec(kind, lockSafe = true), ActionContext(channel, locked = true, confirmedBy = Confirmation.Proposal("p1"))),
+                )
             }
         }
     }

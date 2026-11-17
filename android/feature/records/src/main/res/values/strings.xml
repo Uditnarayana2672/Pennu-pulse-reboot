@@ -22,6 +22,12 @@
     <string name="toast_deleted_sub">Your streak is untouched</string>
     <string name="toast_transfer_deleted_title">Transfer deleted</string>
     <string name="toast_transfer_deleted_sub">Both sides removed · balances recomputed</string>
+    <string name="records_filter_all">All</string>
+    <string name="records_filter_expense">Expense</string>
+    <string name="records_filter_income">Income</string>
+    <string name="records_no_expenses">No expenses logged this period.</string>
+    <string name="records_no_income">No income logged this period.</string>
+    <string name="error_txn_not_found">Transaction not found</string>
     <string name="toast_failed">That didn\'t save. Try again.</string>
     <string name="records_today">Today · %1$s</string>
     <string name="records_transfer">Transfer</string>

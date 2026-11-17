@@ -3,6 +3,11 @@ package app.pennypulse.feature.records
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import app.pennypulse.core.actions.ActionExecutor
+import app.pennypulse.core.actions.NoReviewSink
+import app.pennypulse.core.actions.PolicyEngine
+import app.pennypulse.core.actions.SetActionCatalog
+import app.pennypulse.core.actions.records.DeleteTransactionAction
 import app.pennypulse.core.data.RoomOnboardingRepository
 import app.pennypulse.core.data.budget.BudgetRepository
 import app.pennypulse.core.data.budget.RecordsRepository
@@ -10,6 +15,7 @@ import app.pennypulse.core.data.budget.TransactionDraft
 import app.pennypulse.core.data.budget.TransactionRepository
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.domain.budget.AddMode
+import app.pennypulse.domain.budget.RecordFilter
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
@@ -62,12 +68,12 @@ class RecordsViewModelTest {
 
     private val transactions get() = TransactionRepository(db, clock, ids)
 
-    private fun model() = RecordsViewModel(
+    private fun model(saved: SavedStateHandle = SavedStateHandle()) = RecordsViewModel(
         BudgetRepository(db, clock, ids),
         RecordsRepository(db, clock),
-        transactions,
+        ActionExecutor(SetActionCatalog(setOf(DeleteTransactionAction(transactions))), PolicyEngine { true }, NoReviewSink),
         clock,
-        SavedStateHandle(),
+        saved,
     )
 
     private suspend fun RecordsViewModel.await(what: (RecordsUiState) -> Boolean) = withTimeout(10_000) { state.first(what) }
@@ -114,6 +120,18 @@ class RecordsViewModelTest {
         val s = vm.await { it.data?.model?.isEmpty == true }
         assertNull(s.selected)
         assertNotNull(db.txnDao().get("a")!!.deletedAt)
+    }
+
+    /** P8 part A: the chip survives moving between periods and process death (it lives in SavedStateHandle). */
+    @Test fun theFilterIsKeptAcrossPeriodsAndProcessDeath() = runBlocking<Unit> {
+        val saved = SavedStateHandle()
+        val vm = model(saved)
+        val first = vm.await { it.data != null }.data!!
+        vm.setFilter(RecordFilter.INCOME)
+        vm.next()
+        assertEquals(RecordFilter.INCOME, vm.await { it.data?.periodId != first.periodId }.filter)
+        val restored = model(SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) }))
+        assertEquals(RecordFilter.INCOME, restored.await { it.data != null }.filter)
     }
 
     @Test fun previousAndNextRespectTheCapOfOnePeriodAhead() = runBlocking<Unit> {

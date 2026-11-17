@@ -2,6 +2,7 @@ package app.pennypulse.feature.records
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pennypulse.core.ui.components.ButtonSize
+import app.pennypulse.core.ui.components.ChoiceChip
+import app.pennypulse.core.ui.components.EmptyBox
 import app.pennypulse.core.ui.components.HeaderStat
 import app.pennypulse.core.ui.components.IconTile
 import app.pennypulse.core.ui.components.LocalToast
@@ -51,10 +54,14 @@ import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.tightLine
 import app.pennypulse.domain.budget.DayGroup
+import app.pennypulse.domain.budget.RecordFilter
 import app.pennypulse.domain.budget.RecordRow
+import app.pennypulse.domain.budget.RecordsView
+import app.pennypulse.domain.budget.filtered
 import app.pennypulse.domain.format.DateLabels
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
+import app.pennypulse.domain.result.PennyError
 import java.time.LocalDate
 
 class RecordsActions(
@@ -67,6 +74,7 @@ class RecordsActions(
     val onAskDelete: () -> Unit = {},
     val onKeep: () -> Unit = {},
     val onDelete: () -> Unit = {},
+    val onFilter: (RecordFilter) -> Unit = {},
 )
 
 /** [onEditTransaction] opens the logger in edit mode on that transaction (P7 §0.2.1). */
@@ -84,7 +92,8 @@ fun RecordsRoute(onLogExpense: () -> Unit, onEditTransaction: (String) -> Unit, 
                 } else {
                     toast.show(res.getString(R.string.toast_deleted_title), res.getString(R.string.toast_deleted_sub))
                 }
-                is RecordsEffect.Failed -> toast.show(res.getString(R.string.toast_failed), e.message)
+                is RecordsEffect.Failed ->
+                    toast.show(res.getString(R.string.toast_failed), if (e.error == PennyError.NotFound) res.getString(R.string.error_txn_not_found) else null)
             }
         }
     }
@@ -92,7 +101,7 @@ fun RecordsRoute(onLogExpense: () -> Unit, onEditTransaction: (String) -> Unit, 
         state,
         RecordsActions(
             viewModel::previous, viewModel::next, viewModel::open, viewModel::close, onLogExpense,
-            { viewModel.startEdit()?.let(onEditTransaction) }, viewModel::askDelete, viewModel::keep, viewModel::delete,
+            { viewModel.startEdit()?.let(onEditTransaction) }, viewModel::askDelete, viewModel::keep, viewModel::delete, viewModel::setFilter,
         ),
     )
 }
@@ -103,13 +112,18 @@ fun RecordsContent(state: RecordsUiState, actions: RecordsActions) {
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize()) {
             val data = state.data
-            CapFontScale { Header(data, actions) }
+            CapFontScale { Header(data, state.filter, actions) }
             if (data != null) {
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(PennyTheme.spacing.s14),
                 ) {
-                    if (data.model.isEmpty) Empty(actions.onLogExpense)
-                    data.model.days.forEach { DayBlock(it, actions.onOpen) }
+                    val shown = data.model.filtered(state.filter)
+                    if (data.model.isEmpty) {
+                        Empty(actions.onLogExpense)
+                    } else if (shown.isEmpty) {
+                        FilteredEmpty(state.filter)
+                    }
+                    shown.days.forEach { DayBlock(it, actions.onOpen) }
                 }
             } else {
                 Box(Modifier.weight(1f))
@@ -121,7 +135,7 @@ fun RecordsContent(state: RecordsUiState, actions: RecordsActions) {
 }
 
 @Composable
-private fun Header(data: app.pennypulse.core.data.budget.RecordsData?, actions: RecordsActions) {
+private fun Header(data: RecordsView?, filter: RecordFilter, actions: RecordsActions) {
     val c = PennyTheme.colors
     val s = data?.model?.summary
     val footer = s?.let {
@@ -155,7 +169,28 @@ private fun Header(data: app.pennypulse.core.data.budget.RecordsData?, actions: 
             ),
         ),
         footer = footer,
+        below = { FilterChips(filter, actions.onFilter) },
     )
+}
+
+/** `.fchips`: All / Expense / Income, 6dp apart (P8 part A). "To review" comes with proposals in step 5. */
+@Composable
+private fun FilterChips(filter: RecordFilter, onFilter: (RecordFilter) -> Unit) {
+    val labels = listOf(
+        RecordFilter.ALL to R.string.records_filter_all,
+        RecordFilter.EXPENSE to R.string.records_filter_expense,
+        RecordFilter.INCOME to R.string.records_filter_income,
+    )
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
+        labels.forEach { (f, label) -> ChoiceChip(stringResource(label), selected = f == filter, onClick = { onFilter(f) }) }
+    }
+}
+
+/** A chip with nothing in this period (the comp's `.emptybox`, margin-top 30). */
+@Composable
+private fun FilteredEmpty(filter: RecordFilter) {
+    val text = if (filter == RecordFilter.INCOME) R.string.records_no_income else R.string.records_no_expenses
+    EmptyBox(stringResource(text), Modifier.padding(top = 30.dp))
 }
 
 @Composable

@@ -5,6 +5,12 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
+import app.pennypulse.core.data.budget.BudgetRepository
+import app.pennypulse.core.data.budget.RecordsRepository
+import app.pennypulse.core.data.budget.TransactionRepository
+import app.pennypulse.domain.port.PeriodNavigator
+import app.pennypulse.domain.port.RecordsReader
+import app.pennypulse.domain.port.TransactionDeleter
 import app.pennypulse.domain.repo.AppLockRepository
 import app.pennypulse.domain.repo.CategoryRepository
 import app.pennypulse.domain.repo.IconCatalogRepository
@@ -37,6 +43,13 @@ abstract class DataBindings {
     @Binds abstract fun onboarding(impl: RoomOnboardingRepository): OnboardingRepository
 
     @Binds abstract fun icons(impl: RoomIconCatalogRepository): IconCatalogRepository
+
+    // Phase 2 ports (P8): the existing repositories implement them (S1-C4).
+    @Binds abstract fun periods(impl: BudgetRepository): PeriodNavigator
+
+    @Binds abstract fun records(impl: RecordsRepository): RecordsReader
+
+    @Binds abstract fun deleter(impl: TransactionRepository): TransactionDeleter
 }
 
 @Module

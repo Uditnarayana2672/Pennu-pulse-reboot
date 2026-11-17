@@ -28,4 +28,17 @@ class ActionExecutor(private val catalog: ActionCatalog, private val policy: Pol
             }
         }
     }
+
+    /**
+     * [execute] for a caller that knows the action's output type: a screen, with [ActionContext.MANUAL] or a confirmed dialog.
+     * Those never go to review, so the value is the action's own output, never [Proposed].
+     */
+    suspend fun <O> run(
+        name: ActionName,
+        input: Any?,
+        ctx: ActionContext = ActionContext.MANUAL,
+    ): PennyResult<O> {
+        @Suppress("UNCHECKED_CAST")
+        return execute(name, input, ctx) as PennyResult<O>
+    }
 }

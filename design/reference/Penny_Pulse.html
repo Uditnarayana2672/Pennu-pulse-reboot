@@ -320,6 +320,10 @@ input,select{font:inherit;color:inherit}
 .pickrow+.pickrow{margin-top:7px}
 .pickrow.on{border-color:var(--accent);box-shadow:inset 0 0 0 0.5px var(--accent)}
 .dashed{display:flex;align-items:center;gap:9px;width:100%;margin-top:9px;padding:12px;border-radius:11px;border:0.5px dashed var(--muted);font-size:12.5px;color:var(--ink)}
+/* records filter chips (P8 part A, from Penny_Pulse_Themes.html; "To review" arrives in step 5) */
+.fchips{display:flex;gap:6px;margin-top:11px;overflow-x:auto;scrollbar-width:none}
+.fchips::-webkit-scrollbar{display:none}
+.fchips .chip{flex:none;display:inline-flex;align-items:center;gap:6px}
 .emptybox{padding:16px 14px;border-radius:13px;border:0.5px dashed var(--line);font-size:11.5px;color:var(--muted);line-height:1.5;text-align:center}
 
 @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
@@ -426,6 +430,7 @@ input,select{font:inherit;color:inherit}
       <div><div class="k">Net</div><div class="v num" style="color:var(--neg)">&#8722;&#8377;1,27,638</div></div>
     </div>
     <div style="font-size:10.5px;color:var(--dim);margin-top:10px">64 transactions &middot; logged on 17 of 19 days so far</div>
+    <div class="fchips" id="fchips"></div>
   </div>
   <div class="wrap" id="recdays"></div>
 </section>
@@ -957,12 +962,20 @@ function drawAtRisk(){
 }
 
 /* ===================== RECORDS ===================== */
+var RF='all';
+function setRF(k){RF=k;drawRecords();}
+function drawFChips(){
+  document.getElementById('fchips').innerHTML=[['all','All'],['out','Expense'],['in','Income']].map(function(c){
+    return '<button class="chip'+(RF===c[0]?' on':'')+'" onclick="setRF(\''+c[0]+'\')">'+c[1]+'</button>';}).join('');
+}
 function drawRecords(){
+  drawFChips();
   var by={};
-  TXNS.forEach(function(t){(by[t.d]=by[t.d]||[]).push(t);});
+  TXNS.filter(function(t){return RF==='all'||t.mode===RF;}).forEach(function(t){(by[t.d]=by[t.d]||[]).push(t);});
   var days=Object.keys(by).sort().reverse();
   if(!days.length){
-    document.getElementById('recdays').innerHTML='<div class="emptybox" style="margin-top:30px">Nothing logged this period.</div>';
+    var empty=RF==='in'?'No income logged this period.':RF==='out'?'No expenses logged this period.':'Nothing logged this period.';
+    document.getElementById('recdays').innerHTML='<div class="emptybox" style="margin-top:30px">'+empty+'</div>';
     return;
   }
   document.getElementById('recdays').innerHTML=days.map(function(d){

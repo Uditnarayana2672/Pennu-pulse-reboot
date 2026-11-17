@@ -1,6 +1,7 @@
 package app.pennypulse.core.data.budget
 
 import androidx.room.withTransaction
+import app.pennypulse.core.data.adapterEdge
 import app.pennypulse.core.data.toDbTime
 import app.pennypulse.core.database.LocalUser
 import app.pennypulse.core.database.PennyDatabase
@@ -11,7 +12,10 @@ import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.period.TransactionDates
+import app.pennypulse.domain.port.TransactionDeleter
 import app.pennypulse.domain.repo.IdGenerator
+import app.pennypulse.domain.result.PennyError
+import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.streak.StreakCalculator
 import app.pennypulse.domain.streak.StreakEvaluation
 import java.time.Clock
@@ -79,7 +83,7 @@ data class TxnPrefill(
     val note: String?,
 )
 
-class TransactionRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock, private val ids: IdGenerator) {
+class TransactionRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock, private val ids: IdGenerator) : TransactionDeleter {
     private val periods = PeriodService(db, clock, ids)
 
     /**
@@ -242,6 +246,14 @@ class TransactionRepository @Inject constructor(private val db: PennyDatabase, p
             db.txnDao().update(it.copy(deletedAt = stamp, updatedAt = stamp, version = it.version + 1))
         }
     }
+
+    /** The port's edge (S1-C5): a missing or already deleted row is NotFound, never an exception. */
+    override suspend fun deleteTransaction(id: String): PennyResult<Unit> =
+        if (db.txnDao().get(id)?.takeIf { it.deletedAt == null } == null) {
+            PennyResult.Err(PennyError.NotFound)
+        } else {
+            adapterEdge { delete(id) }
+        }
 
     private suspend fun singleRow(draft: TransactionDraft, base: TxnEntity): TxnEntity {
         val categoryId = requireNotNull(draft.categoryId) { "Pick a category" }

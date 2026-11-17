@@ -4,10 +4,11 @@ import androidx.room.withTransaction
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.domain.budget.RecordTxn
 import app.pennypulse.domain.budget.RecordsBoard
-import app.pennypulse.domain.budget.RecordsModel
+import app.pennypulse.domain.budget.RecordsView
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.period.PeriodPlanner
 import app.pennypulse.domain.period.PeriodSpan
+import app.pennypulse.domain.port.RecordsReader
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -15,16 +16,14 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-data class RecordsData(val periodId: String, val span: PeriodSpan, val hasPrevious: Boolean, val hasNext: Boolean, val model: RecordsModel)
-
 /** The Records page's read side (S-RE-1..S-RE-6). Writes go through [TransactionRepository]. */
-class RecordsRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock) {
+class RecordsRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock) : RecordsReader {
     private val planner = PeriodPlanner(clock)
 
-    fun observe(periodId: String): Flow<RecordsData?> =
+    override fun observe(periodId: String): Flow<RecordsView?> =
         db.invalidationTracker.createFlow("budget_period", "txn", "category", "account").map { db.withTransaction { load(periodId) } }
 
-    private suspend fun load(periodId: String): RecordsData? {
+    private suspend fun load(periodId: String): RecordsView? {
         val all = db.budgetPeriodDao().all()
         val period = all.firstOrNull { it.id == periodId } ?: return null
         val span = PeriodSpan(period.id, LocalDate.parse(period.startsOn), LocalDate.parse(period.endsOn))
@@ -49,7 +48,7 @@ class RecordsRepository @Inject constructor(private val db: PennyDatabase, priva
             )
         }
         val today = LocalDate.now(clock)
-        return RecordsData(
+        return RecordsView(
             periodId,
             span,
             hasPrevious = all.indexOfFirst { it.id == periodId } > 0,

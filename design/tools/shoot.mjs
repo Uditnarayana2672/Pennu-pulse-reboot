@@ -12,6 +12,8 @@ const PANES = [['acct', 1], ['exov', 2], ['exfl', 3], ['infl', 4], ['inov', 5]];
 // P7 states: [name, steps]. Each runs on a freshly loaded comp (budNav/copyLast mutate state).
 // A step is a JS expression, or { click: selector }.
 const STATES = [
+  ['records-expense', ["go('records')", "setRF('out')"]],
+  ['records-income', ["go('records')", "setRF('in')"]],
   ['txn-sheet', ["go('records')", 'openTxn(6)']],
   ['delete-confirm', ["go('records')", 'openTxn(6)', 'confirmDelete(6)']],
   ['logger-add', ["go('add')"]],

@@ -20,6 +20,7 @@ import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.period.PeriodPlanner
 import app.pennypulse.domain.period.PeriodSpan
+import app.pennypulse.domain.port.PeriodNavigator
 import app.pennypulse.domain.repo.IdGenerator
 import java.time.Clock
 import java.time.Instant
@@ -62,12 +63,12 @@ data class LimitSeed(
 
 class ClosedPeriodException : IllegalStateException("Closed periods never change")
 
-class BudgetRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock, private val ids: IdGenerator) {
+class BudgetRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock, private val ids: IdGenerator) : PeriodNavigator {
     private val periods = PeriodService(db, clock, ids)
     private val planner = PeriodPlanner(clock)
 
     /** The id of the period holding today, materialised if the clock has moved into a new one. Also settles provisional carry-ins. */
-    suspend fun prepareCurrent(): String = db.serializedTransaction {
+    override suspend fun prepareCurrent(): String = db.serializedTransaction {
         val current = periods.ensureFor(LocalDate.now(clock))
         periods.startPlan(current)
         db.budgetPeriodDao().all().filter { it.carriedFromBudgetPeriodId != null }.forEach { periods.refreshCarriedIn(db.budgetPeriodDao().get(it.id)!!) }
@@ -75,7 +76,7 @@ class BudgetRepository @Inject constructor(private val db: PennyDatabase, privat
     }
 
     /** Forward navigation, capped at +1 (C-15). Creates that one period on first use; returns null when forward is not allowed. */
-    suspend fun nextPeriodId(fromId: String): String? = db.serializedTransaction {
+    override suspend fun nextPeriodId(fromId: String): String? = db.serializedTransaction {
         val all = db.budgetPeriodDao().all()
         val from = all.firstOrNull { it.id == fromId } ?: return@serializedTransaction null
         val spans = all.map { with(periods) { it.span() } }
@@ -86,7 +87,7 @@ class BudgetRepository @Inject constructor(private val db: PennyDatabase, privat
         following.id
     }
 
-    suspend fun previousPeriodId(fromId: String): String? = db.budgetPeriodDao().all().let { all ->
+    override suspend fun previousPeriodId(fromId: String): String? = db.budgetPeriodDao().all().let { all ->
         val index = all.indexOfFirst { it.id == fromId }
         if (index > 0) all[index - 1].id else null
     }

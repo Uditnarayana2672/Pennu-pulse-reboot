@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import app.pennypulse.core.ui.preview.PhoneFrame
 import app.pennypulse.core.ui.preview.PreviewTheme
+import app.pennypulse.domain.budget.RecordFilter
 import app.pennypulse.domain.theme.ThemeId
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
@@ -44,6 +45,22 @@ class RecordsScreenshotTest {
     )
 
     @Test fun sheetTxnConfirmDelete() = shoot("sheet-txn-delete", base.copy(selected = groceryRow, confirmDelete = true))
+
+    // P8 part A: the chips. Expense on the seed; Income on a period with expenses only (the empty line).
+    @Test fun recordsExpense() = shoot("records-filter-expense", base.copy(filter = RecordFilter.EXPENSE))
+
+    @Test fun recordsIncomeEmpty() =
+        shoot(
+            "records-filter-income-empty",
+            base.copy(
+                data = RecordsFixtures.data(
+                    RecordsFixtures.txns.filter {
+                        it.direction == "out"
+                    },
+                ),
+                filter = RecordFilter.INCOME,
+            ),
+        )
 
     @Test fun recordsDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("records-daylight", base) }
 

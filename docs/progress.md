@@ -458,6 +458,23 @@ Surprises: the system has no Java on PATH; Gradle runs with `JAVA_HOME` = Androi
 Not done: no commit (waiting for Udit). The prompt's "scratch branch" proof was done as a temporary edit on the working tree instead.
 Next session should start by: P8b (Records behind ports and actions; `RecordsViewModel.kt` leaves the baseline).
 
+### P8 part A (2026-11-17) — Records behind ports, delete through the executor, filter chips
+Goal: Part A of `docs/prompts/P8-step1-complete.md`.
+Done:
+- `ActionContext.proposalId` → `confirmedBy: Confirmation?` (`Dialog`, `Proposal(id)`); `ActionContext.MANUAL`; `ActionExecutor.run<O>()` typed helper.
+- Domain: `port.PeriodNavigator`, `port.RecordsReader`, `port.TransactionDeleter`; `budget.RecordsView` (was `RecordsData` in :core:data); `RecordFilter` + `RecordsModel.filtered()`.
+- Data: the three repositories implement the ports; `AdapterEdge.adapterEdge {}` turns `ClosedPeriodException` / `RuleViolationException` / others into `PennyError` (S1-C5).
+- Action `delete_transaction` (`records.DeleteTransactionAction`); the existing delete dialog passes `Confirmation.Dialog`.
+- Records: VM uses `PeriodNavigator`, `RecordsReader`, `ActionExecutor`; `:feature:records` no longer depends on `:core:data`/`:core:database` (test scope only). `RecordsViewModel.kt` left the baseline (14 → 13). A failed delete's toast shows "Transaction not found" for NotFound, else only the title (previously the raw exception text).
+- Chips All / Expense / Income in `PennyStatHeader`'s new `below` slot (`.fchips`, 11dp under the count line, 6dp gaps); filter kept in `SavedStateHandle`; empty lines "No income/expenses logged this period." in an `EmptyBox`.
+- `ChoiceChip` (:core:ui): the 48dp touch target is now an overlay at least 48×48dp, so short labels ("All", 36dp) pass S-NF-3 without moving pixels. Its visible layout is unchanged (no other golden moved).
+- Konsist rule 1 now also catches fully qualified `app.pennypulse.core.data.X` in code (RecordsScreen.kt had one that the import check missed).
+- Comp: `.fchips` + `setRF` ported into `design/reference/Penny_Pulse.html`; `shoot.mjs` renders `records-expense` / `records-income`; Records, txn-sheet and delete-confirm targets re-rendered (other targets re-rendered with noise only and were restored).
+Tests added (passing): `RecordFilterTest` (7), `DeleteTransactionActionTest` (4), policy Dialog/Proposal rows, VM `theFilterIsKeptAcrossPeriodsAndProcessDeath`, UI `chipsFilterTheDaysButNotTheSummary`, `anEmptyChipSaysSo`; goldens `records-filter-expense`, `records-filter-income-empty`; all Records goldens re-recorded for the chip row and compared with the comp (chip 31.5dp tall, "All" 36dp, gaps 6dp, 12dp under the count line, 13dp to the rule; only the app-wide ~1.5dp text-metric difference).
+Surprises: `AddViewModelTest` failed twice in one full parallel run with "Dispatchers.Main is used concurrently with setting it" and passed on two reruns alone — a flaky test-setup race, not Part A.
+Not done: device check of the chips; commit (Udit commits).
+Next session should start by: P8 part B (Add page: `AccountReader`, `TransactionWriter`, `log_transaction`, `edit_transaction`).
+
 ## 8. Handover — what is left before Phase 1 is truly shipped, and where Phase 2 starts
 
 **Before shipping (nothing here needs code unless it finds a bug)**
@@ -485,6 +502,15 @@ Branch `Penny-Pulse-Phase-2`. Design: vault `09 Design/LLD/` (LLD 00 index) and 
 | Prompt | Scope | Status | Date |
 |---|---|---|---|
 | P8a | Guardrails: `PennyResult`/`PennyError`, `:core:actions` frame (no actions), `:konsist` architecture tests, coupling baseline | ✅ done; all checks green, no screen changed | 2026-11-17 |
+| P8 part A | Records behind ports; `delete_transaction`; `Confirmation`; All / Expense / Income chips | ✅ done (tests and goldens; not yet on a phone) | 2026-11-17 |
 
-- **Coupling baseline:** 14 feature files (`android/konsist/konsist-baseline.txt`). It only shrinks; P8b–P8f bring it to 0.
+**P8 (`docs/prompts/P8-step1-complete.md`) — next part: B** (Add page). Phase 0 plan approved by Udit on 2026-11-17, including the
+eight points: add `set_income_split`, `restore_account`, `delete_account`, `restore_category`, `delete_category`; account balance stays
+inside `update_account`; Home's `prepareCurrent` / streak rollover are housekeeping ports, not actions; `DataEraser` port in `:app` for
+delete-all; error keys map to today's exact strings; chips reuse `ChoiceChip`; Lilac AI tokens skipped; typed `ActionExecutor.run`.
+
+- **Coupling baseline:** 13 feature files (`android/konsist/konsist-baseline.txt`). It only shrinks; parts B–F bring it to 0.
 - **New modules:** `:core:actions` (pure Kotlin), `:konsist` (test only, Konsist 0.18.1).
+- **Ports so far** (`app.pennypulse.domain.port`): `PeriodNavigator` (BudgetRepository), `RecordsReader` (RecordsRepository),
+  `TransactionDeleter` (TransactionRepository). Bound in `:core:data` `DataBindings`.
+- **Actions so far:** `delete_transaction` (DESTRUCTIVE, screens_all, not lock-safe, no output fields). Provided `@IntoSet` in `:app` `ActionsModule`.
