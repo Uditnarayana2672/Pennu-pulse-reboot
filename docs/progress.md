@@ -669,7 +669,28 @@ Design corrections and notes for Udit (step 4, part C):
 5. Savings-so-far insight and a Records link are left out (see C3). "Encouraging at least as frequent as cautionary" is only guaranteed by "never two cautionary in a row".
 6. Settings → Quotes is a small picker dialog, not a three-way control, so nothing is added to the comp's row style; the comp shows only the mistake-check switch (under "Capture & more"), the group name and the other two rows come from S4-C8.
 
-P10 next part: D
+P10 next part: D (done, see below)
+
+### P10 part D (2026-11-18) — verify and document — **Step 4 complete**
+- Spec tests (written from LLD 06 and the prompt, already in place from parts A–C and re-read against the spec): slot order and first match wins (`PostLogSlotTest`), quote once per session and a new session allows another (`SpecificQuoteRuleTest`), crossing memory (`BudgetThresholdRuleTest`: never twice, limit raised/lowered), mistake-check thresholds and suppression (`MistakeCheckTest`: table, eggs example, "It's right" suppresses only that pattern, config thresholds, under 50 ms), quote guardrails (essential never cautionary, never two cautionary in a row, 30-day no repeat, Encouraging only, Off). No gaps found, so no duplicate tests were added.
+- Screenshot tests added: `check-dialog.png` plus `-daylight`, `-parchment`, `-royal`, `-lilac` (the dialog over the logger, a usual ₹240 lunch typed as ₹2,400) in `:feature:add`; `toast-cards.png` (warning, quote and insight in the toast's second line) in `:core:ui`. No existing golden changed.
+- Fixed a flaky teardown in `AddViewModelTest`: `Dispatchers.Main` was swapped per test while the previous test's ViewModel could still read it ("used concurrently with setting it"); it is now set once per class.
+- Checks: ktlintCheck, detekt, verifyRoborazziDebug, assembleDebug, `tools/check_tokens.sh`, `scripts/check-no-sample-data.sh` green. `test`: only the known Windows-only failures remain (DataStore rename and SQLite short-path errors in `:core:config`, `:core:backup`, `:core:data` `ThemeStoreTest`; Konsist finding no files); nothing new.
+
+Rules (step 4):
+
+| Rule | When | Priority | Feature key | Config |
+|---|---|---|---|---|
+| `MistakeCheck` (pre-save, `PreSaveCheck`) | before a manual save; amount/category looks wrong | n/a | `mistake_check` | `limits.mistakeCheck` |
+| `BudgetThresholdRule` | this save crosses 80 % or 100 % | 10 | (always on) | `limits.budgetWarning` |
+| `SpecificQuoteRule` | situation matches, once per session | 20 | `quotes` | `limits.quotes`, `content` |
+| `InsightRule` (6 sources) | best usefulness score | 30 | `insights` | `limits.insights`, `content` |
+
+Config versions: source files `test.json` and `prod.json` are at configVersion 2 (from 1). **Not yet signed or published** (S4-C6, Udit): publish `dev-1` and `prod-1`, then re-sign the three bundled copies and rebuild. Until then a release build keeps `mistake_check`, `quotes` and `insights` off.
+
+Design corrections for Udit: see the lists under parts A, B and C above; part D adds none.
+
+P10 next part: none (step 4 complete)
 
 ### P8 Final (2026-11-17) — Step 1 complete
 - Spec tests: the chip rules (`RecordFilterTest`, written from the prompt in part A), the policy table (`PolicyEngineTest`, LLD 04 §4, P8a) and the catalogue rules (`CatalogueTest`, LLD 04 §7, part G) cover the Final list; added Konsist rule 5 `featureCodeNeverHoldsAWritePort` (feature code never imports a write port nor calls `eraseAll`), proved by a temporary `BudgetWriter` import in BudgetViewModel that failed the rule (file restored).

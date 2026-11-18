@@ -184,6 +184,15 @@ internal fun ToastPulsePreview() = PreviewFrame {
     PennyToast("Saved · Food ₹260", "Food now 82% used")
 }
 
+/** The save toast with each post-log card type in the second line: warning, quote, insight. */
+@Preview(widthDp = 390, name = "Toast cards")
+@Composable
+internal fun ToastCardsPreview() = PreviewFrame {
+    PennyToast("Saved · Food ₹260", "Food now 82% used", onClick = {})
+    PennyToast("Saved · Food ₹260", "“Beware of little expenses; a small leak will sink a great ship.” — Benjamin Franklin", onClick = {})
+    PennyToast("Saved · Food ₹260", "You are on pace to finish Food ₹1,200 under its limit.", onClick = {})
+}
+
 @Preview(widthDp = 390, name = "Icon picker")
 @Composable
 internal fun IconPickerPreview() = PreviewFrame {

@@ -14,6 +14,7 @@ import app.pennypulse.core.ui.components.IconsPreview
 import app.pennypulse.core.ui.components.ProgressBarsPreview
 import app.pennypulse.core.ui.components.SheetPreview
 import app.pennypulse.core.ui.components.TagsPreview
+import app.pennypulse.core.ui.components.ToastCardsPreview
 import app.pennypulse.core.ui.components.ToastPulsePreview
 import app.pennypulse.core.ui.components.TopBarAndToastPreview
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -63,6 +64,8 @@ class ComponentScreenshotTest {
     @Test fun topBarAndToast() = shoot("top-bar-and-toast") { TopBarAndToastPreview() }
 
     @Test fun toastPulse() = shoot("toast-pulse") { ToastPulsePreview() }
+
+    @Test fun toastCards() = shoot("toast-cards") { ToastCardsPreview() }
 
     @Test fun iconPicker() = shoot("icon-picker") { IconPickerPreview() }
 

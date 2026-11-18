@@ -77,6 +77,33 @@ class AddScreenshotTest {
     private val errors: AddUiState get() = blank.copy(errors = setOf(AddRules.Missing.AMOUNT, AddRules.Missing.CATEGORY, AddRules.Missing.ACCOUNT), shake = 0)
     private val picker: AddUiState get() = blank.copy(sheet = AddSheet.AccountPaid)
 
+    /** P10 part D: the "Check before saving" dialog over the logger, a usual ₹240 lunch typed as ₹2,400. */
+    private val check: AddUiState get() {
+        val food = cat("food")
+        return base(expression = "2400", category = food).copy(
+            note = "lunch",
+            check = MistakeDialog(
+                amount = Money(240_000),
+                category = food,
+                fixAmount = Money(24_000),
+                fixCategory = food,
+                usual = Money(24_000),
+                keyword = "lunch",
+                patternKeys = listOf("B"),
+            ),
+        )
+    }
+
+    @Test fun checkDialog() = shoot("check-dialog", check)
+
+    @Test fun checkDialogDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("check-dialog-daylight", check) }
+
+    @Test fun checkDialogParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("check-dialog-parchment", check) }
+
+    @Test fun checkDialogRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("check-dialog-royal", check) }
+
+    @Test fun checkDialogLilac() = PreviewTheme.with(ThemeId.LILAC) { shoot("check-dialog-lilac", check) }
+
     @Test fun loggerAdd() = shoot("logger-add", blank)
 
     @Test fun loggerErrors() = shoot("logger-errors", errors)

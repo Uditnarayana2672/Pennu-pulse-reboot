@@ -53,7 +53,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -67,7 +69,6 @@ class AddViewModelTest {
     private val ids = IdGenerator { UUID.randomUUID().toString() }
 
     @Before fun open() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
         db = PennyDatabase.inMemory(ApplicationProvider.getApplicationContext<Context>())
         runBlocking {
             val repo = RoomOnboardingRepository(db, clock)
@@ -76,8 +77,18 @@ class AddViewModelTest {
     }
 
     @After fun close() {
-        Dispatchers.resetMain()
         db.close()
+    }
+
+    companion object {
+        // Set once per class: a ViewModel from the previous test can still read Main on another thread while the next test starts.
+        @BeforeClass
+        @JvmStatic
+        fun mainOn() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+        @AfterClass
+        @JvmStatic
+        fun mainOff() = Dispatchers.resetMain()
     }
 
     private val gateOn = MutableStateFlow(true)
