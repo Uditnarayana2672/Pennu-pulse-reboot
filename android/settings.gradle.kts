@@ -30,4 +30,6 @@ include(
     ":feature:records",
     ":feature:analysis",
     ":feature:home",
+    ":feature:speak",
+    ":feature:chat",
 )

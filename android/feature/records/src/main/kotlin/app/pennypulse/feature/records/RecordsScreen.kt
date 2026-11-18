@@ -10,8 +10,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -62,6 +65,7 @@ import app.pennypulse.domain.format.DateLabels
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.result.PennyError
+import app.pennypulse.domain.review.ReviewReason
 import java.time.LocalDate
 
 class RecordsActions(
@@ -112,18 +116,18 @@ fun RecordsContent(state: RecordsUiState, actions: RecordsActions) {
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize()) {
             val data = state.data
-            CapFontScale { Header(data, state.filter, actions) }
+            CapFontScale { Header(data, state.filter, state.toReview.size, actions) }
             if (data != null) {
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(PennyTheme.spacing.s14),
                 ) {
-                    val shown = data.model.filtered(state.filter)
+                    val shown = data.model.filtered(state.filter, state.toReview.keys)
                     if (data.model.isEmpty) {
                         Empty(actions.onLogExpense)
                     } else if (shown.isEmpty) {
                         FilteredEmpty(state.filter)
                     }
-                    shown.days.forEach { DayBlock(it, actions.onOpen) }
+                    shown.days.forEach { DayBlock(it, state.toReview, actions.onOpen) }
                 }
             } else {
                 Box(Modifier.weight(1f))
@@ -135,7 +139,7 @@ fun RecordsContent(state: RecordsUiState, actions: RecordsActions) {
 }
 
 @Composable
-private fun Header(data: RecordsView?, filter: RecordFilter, actions: RecordsActions) {
+private fun Header(data: RecordsView?, filter: RecordFilter, toReview: Int, actions: RecordsActions) {
     val c = PennyTheme.colors
     val s = data?.model?.summary
     val footer = s?.let {
@@ -169,27 +173,52 @@ private fun Header(data: RecordsView?, filter: RecordFilter, actions: RecordsAct
             ),
         ),
         footer = footer,
-        below = { FilterChips(filter, actions.onFilter) },
+        below = { FilterChips(filter, toReview, actions.onFilter) },
     )
 }
 
-/** `.fchips`: All / Expense / Income, 6dp apart (P8 part A). "To review" comes with proposals in step 5. */
+/** `.fchips`: All / Expense / Income / To review, 6dp apart (PP-D64). To review carries its count in a `signal` badge (comp `.fchips em`). */
 @Composable
-private fun FilterChips(filter: RecordFilter, onFilter: (RecordFilter) -> Unit) {
+private fun FilterChips(filter: RecordFilter, toReview: Int, onFilter: (RecordFilter) -> Unit) {
     val labels = listOf(
         RecordFilter.ALL to R.string.records_filter_all,
         RecordFilter.EXPENSE to R.string.records_filter_expense,
         RecordFilter.INCOME to R.string.records_filter_income,
     )
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         labels.forEach { (f, label) -> ChoiceChip(stringResource(label), selected = f == filter, onClick = { onFilter(f) }) }
+        val reviewLabel = stringResource(R.string.records_filter_review)
+        val description = if (toReview > 0) stringResource(R.string.records_filter_review_count, toReview) else reviewLabel
+        Box(Modifier.semantics(mergeDescendants = true) { contentDescription = description }) {
+            ChoiceChip(reviewLabel, selected = filter == RecordFilter.TO_REVIEW, onClick = { onFilter(RecordFilter.TO_REVIEW) })
+            if (toReview > 0) ReviewBadge(toReview, Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp))
+        }
     }
+}
+
+@Composable
+private fun ReviewBadge(count: Int, modifier: Modifier = Modifier) {
+    val c = PennyTheme.colors
+    BasicText(
+        count.toString(),
+        style = PennyTheme.type.s10.medium().colored(c.onSignal).copy(textAlign = TextAlign.Center),
+        modifier = modifier.background(c.signal, RoundedCornerShape(PennyTheme.radii.pill)).widthIn(min = 16.dp)
+            .padding(horizontal = PennyTheme.spacing.s4, vertical = PennyTheme.spacing.s1),
+    )
 }
 
 /** A chip with nothing in this period (the comp's `.emptybox`, margin-top 30). */
 @Composable
 private fun FilteredEmpty(filter: RecordFilter) {
-    val text = if (filter == RecordFilter.INCOME) R.string.records_no_income else R.string.records_no_expenses
+    val text = when (filter) {
+        RecordFilter.INCOME -> R.string.records_no_income
+        RecordFilter.TO_REVIEW -> R.string.records_no_review
+        else -> R.string.records_no_expenses
+    }
     EmptyBox(stringResource(text), Modifier.padding(top = 30.dp))
 }
 
@@ -212,7 +241,7 @@ private fun Empty(onLog: () -> Unit) {
 }
 
 @Composable
-private fun DayBlock(day: DayGroup, onOpen: (String) -> Unit) {
+private fun DayBlock(day: DayGroup, toReview: Map<String, ReviewReason>, onOpen: (String) -> Unit) {
     val c = PennyTheme.colors
     Column(Modifier.padding(bottom = PennyTheme.spacing.s14)) {
         Row(
@@ -227,7 +256,7 @@ private fun DayBlock(day: DayGroup, onOpen: (String) -> Unit) {
             Column {
                 day.rows.forEachIndexed { i, row ->
                     if (i > 0) RowDivider()
-                    TxnRow(row) { onOpen(row.txn.id) }
+                    TxnRow(row, toReview[row.txn.id]) { onOpen(row.txn.id) }
                 }
             }
         }
@@ -241,7 +270,7 @@ private fun dayTotals(day: DayGroup): String =
     ).joinToString("   ")
 
 @Composable
-private fun TxnRow(row: RecordRow, onClick: () -> Unit) {
+private fun TxnRow(row: RecordRow, review: ReviewReason?, onClick: () -> Unit) {
     val c = PennyTheme.colors
     val t = row.txn
     Row(
@@ -258,8 +287,17 @@ private fun TxnRow(row: RecordRow, onClick: () -> Unit) {
             content = if (row.isTransfer) null else ({ TokenIcon(t.categoryIcon ?: "tabler:dots", size = 17.dp) }),
         )
         Column(Modifier.weight(1f)) {
-            BasicText(rowTitle(row), style = PennyTheme.type.s125, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            rowSub(row)?.let {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BasicText(
+                    rowTitle(row),
+                    style = PennyTheme.type.s125,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (review != null) ReviewTag()
+            }
+            (review?.let { reviewReason(it) } ?: rowSub(row))?.let {
                 BasicText(
                     it,
                     style = PennyTheme.type.s105.colored(c.muted),
@@ -289,6 +327,33 @@ private fun TxnRow(row: RecordRow, onClick: () -> Unit) {
         )
     }
 }
+
+/** `.rvtag`: a small "Review" tag on a row still to check, `signal` at 22% under `ink` text. */
+@Composable
+private fun ReviewTag() {
+    val c = PennyTheme.colors
+    BasicText(
+        stringResource(R.string.records_review_tag).uppercase(java.util.Locale.ROOT),
+        style = PennyTheme.type.s9.medium().copy(letterSpacing = TAG_TRACKING.em).colored(c.ink),
+        modifier = Modifier.padding(start = PennyTheme.spacing.s6).background(c.signal.copy(alpha = TAG_ALPHA), RoundedCornerShape(PennyTheme.radii.r4))
+            .padding(horizontal = PennyTheme.spacing.s6, vertical = PennyTheme.spacing.s2),
+    )
+}
+
+private const val TAG_ALPHA = 0.22f
+private const val TAG_TRACKING = 0.06f
+
+/** The reason as the row's subtitle (THEME.md §5). */
+@Composable
+private fun reviewReason(reason: ReviewReason): String =
+    stringResource(
+        when (reason) {
+            ReviewReason.CATEGORY_GUESSED -> R.string.records_review_category_guessed
+            ReviewReason.POSSIBLE_DUPLICATE -> R.string.records_review_possible_duplicate
+            ReviewReason.SMS_AUTO_ASSIGNED -> R.string.records_review_sms_auto
+            ReviewReason.LOCKED_QUICK_ADD -> R.string.records_review_locked
+        },
+    )
 
 /** The comp's `dateLbl`: "Today", else "Tue 11 Aug". */
 @Composable

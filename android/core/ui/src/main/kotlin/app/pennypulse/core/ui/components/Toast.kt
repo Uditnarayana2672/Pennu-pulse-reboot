@@ -59,7 +59,21 @@ import kotlinx.coroutines.delay
  * [why] is the one-sentence reason a post-log line was chosen; tapping the toast swaps it in (S4-C2, P10 Part 0 answer 2). [pulse] gives
  * the save its heartbeat line and haptic (THEME.md §6); only new, same-day, non-transfer saves ask for it (S4-C9).
  */
-data class ToastMessage(val title: String, val subtitle: String? = null, val id: Long = 0, val why: String? = null, val pulse: Boolean = false)
+data class ToastMessage(
+    val title: String,
+    val subtitle: String? = null,
+    val id: Long = 0,
+    val why: String? = null,
+    val pulse: Boolean = false,
+    /** A trailing action such as "Undo" (LLD 07 §4); the toast then stays [ACTION_TOAST_MS] so there is time to tap it. */
+    val action: ToastAction? = null,
+)
+
+data class ToastAction(val label: String, val onClick: () -> Unit)
+
+/** How long a toast with an action stays: the review list's Undo window (LLD 07 §4: 5 seconds). */
+const val ACTION_TOAST_MS = 5_000L
+private const val TOAST_MS = 2_800L
 
 /** One toast at a time, shown for 2.8s like the comp (`flash`). A new one replaces the old at once, so a running pulse is cancelled, never queued. */
 @Stable
@@ -68,8 +82,8 @@ class ToastController {
         private set
     private var counter = 0L
 
-    fun show(title: String, subtitle: String? = null, why: String? = null, pulse: Boolean = false) {
-        current = ToastMessage(title, subtitle, ++counter, why, pulse)
+    fun show(title: String, subtitle: String? = null, why: String? = null, pulse: Boolean = false, action: ToastAction? = null) {
+        current = ToastMessage(title, subtitle, ++counter, why, pulse, action)
     }
 
     /** Shows the reason in place of the second line and keeps the toast up for another full stretch. No second pulse. */
@@ -98,7 +112,7 @@ fun ToastHost(controller: ToastController = remember { ToastController() }, cont
             val sweep = remember { Animatable(PULSE_END) }
             LaunchedEffect(msg?.id) {
                 if (msg != null) {
-                    delay(2_800)
+                    delay(if (msg.action != null) ACTION_TOAST_MS else TOAST_MS)
                     controller.dismiss()
                 }
             }
@@ -119,7 +133,20 @@ fun ToastHost(controller: ToastController = remember { ToastController() }, cont
                 exit = fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
-                msg?.let { PennyToast(it.title, it.subtitle, pulse = sweep.value.takeIf { _ -> it.pulse }, onClick = it.why?.let { _ -> controller::explain }) }
+                msg?.let {
+                    PennyToast(
+                        it.title,
+                        it.subtitle,
+                        pulse = sweep.value.takeIf { _ -> it.pulse },
+                        onClick = it.why?.let { _ -> controller::explain },
+                        action = it.action?.let { a ->
+                            a.copy(onClick = {
+                                controller.dismiss()
+                                a.onClick()
+                            })
+                        },
+                    )
+                }
             }
         }
     }
@@ -140,7 +167,14 @@ private val HEARTBEAT = listOf(
 
 /** The save toast. [pulse] is the sweep position (null: no line); [onClick] (when there is a reason to show) swaps it in. */
 @Composable
-fun PennyToast(title: String, subtitle: String?, modifier: Modifier = Modifier, pulse: Float? = null, onClick: (() -> Unit)? = null) {
+fun PennyToast(
+    title: String,
+    subtitle: String?,
+    modifier: Modifier = Modifier,
+    pulse: Float? = null,
+    onClick: (() -> Unit)? = null,
+    action: ToastAction? = null,
+) {
     val c = PennyTheme.colors
     val shape = RoundedCornerShape(PennyTheme.radii.r14)
     val whyLabel = stringResource(R.string.ui_toast_why)
@@ -169,6 +203,13 @@ fun PennyToast(title: String, subtitle: String?, modifier: Modifier = Modifier, 
                     modifier = Modifier.padding(top = PennyTheme.spacing.s2),
                 )
             }
+        }
+        if (action != null) {
+            BasicText(
+                action.label,
+                style = PennyTheme.type.s13.semibold().colored(c.inkOnFill),
+                modifier = Modifier.clickable(role = Role.Button, onClick = action.onClick).padding(PennyTheme.spacing.s8),
+            )
         }
     }
 }

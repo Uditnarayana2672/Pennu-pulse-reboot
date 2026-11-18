@@ -82,4 +82,13 @@ class RecordFilterTest {
         assertTrue(onlyExpenses.filtered(RecordFilter.INCOME).isEmpty)
         assertTrue(!onlyExpenses.isEmpty)
     }
+
+    @Test fun toReviewKeepsOnlyMarkedRowsTransfersIncludedWithTheirOwnDayTotals() {
+        val shown = model.filtered(RecordFilter.TO_REVIEW, setOf("out1", "in1", "tr"))
+        assertEquals(setOf("out1", "in1", "tr"), shown.ids().toSet())
+        val tenth = shown.days.first()
+        assertEquals(Money.rupees(200), tenth.expense)
+        assertEquals(Money.rupees(5000), tenth.income)
+        assertTrue(model.filtered(RecordFilter.TO_REVIEW).isEmpty, "nothing marked: nothing to review")
+    }
 }

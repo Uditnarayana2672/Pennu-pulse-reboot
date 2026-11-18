@@ -14,6 +14,8 @@ import app.pennypulse.domain.port.PeriodNavigator
 import app.pennypulse.domain.port.RecordsReader
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.review.ReviewMarks
+import app.pennypulse.domain.review.ReviewReason
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import javax.inject.Inject
@@ -35,8 +37,10 @@ data class RecordsUiState(
     val confirmDelete: Boolean = false,
     val today: LocalDate = LocalDate.EPOCH,
     val busy: Boolean = false,
-    /** The All / Expense / Income chips; kept across periods and process death. */
+    /** The All / Expense / Income / To review chips; kept across periods and process death. */
     val filter: RecordFilter = RecordFilter.ALL,
+    /** Saved rows that still deserve a look (LLD 07 §6), by transaction id: the To review chip, its count and each row's tag. */
+    val toReview: Map<String, ReviewReason> = emptyMap(),
 )
 
 sealed interface RecordsEffect {
@@ -51,6 +55,7 @@ sealed interface RecordsEffect {
 class RecordsViewModel @Inject constructor(
     private val periods: PeriodNavigator,
     records: RecordsReader,
+    marks: ReviewMarks,
     private val actions: ActionExecutor,
     private val clock: java.time.Clock,
     private val saved: SavedStateHandle,
@@ -65,16 +70,19 @@ class RecordsViewModel @Inject constructor(
 
     private val data = periodId.filterNotNull().flatMapLatest { records.observe(it) }
 
-    private val flags = combine(confirmDelete, busy, filter) { confirm, isBusy, f -> Triple(confirm, isBusy, f) }
+    private data class Flags(val confirm: Boolean, val busy: Boolean, val filter: RecordFilter, val toReview: Map<String, ReviewReason>)
 
-    val state = combine(data, selectedId, flags) { d, sel, (confirm, isBusy, f) ->
+    private val flags = combine(confirmDelete, busy, filter, marks.observe()) { confirm, isBusy, f, r -> Flags(confirm, isBusy, f, r) }
+
+    val state = combine(data, selectedId, flags) { d, sel, fl ->
         RecordsUiState(
             data = d,
             selected = sel?.let { id -> d?.model?.days?.firstNotNullOfOrNull { day -> day.rows.firstOrNull { it.txn.id == id } } },
-            confirmDelete = confirm && sel != null,
+            confirmDelete = fl.confirm && sel != null,
             today = LocalDate.now(clock),
-            busy = isBusy,
-            filter = f,
+            busy = fl.busy,
+            filter = fl.filter,
+            toReview = fl.toReview,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecordsUiState())
 

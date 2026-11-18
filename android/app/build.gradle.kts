@@ -77,6 +77,8 @@ dependencies {
     implementation(project(":feature:records"))
     implementation(project(":feature:analysis"))
     implementation(project(":feature:home"))
+    implementation(project(":feature:speak"))
+    implementation(project(":feature:chat"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

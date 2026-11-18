@@ -19,4 +19,22 @@
     <string name="theme_selected">%1$s, selected</string>
     <string name="ui_salary_day">Day %1$d of the month</string>
     <string name="ui_salary_last_day">Last day of the month</string>
+    <string name="ui_review_title">%1$d entries · check and save</string>
+    <string name="ui_review_total">Total %1$s</string>
+    <string name="ui_review_discard">Discard</string>
+    <string name="ui_review_save">Save %1$d</string>
+    <string name="ui_review_remove">Remove this entry</string>
+    <string name="ui_review_amount">Amount</string>
+    <string name="ui_review_amount_missing">Amount?</string>
+    <string name="ui_review_note">Note</string>
+    <string name="ui_review_category">Category, %1$s</string>
+    <string name="ui_review_pick_category">Pick</string>
+    <string name="ui_review_new">New: %1$s</string>
+    <string name="ui_review_paid_from">Paid from</string>
+    <string name="ui_review_received_into">Received into</string>
+    <string name="ui_review_no_account">No account</string>
+    <string name="ui_review_last_used">(last used)</string>
+    <string name="ui_review_preview">%1$s will be %2$d%% used after this</string>
+    <string name="ui_review_suspicious">This amount looks unusual for you. Check it before saving.</string>
+    <string name="ui_review_duplicate">Looks like an entry you already have</string>
 </resources>

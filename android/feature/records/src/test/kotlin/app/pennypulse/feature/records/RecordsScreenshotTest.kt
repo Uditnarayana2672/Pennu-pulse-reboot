@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onRoot
 import app.pennypulse.core.ui.preview.PhoneFrame
 import app.pennypulse.core.ui.preview.PreviewTheme
 import app.pennypulse.domain.budget.RecordFilter
+import app.pennypulse.domain.review.ReviewReason
 import app.pennypulse.domain.theme.ThemeId
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
@@ -63,6 +64,18 @@ class RecordsScreenshotTest {
         )
 
     @Test fun recordsDaylight() = PreviewTheme.with(ThemeId.DAYLIGHT) { shoot("records-daylight", base) }
+
+    // Step 5: To review with its count badge, the Review tag and the reason line (THEME.md §5).
+    private val reviewed get() = base.copy(
+        filter = RecordFilter.TO_REVIEW,
+        toReview = mapOf(groceryRow.txn.id to ReviewReason.CATEGORY_GUESSED),
+    )
+
+    @Test fun recordsToReview() = shoot("records-filter-review", reviewed)
+
+    @Test fun recordsToReviewLilac() = PreviewTheme.with(ThemeId.LILAC) { shoot("records-filter-review-lilac", reviewed) }
+
+    @Test fun recordsToReviewEmpty() = shoot("records-filter-review-empty", base.copy(filter = RecordFilter.TO_REVIEW))
 
     @Test fun recordsParchment() = PreviewTheme.with(ThemeId.PARCHMENT) { shoot("records-parchment", base) }
 

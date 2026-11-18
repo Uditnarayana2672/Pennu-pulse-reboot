@@ -45,6 +45,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -214,6 +215,35 @@ class AddViewModel @Inject constructor(
         if (catchUp) date.value = LocalDate.now(clock).minusDays(1).toString()
         this.categoryId.value = categoryId
         open.value = true
+        persist()
+    }
+
+    private val flash = MutableStateFlow(0)
+
+    /** Bumped each time the logger opens filled from voice: the filled fields flash once in `hi` (THEME.md §6). */
+    val fillFlash: StateFlow<Int> = flash
+
+    /**
+     * One spoken entry opens the logger filled instead of the review form (PP-D66, LLD 07 §3). Saving it is a normal manual save:
+     * the user checks it here. Anything the voice left out stays empty.
+     */
+    fun openFilled(
+        mode: AddMode,
+        amount: Money?,
+        categoryId: String?,
+        accountId: String?,
+        date: LocalDate?,
+        noteText: String?,
+    ) {
+        reset()
+        this.mode.value = mode
+        expression.value = amount?.let { Keypad.minorToPlain(it.minor) }.orEmpty()
+        this.categoryId.value = categoryId
+        this.accountId.value = accountId
+        this.date.value = date?.toString()?.takeUnless { date == LocalDate.now(clock) }
+        note.value = noteText.orEmpty()
+        open.value = true
+        flash.value += 1
         persist()
     }
 

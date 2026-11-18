@@ -1,0 +1,282 @@
+package app.pennypulse.core.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.pennypulse.core.ui.R
+import app.pennypulse.core.ui.theme.PennyTheme
+import app.pennypulse.core.ui.theme.TablerIcon
+import app.pennypulse.core.ui.theme.colored
+import app.pennypulse.core.ui.theme.heading
+import app.pennypulse.core.ui.theme.medium
+import app.pennypulse.core.ui.theme.pennyBorder
+
+/** Why a row's amount needs a look: not said (never guessed), or the mistake check thinks it is wrong. */
+enum class AmountAttention { NONE, EMPTY, SUSPICIOUS }
+
+/**
+ * One row of the review form (THEME.md §5 "Voice result form", LLD 07 §2), already resolved for display. [categoryLabel] null means
+ * no category yet; [newCategory] marks "New category: Pet care?" (created only on Save). [accountLabel] null means no account.
+ * [preview] is "Food will be 82% used after this" as (category name, percent).
+ */
+data class ReviewRowUi(
+    val id: String,
+    val amountText: String,
+    val amountAttention: AmountAttention = AmountAttention.NONE,
+    val categoryLabel: String? = null,
+    val categoryIcon: String? = null,
+    val newCategory: Boolean = false,
+    val income: Boolean = false,
+    val accountLabel: String? = null,
+    val accountGuessed: Boolean = false,
+    val note: String = "",
+    val preview: Pair<String, Int>? = null,
+    val possibleDuplicate: Boolean = false,
+)
+
+data class ReviewFormActions(
+    val onAmount: (String, String) -> Unit = { _, _ -> },
+    val onCategory: (String) -> Unit = {},
+    val onAccount: (String) -> Unit = {},
+    val onNote: (String, String) -> Unit = { _, _ -> },
+    val onRemove: (String) -> Unit = {},
+    val onDiscard: () -> Unit = {},
+    val onSave: () -> Unit = {},
+)
+
+/**
+ * The review list as one card (THEME.md §5, comp `renderForm`): a heading with the total, one row per entry (category tile, a large
+ * amount field, "Paid from · account", the note, remove), inline budget warnings, then Discard and Save N. Amounts are large because
+ * they are the only safeguard against a misheard number (PP-D50). [saveCount] counts the rows that can be saved now.
+ */
+@Composable
+fun ReviewForm(
+    rows: List<ReviewRowUi>,
+    totalText: String,
+    saveCount: Int,
+    actions: ReviewFormActions,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+) {
+    val c = PennyTheme.colors
+    val shape = RoundedCornerShape(PennyTheme.radii.r14)
+    Column(modifier.fillMaxWidth().background(c.surface, shape).pennyBorder(c.hairline, shape).padding(PennyTheme.spacing.s12)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = PennyTheme.spacing.s2), verticalAlignment = Alignment.Bottom) {
+            BasicText(
+                stringResource(R.string.ui_review_title, rows.size),
+                style = PennyTheme.type.s135.medium().heading(PennyTheme.type.headingFamily),
+                modifier = Modifier.weight(1f),
+            )
+            BasicText(stringResource(R.string.ui_review_total, totalText), style = PennyTheme.type.s11.colored(c.muted))
+        }
+        rows.forEachIndexed { i, row ->
+            if (i > 0) RowDivider()
+            ReviewRow(row, actions)
+        }
+        Row(Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s12), horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9)) {
+            PennyButton(
+                stringResource(R.string.ui_review_discard),
+                actions.onDiscard,
+                Modifier.weight(1f),
+                style = ButtonStyle.Quiet,
+                size = ButtonSize.Compact,
+                radius = PennyTheme.radii.r11,
+            )
+            PennyButton(
+                stringResource(R.string.ui_review_save, saveCount),
+                actions.onSave,
+                Modifier.weight(2f),
+                enabled = saveCount > 0 && !busy,
+                size = ButtonSize.Compact,
+                radius = PennyTheme.radii.r11,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReviewRow(
+    row: ReviewRowUi,
+    actions: ReviewFormActions,
+) {
+    val c = PennyTheme.colors
+    Column(Modifier.fillMaxWidth().padding(vertical = PennyTheme.spacing.s10)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9)) {
+            CategoryTile(row) { actions.onCategory(row.id) }
+            Column(Modifier.weight(1f)) {
+                AmountField(row) { actions.onAmount(row.id, it) }
+                AccountButton(row) { actions.onAccount(row.id) }
+                NoteField(row.note) { actions.onNote(row.id, it) }
+            }
+            val remove = stringResource(R.string.ui_review_remove)
+            Box(
+                Modifier.size(30.dp).clickable(role = Role.Button) { actions.onRemove(row.id) }.semantics { contentDescription = remove },
+                contentAlignment = Alignment.Center,
+            ) { TablerIcon("x", size = 15.dp, tint = c.muted) }
+        }
+        val warning = when {
+            row.amountAttention == AmountAttention.SUSPICIOUS -> stringResource(R.string.ui_review_suspicious)
+            row.possibleDuplicate -> stringResource(R.string.ui_review_duplicate)
+            row.preview != null -> stringResource(R.string.ui_review_preview, row.preview.first, row.preview.second)
+            else -> null
+        }
+        if (warning != null) {
+            Row(Modifier.padding(top = PennyTheme.spacing.s7), horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
+                TablerIcon("bolt", size = 13.dp, tint = c.warn)
+                BasicText(warning, style = PennyTheme.type.s11.colored(c.warn))
+            }
+        }
+    }
+}
+
+/** The 62dp tile: the category's icon and short name, or "Pick" when there is none yet; "New" for a category made on Save. */
+@Composable
+private fun CategoryTile(
+    row: ReviewRowUi,
+    onClick: () -> Unit,
+) {
+    val c = PennyTheme.colors
+    val shape = RoundedCornerShape(PennyTheme.radii.r12)
+    val missing = row.categoryLabel == null
+    val label = row.categoryLabel ?: stringResource(R.string.ui_review_pick_category)
+    val description = stringResource(R.string.ui_review_category, label)
+    Column(
+        Modifier.size(62.dp).background(c.surfaceRaised, shape).pennyBorder(if (missing) c.bad else c.hairline, shape)
+            .clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = description }
+            .padding(PennyTheme.spacing.s4),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (missing) TablerIcon("plus", size = 18.dp, tint = c.bad) else TokenIcon(row.categoryIcon ?: "tabler:dots", size = 18.dp)
+        BasicText(
+            if (row.newCategory) stringResource(R.string.ui_review_new, label) else label,
+            style = PennyTheme.type.s95.colored(if (missing) c.bad else c.ink).copy(textAlign = TextAlign.Center),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = PennyTheme.spacing.s3),
+        )
+    }
+}
+
+@Composable
+private fun AmountField(
+    row: ReviewRowUi,
+    onChange: (String) -> Unit,
+) {
+    val c = PennyTheme.colors
+    val shape = RoundedCornerShape(PennyTheme.radii.r10)
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val border = when {
+        focused -> c.accent
+        row.amountAttention == AmountAttention.EMPTY -> c.bad
+        row.amountAttention == AmountAttention.SUSPICIOUS -> c.warn
+        else -> c.hairline
+    }
+    val label = stringResource(R.string.ui_review_amount)
+    BasicTextField(
+        value = row.amountText,
+        onValueChange = onChange,
+        singleLine = true,
+        textStyle = PennyTheme.type.s20.medium(),
+        cursorBrush = SolidColor(c.ink),
+        interactionSource = interaction,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+        decorationBox = { inner ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).background(c.bg, shape).pennyBorder(border, shape).padding(horizontal = PennyTheme.spacing.s10),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s4),
+            ) {
+                BasicText(if (row.income) "+₹" else "₹", style = PennyTheme.type.s17.colored(c.muted))
+                Box(Modifier.weight(1f)) {
+                    if (row.amountText.isEmpty()) BasicText(stringResource(R.string.ui_review_amount_missing), style = PennyTheme.type.s15.colored(c.bad))
+                    inner()
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun AccountButton(
+    row: ReviewRowUi,
+    onClick: () -> Unit,
+) {
+    val c = PennyTheme.colors
+    val shape = RoundedCornerShape(PennyTheme.radii.r9)
+    val prefix = stringResource(if (row.income) R.string.ui_review_received_into else R.string.ui_review_paid_from)
+    val name = row.accountLabel ?: stringResource(R.string.ui_review_no_account)
+    val guessed = if (row.accountGuessed) " " + stringResource(R.string.ui_review_last_used) else ""
+    BasicText(
+        text = androidx.compose.ui.text.buildAnnotatedString {
+            pushStyle(PennyTheme.type.s115.colored(c.muted).toSpanStyle())
+            append("$prefix · ")
+            pop()
+            append(name)
+            pushStyle(PennyTheme.type.s115.colored(c.muted).toSpanStyle())
+            append(guessed)
+            pop()
+        },
+        style = PennyTheme.type.s115,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(top = PennyTheme.spacing.s6).fillMaxWidth().heightIn(min = 32.dp).background(c.bg, shape)
+            .pennyBorder(c.hairline, shape).clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = PennyTheme.spacing.s9, vertical = PennyTheme.spacing.s7),
+    )
+}
+
+@Composable
+private fun NoteField(
+    note: String,
+    onChange: (String) -> Unit,
+) {
+    val c = PennyTheme.colors
+    val label = stringResource(R.string.ui_review_note)
+    BasicTextField(
+        value = note,
+        onValueChange = onChange,
+        singleLine = true,
+        textStyle = PennyTheme.type.s115.colored(c.muted),
+        cursorBrush = SolidColor(c.ink),
+        modifier = Modifier.padding(top = PennyTheme.spacing.s6).fillMaxWidth().heightIn(min = 32.dp).semantics { contentDescription = label },
+        decorationBox = { inner ->
+            Column {
+                Box(Modifier.padding(vertical = PennyTheme.spacing.s3)) {
+                    if (note.isEmpty()) BasicText(label, style = PennyTheme.type.s115.colored(c.mutedDim))
+                    inner()
+                }
+                RowDivider(color = c.hairline)
+            }
+        },
+    )
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="review_pane">Check and save your entries</string>
+    <string name="review_heading">From your voice · nothing is saved until you tap Save</string>
+    <string name="review_close">Discard and close</string>
+    <string name="review_by_voice">now · by voice</string>
+    <string name="review_changed">Something changed since these were heard. Check the marked entries.</string>
+    <string name="review_pick_category">Category</string>
+    <string name="review_paid_from">Paid from</string>
+    <string name="review_received_into">Received into</string>
+    <string name="review_no_account">No account</string>
+    <string name="review_saved_title">Saved %1$d · %2$s</string>
+    <string name="review_saved_sub">Checked by you · in Records now</string>
+    <string name="review_undo">Undo</string>
+    <string name="review_undone">Removed those entries</string>
+    <string name="review_filled_title">Filled from your voice</string>
+    <string name="review_filled_sub">Check it and tap Save</string>
+</resources>

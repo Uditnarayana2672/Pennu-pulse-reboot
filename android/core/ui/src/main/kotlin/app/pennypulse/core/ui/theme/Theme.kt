@@ -102,6 +102,15 @@ data class PennyColors(
     val onBad: Color = Color.White,
     /** The second square on this theme's Appearance card (the comp's `THEMES[].s`): the surface, except Lilac's lilac. */
     val swatch: Color = surface,
+    // THEME.md §2.2, the AI and overlay tokens (step 5). `hi` is the only colour that means "AI is doing this"; `signal` is a fill, never
+    // body text on a light theme; [aiScrim] is the see-through layer over the last page (`--scrim` in the comp; [scrim] is the sheets').
+    val soft: Color = Color(0xFF26272D),
+    val onSoft: Color = Color(0xFFF2F2F3),
+    val hi: Color = Color(0xFF86B6EF),
+    val signal: Color = Color(0xFFE8A53A),
+    val aiScrim: Color = Color(0x9E08080A),
+    /** Text on a signal fill (the To review count): the comp's #121212 in every theme. */
+    val onSignal: Color = Color(0xFF121212),
 )
 
 /** The comp's five theme blocks, ported 1:1 from `:root[data-theme=…]` in design/reference/Penny_Pulse.html. */
@@ -144,6 +153,7 @@ object PennyPalettes {
         shadow: Long,
         divider: Long,
         swatch: Long = surf,
+        ai: List<Long>,
     ): PennyColors {
         val inkC = Color(ink)
         val bgC = Color(bg)
@@ -190,6 +200,11 @@ object PennyPalettes {
             heat = h.map(::Color),
             shadow = Color(shadow),
             swatch = Color(swatch),
+            soft = Color(ai[0]),
+            onSoft = Color(ai[1]),
+            hi = Color(ai[2]),
+            signal = Color(ai[3]),
+            aiScrim = Color(ai[4]),
         )
     }
 
@@ -207,6 +222,7 @@ object PennyPalettes {
             d = listOf(0xFF5B9CF0, 0xFFF08A4B, 0xFF3FBF7F, 0xFFE5C24A, 0xFFB07CEB, 0xFFE5677E, 0xFF3EC3C9, 0xFFA3B85A, 0xFF6E7076),
             h = listOf(0xFF0D366B, 0xFF184F95, 0xFF256ABF, 0xFF3987E5, 0xFF86B6EF),
             shadow = 0x73000000,
+            ai = listOf(0xFF26272D, 0xFFF2F2F3, 0xFF86B6EF, 0xFFE8A53A, 0x9E08080A),
         )
     }
     val daylight: PennyColors by lazy {
@@ -223,6 +239,7 @@ object PennyPalettes {
             d = listOf(0xFF2A78D6, 0xFFE2672B, 0xFF1E9C64, 0xFFD19A00, 0xFF8455D1, 0xFFD04462, 0xFF1A9AA6, 0xFF7A8F2A, 0xFF918D85),
             h = listOf(0xFFCDE2FB, 0xFF9EC5F4, 0xFF6DA7EC, 0xFF2A78D6, 0xFF104281),
             shadow = 0x1A1C1B19,
+            ai = listOf(0xFFE6E1D7, 0xFF1C1B19, 0xFF2A78D6, 0xFFD98A14, 0xB8F2EFE9),
         )
     }
     val parchment: PennyColors by lazy {
@@ -240,6 +257,7 @@ object PennyPalettes {
             d = listOf(0xFFB34A1B, 0xFF2E7D6B, 0xFFC98A12, 0xFF3D6BA8, 0xFF8E3D7F, 0xFF6B8E23, 0xFFC0607A, 0xFF3C9AB8, 0xFF94877A),
             h = listOf(0xFFF6E3D8, 0xFFEFCDB9, 0xFFE3A782, 0xFFD1773F, 0xFF8F3D13),
             shadow = 0x1A2A211A,
+            ai = listOf(0xFFF2E0D3, 0xFF2A211A, 0xFFC4521F, 0xFFB07D00, 0xB8F0EDE4),
         )
     }
     val royal: PennyColors by lazy {
@@ -256,12 +274,13 @@ object PennyPalettes {
             d = listOf(0xFFE0703C, 0xFF4FBFA8, 0xFFE8C15A, 0xFF7EA6E8, 0xFFC77DBA, 0xFF9CCB6A, 0xFFE57A9A, 0xFF5FB3D9, 0xFF7D6E5E),
             h = listOf(0xFF4A2410, 0xFF6E3617, 0xFF9A4B1E, 0xFFC45C24, 0xFFEF9A72),
             shadow = 0x80000000,
+            ai = listOf(0xFF3A2C22, 0xFFF2EBE1, 0xFFEF9A72, 0xFFD9A441, 0xA815100C),
         )
     }
 
     /**
      * THEME E, Lilac (P8 part H): THEME.md §2.1 and `:root[data-theme="lilac"]` in design/Penny_Pulse_Themes.html, which agree on
-     * every value. Cream canvas, white paper, ink text, cobalt for every action. The AI tokens (soft, hi, signal) wait for step 2 (S1-C8).
+     * every value. Cream canvas, white paper, ink text, cobalt for every action, lilac only for AI and soft highlights.
      */
     val lilac: PennyColors by lazy {
         palette(
@@ -277,6 +296,7 @@ object PennyPalettes {
             d = listOf(0xFF1D3FD6, 0xFF8E62D4, 0xFFE0A100, 0xFF1F7A4C, 0xFFE0567A, 0xFF19A3B5, 0xFFE86F2C, 0xFF7C8C2A, 0xFF8D887D),
             h = listOf(0xFFF1EBFB, 0xFFDCC8F7, 0xFFB490E8, 0xFF7E5BC4, 0xFF3B2470),
             shadow = 0x14121212,
+            ai = listOf(0xFFE7D6FB, 0xFF2A1B47, 0xFF5B3D8F, 0xFFF5C842, 0xB2FBF8EE),
             swatch = 0xFFE7D6FB,
         )
     }

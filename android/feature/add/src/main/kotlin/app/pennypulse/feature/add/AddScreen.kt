@@ -76,6 +76,7 @@ import app.pennypulse.core.ui.components.PickRow
 import app.pennypulse.core.ui.components.Segmented
 import app.pennypulse.core.ui.components.SheetStyle
 import app.pennypulse.core.ui.components.TokenIcon
+import app.pennypulse.core.ui.components.fillFlash
 import app.pennypulse.core.ui.components.shake
 import app.pennypulse.core.ui.theme.BorderSpace
 import app.pennypulse.core.ui.theme.CapFontScale
@@ -131,6 +132,7 @@ class AddActions(
 @Composable
 fun LoggerHost(viewModel: AddViewModel, onNewCategory: (AddMode) -> Unit, onNewAccount: (AddSheet) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val fillFlash by viewModel.fillFlash.collectAsStateWithLifecycle()
     val toast = LocalToast.current
     val res = LocalContext.current.resources
     LaunchedEffect(viewModel) {
@@ -154,6 +156,7 @@ fun LoggerHost(viewModel: AddViewModel, onNewCategory: (AddMode) -> Unit, onNewA
             viewModel::swapAccounts, viewModel::setDate, viewModel::setNote, onNewCategory, onNewAccount, viewModel::save,
             viewModel::pickCheck, viewModel::dismissCheck, viewModel::saveCheck,
         ),
+        fillFlash,
     )
 }
 
@@ -233,12 +236,14 @@ internal fun errorText(error: PennyError): Int {
 
 /** The comp's `#ov-logger`: grab (handle + top bar), the body, then the note row, keypad and save button pinned above the bottom. */
 @Composable
-fun AddContent(state: AddUiState, actions: AddActions) {
+fun AddContent(state: AddUiState, actions: AddActions, fillFlash: Int = 0) {
     Box(Modifier.fillMaxSize()) {
         PennySheet(onDismiss = actions.onClose, style = SheetStyle.Full, header = { CapFontScale { TopBar(state, actions) } }) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                AmountBlock(state)
-                if (state.mode == AddMode.TRANSFER) TransferAccounts(state, actions) else AccountAndGrid(state, actions)
+                Box(Modifier.fillFlash(fillFlash)) { AmountBlock(state) }
+                Box(Modifier.fillFlash(fillFlash)) {
+                    if (state.mode == AddMode.TRANSFER) TransferAccounts(state, actions) else AccountAndGrid(state, actions)
+                }
                 if (state.error != null) {
                     BasicText(
                         stringResource(errorText(state.error)),
@@ -247,7 +252,7 @@ fun AddContent(state: AddUiState, actions: AddActions) {
                     )
                 }
             }
-            NoteRow(state, actions)
+            Box(Modifier.fillFlash(fillFlash)) { NoteRow(state, actions) }
             Keypad(actions.onKey)
             SaveButton(state, actions.onSave)
         }

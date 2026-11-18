@@ -12,15 +12,19 @@ import app.pennypulse.core.data.RoomOnboardingRepository
 import app.pennypulse.core.data.budget.BudgetRepository
 import app.pennypulse.core.data.budget.RecordsRepository
 import app.pennypulse.core.data.budget.TransactionRepository
+import app.pennypulse.core.data.review.RoomReviewMarks
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.RecordFilter
 import app.pennypulse.domain.budget.TransactionDraft
+import app.pennypulse.domain.budget.TxnEdit
+import app.pennypulse.domain.budget.filtered
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
 import app.pennypulse.domain.onboarding.OnboardingRules
 import app.pennypulse.domain.repo.IdGenerator
+import app.pennypulse.domain.review.ReviewReason
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
@@ -71,6 +75,7 @@ class RecordsViewModelTest {
     private fun model(saved: SavedStateHandle = SavedStateHandle()) = RecordsViewModel(
         BudgetRepository(db, clock, ids),
         RecordsRepository(db, clock),
+        RoomReviewMarks(db, clock),
         ActionExecutor(SetActionCatalog(setOf(DeleteTransactionAction(transactions))), PolicyEngine { true }, NoReviewSink),
         clock,
         saved,
@@ -145,5 +150,19 @@ class RecordsViewModelTest {
         assertTrue(ahead.hasPrevious)
         vm.next() // refused: still one period ahead, never two
         assertEquals(2, db.budgetPeriodDao().all().size)
+    }
+
+    /** Step 5 (LLD 07 §6): a marked row counts under To review until the user edits and saves it. */
+    @Test fun aMarkedRowShowsUnderToReviewUntilItIsEdited() = runBlocking<Unit> {
+        log("a", "food", 19_000)
+        log("b", "food", 5_000)
+        RoomReviewMarks(db, clock).mark("a", ReviewReason.CATEGORY_GUESSED)
+        val vm = model()
+        vm.setFilter(RecordFilter.TO_REVIEW)
+        val s = vm.await { it.toReview.isNotEmpty() && it.data != null }
+        assertEquals(mapOf("a" to ReviewReason.CATEGORY_GUESSED), s.toReview)
+        assertEquals(listOf("a"), s.data!!.model.filtered(s.filter, s.toReview.keys).days.flatMap { d -> d.rows.map { it.txn.id } })
+        transactions.edit("a", TxnEdit(Money(19_000), cat("food"), LocalDate.parse("2026-08-11"), null, null))
+        assertTrue(vm.await { it.toReview.isEmpty() }.toReview.isEmpty())
     }
 }

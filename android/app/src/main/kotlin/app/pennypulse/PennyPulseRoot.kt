@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -84,12 +85,17 @@ import app.pennypulse.feature.onboarding.lock.SetPinViewModel
 import app.pennypulse.feature.records.RecordsRoute
 import app.pennypulse.feature.settings.RestoreRoute
 import app.pennypulse.feature.settings.SettingsRoute
+import app.pennypulse.feature.speak.ReviewHost
+import app.pennypulse.feature.speak.ReviewViewModel
 
 private const val NEW_CATEGORY = "new_category_id"
 private const val DIALOG_LOGGER_EXPENSE = "category:logger:expense"
 private const val DIALOG_LOGGER_INCOME = "category:logger:income"
 private const val DIALOG_BUDGET_CATEGORY = "category:budget"
 private const val DIALOG_ACCOUNT = "account:logger"
+
+/** THEME.md §5: the page under the Speak layer and the voice result form is blurred 14dp (Android 12+; scrim only below, FC-115). */
+private val OVERLAY_BLUR = 14.dp
 
 private data class Tab(val route: String, @StringRes val label: Int, val glyph: String)
 
@@ -145,17 +151,25 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
             appViewModel.openHandled()
         }
     }
+    // Step 5: the voice result form sits over whatever page is open (layer 5), and that page is blurred under it (PP-D66).
+    val review: ReviewViewModel = hiltViewModel()
+    val reviewOpen = review.state.collectAsStateWithLifecycle().value.open
     // P7 §0.4: "New category" and "New account" open as dialogs in place, over the logger or Budget, never as a separate screen.
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     CompositionLocalProvider(LocalTour provides tour) {
         Box(Modifier.fillMaxSize()) {
-            AppNavContent(nav, start, route, appViewModel, logger, toast, context) { dialog = DIALOG_BUDGET_CATEGORY }
+            Box(Modifier.fillMaxSize().then(if (reviewOpen) Modifier.blur(OVERLAY_BLUR) else Modifier)) {
+                AppNavContent(nav, start, route, appViewModel, logger, toast, context) { dialog = DIALOG_BUDGET_CATEGORY }
+            }
             if (route in shellRoutes) {
                 LoggerHost(
                     logger,
                     onNewCategory = { mode -> dialog = if (mode == AddMode.INCOME) DIALOG_LOGGER_INCOME else DIALOG_LOGGER_EXPENSE },
                     onNewAccount = { dialog = DIALOG_ACCOUNT },
                 )
+            }
+            if (route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) {
+                ReviewHost(review) { e -> logger.openFilled(e.mode, e.amount, e.categoryId, e.accountId, e.date, e.note) }
             }
             when (dialog) {
                 DIALOG_LOGGER_EXPENSE, DIALOG_LOGGER_INCOME -> NewCategoryDialog(

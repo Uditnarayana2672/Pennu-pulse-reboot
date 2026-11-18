@@ -28,6 +28,7 @@ import app.pennypulse.domain.review.ProposalValidator
 import app.pennypulse.domain.review.ProposedEntry
 import app.pennypulse.domain.review.ReviewMarks
 import app.pennypulse.domain.review.ReviewReason
+import kotlinx.coroutines.flow.Flow
 
 /** What a confirmed batch saved: for the toast "Saved 3 · ₹1,500" with Undo. */
 data class SavedBatch(val batchId: String, val count: Int, val total: Money)
@@ -46,6 +47,11 @@ class ProposalService(
     private val learned: LearnedPreferences,
     private val icons: IconCatalogRepository,
 ) {
+    /** Open batches, oldest first: what the voice result form, the chat thread and (later) the SMS inbox show. */
+    fun observeOpen(): Flow<List<ProposalBatch>> = store.observeOpen()
+
+    fun observe(batchId: String): Flow<ProposalBatch?> = store.observe(batchId)
+
     /** Replaces one row with the user's edit. Fields that changed count as edited by hand; the batch is checked again. */
     suspend fun edit(
         batchId: String,
