@@ -99,7 +99,9 @@ import app.pennypulse.domain.money.Keypad
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.result.PennyError
+import app.pennypulse.rules.InsightKind
 import app.pennypulse.rules.PostLogCard
+import app.pennypulse.rules.PostLogWhy
 import java.time.LocalDate
 import java.util.Locale
 
@@ -181,8 +183,33 @@ internal fun postLogLine(card: PostLogCard, string: (Int, Array<Any>) -> String)
             string(R.string.postlog_warning, arrayOf(card.categoryName, card.percent)),
             string(R.string.postlog_warning_why, arrayOf(card.threshold, card.categoryName)),
         )
-    is PostLogCard.Quote -> PostLogLine(card.text, null)
-    is PostLogCard.Insight -> PostLogLine(card.text, null)
+    is PostLogCard.Quote ->
+        PostLogLine(
+            card.source?.let { string(R.string.postlog_quote, arrayOf(card.text, it)) } ?: string(R.string.postlog_quote_plain, arrayOf(card.text)),
+            whySentence(card.why, string),
+        )
+    is PostLogCard.Insight -> PostLogLine(card.text, whySentence(card.why, string))
+}
+
+/** C4: the rule that chose the line, in one sentence, with the figures it used. */
+internal fun whySentence(why: PostLogWhy, string: (Int, Array<Any>) -> String): String = when (why) {
+    is PostLogWhy.EssentialSpend -> string(R.string.why_essential, arrayOf(why.categoryName))
+    is PostLogWhy.BudgetState -> string(R.string.why_budget_state, arrayOf(why.categoryName, why.percent))
+    is PostLogWhy.BigPurchase -> string(R.string.why_big_purchase, arrayOf(why.categoryName, why.times))
+    is PostLogWhy.RepeatedSmall -> string(R.string.why_repeated_small, arrayOf(why.categoryName, why.count, why.days))
+    PostLogWhy.Income -> string(R.string.why_income, emptyArray())
+    is PostLogWhy.StreakMilestone -> string(R.string.why_streak_milestone, arrayOf(why.days))
+    is PostLogWhy.Insight -> string(
+        when (why.kind) {
+            InsightKind.PACE -> R.string.why_insight_pace
+            InsightKind.VS_LAST_MONTH -> R.string.why_insight_last_month
+            InsightKind.REPETITION -> R.string.why_insight_repetition
+            InsightKind.STREAK -> R.string.why_insight_streak
+            InsightKind.FIRST -> R.string.why_insight_first
+            InsightKind.NO_SPEND -> R.string.why_insight_no_spend
+        },
+        emptyArray(),
+    )
 }
 
 /** The words for a refused save: a broken rule says which, anything else says try again (S1-C5). */

@@ -14,10 +14,13 @@ import app.pennypulse.core.data.budget.StreakService
 import app.pennypulse.core.data.budget.TransactionRepository
 import app.pennypulse.core.data.export.DataExporter
 import app.pennypulse.core.data.rules.AfterLogStore
+import app.pennypulse.core.data.rules.ContentHistoryRepository
+import app.pennypulse.core.data.rules.PostLogHistoryRepository
 import app.pennypulse.core.data.rules.PostLogRepository
 import app.pennypulse.core.data.rules.RuleStatsRepository
 import app.pennypulse.core.data.settings.SalaryDateService
 import app.pennypulse.core.data.settings.SettingsRepository
+import app.pennypulse.domain.content.ContentHistory
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.AccountWriter
 import app.pennypulse.domain.port.AnalysisReader
@@ -41,6 +44,7 @@ import app.pennypulse.domain.repo.IconCatalogRepository
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.repo.OnboardingRepository
 import app.pennypulse.domain.rules.AfterLogPreferences
+import app.pennypulse.domain.rules.PostLogHistory
 import app.pennypulse.domain.rules.PostLogReader
 import app.pennypulse.domain.rules.RuleStatsReader
 import app.pennypulse.domain.rules.RuleStatsStore
@@ -121,6 +125,10 @@ abstract class DataBindings {
     @Binds abstract fun postLogReader(impl: PostLogRepository): PostLogReader
 
     @Binds abstract fun thresholdMemory(impl: PostLogRepository): ThresholdMemory
+
+    @Binds abstract fun postLogHistory(impl: PostLogHistoryRepository): PostLogHistory
+
+    @Binds abstract fun contentHistory(impl: ContentHistoryRepository): ContentHistory
 }
 
 @Module

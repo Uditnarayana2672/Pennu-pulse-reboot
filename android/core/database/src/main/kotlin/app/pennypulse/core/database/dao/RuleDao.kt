@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import app.pennypulse.core.database.entity.CategoryAmountStatEntity
+import app.pennypulse.core.database.entity.ContentShownEntity
 import app.pennypulse.core.database.entity.KeywordAmountStatEntity
 import app.pennypulse.core.database.entity.KeywordCategoryStatEntity
 import app.pennypulse.core.database.entity.MistakeSuppressionEntity
@@ -78,4 +79,13 @@ interface RuleDao {
 
     @Query("SELECT COUNT(*) FROM threshold_crossing")
     suspend fun thresholdCount(): Int
+
+    @Query("SELECT * FROM content_shown WHERE content_type = :type")
+    suspend fun contentShown(type: String): List<ContentShownEntity>
+
+    @Query("SELECT * FROM content_shown WHERE content_id = :id")
+    suspend fun contentShownRow(id: String): ContentShownEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertContentShown(row: ContentShownEntity)
 }

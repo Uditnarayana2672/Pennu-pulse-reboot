@@ -9,11 +9,14 @@ import app.pennypulse.core.ui.preview.PreviewTheme
 import app.pennypulse.domain.onboarding.DataCounts
 import app.pennypulse.domain.period.PeriodPlanner
 import app.pennypulse.domain.result.PennyError
+import app.pennypulse.domain.rules.AfterLogPrefs
+import app.pennypulse.domain.rules.QuoteMode
 import app.pennypulse.domain.settings.Profile
 import app.pennypulse.domain.settings.SettingsProblem
 import app.pennypulse.domain.theme.ThemeId
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,15 +39,54 @@ class SettingsUiTest {
     private fun screen(
         sheet: String? = null,
         theme: ThemeId = ThemeId.MIDNIGHT,
+        afterLog: AfterLogPrefs = AfterLogPrefs(),
+        onAfterLog: (AfterLogPrefs) -> Unit = {},
     ) {
         rule.setContent {
             PhoneFrame {
                 SettingsScreen(
                     profile, {}, {}, {}, {}, {}, onUpdate = {}, onSalaryDay = {}, onExport = {}, onDelete = { _, _ -> },
-                    counts = { DataCounts(12, 16, 2, 12) }, theme = theme, initialSheet = sheet,
+                    counts = { DataCounts(12, 16, 2, 12) }, theme = theme, initialSheet = sheet, afterLog = afterLog, onAfterLog = onAfterLog,
                 )
             }
         }
+    }
+
+    /** S4-C8: Settings gains ONE group, "After you log", with exactly three rows. Scrolled into view for the screenshot. */
+    @Test fun afterYouLogGroup() {
+        screen(afterLog = AfterLogPrefs(quotes = QuoteMode.ENCOURAGING_ONLY))
+        rule.onNodeWithText("Insights").performScrollTo()
+        rule.onNodeWithText("After you log", ignoreCase = true).assertIsDisplayed()
+        rule.onNodeWithText("Check unusual amounts").assertExists()
+        rule.onNodeWithText("Quotes").assertExists()
+        rule.onNodeWithText("Encouraging only").assertExists()
+        rule.onNodeWithText("Insights").assertExists()
+        rule.onRoot().captureRoboImage("src/test/screenshots/settings-after-log.png")
+    }
+
+    @Test fun theQuotesPickerOffersOnEncouragingOnlyAndOff() {
+        screen(sheet = "quotes")
+        // The row behind the dialog shows the current value too, so a label can appear twice.
+        listOf("On", "Encouraging only", "Off").forEach { assertTrue(it, rule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty()) }
+        rule.onRoot().captureRoboImage("src/test/screenshots/dialog-quotes.png")
+    }
+
+    @Test fun theSwitchesAndThePickerReportEachChange() {
+        val changes = mutableListOf<AfterLogPrefs>()
+        screen(afterLog = AfterLogPrefs(), onAfterLog = { changes += it })
+        rule.onNodeWithContentDescription("Check unusual amounts").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Insights").performScrollTo().performClick()
+        rule.onNodeWithText("Quotes").performScrollTo().performClick()
+        rule.onNodeWithText("Off").performClick()
+        assertEquals(
+            listOf(
+                AfterLogPrefs(checkUnusualAmounts = false),
+                AfterLogPrefs(insights = false),
+                AfterLogPrefs(quotes = QuoteMode.OFF),
+            ),
+            changes,
+        )
+        rule.onNodeWithText("Encouraging only").assertDoesNotExist() // the picker closed after the pick
     }
 
     @Test fun settings() {

@@ -59,6 +59,7 @@ import app.pennypulse.domain.port.TransactionWriter
 import app.pennypulse.domain.reminder.ReminderScheduler
 import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.repo.CategoryWriter
+import app.pennypulse.domain.rules.AfterLogPreferences
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -156,7 +157,8 @@ abstract class ActionsModule {
             profile: ProfileWriter,
             themes: ThemePreference,
             reminders: ReminderScheduler,
-        ): Action<*, *> = SetPreferenceAction(profile, themes, reminders)
+            afterLog: AfterLogPreferences,
+        ): Action<*, *> = SetPreferenceAction(profile, themes, reminders, afterLog)
 
         @Provides @IntoSet
         fun changeSalaryDate(salary: SalaryDateChanger): Action<*, *> = ChangeSalaryDateAction(salary)

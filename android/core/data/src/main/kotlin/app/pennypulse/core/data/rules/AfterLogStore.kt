@@ -26,7 +26,7 @@ class AfterLogStore @Inject constructor(@ThemeDataStore private val store: DataS
         )
     }.distinctUntilChanged()
 
-    suspend fun set(prefs: AfterLogPrefs) {
+    override suspend fun set(prefs: AfterLogPrefs) {
         store.edit {
             it[CHECK] = prefs.checkUnusualAmounts
             it[QUOTES] = prefs.quotes.name

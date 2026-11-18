@@ -3,6 +3,7 @@ package app.pennypulse.core.config
 import android.content.Context
 import android.util.Log
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import app.pennypulse.domain.content.ContentSource
 import app.pennypulse.formats.ConfigVerifier
 import dagger.Module
 import dagger.Provides
@@ -52,5 +53,11 @@ object ConfigModule {
     fun refresher(repository: ConfigRepository, state: ConfigState, clock: Clock, log: ConfigLog): ConfigRefresher =
         ConfigRefresher(repository, state, HttpsConfigHttp(), BuildConfig.CONFIG_URL, clock, log)
 
+    /** The content library: the signed config's `content` section, with the copy bundled in the app as the fallback (S4-C5). */
+    @Provides @Singleton
+    fun content(@ApplicationContext context: Context, repository: ConfigRepository): ContentSource =
+        ContentRepository(repository) { context.assets.open(BUNDLED_CONTENT).use { it.readBytes().decodeToString() } }
+
     private const val BUNDLED_ASSET = "config/bundled.json"
+    private const val BUNDLED_CONTENT = "content/bundled.json"
 }

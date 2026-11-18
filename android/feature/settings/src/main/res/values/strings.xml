@@ -9,6 +9,14 @@
     <string name="timezone">Timezone</string>
     <string name="currency">Currency</string>
     <string name="nudge">The one daily nudge</string>
+    <!-- Settings → After you log (S4-C8): exactly these three rows -->
+    <string name="after_log">After you log</string>
+    <string name="after_log_check">Check unusual amounts</string>
+    <string name="after_log_quotes">Quotes</string>
+    <string name="after_log_quotes_on">On</string>
+    <string name="after_log_quotes_encouraging">Encouraging only</string>
+    <string name="after_log_quotes_off">Off</string>
+    <string name="after_log_insights">Insights</string>
     <string name="reminder">Remind me at</string>
     <string name="intention">Implementation intention</string>
     <string name="quiet_start">Quiet hours start</string>

@@ -96,6 +96,10 @@ class AddViewModelTest {
         FeatureGate { key -> key != FeatureKeys.MISTAKE_CHECK || gateOn.value },
         object : AfterLogPreferences {
             override val prefs = afterLog
+
+            override suspend fun set(prefs: AfterLogPrefs) {
+                afterLog.value = prefs
+            }
         },
         PostLogResults { id ->
             asked += id
@@ -533,14 +537,15 @@ class AddViewModelTest {
         TransactionRepository(db, clock, ids).save(TransactionDraft("w", AddMode.EXPENSE, Money(240_000), categoryId = food, accountId = hdfc))
         val vm = model()
         vm.openEdit("w")
-        vm.await { it.editing && it.amount != null && it.picker.isNotEmpty() }
+        vm.await { it.open && it.editing && it.amount != null && it.picker.isNotEmpty() }
         vm.setNote("team lunch")
         vm.await { it.note == "team lunch" }
         vm.save()
         withTimeout(10_000) { while (db.txnDao().get("w")!!.note != "team lunch") kotlinx.coroutines.yield() }
         assertNull(vm.state.value.check)
+        vm.await { !it.open } // the first edit closed the logger; waiting for it to reopen below is what proves the prefill is in
         vm.openEdit("w")
-        vm.await { it.editing && it.amount != null }
+        vm.await { it.open && it.editing && it.amount != null }
         vm.key("0")
         vm.await { it.amount == Money(2_400_000) }
         vm.save()

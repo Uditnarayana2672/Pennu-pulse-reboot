@@ -11,7 +11,7 @@ A JSON file the app downloads, checks against pinned public keys, caches and rea
 - Public keys are pinned in the app (X.509 SPKI, base64) by `keyId`. Private keys (PKCS#8) live in `~/.pennypulse/keys/` and a password manager, never in the repo (`*.key`, `*.pem` are git-ignored; `keygen` refuses any folder inside a git repository).
 
 ## Payload
-`meta {schemaVersion, configVersion, channel "test"|"prod", issuedAt}`, `killSwitches {key: bool}`, `features {key: [plans]}`, `limits {..}` (display only), plus carried-but-unused `campaigns, content, workflows, smsTemplates, ads, cfoPacks, models`.
+`meta {schemaVersion, configVersion, channel "test"|"prod", issuedAt}`, `killSwitches {key: bool}`, `features {key: [plans]}`, `limits {..}` (step 4 reads `mistakeCheck`, `budgetWarning`, `quotes`, `insights`; see [content.md](content.md)), `content` (step 4, [content.md](content.md)), plus carried-but-unused `campaigns, workflows, smsTemplates, ads, cfoPacks, models`.
 
 ## Reading rules
 - Unknown sections, fields and feature keys are ignored. A section that fails validation is skipped and the rest applies. A bad `meta` rejects the file.
@@ -28,7 +28,7 @@ A JSON file the app downloads, checks against pinned public keys, caches and rea
 Relative paths are from the repository root.
 
 ## Source files
-`config/source/prod.json` enables only keys whose code exists today (`screens_all`, `reads_basic`); every other key is absent, so the gate says no. `test.json` may enable more for testing. `example.json` holds placeholder campaigns and content for documentation and tests and is never signed or published. `ConfigSourceFilesTest` locks these rules.
+`config/source/prod.json` enables only keys whose code exists today (`screens_all`, `reads_basic`, and from step 4 `mistake_check`, `quotes`, `insights`); every other key is absent, so the gate says no. `test.json` may enable more for testing. `example.json` holds placeholder campaigns and content for documentation and tests and is never signed or published. `ConfigSourceFilesTest` locks these rules.
 
 ## Build types and trust
 | Build | Channel and URL | Trusts | Bundled copy |

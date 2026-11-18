@@ -24,6 +24,23 @@ class ConfigRuleLimitsTest {
         assertEquals(listOf(80, 100), parse("""{"other": 1}"""))
     }
 
+    @Test fun quoteAndInsightLimitsReadGoodFieldsAndKeepDefaultsForBadOnes() {
+        assertEquals(app.pennypulse.domain.rules.QuoteLimits(), ConfigRuleLimits.parseQuotes(null))
+        assertEquals(app.pennypulse.domain.rules.InsightLimits(), ConfigRuleLimits.parseInsights(null))
+        val quotes = ConfigRuleLimits.parseQuotes(
+            Json.parseToJsonElement("""{"bigPurchaseTimes": 4, "repeatCount": "3", "noRepeatDays": 0, "streakMilestones": [30, 7, 7, 100]}"""),
+        )
+        assertEquals(4, quotes.bigPurchaseTimes)
+        assertEquals(3, quotes.repeatCount, "a string is not a number")
+        assertEquals(30, quotes.noRepeatDays, "zero is refused")
+        assertEquals(listOf(7, 30, 100), quotes.streakMilestones, "sorted and de-duplicated")
+        val bad = ConfigRuleLimits.parseQuotes(Json.parseToJsonElement("""{"streakMilestones": [7, "x"]}"""))
+        assertEquals(app.pennypulse.domain.rules.QuoteLimits().streakMilestones, bad.streakMilestones, "one bad entry keeps the default list")
+        val insights = ConfigRuleLimits.parseInsights(Json.parseToJsonElement("""{"lastMonthMinDifferenceMinor": 25000, "paceBandPercent": -1}"""))
+        assertEquals(25_000L, insights.lastMonthMinDifferenceMinor)
+        assertEquals(5, insights.paceBandPercent, "a negative band is refused")
+    }
+
     @Test fun goodFieldsAreReadAndBadOnesFallBackOneByOne() {
         val section = Json.parseToJsonElement(
             """{"categorySharePercent": 80, "extraZeroTolerancePercent": 150, "outlierSpreads": "6", "categoryOutlierTimes": 0, "x": 1}""",

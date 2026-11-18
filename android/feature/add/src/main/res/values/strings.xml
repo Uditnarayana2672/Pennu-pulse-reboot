@@ -37,6 +37,22 @@
     <!-- Post-log line (LLD 06 §4): a budget threshold crossed by this save, and the sentence behind it -->
     <string name="postlog_warning">%1$s now %2$d%% used</string>
     <string name="postlog_warning_why">This save took %2$s past %1$d%% of its limit for the month.</string>
+    <!-- A quote with its attribution, and without (the second line of the save toast) -->
+    <string name="postlog_quote">“%1$s” — %2$s</string>
+    <string name="postlog_quote_plain">“%1$s”</string>
+    <!-- "Why this?": the rule that chose the line, in one sentence (C4) -->
+    <string name="why_essential">Shown because %1$s covers a basic need, so it only gets an encouraging line.</string>
+    <string name="why_budget_state">Shown because %1$s is already at %2$d%% of its limit this month.</string>
+    <string name="why_big_purchase">Shown because this was about %2$d× what you usually spend on %1$s.</string>
+    <string name="why_repeated_small">Shown because you have logged %2$d small %1$s entries in the last %3$d days.</string>
+    <string name="why_income">Shown because you logged income.</string>
+    <string name="why_streak_milestone">Shown because you have logged %1$d days in a row.</string>
+    <string name="why_insight_pace">Shown because it compares what you have spent so far with how much of the month has passed.</string>
+    <string name="why_insight_last_month">Shown because it compares this category with the same point last month.</string>
+    <string name="why_insight_repetition">Shown because you have logged this category more than once this week.</string>
+    <string name="why_insight_streak">Shown because you are on a streak of days logged.</string>
+    <string name="why_insight_first">Shown because this is the first entry of its kind this month.</string>
+    <string name="why_insight_no_spend">Shown because you confirmed no-spend days this month.</string>
     <string name="transferred_title">Transferred %1$s</string>
     <string name="transferred_sub">%1$s → %2$s · not counted as spending</string>
     <string name="add_when_today">today</string>

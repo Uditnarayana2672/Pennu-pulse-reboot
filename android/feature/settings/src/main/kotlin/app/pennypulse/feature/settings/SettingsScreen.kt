@@ -32,6 +32,8 @@ import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.onboarding.DataCounts
 import app.pennypulse.domain.period.PeriodPlanner
 import app.pennypulse.domain.reminder.ReminderPlanner
+import app.pennypulse.domain.rules.AfterLogPrefs
+import app.pennypulse.domain.rules.QuoteMode
 import app.pennypulse.domain.settings.Preference
 import app.pennypulse.domain.settings.Profile
 import app.pennypulse.domain.theme.ThemeId
@@ -56,6 +58,7 @@ fun SettingsRoute(
     val failure by viewModel.error.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val theme by viewModel.theme.collectAsStateWithLifecycle()
+    val afterLog by viewModel.afterLog.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val error = failure?.let { settingsErrorText(it, context.resources) }
     LaunchedEffect(viewModel) {
@@ -80,6 +83,7 @@ fun SettingsRoute(
         SettingsScreen(
             p, onBack, onCategories, onAccounts, onReplay, onAppLock, busy, error, viewModel::update, viewModel::salaryDay,
             viewModel::export, viewModel::delete, viewModel::counts, theme = theme, onTheme = viewModel::setTheme, onReplayTour = onReplayTour,
+            afterLog = afterLog, onAfterLog = viewModel::setAfterLog,
             onReminder = viewModel::setReminder, backupContent = {
                 BackupPanel(viewModel.backups, viewModel.preferences, onRestored = onRestored)
             },
@@ -107,6 +111,8 @@ fun SettingsScreen(
     theme: ThemeId = ThemeId.MIDNIGHT,
     onTheme: (ThemeId) -> Unit = {},
     onReplayTour: () -> Unit = {},
+    afterLog: AfterLogPrefs = AfterLogPrefs(),
+    onAfterLog: (AfterLogPrefs) -> Unit = {},
     onReminder: (LocalTime?) -> Unit = {},
     backupContent: @Composable () -> Unit = {},
     initialSheet: String? = null,
@@ -197,6 +203,14 @@ fun SettingsScreen(
                     }
                     SettingsNote(stringResource(R.string.nudge_note))
                 }
+                // S4-C8: exactly three rows, no new screen.
+                SettingsSection(stringResource(R.string.after_log)) {
+                    SettingsSwitchRow(stringResource(R.string.after_log_check), afterLog.checkUnusualAmounts) {
+                        onAfterLog(afterLog.copy(checkUnusualAmounts = it))
+                    }
+                    SettingsRow(stringResource(R.string.after_log_quotes), quoteModeLabel(afterLog.quotes)) { sheet = "quotes" }
+                    SettingsSwitchRow(stringResource(R.string.after_log_insights), afterLog.insights) { onAfterLog(afterLog.copy(insights = it)) }
+                }
                 backupContent()
                 FieldLabel(stringResource(R.string.your_data), Modifier.padding(top = PennyTheme.spacing.s20))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
@@ -238,6 +252,10 @@ fun SettingsScreen(
                 deleteCounts, confirm, { confirm = it }, removeDrive, { removeDrive = it }, busy, error,
                 onConfirm = { onDelete(confirm, removeDrive) }, onDismiss = { if (!busy) sheet = null },
             )
+            "quotes" -> QuoteModeDialog(afterLog.quotes, onDismiss = { sheet = null }) {
+                onAfterLog(afterLog.copy(quotes = it))
+                sheet = null
+            }
             null -> Unit
             else -> PennySheet({ if (!busy) sheet = null }) {
                 val title = when (sheet) {
@@ -335,6 +353,40 @@ fun SettingsRow(label: String, value: String, inputRow: Boolean = false, onClick
             ).copy(textAlign = TextAlign.End),
             modifier = Modifier.weight(1f).padding(end = PennyTheme.spacing.s3),
         )
+    }
+}
+
+/** A settings row with a switch on the right (the comp's `.row` + `.sw`). */
+@Composable
+fun SettingsSwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    RowDivider()
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s4),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(label, style = PennyTheme.type.s125, modifier = Modifier.weight(1f))
+        PennySwitch(checked, onCheckedChange, contentDescription = label)
+    }
+}
+
+@Composable
+private fun quoteModeLabel(mode: QuoteMode): String = stringResource(
+    when (mode) {
+        QuoteMode.ON -> R.string.after_log_quotes_on
+        QuoteMode.ENCOURAGING_ONLY -> R.string.after_log_quotes_encouraging
+        QuoteMode.OFF -> R.string.after_log_quotes_off
+    },
+)
+
+/** Quotes: On, Encouraging only, Off, as a small picker dialog like the account picker; a tap picks and closes. */
+@Composable
+private fun QuoteModeDialog(current: QuoteMode, onDismiss: () -> Unit, onPick: (QuoteMode) -> Unit) {
+    val title = stringResource(R.string.after_log_quotes)
+    PennyDialog(title, onDismiss) {
+        DialogHeader(title, onDismiss)
+        Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7)) {
+            QuoteMode.entries.forEach { mode -> PickRow(quoteModeLabel(mode), selected = mode == current, onClick = { onPick(mode) }) {} }
+        }
     }
 }
 

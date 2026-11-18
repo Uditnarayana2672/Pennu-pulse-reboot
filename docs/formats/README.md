@@ -10,5 +10,6 @@ Formats that are expensive to change later. Each is written down as code and loc
 | Workflow file | v1 | `core/formats` `Workflow.kt` | `WorkflowFormatTest` (samples in `src/test/resources/workflows`) |
 | Visual spec | v1 | `core/formats` `Visual.kt` | `VisualFormatTest` (samples in `src/test/resources/visuals`) |
 | Signed config | schema 1 | [config.md](config.md), `core/formats` | `ConfigVerifierTest`, `ConfigSourceFilesTest`, `core/config` tests |
+| Content section | v1 | [content.md](content.md), `core/formats` `Content.kt` | `ContentParserTest`, `ConfigSourceFilesTest`, `ContentRepositoryTest` |
 
 Nothing uses the workflow or visual formats yet. Chart limits count "Other" inside the total: HBAR 8, DONUT 7, VBAR 12, PROGRESS 8, TABLE 20, LINE 3 series x 60 points; BAR_LINE is one bar and one line series in the same unit.

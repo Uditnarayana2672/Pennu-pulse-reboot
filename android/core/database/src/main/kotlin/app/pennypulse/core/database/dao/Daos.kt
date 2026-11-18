@@ -422,6 +422,10 @@ interface HabitLogDao {
 
     @Query("SELECT COUNT(*) FROM habit_log")
     suspend fun count(): Int
+
+    /** Days in a window the user confirmed as "no spend". Logging anything later that day clears the confirmation, so it is a true count. */
+    @Query("SELECT COUNT(*) FROM habit_log WHERE local_date BETWEEN :from AND :to AND zero_spend_confirmed = 1")
+    suspend fun zeroSpendDaysBetween(from: String, to: String): Int
 }
 
 @Dao

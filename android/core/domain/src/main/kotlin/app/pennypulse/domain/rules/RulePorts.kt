@@ -108,7 +108,75 @@ enum class QuoteMode { ON, ENCOURAGING_ONLY, OFF }
 /** The three "After you log" rows (S4-C8). Defaults: all on. */
 data class AfterLogPrefs(val checkUnusualAmounts: Boolean = true, val quotes: QuoteMode = QuoteMode.ON, val insights: Boolean = true)
 
-/** Port: the "After you log" settings, read by the rules and the logger. */
+/** Port: the "After you log" settings, read by the rules and the logger, written by `set_preference` (S4-C8). */
 interface AfterLogPreferences {
     val prefs: Flow<AfterLogPrefs>
+
+    suspend fun set(prefs: AfterLogPrefs)
+}
+
+/** `limits.quotes` (S4-C5): when a situation matches. Whole numbers only. Defaults are the decided ones (S4-C2, Quote Engine.md). */
+data class QuoteLimits(
+    /** Big purchase: more than this many times the category's usual (median) amount. */
+    val bigPurchaseTimes: Int = 3,
+    /** Repeated small spending: at least [repeatCount] small entries in one category within [repeatDays] days. */
+    val repeatCount: Int = 3,
+    val repeatDays: Int = 7,
+    /** A "small" entry is at most this percent of the category's usual amount. */
+    val smallMaxPercentOfUsual: Int = 150,
+    /** The "vs usual" situations wait for this many entries in the category (new users: Quote Engine.md, edge cases). */
+    val minHistoryEntries: Int = 5,
+    /** The same quote is not shown again within this many days. */
+    val noRepeatDays: Int = 30,
+    val streakMilestones: List<Int> = listOf(7, 14, 30, 60, 100, 200, 365),
+)
+
+/** `limits.insights` (S4-C5): when an insight has something true to say. */
+data class InsightLimits(
+    /** Budget pace waits until this many days of the period have gone, so the first days do not read as "ahead". */
+    val paceMinElapsedDays: Int = 3,
+    /** Spending within this many percentage points of the share of the period gone is "on pace". */
+    val paceBandPercent: Int = 5,
+    /** Repetition: this many entries in one category within [repetitionDays] days. */
+    val repetitionMinCount: Int = 2,
+    val repetitionDays: Int = 7,
+    /** Compared with last month: the difference must be at least this much (minor units). */
+    val lastMonthMinDifferenceMinor: Long = 10_000,
+    val streakMinDays: Int = 3,
+    /** Firsts wait until the period already holds this many other entries, so day one is not all "firsts". */
+    val firstMinOtherEntries: Int = 3,
+    val noSpendMinDays: Int = 2,
+)
+
+/** Port: the quote and insight thresholds from the config in use. */
+interface PostLogLimits {
+    fun quotes(): QuoteLimits
+
+    fun insights(): InsightLimits
+}
+
+/** What the quote and insight rules know about a category (S4-C2). */
+data class CategoryFact(val name: String, val essential: Boolean)
+
+/** One live income or expense row as the rules see it (a transfer never is one). */
+data class EntryFact(val categoryId: String?, val direction: app.pennypulse.domain.event.TxnDirection, val amountMinor: Long, val occurredOn: LocalDate)
+
+/** The budget period a saved row sits in, and the one before it when there is one. */
+data class PeriodFact(val startsOn: LocalDate, val endsOn: LocalDate, val previousStartsOn: LocalDate?, val previousEndsOn: LocalDate?)
+
+/** Port: the history the quote and insight rules read after a save. Every call is a plain read; none writes. */
+interface PostLogHistory {
+    /** Null when the category is gone, which the rules treat as essential (FC-40: unknown is essential). */
+    suspend fun category(categoryId: String): CategoryFact?
+
+    /** Live income and expense rows with an occurred date from [from] to [to], both included. */
+    suspend fun entries(from: LocalDate, to: LocalDate): List<EntryFact>
+
+    suspend fun period(txnId: String): PeriodFact?
+
+    /** The current streak of days logged, as Home shows it. */
+    suspend fun streak(): Int
+
+    /** How many days from [from] to [to] the user confirmed as "no spend". */
+    suspend fun noSpendDays(from: LocalDate, to: LocalDate): Int
 }

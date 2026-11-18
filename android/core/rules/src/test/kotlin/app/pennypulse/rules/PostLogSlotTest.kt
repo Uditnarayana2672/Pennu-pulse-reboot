@@ -16,8 +16,8 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 
 private val warning = PostLogCard.Warning("Food", 82, 80)
-private val quote = PostLogCard.Quote("q1", "A small leak sinks a great ship.", "small_leaks")
-private val insight = PostLogCard.Insight("i1", "Third coffee this week.", "repetition")
+private val quote = PostLogCard.Quote("q1", "A small leak sinks a great ship.", "Penny Pulse", PostLogWhy.RepeatedSmall("Food", 3, 7))
+private val insight = PostLogCard.Insight("i1", "Third coffee this week.", PostLogWhy.Insight(InsightKind.REPETITION))
 
 private class FakeRule(
     override val priority: Int,

@@ -15,6 +15,7 @@ import app.pennypulse.domain.port.SalaryDateChanger
 import app.pennypulse.domain.port.ThemePreference
 import app.pennypulse.domain.reminder.ReminderScheduler
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.rules.AfterLogPreferences
 import app.pennypulse.domain.settings.ExportFormat
 import app.pennypulse.domain.settings.Preference
 import app.pennypulse.domain.settings.ProfilePreference
@@ -30,8 +31,12 @@ private fun spec(
  * `set_preference` (LLD 04 §5): the theme, or one profile field. A new reminder time also arms or cancels the daily notification, so
  * the alarm always matches what is stored.
  */
-class SetPreferenceAction(private val profile: ProfileWriter, private val themes: ThemePreference, private val reminders: ReminderScheduler) :
-    Action<Preference, Unit> {
+class SetPreferenceAction(
+    private val profile: ProfileWriter,
+    private val themes: ThemePreference,
+    private val reminders: ReminderScheduler,
+    private val afterLog: AfterLogPreferences,
+) : Action<Preference, Unit> {
     override val spec = spec(NAME, ActionKind.WRITE)
 
     override suspend fun run(
@@ -40,6 +45,7 @@ class SetPreferenceAction(private val profile: ProfileWriter, private val themes
     ): PennyResult<Unit> =
         when (input) {
             is Preference.Theme -> PennyResult.Ok(themes.set(input.id))
+            is Preference.AfterLog -> PennyResult.Ok(afterLog.set(input.prefs))
             is ProfilePreference ->
                 profile.setPreference(input).also { result ->
                     if (input is Preference.ReminderAt && result is PennyResult.Ok) reminders.schedule(input.time)

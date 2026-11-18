@@ -18,6 +18,8 @@ import app.pennypulse.domain.port.ProfileReader
 import app.pennypulse.domain.port.ThemePreference
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.rules.AfterLogPreferences
+import app.pennypulse.domain.rules.AfterLogPrefs
 import app.pennypulse.domain.settings.ExportFormat
 import app.pennypulse.domain.settings.Preference
 import app.pennypulse.domain.settings.SettingsProblem
@@ -37,6 +39,7 @@ import kotlinx.coroutines.launch
 class SettingsViewModel @Inject constructor(
     profiles: ProfileReader,
     themes: ThemePreference,
+    afterLogPrefs: AfterLogPreferences,
     private val eraser: DataEraser,
     private val actions: ActionExecutor,
     val backups: BackupCoordinator,
@@ -46,6 +49,13 @@ class SettingsViewModel @Inject constructor(
 
     fun setTheme(id: ThemeId) {
         viewModelScope.launch { actions.run<Unit>(SetPreferenceAction.NAME, Preference.Theme(id)) }
+    }
+
+    /** Settings → After you log (S4-C8). Stored on the phone with the theme, written through `set_preference` like it. */
+    val afterLog = afterLogPrefs.prefs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AfterLogPrefs())
+
+    fun setAfterLog(prefs: AfterLogPrefs) {
+        viewModelScope.launch { actions.run<Unit>(SetPreferenceAction.NAME, Preference.AfterLog(prefs)) }
     }
 
     val profile = profiles.profile.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

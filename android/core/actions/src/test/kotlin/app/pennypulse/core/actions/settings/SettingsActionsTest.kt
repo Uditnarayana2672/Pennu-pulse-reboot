@@ -18,6 +18,9 @@ import app.pennypulse.domain.port.ThemePreference
 import app.pennypulse.domain.reminder.ReminderScheduler
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.rules.AfterLogPreferences
+import app.pennypulse.domain.rules.AfterLogPrefs
+import app.pennypulse.domain.rules.QuoteMode
 import app.pennypulse.domain.settings.ExportFormat
 import app.pennypulse.domain.settings.Preference
 import app.pennypulse.domain.settings.ProfilePreference
@@ -65,9 +68,18 @@ class SettingsActionsTest {
             override suspend fun eraseAll(deleteDrive: Boolean): PennyResult<Unit> = PennyResult.Ok(Unit).also { calls += "erase $deleteDrive" }
         }
 
+    private val afterLog =
+        object : AfterLogPreferences {
+            override val prefs = MutableStateFlow(AfterLogPrefs())
+
+            override suspend fun set(prefs: AfterLogPrefs) {
+                calls += "afterLog $prefs"
+            }
+        }
+
     private val all =
         listOf(
-            SetPreferenceAction(profile, themes, ReminderScheduler { scheduled += it }),
+            SetPreferenceAction(profile, themes, ReminderScheduler { scheduled += it }, afterLog),
             ChangeSalaryDateAction(salary),
             ExportDataAction(exporter),
             DeleteAllDataAction(eraser),
@@ -94,6 +106,13 @@ class SettingsActionsTest {
             executor.run<Unit>(SetPreferenceAction.NAME, Preference.DisplayName("Asha"))
             assertEquals(listOf("theme PARCHMENT", "profile DisplayName(value=Asha)"), calls)
             assertTrue(scheduled.isEmpty())
+        }
+
+    @Test fun theAfterLogRowsGoToThePhoneNotTheProfile() =
+        runTest {
+            val prefs = AfterLogPrefs(checkUnusualAmounts = false, quotes = QuoteMode.ENCOURAGING_ONLY, insights = false)
+            assertEquals(PennyResult.Ok(Unit), executor.run<Unit>(SetPreferenceAction.NAME, Preference.AfterLog(prefs)))
+            assertEquals(listOf("afterLog $prefs"), calls)
         }
 
     @Test fun aSavedReminderArmsTheNotificationAndARefusedOneDoesNot() =

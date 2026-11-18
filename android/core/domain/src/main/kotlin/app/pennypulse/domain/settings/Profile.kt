@@ -1,6 +1,7 @@
 package app.pennypulse.domain.settings
 
 import app.pennypulse.domain.result.InvalidInputException
+import app.pennypulse.domain.rules.AfterLogPrefs
 import app.pennypulse.domain.theme.ThemeId
 import java.time.LocalTime
 
@@ -20,6 +21,9 @@ data class Profile(
 /** One setting the user changes (`set_preference`). The theme lives on the phone; the rest on the profile row. */
 sealed interface Preference {
     data class Theme(val id: ThemeId) : Preference
+
+    /** Settings → After you log (S4-C8). Stored on the phone with the theme, not in the database and not in the backup. */
+    data class AfterLog(val prefs: AfterLogPrefs) : Preference
 
     data class DisplayName(val value: String?) : ProfilePreference
 
