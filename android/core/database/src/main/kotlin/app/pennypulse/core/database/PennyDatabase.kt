@@ -16,6 +16,7 @@ import app.pennypulse.core.database.dao.IconDao
 import app.pennypulse.core.database.dao.MaintenanceDao
 import app.pennypulse.core.database.dao.Phase2Daos
 import app.pennypulse.core.database.dao.ProfileDao
+import app.pennypulse.core.database.dao.ReviewDao
 import app.pennypulse.core.database.dao.RuleDao
 import app.pennypulse.core.database.dao.SeedDao
 import app.pennypulse.core.database.dao.StreakDao
@@ -38,14 +39,18 @@ import app.pennypulse.core.database.entity.IconAssetKeywordEntity
 import app.pennypulse.core.database.entity.IconPackEntity
 import app.pennypulse.core.database.entity.KeywordAmountStatEntity
 import app.pennypulse.core.database.entity.KeywordCategoryStatEntity
+import app.pennypulse.core.database.entity.LearnedPreferenceEntity
 import app.pennypulse.core.database.entity.MerchantRuleEntity
 import app.pennypulse.core.database.entity.MistakeSuppressionEntity
 import app.pennypulse.core.database.entity.NotificationLedgerEntity
 import app.pennypulse.core.database.entity.ProfileEntity
+import app.pennypulse.core.database.entity.ProposalBatchEntity
+import app.pennypulse.core.database.entity.ProposalEntity
 import app.pennypulse.core.database.entity.RecurringEntity
 import app.pennypulse.core.database.entity.StreakEntity
 import app.pennypulse.core.database.entity.ThresholdCrossingEntity
 import app.pennypulse.core.database.entity.TxnEntity
+import app.pennypulse.core.database.entity.TxnReviewEntity
 import app.pennypulse.core.database.schema.PortedSchema
 
 /**
@@ -67,6 +72,7 @@ import app.pennypulse.core.database.schema.PortedSchema
         NotificationLedgerEntity::class, RecurringEntity::class, MerchantRuleEntity::class,
         KeywordCategoryStatEntity::class, KeywordAmountStatEntity::class, CategoryAmountStatEntity::class,
         MistakeSuppressionEntity::class, ContentShownEntity::class, ThresholdCrossingEntity::class,
+        ProposalBatchEntity::class, ProposalEntity::class, LearnedPreferenceEntity::class, TxnReviewEntity::class,
     ],
 )
 abstract class PennyDatabase : RoomDatabase() {
@@ -97,8 +103,10 @@ abstract class PennyDatabase : RoomDatabase() {
 
     abstract fun ruleDao(): RuleDao
 
+    abstract fun reviewDao(): ReviewDao
+
     companion object {
-        const val VERSION = 3
+        const val VERSION = 4
         const val FILE_NAME = "penny_pulse.db"
         const val SEED_ASSET = "penny_seed.sql"
 
@@ -106,7 +114,7 @@ abstract class PennyDatabase : RoomDatabase() {
          * One entry per version bump, appended and NEVER edited once shipped (CLAUDE.md rule 8). Each needs a
          * migration test and a committed schemas/<version>.json.
          */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
         /** The rule engines' tables (v3). Not in [PortedSchema], so backup, restore and export leave them out; restore empties them. */
         val RULE_TABLES: List<String> = listOf(
@@ -117,6 +125,9 @@ abstract class PennyDatabase : RoomDatabase() {
             "content_shown",
             "threshold_crossing",
         )
+
+        /** The review tables (v4, step 5). Not in [PortedSchema]: never backed up or exported; restore and delete-all empty them. */
+        val REVIEW_TABLES: List<String> = listOf("proposal_batch", "proposal", "learned_preference", "txn_review")
 
         fun build(
             context: Context,

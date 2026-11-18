@@ -3,7 +3,6 @@ package app.pennypulse.di
 import app.pennypulse.core.actions.Action
 import app.pennypulse.core.actions.ActionCatalog
 import app.pennypulse.core.actions.ActionExecutor
-import app.pennypulse.core.actions.NoReviewSink
 import app.pennypulse.core.actions.PolicyEngine
 import app.pennypulse.core.actions.ReviewSink
 import app.pennypulse.core.actions.SetActionCatalog
@@ -70,7 +69,7 @@ import javax.inject.Singleton
 
 /**
  * The action registry (P8a, LLD 04). Actions join with @IntoSet as each screen moves behind ports (P8 parts A-G).
- * Everything is allowed until gating arrives in step 3, and review in step 5.
+ * Writes from voice, chat, SMS and the agent go to the review list (step 5, ReviewModule).
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -193,9 +192,6 @@ abstract class ActionsModule {
 
         @Provides @Singleton
         fun gate(impl: ConfigFeatureGate): FeatureGate = impl
-
-        @Provides @Singleton
-        fun reviewSink(): ReviewSink = NoReviewSink
 
         @Provides @Singleton
         fun policy(gate: FeatureGate): PolicyEngine = PolicyEngine(gate)

@@ -570,6 +570,19 @@ interface MaintenanceDao {
     @Query("DELETE FROM threshold_crossing")
     suspend fun clearThresholdCrossings()
 
+    // The review tables (Room v4) hold transcripts, notes and learned words.
+    @Query("DELETE FROM proposal")
+    suspend fun clearProposals()
+
+    @Query("DELETE FROM proposal_batch")
+    suspend fun clearProposalBatches()
+
+    @Query("DELETE FROM learned_preference")
+    suspend fun clearLearnedPreferences()
+
+    @Query("DELETE FROM txn_review")
+    suspend fun clearTxnReviews()
+
     @Transaction
     suspend fun clearAllUserData() {
         clearKeywordCategoryStats()
@@ -578,6 +591,10 @@ interface MaintenanceDao {
         clearMistakeSuppressions()
         clearContentShown()
         clearThresholdCrossings()
+        clearProposals()
+        clearProposalBatches()
+        clearLearnedPreferences()
+        clearTxnReviews()
         clearHabitLog()
         clearStreak()
         clearBalanceAnchors()

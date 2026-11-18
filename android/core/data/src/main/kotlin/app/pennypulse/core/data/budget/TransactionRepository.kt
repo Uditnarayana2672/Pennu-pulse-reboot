@@ -8,6 +8,7 @@ import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.entity.HabitLogEntity
 import app.pennypulse.core.database.entity.MistakeSuppressionEntity
 import app.pennypulse.core.database.entity.TxnEntity
+import app.pennypulse.core.database.runAfterCommit
 import app.pennypulse.core.database.serializedTransaction
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.SaveSummary
@@ -56,7 +57,7 @@ class TransactionRepository @Inject constructor(
      */
     suspend fun save(draft: TransactionDraft): SaveSummary {
         val (summary, event) = db.serializedTransaction { saveInTransaction(draft) }
-        event?.let { events.publish(it) }
+        event?.let { runAfterCommit { events.publish(it) } }
         return summary
     }
 
@@ -109,7 +110,7 @@ class TransactionRepository @Inject constructor(
      */
     suspend fun changeDate(id: String, newDate: LocalDate) {
         val event = db.serializedTransaction { changeDateInTransaction(id, newDate) }
-        events.publish(event)
+        runAfterCommit { events.publish(event) }
     }
 
     private suspend fun changeDateInTransaction(id: String, newDate: LocalDate): TransactionSaved {
@@ -143,11 +144,13 @@ class TransactionRepository @Inject constructor(
      */
     suspend fun edit(id: String, edit: TxnEdit) {
         val event = db.serializedTransaction { editInTransaction(id, edit) }
-        events.publish(event)
+        runAfterCommit { events.publish(event) }
     }
 
     private suspend fun editInTransaction(id: String, edit: TxnEdit): TransactionSaved {
         val row = checkNotNull(db.txnDao().get(id)?.takeIf { it.deletedAt == null }) { TransactionProblem.NOT_FOUND.key }
+        // Editing and saving clears Records → To review (LLD 07 §6).
+        db.reviewDao().clearMarks(listOfNotNull(row.id, row.transferPeerTxnId))
         require(edit.amount.minor in 1..Money.MAX_ENTRY.minor) { TransactionProblem.AMOUNT_RANGE.key }
         val today = LocalDate.now(clock)
         require(!edit.date.isAfter(today)) { TransactionProblem.FUTURE_DATE.key }
@@ -256,7 +259,7 @@ class TransactionRepository @Inject constructor(
             }
             TransactionDeleted(id = row.id, categoryId = row.categoryId, amountMinor = row.amountMinor)
         }
-        events.publish(event)
+        runAfterCommit { events.publish(event) }
     }
 
     /** The ports' edge (S1-C5): a broken rule is `Validation` with a [TransactionProblem] key, never an exception. */

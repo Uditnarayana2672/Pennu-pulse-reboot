@@ -1,0 +1,211 @@
+package app.pennypulse.core.actions.review
+
+import app.pennypulse.core.actions.ActionContext
+import app.pennypulse.core.actions.ActionExecutor
+import app.pennypulse.core.actions.Confirmation
+import app.pennypulse.core.actions.categories.CreateCategoryAction
+import app.pennypulse.core.actions.categories.CreateCategoryInput
+import app.pennypulse.core.actions.records.DeleteTransactionAction
+import app.pennypulse.core.actions.records.LogTransactionAction
+import app.pennypulse.domain.budget.AddMode
+import app.pennypulse.domain.budget.TransactionDraft
+import app.pennypulse.domain.model.CategoryKind
+import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.repo.CategoryOutcome
+import app.pennypulse.domain.repo.IconCatalogRepository
+import app.pennypulse.domain.repo.NewCategory
+import app.pennypulse.domain.result.PennyError
+import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.review.AtomicWrites
+import app.pennypulse.domain.review.BatchStatus
+import app.pennypulse.domain.review.EntryField
+import app.pennypulse.domain.review.FieldFlag
+import app.pennypulse.domain.review.LearnedPreferences
+import app.pennypulse.domain.review.PreferenceKind
+import app.pennypulse.domain.review.ProposalBatch
+import app.pennypulse.domain.review.ProposalStore
+import app.pennypulse.domain.review.ProposalValidator
+import app.pennypulse.domain.review.ProposedEntry
+import app.pennypulse.domain.review.ReviewMarks
+import app.pennypulse.domain.review.ReviewReason
+
+/** What a confirmed batch saved: for the toast "Saved 3 · ₹1,500" with Undo. */
+data class SavedBatch(val batchId: String, val count: Int, val total: Money)
+
+/**
+ * The review list's use cases (LLD 07 §1, §4, §5): edit or remove a row, then confirm, discard or undo the whole batch. Every save
+ * goes through the [ActionExecutor] with the proposal as the confirmation, so the policy, the gate and the actions' own rules all
+ * apply. A batch saves in ONE transaction: new categories first, then the entries; any refusal rolls all of it back.
+ */
+class ProposalService(
+    private val store: ProposalStore,
+    private val validator: ProposalValidator,
+    private val executor: ActionExecutor,
+    private val atomic: AtomicWrites,
+    private val marks: ReviewMarks,
+    private val learned: LearnedPreferences,
+    private val icons: IconCatalogRepository,
+) {
+    /** Replaces one row with the user's edit. Fields that changed count as edited by hand; the batch is checked again. */
+    suspend fun edit(
+        batchId: String,
+        entry: ProposedEntry,
+    ): PennyResult<Unit> {
+        val batch = openBatch(batchId) ?: return PennyResult.Err(PennyError.NotFound)
+        val old = batch.entries.firstOrNull { it.id == entry.id } ?: return PennyResult.Err(PennyError.NotFound)
+        val changed = buildSet {
+            if (entry.amount != old.amount) add(EntryField.AMOUNT)
+            if (entry.categoryId != old.categoryId || entry.newCategoryName != old.newCategoryName) add(EntryField.CATEGORY)
+            if (entry.accountId != old.accountId) add(EntryField.ACCOUNT)
+            if (entry.date != old.date) add(EntryField.DATE)
+        }
+        val updated = entry.copy(edited = old.edited + changed, flags = old.flags - changed)
+        store.replaceEntries(batchId, validator.validate(batch.entries.map { if (it.id == entry.id) updated else it }))
+        return PennyResult.Ok(Unit)
+    }
+
+    /** Removes one row; removing the last one discards the batch. */
+    suspend fun remove(
+        batchId: String,
+        entryId: String,
+    ): PennyResult<Unit> {
+        val batch = openBatch(batchId) ?: return PennyResult.Err(PennyError.NotFound)
+        val rest = batch.entries.filterNot { it.id == entryId }
+        if (rest.isEmpty()) store.delete(batchId) else store.replaceEntries(batchId, validator.validate(rest))
+        return PennyResult.Ok(Unit)
+    }
+
+    /** Discard or close: nothing is saved and the batch, transcript included, is deleted at once (LLD 07 §1, FC-50). */
+    suspend fun discard(batchId: String) = store.delete(batchId)
+
+    /**
+     * Save N (LLD 07 §4): re-validate every row (data may have changed, FC-46); if a row that was ready is no longer, the form shows
+     * why and nothing is saved. Otherwise the complete rows save in one transaction; incomplete rows are left out. Confirming a
+     * batch that is already saved answers with nothing saved twice.
+     */
+    suspend fun confirm(batchId: String): PennyResult<SavedBatch> {
+        val batch = store.get(batchId) ?: return PennyResult.Err(PennyError.NotFound)
+        if (batch.status == BatchStatus.CONFIRMED) return PennyResult.Ok(SavedBatch(batchId, 0, Money.ZERO))
+        if (batch.status != BatchStatus.OPEN) return PennyResult.Err(PennyError.Conflict(BATCH_CLOSED))
+        val checked = validator.validate(batch.entries)
+        val wasReady = batch.entries.filter { it.isComplete }.map { it.id }.toSet()
+        val ready = checked.filter { it.isComplete }
+        if (ready.isEmpty() || ready.map { it.id }.toSet() != wasReady) {
+            store.replaceEntries(batchId, checked)
+            return PennyResult.Err(PennyError.Validation(mapOf(FIELD to CHANGED)))
+        }
+        val ctxFor = { id: String -> ActionContext(ProposalIntake.channelOf(batch.origin), locked = false, confirmedBy = Confirmation.Proposal(id)) }
+        val saved = atomic.run { saveRows(ready, ctxFor) }
+        if (saved is PennyResult.Err) {
+            store.replaceEntries(batchId, checked)
+            return saved
+        }
+        store.replaceEntries(batchId, checked)
+        store.close(batchId, BatchStatus.CONFIRMED)
+        learn(ready)
+        return PennyResult.Ok(SavedBatch(batchId, ready.size, Money(ready.sumOf { it.amount!!.minor })))
+    }
+
+    /** Undo within the toast's 5 seconds (LLD 07 §4): the whole batch is soft-deleted in one transaction. */
+    suspend fun undo(batchId: String): PennyResult<Unit> {
+        val batch = store.get(batchId) ?: return PennyResult.Err(PennyError.NotFound)
+        if (batch.status != BatchStatus.CONFIRMED) return PennyResult.Err(PennyError.Conflict(BATCH_CLOSED))
+        val result = atomic.run {
+            for (entry in batch.entries.filter { it.isComplete }) {
+                val ctx = ActionContext(ProposalIntake.channelOf(batch.origin), locked = false, confirmedBy = Confirmation.Proposal(entry.id))
+                val deleted = executor.execute(DeleteTransactionAction.NAME, entry.id, ctx)
+                if (deleted is PennyResult.Err && deleted.error != PennyError.NotFound) return@run deleted
+            }
+            PennyResult.Ok(Unit)
+        }
+        if (result is PennyResult.Ok) store.close(batchId, BatchStatus.UNDONE)
+        return result
+    }
+
+    private suspend fun saveRows(
+        rows: List<ProposedEntry>,
+        ctxFor: (String) -> ActionContext,
+    ): PennyResult<Unit> {
+        val created = mutableMapOf<String, String>()
+        val newNames = rows.mapNotNull { row -> row.newCategoryName?.let { categoryKey(row.mode, it) to (it to row) } }.toMap()
+        for ((key, named) in newNames) {
+            when (val id = createCategory(named.first, named.second.mode, ctxFor(named.second.id))) {
+                is PennyResult.Ok -> created[key] = id.value
+                is PennyResult.Err -> return id
+            }
+        }
+        for (row in rows) {
+            val categoryId = row.categoryId ?: created.getValue(categoryKey(row.mode, row.newCategoryName!!))
+            val draft = TransactionDraft(
+                id = row.id,
+                mode = row.mode,
+                amount = row.amount!!,
+                categoryId = categoryId,
+                accountId = row.accountId,
+                date = row.date,
+                note = row.note,
+                editedBeforeSave = row.edited.isNotEmpty(),
+            )
+            val result = executor.execute(LogTransactionAction.NAME, draft, ctxFor(row.id))
+            if (result is PennyResult.Err) return result
+            reasonFor(row)?.let { marks.mark(row.id, it) }
+        }
+        return PennyResult.Ok(Unit)
+    }
+
+    private suspend fun createCategory(
+        name: String,
+        mode: AddMode,
+        ctx: ActionContext,
+    ): PennyResult<String> {
+        val kind = if (mode == AddMode.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE
+        val icon = icons.search(name, kind).firstOrNull()?.token ?: DEFAULT_ICON
+        val input = CreateCategoryInput(NewCategory(name, icon, kind, bucket = null, flexibility = null, pinned = false), confirmWarning = true)
+        return when (val r = executor.execute(CreateCategoryAction.NAME, input, ctx)) {
+            is PennyResult.Err -> r
+            is PennyResult.Ok ->
+                when (val outcome = r.value) {
+                    is CategoryOutcome.Saved -> PennyResult.Ok(outcome.category.id)
+                    else -> PennyResult.Err(PennyError.Validation(mapOf(FIELD to NEW_CATEGORY_REFUSED)))
+                }
+        }
+    }
+
+    /** A guessed category the user left as it was, or a possible duplicate, still deserves a look in Records (LLD 07 §6). */
+    private fun reasonFor(row: ProposedEntry): ReviewReason? =
+        when {
+            row.possibleDuplicate -> ReviewReason.POSSIBLE_DUPLICATE
+            row.flags[EntryField.CATEGORY] == FieldFlag.GUESSED && EntryField.CATEGORY !in row.edited -> ReviewReason.CATEGORY_GUESSED
+            else -> null
+        }
+
+    /** Only fields the user changed by hand become preferences (PP-D44); model guesses never do. */
+    private suspend fun learn(rows: List<ProposedEntry>) {
+        for (row in rows) {
+            val words = words(row.words)
+            if (words.isEmpty()) continue
+            if (EntryField.CATEGORY in row.edited) row.categoryId?.let { id -> words.forEach { learned.record(PreferenceKind.WORD_TO_CATEGORY, it, id) } }
+            if (EntryField.ACCOUNT in row.edited) row.accountId?.let { id -> words.forEach { learned.record(PreferenceKind.WORD_TO_ACCOUNT, it, id) } }
+        }
+    }
+
+    private fun categoryKey(
+        mode: AddMode,
+        name: String,
+    ) = mode.name + "|" + name.lowercase()
+
+    private suspend fun openBatch(batchId: String): ProposalBatch? = store.get(batchId)?.takeIf { it.status == BatchStatus.OPEN }
+
+    companion object {
+        const val FIELD = "review"
+        const val CHANGED = "review_changed"
+        const val BATCH_CLOSED = "batch_closed"
+        const val NEW_CATEGORY_REFUSED = "review_new_category_refused"
+        private const val DEFAULT_ICON = "tabler:dots"
+        private const val MIN_WORD = 3
+
+        /** Lower-case words of any script with no digits, at least three letters: "Rapido 120" gives "rapido". */
+        fun words(text: String?): Set<String> =
+            text.orEmpty().lowercase().split(Regex("[^\\p{L}\\p{M}]+")).filter { it.length >= MIN_WORD }.toSet()
+    }
+}

@@ -13,6 +13,11 @@ import app.pennypulse.core.data.budget.RecordsRepository
 import app.pennypulse.core.data.budget.StreakService
 import app.pennypulse.core.data.budget.TransactionRepository
 import app.pennypulse.core.data.export.DataExporter
+import app.pennypulse.core.data.review.RoomAtomicWrites
+import app.pennypulse.core.data.review.RoomLearnedPreferences
+import app.pennypulse.core.data.review.RoomProposalStore
+import app.pennypulse.core.data.review.RoomReviewFacts
+import app.pennypulse.core.data.review.RoomReviewMarks
 import app.pennypulse.core.data.rules.AfterLogStore
 import app.pennypulse.core.data.rules.ContentHistoryRepository
 import app.pennypulse.core.data.rules.PostLogHistoryRepository
@@ -43,6 +48,11 @@ import app.pennypulse.domain.repo.CategoryWriter
 import app.pennypulse.domain.repo.IconCatalogRepository
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.repo.OnboardingRepository
+import app.pennypulse.domain.review.AtomicWrites
+import app.pennypulse.domain.review.LearnedPreferences
+import app.pennypulse.domain.review.ProposalStore
+import app.pennypulse.domain.review.ReviewFacts
+import app.pennypulse.domain.review.ReviewMarks
 import app.pennypulse.domain.rules.AfterLogPreferences
 import app.pennypulse.domain.rules.PostLogHistory
 import app.pennypulse.domain.rules.PostLogReader
@@ -129,6 +139,17 @@ abstract class DataBindings {
     @Binds abstract fun postLogHistory(impl: PostLogHistoryRepository): PostLogHistory
 
     @Binds abstract fun contentHistory(impl: ContentHistoryRepository): ContentHistory
+
+    // Step 5: the review list (LLD 07).
+    @Binds abstract fun proposals(impl: RoomProposalStore): ProposalStore
+
+    @Binds abstract fun learned(impl: RoomLearnedPreferences): LearnedPreferences
+
+    @Binds abstract fun reviewMarks(impl: RoomReviewMarks): ReviewMarks
+
+    @Binds abstract fun atomicWrites(impl: RoomAtomicWrites): AtomicWrites
+
+    @Binds abstract fun reviewFacts(impl: RoomReviewFacts): ReviewFacts
 }
 
 @Module

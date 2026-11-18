@@ -34,14 +34,14 @@ class Migration2To3Test {
             close()
         }
         SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
-            PennyDatabase.RULE_TABLES.forEach { raw.execSQL("DROP TABLE $it") }
+            (PennyDatabase.RULE_TABLES + PennyDatabase.REVIEW_TABLES).forEach { raw.execSQL("DROP TABLE $it") }
             raw.version = 2
         }
 
         val db = PennyDatabase.build(context, name)
         try {
             val sql = db.openHelper.writableDatabase
-            assertEquals(3, sql.version)
+            assertEquals(PennyDatabase.VERSION, sql.version)
             assertEquals(1, runBlocking { db.txnDao().count() })
             PennyDatabase.RULE_TABLES.forEach { table ->
                 sql.query("SELECT COUNT(*) FROM $table").use {

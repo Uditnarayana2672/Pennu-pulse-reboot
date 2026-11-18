@@ -192,8 +192,8 @@ class BackupCoordinator @Inject constructor(
                             live.execSQL("PRAGMA defer_foreign_keys = ON")
                             PortedSchema.tableNames.reversed().forEach { live.execSQL("DELETE FROM main.\"$it\"") }
                             PortedSchema.tableNames.forEach { live.execSQL("INSERT INTO main.\"$it\" SELECT * FROM restored.\"$it\"") }
-                            // The rule tables are not in the snapshot; what they held belonged to the replaced data.
-                            PennyDatabase.RULE_TABLES.forEach { live.execSQL("DELETE FROM main.\"$it\"") }
+                            // The rule and review tables are not in the snapshot; what they held belonged to the replaced data.
+                            (PennyDatabase.RULE_TABLES + PennyDatabase.REVIEW_TABLES).forEach { live.execSQL("DELETE FROM main.\"$it\"") }
                             live.query("PRAGMA foreign_key_check").use { require(!it.moveToFirst()) { "Restore reference check failed" } }
                         }
                     } finally {

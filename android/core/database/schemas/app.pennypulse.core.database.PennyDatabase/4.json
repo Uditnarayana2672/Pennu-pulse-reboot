@@ -1,0 +1,3157 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 4,
+    "identityHash": "1039def3f192a739fa7b280862e77ba8",
+    "entities": [
+      {
+        "tableName": "profile",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`user_id` TEXT NOT NULL, `display_name` TEXT, `timezone` TEXT NOT NULL, `locale` TEXT NOT NULL, `preferred_currency_code` TEXT NOT NULL, `monthly_income_minor` INTEGER, `month_start_day` INTEGER NOT NULL, `month_start_day_effective_from` TEXT, `notify_time_local` TEXT, `quiet_hours_start_local` TEXT, `quiet_hours_end_local` TEXT, `implementation_intention` TEXT, `theme` TEXT NOT NULL, `role` TEXT NOT NULL, `household_id` TEXT, `onboarding_completed_at` TEXT, `onboarding_first_completed_at` TEXT, `metadata` TEXT NOT NULL, `created_at` TEXT NOT NULL, `updated_at` TEXT NOT NULL, `deleted_at` TEXT, `version` INTEGER NOT NULL, PRIMARY KEY(`user_id`), FOREIGN KEY(`preferred_currency_code`) REFERENCES `currency`(`code`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "userId",
+            "columnName": "user_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "displayName",
+            "columnName": "display_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "timezone",
+            "columnName": "timezone",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "locale",
+            "columnName": "locale",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "preferredCurrencyCode",
+            "columnName": "preferred_currency_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "monthlyIncomeMinor",
+            "columnName": "monthly_income_minor",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "monthStartDay",
+            "columnName": "month_start_day",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "monthStartDayEffectiveFrom",
+            "columnName": "month_start_day_effective_from",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "notifyTimeLocal",
+            "columnName": "notify_time_local",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "quietHoursStartLocal",
+            "columnName": "quiet_hours_start_local",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "quietHoursEndLocal",
+            "columnName": "quiet_hours_end_local",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "implementationIntention",
+            "columnName": "implementation_intention",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "theme",
+            "columnName": "theme",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "role",
+            "columnName": "role",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "householdId",
+            "columnName": "household_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "onboardingCompletedAt",
+            "columnName": "onboarding_completed_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "onboardingFirstCompletedAt",
+            "columnName": "onboarding_first_completed_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "metadata",
+            "columnName": "metadata",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deletedAt",
+            "columnName": "deleted_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "version",
+            "columnName": "version",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "user_id"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "currency",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "preferred_currency_code"
+            ],
+            "referencedColumns": [
+              "code"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "category_template",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`template_key` TEXT NOT NULL, `template_version` INTEGER NOT NULL, `kind` TEXT NOT NULL, `name` TEXT NOT NULL, `short_label` TEXT NOT NULL, `icon` TEXT NOT NULL, `colour` TEXT NOT NULL, `default_bucket` TEXT, `flexibility` INTEGER, `suggested_share_pct` INTEGER, `sort_order` INTEGER NOT NULL, `is_active` INTEGER NOT NULL, `is_starter` INTEGER NOT NULL, PRIMARY KEY(`template_key`))",
+        "fields": [
+          {
+            "fieldPath": "templateKey",
+            "columnName": "template_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "templateVersion",
+            "columnName": "template_version",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shortLabel",
+            "columnName": "short_label",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "icon",
+            "columnName": "icon",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "colour",
+            "columnName": "colour",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "defaultBucket",
+            "columnName": "default_bucket",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "flexibility",
+            "columnName": "flexibility",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "suggestedSharePct",
+            "columnName": "suggested_share_pct",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sort_order",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isActive",
+            "columnName": "is_active",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isStarter",
+            "columnName": "is_starter",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "template_key"
+          ]
+        }
+      },
+      {
+        "tableName": "category",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `user_id` TEXT NOT NULL, `household_id` TEXT, `parent_id` TEXT, `name` TEXT NOT NULL, `name_normalized` TEXT NOT NULL, `short_label` TEXT, `icon` TEXT NOT NULL, `colour` TEXT NOT NULL, `kind` TEXT NOT NULL, `default_bucket` TEXT, `flexibility` INTEGER, `is_pinned` INTEGER NOT NULL, `is_system` INTEGER NOT NULL, `template_key` TEXT, `included_in_category_id` TEXT, `merged_into_category_id` TEXT, `sort_order` INTEGER, `is_archived` INTEGER NOT NULL, `archived_at` TEXT, `metadata` TEXT NOT NULL, `created_at` TEXT NOT NULL, `updated_at` TEXT NOT NULL, `deleted_at` TEXT, `version` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`included_in_category_id`) REFERENCES `category`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`merged_into_category_id`) REFERENCES `category`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`parent_id`) REFERENCES `category`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`template_key`) REFERENCES `category_template`(`template_key`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "userId",
+            "columnName": "user_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "householdId",
+            "columnName": "household_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "parentId",
+            "columnName": "parent_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nameNormalized",
+            "columnName": "name_normalized",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shortLabel",
+            "columnName": "short_label",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "icon",
+            "columnName": "icon",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "colour",
+            "columnName": "colour",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "defaultBucket",
+            "columnName": "default_bucket",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "flexibility",
+            "columnName": "flexibility",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "isPinned",
+            "columnName": "is_pinned",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isSystem",
+            "columnName": "is_system",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "templateKey",
+            "columnName": "template_key",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "includedInCategoryId",
+            "columnName": "included_in_category_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mergedIntoCategoryId",
+            "columnName": "merged_into_category_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sort_order",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "isArchived",
+            "columnName": "is_archived",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "archivedAt",
+            "columnName": "archived_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "metadata",
+            "columnName": "metadata",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deletedAt",
+            "columnName": "deleted_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "version",
+            "columnName": "version",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "category_included_in",
+            "unique": false,
+            "columnNames": [
+              "included_in_category_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `category_included_in` ON `${TABLE_NAME}` (`included_in_category_id` ASC)"
+          },
+          {
+            "name": "category_merged_into",
+            "unique": false,
+            "columnNames": [
+              "merged_into_category_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `category_merged_into` ON `${TABLE_NAME}` (`merged_into_category_id` ASC)"
+          },
+          {
+            "name": "category_parent",
+            "unique": false,
+            "columnNames": [
+              "parent_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `category_parent` ON `${TABLE_NAME}` (`parent_id` ASC)"
+          },
+          {
+            "name": "category_template_fk",
+            "unique": false,
+            "columnNames": [
+              "template_key"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `category_template_fk` ON `${TABLE_NAME}` (`template_key` ASC)"
+          },
+          {
+            "name": "category_unique_name",
+            "unique": true,
+            "columnNames": [
+              "user_id",
+              "kind",
+              "name_normalized"
+            ],
+            "orders": [
+              "ASC",
+              "ASC",
+              "ASC"
+            ],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `category_unique_name` ON `${TABLE_NAME}` (`user_id` ASC, `kind` ASC, `name_normalized` ASC)"
+          },
+          {
+            "name": "category_user_all",
+            "unique": false,
+            "columnNames": [
+              "user_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `category_user_all` ON `${TABLE_NAME}` (`user_id` ASC)"
+          },
+          {
+            "name": "category_user_kind",
+            "unique": false,
+            "columnNames": [
+              "user_id",
+              "kind"
+            ],
+            "orders": [
+              "ASC",
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `category_user_kind` ON `${TABLE_NAME}` (`user_id` ASC, `kind` ASC)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "category",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "included_in_category_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "category",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "merged_into_category_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "category",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "parent_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "category_template",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "template_key"
+            ],
+            "referencedColumns": [
+              "template_key"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "account",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `user_id` TEXT NOT NULL, `household_id` TEXT, `name` TEXT NOT NULL, `name_normalized` TEXT NOT NULL, `type` TEXT NOT NULL, `icon` TEXT, `is_liability` INTEGER NOT NULL, `include_in_spendable` INTEGER NOT NULL, `currency_code` TEXT NOT NULL, `institution_name` TEXT, `last4` TEXT, `credit_limit_minor` INTEGER, `statement_day` INTEGER, `statement_on_last_day` INTEGER NOT NULL, `due_day` INTEGER, `due_on_last_day` INTEGER NOT NULL, `principal_outstanding_minor` INTEGER, `interest_rate_bps` INTEGER, `lender_name` TEXT, `opened_on` TEXT, `matures_on` TEXT, `is_default` INTEGER NOT NULL, `is_archived` INTEGER NOT NULL, `archived_at` TEXT, `sort_order` INTEGER, `metadata` TEXT NOT NULL, `created_at` TEXT NOT NULL, `updated_at` TEXT NOT NULL, `deleted_at` TEXT, `version` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`currency_code`) REFERENCES `currency`(`code`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "userId",
+            "columnName": "user_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "householdId",
+            "columnName": "household_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nameNormalized",
+            "columnName": "name_normalized",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "icon",
+            "columnName": "icon",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isLiability",
+            "columnName": "is_liability",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "includeInSpendable",
+            "columnName": "include_in_spendable",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currencyCode",
+            "columnName": "currency_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "institutionName",
+            "columnName": "institution_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "last4",
+            "columnName": "last4",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "creditLimitMinor",
+            "columnName": "credit_limit_minor",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "statementDay",
+            "columnName": "statement_day",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "statementOnLastDay",
+            "columnName": "statement_on_last_day",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dueDay",
+            "columnName": "due_day",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "dueOnLastDay",
+            "columnName": "due_on_last_day",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "principalOutstandingMinor",
+            "columnName": "principal_outstanding_minor",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "interestRateBps",
+            "columnName": "interest_rate_bps",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lenderName",
+            "columnName": "lender_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "openedOn",
+            "columnName": "opened_on",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "maturesOn",
+            "columnName": "matures_on",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isDefault",
+            "columnName": "is_default",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isArchived",
+            "columnName": "is_archived",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "archivedAt",
+            "columnName": "archived_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sort_order",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "metadata",
+            "columnName": "metadata",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deletedAt",
+            "columnName": "deleted_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "version",
+            "columnName": "version",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "account_one_default",
+            "unique": true,
+            "columnNames": [
+              "user_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `account_one_default` ON `${TABLE_NAME}` (`user_id` ASC)"
+          },
+          {
+            "name": "account_unique_name",
+            "unique": true,
+            "columnNames": [
+              "user_id",
+              "name_normalized"
+            ],
+            "orders": [
+              "ASC",
+              "ASC"
+            ],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `account_unique_name` ON `${TABLE_NAME}` (`user_id` ASC, `name_normalized` ASC)"
+          },
+          {
+            "name": "account_user",
+            "unique": false,
+            "columnNames": [
+              "user_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `account_user` ON `${TABLE_NAME}` (`user_id` ASC)"
+          },
+          {
+            "name": "account_user_all",
+            "unique": false,
+            "columnNames": [
+              "user_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `account_user_all` ON `${TABLE_NAME}` (`user_id` ASC)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "currency",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "currency_code"
+            ],
+            "referencedColumns": [
+              "code"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "balance_anchor",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `user_id` TEXT NOT NULL, `account_id` TEXT NOT NULL, `amount_minor` INTEGER NOT NULL, `observed_at` TEXT NOT NULL, `observed_on_local` TEXT NOT NULL, `source` TEXT NOT NULL, `is_opening` INTEGER NOT NULL, `estimated_at_time_minor` INTEGER, `gap_minor` INTEGER, `adjustment_txn_id` TEXT, `created_at` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`account_id`) REFERENCES `account`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`adjustment_txn_id`) REFERENCES `txn`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "userId",
+            "columnName": "user_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "accountId",
+            "columnName": "account_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "amountMinor",
+            "columnName": "amount_minor",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "observedAt",
+            "columnName": "observed_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "observedOnLocal",
+            "columnName": "observed_on_local",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isOpening",
+            "columnName": "is_opening",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "estimatedAtTimeMinor",
+            "columnName": "estimated_at_time_minor",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "gapMinor",
+            "columnName": "gap_minor",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "adjustmentTxnId",
+            "columnName": "adjustment_txn_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "anchor_account",
+            "unique": false,
+            "columnNames": [
+              "account_id",
+              "observed_at"
+            ],
+            "orders": [
+              "ASC",
+              "DESC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `anchor_account` ON `${TABLE_NAME}` (`account_id` ASC, `observed_at` DESC)"
+          },
+          {
+            "name": "anchor_one_opening_per_account",
+            "unique": true,
+            "columnNames": [
+              "account_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `anchor_one_opening_per_account` ON `${TABLE_NAME}` (`account_id` ASC)"
+          },
+          {
+            "name": "balance_anchor_user",
+            "unique": false,
+            "columnNames": [
+              "user_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `balance_anchor_user` ON `${TABLE_NAME}` (`user_id` ASC)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "account",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "account_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "txn",
+            "onDelete": "SET NULL",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "adjustment_txn_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "budget_period",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `user_id` TEXT NOT NULL, `household_id` TEXT, `starts_on` TEXT NOT NULL, `ends_on` TEXT NOT NULL, `currency_code` TEXT NOT NULL, `expected_income_minor` INTEGER NOT NULL, `pct_needs` INTEGER NOT NULL, `pct_wants` INTEGER NOT NULL, `pct_future` INTEGER NOT NULL, `pct_debt` INTEGER NOT NULL, `carried_from_budget_period_id` TEXT, `review_dismissed_at` TEXT, `metadata` TEXT NOT NULL, `created_at` TEXT NOT NULL, `updated_at` TEXT NOT NULL, `deleted_at` TEXT, `version` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`carried_from_budget_period_id`) REFERENCES `budget_period`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`currency_code`) REFERENCES `currency`(`code`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "userId",
+            "columnName": "user_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "householdId",
+            "columnName": "household_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "startsOn",
+            "columnName": "starts_on",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endsOn",
+            "columnName": "ends_on",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currencyCode",
+            "columnName": "currency_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expectedIncomeMinor",
+            "columnName": "expected_income_minor",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pctNeeds",
+            "columnName": "pct_needs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pctWants",
+            "columnName": "pct_wants",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pctFuture",
+            "columnName": "pct_future",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pctDebt",
+            "columnName": "pct_debt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "carriedFromBudgetPeriodId",
+            "columnName": "carried_from_budget_period_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "reviewDismissedAt",
+            "columnName": "review_dismissed_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "metadata",
+            "columnName": "metadata",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deletedAt",
+            "columnName": "deleted_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "version",
+            "columnName": "version",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "budget_period_carried",
+            "unique": false,
+            "columnNames": [
+              "carried_from_budget_period_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `budget_period_carried` ON `${TABLE_NAME}` (`carried_from_budget_period_id` ASC)"
+          },
+          {
+            "name": "budget_period_user_all",
+            "unique": false,
+            "columnNames": [
+              "user_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `budget_period_user_all` ON `${TABLE_NAME}` (`user_id` ASC)"
+          },
+          {
+            "name": "budget_period_user_range",
+            "unique": false,
+            "columnNames": [
+              "user_id",
+              "starts_on",
+              "ends_on"
+            ],
+            "orders": [
+              "ASC",
+              "ASC",
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `budget_period_user_range` ON `${TABLE_NAME}` (`user_id` ASC, `starts_on` ASC, `ends_on` ASC)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "budget_period",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "carried_from_budget_period_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "currency",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "currency_code"
+            ],
+            "referencedColumns": [
+              "code"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "budget_limit",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `user_id` TEXT NOT NULL, `household_id` TEXT, `budget_period_id` TEXT NOT NULL, `category_id` TEXT NOT NULL, `limit_minor` INTEGER NOT NULL, `carried_in_minor` INTEGER NOT NULL, `flexibility_override` INTEGER, `rollover` TEXT NOT NULL, `rollover_cap_minor` INTEGER, `metadata` TEXT NOT NULL, `created_at` TEXT NOT NULL, `updated_at` TEXT NOT NULL, `deleted_at` TEXT, `version` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`budget_period_id`) REFERENCES `budget_period`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`category_id`) REFERENCES `category`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "userId",
+            "columnName": "user_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "householdId",
+            "columnName": "household_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "budgetPeriodId",
+            "columnName": "budget_period_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "categoryId",
+            "columnName": "category_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "limitMinor",
+            "columnName": "limit_minor",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "carriedInMinor",
+            "columnName": "carried_in_minor",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "flexibilityOverride",
+            "columnName": "flexibility_override",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "rollover",
+            "columnName": "rollover",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rolloverCapMinor",
+            "columnName": "rollover_cap_minor",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "metadata",
+            "columnName": "metadata",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deletedAt",
+            "columnName": "deleted_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "version",
+            "columnName": "version",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "budget_limit_category",
+            "unique": false,
+            "columnNames": [
+              "category_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `budget_limit_category` ON `${TABLE_NAME}` (`category_id` ASC)"
+          },
+          {
+            "name": "budget_limit_one_per_category_per_period",
+            "unique": true,
+            "columnNames": [
+              "budget_period_id",
+              "category_id"
+            ],
+            "orders": [
+              "ASC",
+              "ASC"
+            ],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `budget_limit_one_per_category_per_period` ON `${TABLE_NAME}` (`budget_period_id` ASC, `category_id` ASC)"
+          },
+          {
+            "name": "budget_limit_period",
+            "unique": false,
+            "columnNames": [
+              "budget_period_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `budget_limit_period` ON `${TABLE_NAME}` (`budget_period_id` ASC)"
+          },
+          {
+            "name": "budget_limit_user_all",
+            "unique": false,
+            "columnNames": [
+              "user_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `budget_limit_user_all` ON `${TABLE_NAME}` (`user_id` ASC)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "budget_period",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "budget_period_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "category",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "category_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "txn",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `user_id` TEXT NOT NULL, `household_id` TEXT, `category_id` TEXT, `account_id` TEXT, `budget_period_id` TEXT, `amount_minor` INTEGER NOT NULL, `currency_code` TEXT NOT NULL, `base_amount_minor` INTEGER, `fx_rate` TEXT, `direction` TEXT NOT NULL, `bucket` TEXT, `occurred_at` TEXT NOT NULL, `occurred_on_local` TEXT NOT NULL, `created_at` TEXT NOT NULL, `created_on_local` TEXT NOT NULL, `updated_at` TEXT NOT NULL, `deleted_at` TEXT, `instrument` TEXT, `merchant` TEXT, `merchant_normalized` TEXT, `note` TEXT, `why` TEXT, `is_excluded` INTEGER NOT NULL, `is_adjustment` INTEGER NOT NULL, `is_refund` INTEGER NOT NULL, `refunds_txn_id` TEXT, `transfer_role` TEXT, `transfer_peer_txn_id` TEXT, `split_parent_txn_id` TEXT, `external_ref` TEXT, `source` TEXT NOT NULL, `entry_method` TEXT, `entry_duration_ms` INTEGER, `edited_before_save` INTEGER NOT NULL, `metadata` TEXT NOT NULL, `version` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`account_id`) REFERENCES `account`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`budget_period_id`) REFERENCES `budget_period`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`category_id`) REFERENCES `category`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`currency_code`) REFERENCES `currency`(`code`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`refunds_txn_id`) REFERENCES `txn`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`split_parent_txn_id`) REFERENCES `txn`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(`transfer_peer_txn_id`) REFERENCES `txn`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "userId",
+            "columnName": "user_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "householdId",
+            "columnName": "household_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "categoryId",
+            "columnName": "category_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "accountId",
+            "columnName": "account_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "budgetPeriodId",
+            "columnName": "budget_period_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "amountMinor",
+            "columnName": "amount_minor",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currencyCode",
+            "columnName": "currency_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "baseAmountMinor",
+            "columnName": "base_amount_minor",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fxRate",
+            "columnName": "fx_rate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "direction",
+            "columnName": "direction",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bucket",
+            "columnName": "bucket",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "occurredAt",
+            "columnName": "occurred_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "occurredOnLocal",
+            "columnName": "occurred_on_local",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdOnLocal",
+            "columnName": "created_on_local",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deletedAt",
+            "columnName": "deleted_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "instrument",
+            "columnName": "instrument",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "merchant",
+            "columnName": "merchant",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "merchantNormalized",
+            "columnName": "merchant_normalized",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "why",
+            "columnName": "why",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isExcluded",
+            "columnName": "is_excluded",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isAdjustment",
+            "columnName": "is_adjustment",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isRefund",
+            "columnName": "is_refund",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "refundsTxnId",
+            "columnName": "refunds_txn_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "transferRole",
+            "columnName": "transfer_role",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "transferPeerTxnId",
+            "columnName": "transfer_peer_txn_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "splitParentTxnId",
+            "columnName": "split_parent_txn_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "externalRef",
+            "columnName": "external_ref",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entryMethod",
+            "columnName": "entry_method",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "entryDurationMs",
+            "columnName": "entry_duration_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "editedBeforeSave",
+            "columnName": "edited_before_save",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "metadata",
+            "columnName": "metadata",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "version",
+            "columnName": "version",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "txn_account",
+            "unique": false,
+            "columnNames": [
+              "account_id",
+              "occurred_on_local"
+            ],
+            "orders": [
+              "ASC",
+              "DESC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `txn_account` ON `${TABLE_NAME}` (`account_id` ASC, `occurred_on_local` DESC)"
+          },
+          {
+            "name": "txn_budget_period",
+            "unique": false,
+            "columnNames": [
+              "budget_period_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `txn_budget_period` ON `${TABLE_NAME}` (`budget_period_id` ASC)"
+          },
+          {
+            "name": "txn_category_recent",
+            "unique": false,
+            "columnNames": [
+              "user_id",
+              "category_id",
+              "created_on_local"
+            ],
+            "orders": [
+              "ASC",
+              "ASC",
+              "DESC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `txn_category_recent` ON `${TABLE_NAME}` (`user_id` ASC, `category_id` ASC, `created_on_local` DESC)"
+          },
+          {
+            "name": "txn_dup_window",
+            "unique": false,
+            "columnNames": [
+              "user_id",
+              "merchant_normalized",
+              "amount_minor",
+              "occurred_at"
+            ],
+            "orders": [
+              "ASC",
+              "ASC",
+              "ASC",
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `txn_dup_window` ON `${TABLE_NAME}` (`user_id` ASC, `merchant_normalized` ASC, `amount_minor` ASC, `occurred_at` ASC)"
+          },
+          {
+            "name": "txn_external_ref",
+            "unique": false,
+            "columnNames": [
+              "user_id",
+              "external_ref"
+            ],
+            "orders": [
+              "ASC",
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `txn_external_ref` ON `${TABLE_NAME}` (`user_id` ASC, `external_ref` ASC)"
+          },
+          {
+            "name": "txn_period_category",
+            "unique": false,
+            "columnNames": [
+              "budget_period_id",
+              "category_id"
+            ],
+            "orders": [
+              "ASC",
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `txn_period_category` ON `${TABLE_NAME}` (`budget_period_id` ASC, `category_id` ASC)"
+          },
+          {
+            "name": "txn_refunds",
+            "unique": false,
+            "columnNames": [
+              "refunds_txn_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `txn_refunds` ON `${TABLE_NAME}` (`refunds_txn_id` ASC)"
+          },
+          {
+            "name": "txn_split_parent",
+            "unique": false,
+            "columnNames": [
+              "split_parent_txn_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `txn_split_parent` ON `${TABLE_NAME}` (`split_parent_txn_id` ASC)"
+          },
+          {
+            "name": "txn_transfer_peer",
+            "unique": false,
+            "columnNames": [
+              "transfer_peer_txn_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `txn_transfer_peer` ON `${TABLE_NAME}` (`transfer_peer_txn_id` ASC)"
+          },
+          {
+            "name": "txn_user_all",
+            "unique": false,
+            "columnNames": [
+              "user_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `txn_user_all` ON `${TABLE_NAME}` (`user_id` ASC)"
+          },
+          {
+            "name": "txn_user_created_local",
+            "unique": false,
+            "columnNames": [
+              "user_id",
+              "created_on_local"
+            ],
+            "orders": [
+              "ASC",
+              "DESC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `txn_user_created_local` ON `${TABLE_NAME}` (`user_id` ASC, `created_on_local` DESC)"
+          },
+          {
+            "name": "txn_user_occurred",
+            "unique": false,
+            "columnNames": [
+              "user_id",
+              "occurred_on_local"
+            ],
+            "orders": [
+              "ASC",
+              "DESC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `txn_user_occurred` ON `${TABLE_NAME}` (`user_id` ASC, `occurred_on_local` DESC)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "account",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "account_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "budget_period",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "budget_period_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "category",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "category_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "currency",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "currency_code"
+            ],
+            "referencedColumns": [
+              "code"
+            ]
+          },
+          {
+            "table": "txn",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "refunds_txn_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "txn",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "split_parent_txn_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "txn",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "transfer_peer_txn_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "habit_log",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `user_id` TEXT NOT NULL, `local_date` TEXT NOT NULL, `zero_spend_confirmed` INTEGER NOT NULL, `txn_count` INTEGER NOT NULL, `logged` INTEGER NOT NULL, `freeze_used` INTEGER NOT NULL, `first_txn_at` TEXT, `created_at` TEXT NOT NULL, `updated_at` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "userId",
+            "columnName": "user_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "localDate",
+            "columnName": "local_date",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "zeroSpendConfirmed",
+            "columnName": "zero_spend_confirmed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "txnCount",
+            "columnName": "txn_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "logged",
+            "columnName": "logged",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "freezeUsed",
+            "columnName": "freeze_used",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "firstTxnAt",
+            "columnName": "first_txn_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "habit_log_one_per_day",
+            "unique": true,
+            "columnNames": [
+              "user_id",
+              "local_date"
+            ],
+            "orders": [
+              "ASC",
+              "ASC"
+            ],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `habit_log_one_per_day` ON `${TABLE_NAME}` (`user_id` ASC, `local_date` ASC)"
+          },
+          {
+            "name": "habit_log_user_all",
+            "unique": false,
+            "columnNames": [
+              "user_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `habit_log_user_all` ON `${TABLE_NAME}` (`user_id` ASC)"
+          },
+          {
+            "name": "habit_user_date",
+            "unique": false,
+            "columnNames": [
+              "user_id",
+              "local_date"
+            ],
+            "orders": [
+              "ASC",
+              "DESC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `habit_user_date` ON `${TABLE_NAME}` (`user_id` ASC, `local_date` DESC)"
+          }
+        ]
+      },
+      {
+        "tableName": "streak",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`user_id` TEXT NOT NULL, `current` INTEGER NOT NULL, `longest` INTEGER NOT NULL, `freezes_left` INTEGER NOT NULL, `freezes_reset_on` TEXT, `last_active_date` TEXT, `updated_at` TEXT NOT NULL, PRIMARY KEY(`user_id`))",
+        "fields": [
+          {
+            "fieldPath": "userId",
+            "columnName": "user_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "current",
+            "columnName": "current",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "longest",
+            "columnName": "longest",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "freezesLeft",
+            "columnName": "freezes_left",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "freezesResetOn",
+            "columnName": "freezes_reset_on",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastActiveDate",
+            "columnName": "last_active_date",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "user_id"
+          ]
+        }
+      },
+      {
+        "tableName": "icon_pack",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`pack_key` TEXT NOT NULL, `label` TEXT NOT NULL, `renderer` TEXT NOT NULL, `is_enabled` INTEGER NOT NULL, `min_app_build` INTEGER, `sort_order` INTEGER NOT NULL, PRIMARY KEY(`pack_key`))",
+        "fields": [
+          {
+            "fieldPath": "packKey",
+            "columnName": "pack_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "label",
+            "columnName": "label",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "renderer",
+            "columnName": "renderer",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isEnabled",
+            "columnName": "is_enabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "minAppBuild",
+            "columnName": "min_app_build",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sort_order",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "pack_key"
+          ]
+        }
+      },
+      {
+        "tableName": "icon_asset",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`token` TEXT NOT NULL, `pack_key` TEXT NOT NULL, `render_value` TEXT NOT NULL, `label` TEXT NOT NULL, `kind_hint` TEXT, `is_enabled` INTEGER NOT NULL, `sort_order` INTEGER NOT NULL, PRIMARY KEY(`token`), FOREIGN KEY(`pack_key`) REFERENCES `icon_pack`(`pack_key`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "token",
+            "columnName": "token",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "packKey",
+            "columnName": "pack_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "renderValue",
+            "columnName": "render_value",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "label",
+            "columnName": "label",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kindHint",
+            "columnName": "kind_hint",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isEnabled",
+            "columnName": "is_enabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sort_order",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "token"
+          ]
+        },
+        "indices": [
+          {
+            "name": "icon_asset_pack",
+            "unique": false,
+            "columnNames": [
+              "pack_key"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `icon_asset_pack` ON `${TABLE_NAME}` (`pack_key` ASC)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "icon_pack",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "pack_key"
+            ],
+            "referencedColumns": [
+              "pack_key"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "icon_asset_keyword",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`token` TEXT NOT NULL, `keyword` TEXT NOT NULL, PRIMARY KEY(`token`, `keyword`), FOREIGN KEY(`token`) REFERENCES `icon_asset`(`token`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "token",
+            "columnName": "token",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "keyword",
+            "columnName": "keyword",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "token",
+            "keyword"
+          ]
+        },
+        "indices": [
+          {
+            "name": "icon_asset_keyword_keyword",
+            "unique": false,
+            "columnNames": [
+              "keyword"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `icon_asset_keyword_keyword` ON `${TABLE_NAME}` (`keyword` ASC)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "icon_asset",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "token"
+            ],
+            "referencedColumns": [
+              "token"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "colour_swatch",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`hex` TEXT NOT NULL, `label` TEXT NOT NULL, `is_enabled` INTEGER NOT NULL, `sort_order` INTEGER NOT NULL, PRIMARY KEY(`hex`))",
+        "fields": [
+          {
+            "fieldPath": "hex",
+            "columnName": "hex",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "label",
+            "columnName": "label",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isEnabled",
+            "columnName": "is_enabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sort_order",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "hex"
+          ]
+        }
+      },
+      {
+        "tableName": "currency",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`code` TEXT NOT NULL, `name` TEXT NOT NULL, `symbol` TEXT NOT NULL, `minor_unit` INTEGER NOT NULL, `symbol_note` TEXT, `is_enabled` INTEGER NOT NULL, PRIMARY KEY(`code`))",
+        "fields": [
+          {
+            "fieldPath": "code",
+            "columnName": "code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "symbol",
+            "columnName": "symbol",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "minorUnit",
+            "columnName": "minor_unit",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "symbolNote",
+            "columnName": "symbol_note",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isEnabled",
+            "columnName": "is_enabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "code"
+          ]
+        }
+      },
+      {
+        "tableName": "analysis_block",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, `title` TEXT NOT NULL, `requires_months` INTEGER NOT NULL, `requires_feature` TEXT, `default_status` TEXT NOT NULL, `message` TEXT, `sort_order` INTEGER NOT NULL, PRIMARY KEY(`key`))",
+        "fields": [
+          {
+            "fieldPath": "key",
+            "columnName": "key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "requiresMonths",
+            "columnName": "requires_months",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "requiresFeature",
+            "columnName": "requires_feature",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "defaultStatus",
+            "columnName": "default_status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "message",
+            "columnName": "message",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sort_order",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "key"
+          ]
+        }
+      },
+      {
+        "tableName": "notification_ledger",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `user_id` TEXT NOT NULL, `slot` TEXT NOT NULL, `kind` TEXT NOT NULL, `local_date` TEXT NOT NULL, `local_week` TEXT NOT NULL, `week_slot_index` INTEGER, `title` TEXT NOT NULL, `body` TEXT NOT NULL, `action_deeplink` TEXT, `insight_id` TEXT, `rupee_impact_minor` INTEGER, `push_subscription_id` TEXT, `sent_at` TEXT NOT NULL, `read_at` TEXT, `delivery_status` TEXT NOT NULL, `consumes_budget` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "userId",
+            "columnName": "user_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "slot",
+            "columnName": "slot",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "localDate",
+            "columnName": "local_date",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "localWeek",
+            "columnName": "local_week",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "weekSlotIndex",
+            "columnName": "week_slot_index",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "body",
+            "columnName": "body",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "actionDeeplink",
+            "columnName": "action_deeplink",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "insightId",
+            "columnName": "insight_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "rupeeImpactMinor",
+            "columnName": "rupee_impact_minor",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "pushSubscriptionId",
+            "columnName": "push_subscription_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sentAt",
+            "columnName": "sent_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "readAt",
+            "columnName": "read_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "deliveryStatus",
+            "columnName": "delivery_status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "consumesBudget",
+            "columnName": "consumes_budget",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "notif_cap_daily",
+            "unique": true,
+            "columnNames": [
+              "user_id",
+              "local_date"
+            ],
+            "orders": [
+              "ASC",
+              "ASC"
+            ],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `notif_cap_daily` ON `${TABLE_NAME}` (`user_id` ASC, `local_date` ASC)"
+          },
+          {
+            "name": "notif_cap_event",
+            "unique": true,
+            "columnNames": [
+              "user_id",
+              "local_week",
+              "week_slot_index"
+            ],
+            "orders": [
+              "ASC",
+              "ASC",
+              "ASC"
+            ],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `notif_cap_event` ON `${TABLE_NAME}` (`user_id` ASC, `local_week` ASC, `week_slot_index` ASC)"
+          },
+          {
+            "name": "notif_cap_weekly",
+            "unique": true,
+            "columnNames": [
+              "user_id",
+              "local_week"
+            ],
+            "orders": [
+              "ASC",
+              "ASC"
+            ],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `notif_cap_weekly` ON `${TABLE_NAME}` (`user_id` ASC, `local_week` ASC)"
+          },
+          {
+            "name": "notif_unread",
+            "unique": false,
+            "columnNames": [
+              "user_id",
+              "sent_at"
+            ],
+            "orders": [
+              "ASC",
+              "DESC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `notif_unread` ON `${TABLE_NAME}` (`user_id` ASC, `sent_at` DESC)"
+          },
+          {
+            "name": "notif_user_all",
+            "unique": false,
+            "columnNames": [
+              "user_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `notif_user_all` ON `${TABLE_NAME}` (`user_id` ASC)"
+          }
+        ]
+      },
+      {
+        "tableName": "recurring",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `user_id` TEXT NOT NULL, `name` TEXT NOT NULL, `category_id` TEXT NOT NULL, `account_id` TEXT, `merchant_normalized` TEXT, `amount_minor` INTEGER NOT NULL, `currency_code` TEXT NOT NULL, `day_of_month` INTEGER, `on_last_day` INTEGER NOT NULL, `interval_days` INTEGER, `next_due_on` TEXT NOT NULL, `last_posted_on` TEXT, `bucket` TEXT, `auto_post` INTEGER NOT NULL, `end_on` TEXT, `is_active` INTEGER NOT NULL, `is_subscription` INTEGER NOT NULL, `annualised_cost_minor` INTEGER, `previous_amount_minor` INTEGER, `price_last_changed_on` TEXT, `review_due_on` TEXT, `last_reviewed_on` TEXT, `last_review_outcome` TEXT, `cancel_url` TEXT, `detected_from_candidate_id` TEXT, `metadata` TEXT NOT NULL, `created_at` TEXT NOT NULL, `updated_at` TEXT NOT NULL, `deleted_at` TEXT, `version` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`account_id`) REFERENCES `account`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`category_id`) REFERENCES `category`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`currency_code`) REFERENCES `currency`(`code`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "userId",
+            "columnName": "user_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "categoryId",
+            "columnName": "category_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "accountId",
+            "columnName": "account_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "merchantNormalized",
+            "columnName": "merchant_normalized",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "amountMinor",
+            "columnName": "amount_minor",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currencyCode",
+            "columnName": "currency_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dayOfMonth",
+            "columnName": "day_of_month",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "onLastDay",
+            "columnName": "on_last_day",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "intervalDays",
+            "columnName": "interval_days",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "nextDueOn",
+            "columnName": "next_due_on",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastPostedOn",
+            "columnName": "last_posted_on",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "bucket",
+            "columnName": "bucket",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "autoPost",
+            "columnName": "auto_post",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endOn",
+            "columnName": "end_on",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isActive",
+            "columnName": "is_active",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isSubscription",
+            "columnName": "is_subscription",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "annualisedCostMinor",
+            "columnName": "annualised_cost_minor",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "previousAmountMinor",
+            "columnName": "previous_amount_minor",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "priceLastChangedOn",
+            "columnName": "price_last_changed_on",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "reviewDueOn",
+            "columnName": "review_due_on",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastReviewedOn",
+            "columnName": "last_reviewed_on",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastReviewOutcome",
+            "columnName": "last_review_outcome",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cancelUrl",
+            "columnName": "cancel_url",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "detectedFromCandidateId",
+            "columnName": "detected_from_candidate_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "metadata",
+            "columnName": "metadata",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deletedAt",
+            "columnName": "deleted_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "version",
+            "columnName": "version",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "recurring_due",
+            "unique": false,
+            "columnNames": [
+              "user_id",
+              "next_due_on"
+            ],
+            "orders": [
+              "ASC",
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `recurring_due` ON `${TABLE_NAME}` (`user_id` ASC, `next_due_on` ASC)"
+          },
+          {
+            "name": "recurring_user_all",
+            "unique": false,
+            "columnNames": [
+              "user_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `recurring_user_all` ON `${TABLE_NAME}` (`user_id` ASC)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "account",
+            "onDelete": "SET NULL",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "account_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "category",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "category_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "currency",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "currency_code"
+            ],
+            "referencedColumns": [
+              "code"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "merchant_rule",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `user_id` TEXT NOT NULL, `merchant_pattern` TEXT NOT NULL, `category_id` TEXT NOT NULL, `bucket` TEXT, `confidence` TEXT NOT NULL, `source` TEXT NOT NULL, `hit_count` INTEGER NOT NULL, `last_used_at` TEXT, `created_at` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`category_id`) REFERENCES `category`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "userId",
+            "columnName": "user_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "merchantPattern",
+            "columnName": "merchant_pattern",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "categoryId",
+            "columnName": "category_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bucket",
+            "columnName": "bucket",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "confidence",
+            "columnName": "confidence",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hitCount",
+            "columnName": "hit_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastUsedAt",
+            "columnName": "last_used_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "merchant_rule_category",
+            "unique": false,
+            "columnNames": [
+              "category_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `merchant_rule_category` ON `${TABLE_NAME}` (`category_id` ASC)"
+          },
+          {
+            "name": "merchant_rule_user",
+            "unique": false,
+            "columnNames": [
+              "user_id"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `merchant_rule_user` ON `${TABLE_NAME}` (`user_id` ASC)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "category",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "category_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "keyword_category_stat",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`keyword` TEXT NOT NULL, `category_id` TEXT NOT NULL, `count` INTEGER NOT NULL, `last_seen_at` TEXT NOT NULL, PRIMARY KEY(`keyword`, `category_id`))",
+        "fields": [
+          {
+            "fieldPath": "keyword",
+            "columnName": "keyword",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "categoryId",
+            "columnName": "category_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "count",
+            "columnName": "count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastSeenAt",
+            "columnName": "last_seen_at",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "keyword",
+            "category_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "keyword_category_stat_category",
+            "unique": false,
+            "columnNames": [
+              "category_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `keyword_category_stat_category` ON `${TABLE_NAME}` (`category_id`)"
+          }
+        ]
+      },
+      {
+        "tableName": "keyword_amount_stat",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`keyword` TEXT NOT NULL, `median_minor` INTEGER NOT NULL, `spread_minor` INTEGER NOT NULL, `count` INTEGER NOT NULL, PRIMARY KEY(`keyword`))",
+        "fields": [
+          {
+            "fieldPath": "keyword",
+            "columnName": "keyword",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "medianMinor",
+            "columnName": "median_minor",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "spreadMinor",
+            "columnName": "spread_minor",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "count",
+            "columnName": "count",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "keyword"
+          ]
+        }
+      },
+      {
+        "tableName": "category_amount_stat",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`category_id` TEXT NOT NULL, `median_minor` INTEGER NOT NULL, `spread_minor` INTEGER NOT NULL, `count` INTEGER NOT NULL, PRIMARY KEY(`category_id`))",
+        "fields": [
+          {
+            "fieldPath": "categoryId",
+            "columnName": "category_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "medianMinor",
+            "columnName": "median_minor",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "spreadMinor",
+            "columnName": "spread_minor",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "count",
+            "columnName": "count",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "category_id"
+          ]
+        }
+      },
+      {
+        "tableName": "mistake_suppression",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `pattern_key` TEXT NOT NULL, `created_at` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "patternKey",
+            "columnName": "pattern_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "mistake_suppression_pattern",
+            "unique": true,
+            "columnNames": [
+              "pattern_key"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `mistake_suppression_pattern` ON `${TABLE_NAME}` (`pattern_key`)"
+          }
+        ]
+      },
+      {
+        "tableName": "content_shown",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`content_id` TEXT NOT NULL, `content_type` TEXT NOT NULL, `last_shown_at` TEXT NOT NULL, `times_shown` INTEGER NOT NULL, PRIMARY KEY(`content_id`))",
+        "fields": [
+          {
+            "fieldPath": "contentId",
+            "columnName": "content_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "contentType",
+            "columnName": "content_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastShownAt",
+            "columnName": "last_shown_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timesShown",
+            "columnName": "times_shown",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "content_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "content_shown_last",
+            "unique": false,
+            "columnNames": [
+              "last_shown_at"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `content_shown_last` ON `${TABLE_NAME}` (`last_shown_at`)"
+          }
+        ]
+      },
+      {
+        "tableName": "threshold_crossing",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`category_id` TEXT NOT NULL, `period_id` TEXT NOT NULL, `threshold` INTEGER NOT NULL, `crossed_at` TEXT NOT NULL, PRIMARY KEY(`category_id`, `period_id`, `threshold`))",
+        "fields": [
+          {
+            "fieldPath": "categoryId",
+            "columnName": "category_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "periodId",
+            "columnName": "period_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "threshold",
+            "columnName": "threshold",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "crossedAt",
+            "columnName": "crossed_at",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "category_id",
+            "period_id",
+            "threshold"
+          ]
+        }
+      },
+      {
+        "tableName": "proposal_batch",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `origin` TEXT NOT NULL, `status` TEXT NOT NULL, `transcript` TEXT, `created_at` TEXT NOT NULL, `updated_at` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "origin",
+            "columnName": "origin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transcript",
+            "columnName": "transcript",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "proposal_batch_status",
+            "unique": false,
+            "columnNames": [
+              "status",
+              "created_at"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `proposal_batch_status` ON `${TABLE_NAME}` (`status`, `created_at`)"
+          }
+        ]
+      },
+      {
+        "tableName": "proposal",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `batch_id` TEXT NOT NULL, `position` INTEGER NOT NULL, `action_name` TEXT NOT NULL, `input_json` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "batchId",
+            "columnName": "batch_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "actionName",
+            "columnName": "action_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "inputJson",
+            "columnName": "input_json",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "proposal_by_batch",
+            "unique": false,
+            "columnNames": [
+              "batch_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `proposal_by_batch` ON `${TABLE_NAME}` (`batch_id`)"
+          }
+        ]
+      },
+      {
+        "tableName": "learned_preference",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `key_normalized` TEXT NOT NULL, `value_id` TEXT NOT NULL, `confirmations` INTEGER NOT NULL, `updated_at` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "keyNormalized",
+            "columnName": "key_normalized",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "valueId",
+            "columnName": "value_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confirmations",
+            "columnName": "confirmations",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "learned_preference_key",
+            "unique": true,
+            "columnNames": [
+              "kind",
+              "key_normalized"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `learned_preference_key` ON `${TABLE_NAME}` (`kind`, `key_normalized`)"
+          }
+        ]
+      },
+      {
+        "tableName": "txn_review",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`txn_id` TEXT NOT NULL, `reason` TEXT NOT NULL, `created_at` TEXT NOT NULL, PRIMARY KEY(`txn_id`))",
+        "fields": [
+          {
+            "fieldPath": "txnId",
+            "columnName": "txn_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reason",
+            "columnName": "reason",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "txn_id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1039def3f192a739fa7b280862e77ba8')"
+    ]
+  }
+}

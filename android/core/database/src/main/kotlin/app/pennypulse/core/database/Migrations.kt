@@ -79,3 +79,27 @@ private val V3_TABLES = listOf(
     "CREATE TABLE IF NOT EXISTS `threshold_crossing` (`category_id` TEXT NOT NULL, `period_id` TEXT NOT NULL, `threshold` INTEGER NOT NULL, " +
         "`crossed_at` TEXT NOT NULL, PRIMARY KEY(`category_id`, `period_id`, `threshold`))",
 )
+
+/**
+ * v3 -> v4 (step 5, LLD 07, approved by Udit on 18 Nov 2026): the four review tables, empty. Nothing existing changes, so backup v1
+ * restores as before. The DDL is Room's own (schemas/4.json), frozen here.
+ */
+internal val MIGRATION_3_4 =
+    object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            V4_TABLES.forEach(db::execSQL)
+        }
+    }
+
+private val V4_TABLES = listOf(
+    "CREATE TABLE IF NOT EXISTS `proposal_batch` (`id` TEXT NOT NULL, `origin` TEXT NOT NULL, `status` TEXT NOT NULL, `transcript` TEXT, " +
+        "`created_at` TEXT NOT NULL, `updated_at` TEXT NOT NULL, PRIMARY KEY(`id`))",
+    "CREATE INDEX IF NOT EXISTS `proposal_batch_status` ON `proposal_batch` (`status`, `created_at`)",
+    "CREATE TABLE IF NOT EXISTS `proposal` (`id` TEXT NOT NULL, `batch_id` TEXT NOT NULL, `position` INTEGER NOT NULL, " +
+        "`action_name` TEXT NOT NULL, `input_json` TEXT NOT NULL, PRIMARY KEY(`id`))",
+    "CREATE INDEX IF NOT EXISTS `proposal_by_batch` ON `proposal` (`batch_id`)",
+    "CREATE TABLE IF NOT EXISTS `learned_preference` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `key_normalized` TEXT NOT NULL, " +
+        "`value_id` TEXT NOT NULL, `confirmations` INTEGER NOT NULL, `updated_at` TEXT NOT NULL, PRIMARY KEY(`id`))",
+    "CREATE UNIQUE INDEX IF NOT EXISTS `learned_preference_key` ON `learned_preference` (`kind`, `key_normalized`)",
+    "CREATE TABLE IF NOT EXISTS `txn_review` (`txn_id` TEXT NOT NULL, `reason` TEXT NOT NULL, `created_at` TEXT NOT NULL, PRIMARY KEY(`txn_id`))",
+)
