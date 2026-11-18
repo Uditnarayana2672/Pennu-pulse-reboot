@@ -51,7 +51,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true // BUILD_TYPE gates Settings → Internal testing (step 5)
+    }
     testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
@@ -68,6 +71,7 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:backup"))
     implementation(project(":core:config"))
+    implementation(project(":core:formats"))
     implementation(project(":feature:onboarding"))
     implementation(project(":feature:categories"))
     implementation(project(":feature:settings"))

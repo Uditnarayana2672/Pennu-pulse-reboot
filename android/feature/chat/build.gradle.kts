@@ -1,4 +1,4 @@
-﻿plugins {
+plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
@@ -27,6 +27,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core:domain"))
+    implementation(project(":core:formats"))
     implementation(project(":core:actions"))
     implementation(project(":core:ui"))
     implementation(platform(libs.androidx.compose.bom))
@@ -44,6 +45,9 @@ dependencies {
     ksp(libs.hilt.compiler)
     implementation(libs.androidx.hilt.navigation.compose)
 
+    // The view-model test runs the real Room stores and the review service.
+    testImplementation(project(":core:data"))
+    testImplementation(project(":core:database"))
     testImplementation(libs.kotlin.test)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)

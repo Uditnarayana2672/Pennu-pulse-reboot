@@ -25,6 +25,9 @@ sealed interface Preference {
     /** Settings → After you log (S4-C8). Stored on the phone with the theme, not in the database and not in the backup. */
     data class AfterLog(val prefs: AfterLogPrefs) : Preference
 
+    /** Settings → Penny AI → Chat background (step 5). Stored on the phone with the theme, not in the backup. */
+    data class ChatLook(val background: app.pennypulse.domain.chat.ChatBackground) : Preference
+
     data class DisplayName(val value: String?) : ProfilePreference
 
     data class MonthlyIncome(val minor: Long?) : ProfilePreference

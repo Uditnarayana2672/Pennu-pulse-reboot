@@ -76,6 +76,8 @@ class HomeActions(
     val onAccounts: () -> Unit = {},
     val onOpenSheet: (HomeSheet) -> Unit = {},
     val onCloseSheet: () -> Unit = {},
+    /** Ask Penny (step 5): the chat, from the menu until the CFO dock arrives. */
+    val onAskPenny: () -> Unit = {},
 )
 
 @Composable
@@ -89,7 +91,7 @@ fun HomeRoute(actions: HomeActions, viewModel: HomeViewModel = hiltViewModel()) 
         state,
         HomeActions(
             actions.onSetBudget, actions.onLog, actions.onLogYesterday, actions.onBudget, actions.onSettings, actions.onCategories, actions.onAccounts,
-            viewModel::open, viewModel::close,
+            viewModel::open, viewModel::close, actions.onAskPenny,
         ),
     )
 }
@@ -583,12 +585,13 @@ fun BellSheet(data: HomeView, actions: HomeActions) {
     }
 }
 
-/** The ⋮ menu: Categories and Accounts, and Recurring shown as Phase 2 and not tappable. Settings has its own header button. */
+/** The ⋮ menu: Ask Penny, Categories and Accounts, and Recurring shown as Phase 2 and not tappable. Settings has its own header button. */
 @Composable
 fun MenuSheet(actions: HomeActions) {
     val c = PennyTheme.colors
     PennySheet(onDismiss = actions.onCloseSheet) {
         Column(Modifier.padding(bottom = PennyTheme.spacing.s26)) {
+            MenuRow("sparkles", stringResource(R.string.menu_ask_penny), actions.onAskPenny)
             MenuRow("category", stringResource(R.string.menu_categories), actions.onCategories)
             MenuRow("wallet", stringResource(R.string.menu_accounts), actions.onAccounts)
             RowDivider(color = c.dividerSoft)

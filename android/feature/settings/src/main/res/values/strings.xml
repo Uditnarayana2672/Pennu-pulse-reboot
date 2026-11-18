@@ -97,4 +97,31 @@
     <string name="settings_no_current_period">No current budget period</string>
     <string name="settings_type_delete">Type DELETE to confirm</string>
     <string name="settings_could_not_save">Could not save</string>
+    <string name="penny_ai">Penny AI</string>
+    <string name="chat_background">Chat background</string>
+    <string name="chat_background_sub">See-through shows the page you were on, blurred, behind Ask Penny. Solid uses the theme\'s own background.</string>
+    <string name="chat_background_see_through">See-through</string>
+    <string name="chat_background_solid">Solid</string>
+    <string name="learned">Things Penny has learned</string>
+    <string name="learned_sub">Learned only from entries you corrected. Remove any you don\'t want.</string>
+    <string name="learned_none">Nothing yet</string>
+    <plurals name="learned_count">
+        <item quantity="one">%1$d word</item>
+        <item quantity="other">%1$d words</item>
+    </plurals>
+    <string name="learned_empty">Nothing yet. When you correct a category or account while reviewing entries, Penny remembers it here.</string>
+    <string name="learned_target">means %1$s</string>
+    <string name="learned_forget">Forget %1$s</string>
+    <string name="learned_forget_all">Forget all</string>
+    <string name="delete_chats">Delete all chats now</string>
+    <string name="chat_history_note">Chats stay on this phone for 2 months, then delete themselves. Not in Drive backup.</string>
+    <string name="delete_chats_title">Delete all chats?</string>
+    <string name="delete_chats_summary">Every Ask Penny conversation on this phone goes. Your entries and budgets are not touched.</string>
+    <string name="delete_chats_no">Keep</string>
+    <string name="delete_chats_yes">Delete chats</string>
+    <string name="chats_deleted">Chats deleted</string>
+    <string name="dev_tools">Internal testing</string>
+    <string name="dev_try_review">Try the voice result form</string>
+    <string name="dev_try_chat">Try a chat answer</string>
+    <string name="dev_tools_note">Only in test builds. Uses your own categories; nothing is saved until you tap Save.</string>
 </resources>

@@ -1,0 +1,60 @@
+package app.pennypulse.feature.chat
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.pennypulse.core.ui.components.LocalToast
+import app.pennypulse.core.ui.components.ToastAction
+import app.pennypulse.domain.chat.ChatBackground
+import app.pennypulse.domain.money.MoneyFormatter
+
+/** Hosts Ask Penny over the page it was opened from (layer 5), with the save toast and its Undo. [onClose] hides it. */
+@Composable
+fun ChatHost(
+    viewModel: ChatViewModel,
+    onClose: () -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val toast = LocalToast.current
+    val res = LocalContext.current.resources
+    LaunchedEffect(viewModel) {
+        viewModel.effectFlow.collect { e ->
+            when (e) {
+                is ChatEffect.Saved -> toast.show(
+                    res.getString(R.string.chat_saved_toast, e.batch.count, MoneyFormatter.format(e.batch.total)),
+                    pulse = true,
+                    action = ToastAction(res.getString(R.string.chat_undo)) {
+                        viewModel.undo(e.batch.batchId)
+                        toast.show(res.getString(R.string.chat_undone))
+                    },
+                )
+            }
+        }
+    }
+    ChatOverlay(
+        state,
+        ChatActions(
+            onClose = onClose,
+            onInput = viewModel::setInput,
+            onSend = viewModel::send,
+            onNewChat = viewModel::newChat,
+            onToggleTrace = viewModel::toggleTrace,
+            onAmount = viewModel::setAmount,
+            onNote = viewModel::setNote,
+            onCategory = viewModel::openCategory,
+            onAccount = viewModel::openAccount,
+            onRemove = viewModel::remove,
+            onDiscard = viewModel::discard,
+            onSave = viewModel::save,
+            onPick = viewModel::pick,
+            onClosePicker = viewModel::closePicker,
+        ),
+    )
+}
+
+/** Whether the page under the chat should be blurred: only when the chat is see-through. */
+@Composable
+fun chatSeeThrough(viewModel: ChatViewModel): Boolean =
+    viewModel.state.collectAsStateWithLifecycle().value.background == ChatBackground.TRANSLUCENT

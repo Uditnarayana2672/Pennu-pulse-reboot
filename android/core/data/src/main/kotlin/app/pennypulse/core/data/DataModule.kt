@@ -12,6 +12,8 @@ import app.pennypulse.core.data.budget.HomeRepository
 import app.pennypulse.core.data.budget.RecordsRepository
 import app.pennypulse.core.data.budget.StreakService
 import app.pennypulse.core.data.budget.TransactionRepository
+import app.pennypulse.core.data.chat.ChatLookStore
+import app.pennypulse.core.data.chat.RoomChatStore
 import app.pennypulse.core.data.export.DataExporter
 import app.pennypulse.core.data.review.RoomAtomicWrites
 import app.pennypulse.core.data.review.RoomLearnedPreferences
@@ -25,6 +27,8 @@ import app.pennypulse.core.data.rules.PostLogRepository
 import app.pennypulse.core.data.rules.RuleStatsRepository
 import app.pennypulse.core.data.settings.SalaryDateService
 import app.pennypulse.core.data.settings.SettingsRepository
+import app.pennypulse.domain.chat.ChatPreferences
+import app.pennypulse.domain.chat.ChatStore
 import app.pennypulse.domain.content.ContentHistory
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.AccountWriter
@@ -150,6 +154,11 @@ abstract class DataBindings {
     @Binds abstract fun atomicWrites(impl: RoomAtomicWrites): AtomicWrites
 
     @Binds abstract fun reviewFacts(impl: RoomReviewFacts): ReviewFacts
+
+    // Step 5: the chat history in chat.db and how the chat looks (LLD 11).
+    @Binds abstract fun chatStore(impl: RoomChatStore): ChatStore
+
+    @Binds abstract fun chatLook(impl: ChatLookStore): ChatPreferences
 }
 
 @Module

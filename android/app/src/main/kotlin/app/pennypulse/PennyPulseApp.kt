@@ -11,6 +11,7 @@ import app.pennypulse.core.backup.BackupCoordinator
 import app.pennypulse.core.config.ConfigScheduler
 import app.pennypulse.core.data.settings.SettingsRepository
 import app.pennypulse.core.database.PennyDatabase
+import app.pennypulse.domain.chat.ChatRetention
 import app.pennypulse.domain.reminder.ReminderPlanner
 import app.pennypulse.domain.reminder.ReminderScheduler
 import app.pennypulse.rules.PostLogCoordinator
@@ -49,6 +50,8 @@ class PennyPulseApp :
 
     @Inject lateinit var sessions: SessionLifecycle
 
+    @Inject lateinit var chatRetention: ChatRetention
+
     override fun onCreate() {
         super.onCreate()
         ProcessLifecycleOwner.get().lifecycle.addObserver(lock)
@@ -65,9 +68,20 @@ class PennyPulseApp :
             backup.schedule()
             configScheduler.start()
             scheduleStreakRollover()
+            scheduleChatCleanup()
+            runCatching { chatRetention.run() }
             // Re-arm the daily reminder on every launch: cheap, idempotent, and repairs an alarm the system dropped.
             reminders.schedule(ReminderPlanner.parse(settings.profile.first()?.notifyTimeLocal))
         }
+    }
+
+    /** PP-D69: the daily 2-month chat cleanup; it also runs once on every launch, above. */
+    private fun scheduleChatCleanup() {
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            ChatCleanupWorker.WORK_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<ChatCleanupWorker>(1, TimeUnit.DAYS).build(),
+        )
     }
 
     /** One unique daily job (S-HO-11). KEEP: re-scheduling on every launch must not reset its clock. */

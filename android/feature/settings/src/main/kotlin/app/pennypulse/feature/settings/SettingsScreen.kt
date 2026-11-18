@@ -20,6 +20,7 @@ import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pennypulse.core.ui.components.*
+import app.pennypulse.core.ui.components.LocalToast
 import app.pennypulse.core.ui.components.TourStep
 import app.pennypulse.core.ui.components.tourTarget
 import app.pennypulse.core.ui.theme.PennyTheme
@@ -27,6 +28,7 @@ import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
+import app.pennypulse.domain.chat.ChatBackground
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.onboarding.DataCounts
@@ -52,6 +54,7 @@ fun SettingsRoute(
     onDeleted: () -> Unit,
     onRestored: () -> Unit,
     onReplayTour: () -> Unit = {},
+    devTools: SettingsDevTools? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
@@ -59,6 +62,9 @@ fun SettingsRoute(
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val afterLog by viewModel.afterLog.collectAsStateWithLifecycle()
+    val chatBackground by viewModel.chatBackground.collectAsStateWithLifecycle()
+    val learned by viewModel.learnedRows.collectAsStateWithLifecycle()
+    val toast = LocalToast.current
     val context = LocalContext.current
     val error = failure?.let { settingsErrorText(it, context.resources) }
     LaunchedEffect(viewModel) {
@@ -66,6 +72,7 @@ fun SettingsRoute(
             when (event) {
                 SettingsEvent.Deleted -> onDeleted()
                 SettingsEvent.Saved -> Unit
+                SettingsEvent.ChatsDeleted -> toast.show(context.getString(R.string.chats_deleted))
                 is SettingsEvent.Export -> {
                     val uri = FileProvider.getUriForFile(context, context.packageName + ".exports", event.file)
                     val share = Intent(Intent.ACTION_SEND).apply {
@@ -84,12 +91,24 @@ fun SettingsRoute(
             p, onBack, onCategories, onAccounts, onReplay, onAppLock, busy, error, viewModel::update, viewModel::salaryDay,
             viewModel::export, viewModel::delete, viewModel::counts, theme = theme, onTheme = viewModel::setTheme, onReplayTour = onReplayTour,
             afterLog = afterLog, onAfterLog = viewModel::setAfterLog,
+            penny = PennyAi(chatBackground, viewModel::setChatBackground, learned, viewModel::forget, viewModel::forgetAll, viewModel::deleteChats),
+            devTools = devTools,
             onReminder = viewModel::setReminder, backupContent = {
                 BackupPanel(viewModel.backups, viewModel.preferences, onRestored = onRestored)
             },
         )
     }
 }
+
+/** Settings → Penny AI's state and actions, kept together so the screen's parameter list stays readable. */
+data class PennyAi(
+    val background: ChatBackground = ChatBackground.TRANSLUCENT,
+    val onBackground: (ChatBackground) -> Unit = {},
+    val learned: List<LearnedRow> = emptyList(),
+    val onForget: (String) -> Unit = {},
+    val onForgetAll: () -> Unit = {},
+    val onDeleteChats: () -> Unit = {},
+)
 
 // Profile sections and mutually exclusive sheets form one declarative screen; repositories own mutations.
 @Suppress("LongMethod", "CyclomaticComplexMethod")
@@ -113,6 +132,8 @@ fun SettingsScreen(
     onReplayTour: () -> Unit = {},
     afterLog: AfterLogPrefs = AfterLogPrefs(),
     onAfterLog: (AfterLogPrefs) -> Unit = {},
+    penny: PennyAi = PennyAi(),
+    devTools: SettingsDevTools? = null,
     onReminder: (LocalTime?) -> Unit = {},
     backupContent: @Composable () -> Unit = {},
     initialSheet: String? = null,
@@ -211,6 +232,8 @@ fun SettingsScreen(
                     SettingsRow(stringResource(R.string.after_log_quotes), quoteModeLabel(afterLog.quotes)) { sheet = "quotes" }
                     SettingsSwitchRow(stringResource(R.string.after_log_insights), afterLog.insights) { onAfterLog(afterLog.copy(insights = it)) }
                 }
+                PennyAiSection(penny.background, penny.learned.size) { sheet = it }
+                devTools?.let { DevToolsSection(it) }
                 backupContent()
                 FieldLabel(stringResource(R.string.your_data), Modifier.padding(top = PennyTheme.spacing.s20))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
@@ -256,6 +279,15 @@ fun SettingsScreen(
                 onAfterLog(afterLog.copy(quotes = it))
                 sheet = null
             }
+            SHEET_CHAT_BACKGROUND -> ChatBackgroundDialog(penny.background, onDismiss = { sheet = null }) {
+                penny.onBackground(it)
+                sheet = null
+            }
+            SHEET_LEARNED -> LearnedDialog(penny.learned, penny.onForget, penny.onForgetAll, onDismiss = { sheet = null })
+            SHEET_DELETE_CHATS -> DeleteChatsDialog(onNo = { sheet = null }, onYes = {
+                penny.onDeleteChats()
+                sheet = null
+            })
             null -> Unit
             else -> PennySheet({ if (!busy) sheet = null }) {
                 val title = when (sheet) {

@@ -73,6 +73,9 @@ import app.pennypulse.feature.analysis.AnalysisRoute
 import app.pennypulse.feature.budget.BudgetRoute
 import app.pennypulse.feature.categories.CategoriesRoute
 import app.pennypulse.feature.categories.NewCategoryDialog
+import app.pennypulse.feature.chat.ChatHost
+import app.pennypulse.feature.chat.ChatViewModel
+import app.pennypulse.feature.chat.chatSeeThrough
 import app.pennypulse.feature.home.HomeActions
 import app.pennypulse.feature.home.HomeRoute
 import app.pennypulse.feature.onboarding.OnboardingRoute
@@ -84,6 +87,7 @@ import app.pennypulse.feature.onboarding.lock.SetPinScreen
 import app.pennypulse.feature.onboarding.lock.SetPinViewModel
 import app.pennypulse.feature.records.RecordsRoute
 import app.pennypulse.feature.settings.RestoreRoute
+import app.pennypulse.feature.settings.SettingsDevTools
 import app.pennypulse.feature.settings.SettingsRoute
 import app.pennypulse.feature.speak.ReviewHost
 import app.pennypulse.feature.speak.ReviewViewModel
@@ -154,12 +158,16 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
     // Step 5: the voice result form sits over whatever page is open (layer 5), and that page is blurred under it (PP-D66).
     val review: ReviewViewModel = hiltViewModel()
     val reviewOpen = review.state.collectAsStateWithLifecycle().value.open
+    // Ask Penny opens over the page you were on too (step 5); see-through blurs that page, solid hides it.
+    val chat: ChatViewModel = hiltViewModel()
+    var chatOpen by rememberSaveable { mutableStateOf(false) }
+    val chatSeeThrough = chatSeeThrough(chat)
     // P7 §0.4: "New category" and "New account" open as dialogs in place, over the logger or Budget, never as a separate screen.
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     CompositionLocalProvider(LocalTour provides tour) {
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().then(if (reviewOpen) Modifier.blur(OVERLAY_BLUR) else Modifier)) {
-                AppNavContent(nav, start, route, appViewModel, logger, toast, context) { dialog = DIALOG_BUDGET_CATEGORY }
+            Box(Modifier.fillMaxSize().then(if (reviewOpen || (chatOpen && chatSeeThrough)) Modifier.blur(OVERLAY_BLUR) else Modifier)) {
+                AppNavContent(nav, start, route, appViewModel, logger, toast, context, onAskPenny = { chatOpen = true }) { dialog = DIALOG_BUDGET_CATEGORY }
             }
             if (route in shellRoutes) {
                 LoggerHost(
@@ -168,6 +176,7 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
                     onNewAccount = { dialog = DIALOG_ACCOUNT },
                 )
             }
+            if (chatOpen && route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) ChatHost(chat, onClose = { chatOpen = false })
             if (route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) {
                 ReviewHost(review) { e -> logger.openFilled(e.mode, e.amount, e.categoryId, e.accountId, e.date, e.note) }
             }
@@ -211,6 +220,7 @@ private fun AppNavContent(
     logger: AddViewModel,
     toast: app.pennypulse.core.ui.components.ToastController,
     context: android.content.Context,
+    onAskPenny: () -> Unit,
     onBudgetNewCategory: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -234,7 +244,7 @@ private fun AppNavContent(
                         onExit = { nav.popBackStack() },
                     )
                 }
-                composable(Routes.HOME) { HomeEntry(nav, logger) }
+                composable(Routes.HOME) { HomeEntry(nav, logger, onAskPenny) }
                 composable(Routes.RECORDS) { RecordsRoute(onLogExpense = { logger.openAdd() }, onEditTransaction = logger::openEdit) }
                 composable(Routes.ANALYSIS) { AnalysisRoute(onAddTransaction = { logger.openAdd() }) }
                 composable(Routes.BUDGET) { entry -> BudgetEntry(entry, onBudgetNewCategory) }
@@ -250,6 +260,14 @@ private fun AppNavContent(
                         onReplayTour = {
                             appViewModel.replayTour()
                             nav.navigate(Routes.HOME) { popUpTo(Routes.HOME) { inclusive = false } }
+                        },
+                        devTools = if (appViewModel.devTools) {
+                            SettingsDevTools(onTryReview = appViewModel::tryReview, onTryChat = {
+                                appViewModel.tryChat()
+                                onAskPenny()
+                            })
+                        } else {
+                            null
                         },
                     )
                 }
@@ -334,7 +352,7 @@ private fun NavGraphBuilder.lockRoutes(
 }
 
 @Composable
-private fun HomeEntry(nav: NavHostController, logger: AddViewModel) {
+private fun HomeEntry(nav: NavHostController, logger: AddViewModel, onAskPenny: () -> Unit) {
     HomeRoute(
         HomeActions(
             onSetBudget = {
@@ -354,6 +372,7 @@ private fun HomeEntry(nav: NavHostController, logger: AddViewModel) {
             onSettings = { nav.navigate(Routes.SETTINGS) },
             onCategories = { nav.navigate(Routes.CATEGORIES) },
             onAccounts = { nav.navigate(Routes.ACCOUNTS) },
+            onAskPenny = onAskPenny,
         ),
     )
 }

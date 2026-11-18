@@ -71,4 +71,5 @@
     <string name="forecast_under_budget">Under budget</string>
     <string name="home_safe_desc">Safe to spend today %1$s</string>
     <string name="home_risk_desc">%1$s, %2$s percent used</string>
+    <string name="menu_ask_penny">Ask Penny</string>
 </resources>

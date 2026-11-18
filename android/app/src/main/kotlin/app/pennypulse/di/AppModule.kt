@@ -4,6 +4,9 @@ import android.content.Context
 import app.pennypulse.AppDataEraser
 import app.pennypulse.core.data.AppBuild
 import app.pennypulse.core.database.PennyDatabase
+import app.pennypulse.core.database.chat.ChatDatabase
+import app.pennypulse.domain.chat.ChatRetention
+import app.pennypulse.domain.chat.ChatStore
 import app.pennypulse.domain.port.DataEraser
 import dagger.Module
 import dagger.Provides
@@ -26,6 +29,13 @@ object AppModule {
 
     @Provides @Singleton
     fun database(@ApplicationContext context: Context): PennyDatabase = PennyDatabase.build(context)
+
+    /** Chats live in their own file so the Drive backup, which copies the main database, never holds them (PP-D69). */
+    @Provides @Singleton
+    fun chatDatabase(@ApplicationContext context: Context): ChatDatabase = ChatDatabase.build(context)
+
+    @Provides
+    fun chatRetention(store: ChatStore, clock: Clock): ChatRetention = ChatRetention(store, clock)
 
     /** Delete all data touches Drive, the database, the lock and preferences, so it lives here where all four are visible (P8 part F). */
     @Provides

@@ -1,0 +1,86 @@
+package app.pennypulse.domain.chat
+
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.flow.Flow
+
+// Step 5 (LLD 11 §1-§2): the Ask Penny thread and where it is kept. Live answers arrive in step 7.
+
+enum class ChatRole { USER, ASSISTANT, NOTE }
+
+/** Where a trace step ran: on this phone (`ok`) or in Penny cloud (`hi`), THEME.md §5. */
+enum class StepPlace { PHONE, CLOUD }
+
+/** One line of the transparency trace: friendly name, where it ran, the tool in mono, and a one-line result. */
+data class TraceStep(val name: String, val place: StepPlace, val tool: String, val result: String? = null)
+
+/**
+ * The trace between a question and its answer (PP-D68). [sent] is the exact text that left the phone, placeholders included
+ * (`{food_pct}`, `ACCOUNT_1`); null means nothing left the phone. [kept] names what stayed on the phone.
+ */
+data class Trace(val steps: List<TraceStep>, val durationMs: Long, val sent: String? = null, val kept: List<String> = emptyList()) {
+    val leftPhone: Boolean get() = sent != null || steps.any { it.place == StepPlace.CLOUD }
+}
+
+/**
+ * One message in the thread. [visuals] are chart specs in visual format v1 (LLD 11 §3) kept as JSON: the domain does not draw
+ * them. [proposalBatchId] links the review form when the message proposed entries.
+ */
+data class ChatMessage(
+    val id: String,
+    val conversationId: String,
+    val role: ChatRole,
+    val text: String,
+    val createdAt: Instant,
+    val trace: Trace? = null,
+    val visuals: List<String> = emptyList(),
+    val proposalBatchId: String? = null,
+)
+
+/** Port: the chat history in its own database file, so the Drive backup can never include it (PP-D69). */
+interface ChatStore {
+    /** The messages of the current conversation, oldest first. */
+    fun observeCurrent(): Flow<List<ChatMessage>>
+
+    /** Adds a message to the current conversation, or to a new one when the last message is [ChatRules.NEW_CONVERSATION_AFTER] old. */
+    suspend fun append(
+        role: ChatRole,
+        text: String,
+        trace: Trace? = null,
+        visuals: List<String> = emptyList(),
+        proposalBatchId: String? = null,
+    ): ChatMessage
+
+    /** "New chat": the next message starts a fresh conversation; the old one stays until it expires. */
+    suspend fun startNew()
+
+    /** Deletes messages created before [cutoff], then conversations left empty. Returns how many messages went. */
+    suspend fun deleteBefore(cutoff: Instant): Int
+
+    /** Settings → Penny AI → Delete all chats now. */
+    suspend fun deleteAll()
+}
+
+object ChatRules {
+    /** PP-D69: chats are kept on the phone for 2 months. */
+    val RETENTION: Duration = Duration.ofDays(60)
+
+    /** LLD 11 §2: a new conversation starts after 6 hours idle. */
+    val NEW_CONVERSATION_AFTER: Duration = Duration.ofHours(6)
+}
+
+/** The 2-month rule (PP-D69), run daily and on app start. */
+class ChatRetention(private val store: ChatStore, private val clock: Clock) {
+    suspend fun run(): Int = store.deleteBefore(Instant.now(clock).minus(ChatRules.RETENTION))
+}
+
+/** Settings → Penny AI → Chat background: see-through over the page you were on (default), or the theme's solid background. */
+enum class ChatBackground { TRANSLUCENT, SOLID }
+
+/** Port: how the chat looks. Kept on the phone with the theme; not in the backup. */
+interface ChatPreferences {
+    val background: Flow<ChatBackground>
+
+    suspend fun set(background: ChatBackground)
+}

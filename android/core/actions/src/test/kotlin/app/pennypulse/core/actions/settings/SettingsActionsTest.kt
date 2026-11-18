@@ -8,6 +8,8 @@ import app.pennypulse.core.actions.NoReviewSink
 import app.pennypulse.core.actions.PolicyEngine
 import app.pennypulse.core.actions.Sensitivity
 import app.pennypulse.core.actions.SetActionCatalog
+import app.pennypulse.domain.chat.ChatBackground
+import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.gate.Channel
 import app.pennypulse.domain.onboarding.DataCounts
 import app.pennypulse.domain.port.DataEraser
@@ -77,9 +79,18 @@ class SettingsActionsTest {
             }
         }
 
+    private val chat =
+        object : ChatPreferences {
+            override val background = MutableStateFlow(ChatBackground.TRANSLUCENT)
+
+            override suspend fun set(background: ChatBackground) {
+                calls += "chat $background"
+            }
+        }
+
     private val all =
         listOf(
-            SetPreferenceAction(profile, themes, ReminderScheduler { scheduled += it }, afterLog),
+            SetPreferenceAction(profile, themes, ReminderScheduler { scheduled += it }, afterLog, chat),
             ChangeSalaryDateAction(salary),
             ExportDataAction(exporter),
             DeleteAllDataAction(eraser),
@@ -113,6 +124,12 @@ class SettingsActionsTest {
             val prefs = AfterLogPrefs(checkUnusualAmounts = false, quotes = QuoteMode.ENCOURAGING_ONLY, insights = false)
             assertEquals(PennyResult.Ok(Unit), executor.run<Unit>(SetPreferenceAction.NAME, Preference.AfterLog(prefs)))
             assertEquals(listOf("afterLog $prefs"), calls)
+        }
+
+    @Test fun theChatBackgroundGoesToThePhone() =
+        runTest {
+            assertEquals(PennyResult.Ok(Unit), executor.run<Unit>(SetPreferenceAction.NAME, Preference.ChatLook(ChatBackground.SOLID)))
+            assertEquals(listOf("chat SOLID"), calls)
         }
 
     @Test fun aSavedReminderArmsTheNotificationAndARefusedOneDoesNot() =

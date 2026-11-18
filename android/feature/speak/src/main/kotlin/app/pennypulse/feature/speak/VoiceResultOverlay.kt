@@ -29,14 +29,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import app.pennypulse.core.ui.components.DialogHeader
+import app.pennypulse.core.ui.components.ChoicePicker
 import app.pennypulse.core.ui.components.ErrorLine
-import app.pennypulse.core.ui.components.IconTile
-import app.pennypulse.core.ui.components.PennyDialog
-import app.pennypulse.core.ui.components.PickRow
+import app.pennypulse.core.ui.components.PickChoice
 import app.pennypulse.core.ui.components.ReviewForm
 import app.pennypulse.core.ui.components.ReviewFormActions
-import app.pennypulse.core.ui.components.TokenIcon
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
@@ -132,19 +129,14 @@ private fun CategoryPicker(
     picker: ReviewPicker.Category,
     actions: ReviewActions,
 ) {
-    val title = stringResource(R.string.review_pick_category)
-    val selected = state.rows.firstOrNull { it.id == picker.rowId }?.categoryLabel
     val kind = if (picker.income) CategoryKind.INCOME else CategoryKind.EXPENSE
-    PennyDialog(title, actions.onClosePicker) {
-        DialogHeader(title, actions.onClosePicker)
-        Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7)) {
-            state.categories.filter { it.kind == kind }.forEach { cat ->
-                PickRow(cat.name, cat.label == selected, { actions.onPickCategory(cat.id) }) {
-                    IconTile("", size = 28.dp, radius = PennyTheme.radii.r8, content = { TokenIcon(cat.icon, size = 14.dp) })
-                }
-            }
-        }
-    }
+    ChoicePicker(
+        title = stringResource(R.string.review_pick_category),
+        choices = state.categories.filter { it.kind == kind }.map { PickChoice(it.id, it.name, it.icon) },
+        selectedName = state.rows.firstOrNull { it.id == picker.rowId }?.categoryLabel,
+        onPick = { id -> id?.let(actions.onPickCategory) },
+        onDismiss = actions.onClosePicker,
+    )
 }
 
 @Composable
@@ -153,19 +145,12 @@ private fun AccountPicker(
     picker: ReviewPicker.Account,
     actions: ReviewActions,
 ) {
-    val title = stringResource(if (picker.income) R.string.review_received_into else R.string.review_paid_from)
-    val selected = state.rows.firstOrNull { it.id == picker.rowId }?.accountLabel
-    PennyDialog(title, actions.onClosePicker) {
-        DialogHeader(title, actions.onClosePicker)
-        Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7)) {
-            state.accounts.forEach { a ->
-                PickRow(a.account.name, a.account.name == selected, { actions.onPickAccount(a.account.id) }) {
-                    IconTile("", size = 28.dp, radius = PennyTheme.radii.r8, content = { TokenIcon(a.account.icon ?: "tabler:wallet", size = 14.dp) })
-                }
-            }
-            PickRow(stringResource(R.string.review_no_account), selected == null, { actions.onPickAccount(null) }) {
-                IconTile("minus", size = 28.dp, radius = PennyTheme.radii.r8, glyphSize = 14.dp)
-            }
-        }
-    }
+    ChoicePicker(
+        title = stringResource(if (picker.income) R.string.review_received_into else R.string.review_paid_from),
+        choices = state.accounts.map { PickChoice(it.account.id, it.account.name, it.account.icon ?: "tabler:wallet") } +
+            PickChoice(null, stringResource(R.string.review_no_account), null),
+        selectedName = state.rows.firstOrNull { it.id == picker.rowId }?.accountLabel ?: stringResource(R.string.review_no_account),
+        onPick = actions.onPickAccount,
+        onDismiss = actions.onClosePicker,
+    )
 }

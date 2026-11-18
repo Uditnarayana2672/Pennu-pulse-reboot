@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import app.pennypulse.core.ui.preview.PhoneFrame
 import app.pennypulse.core.ui.preview.PreviewTheme
+import app.pennypulse.domain.chat.ChatBackground
 import app.pennypulse.domain.onboarding.DataCounts
 import app.pennypulse.domain.period.PeriodPlanner
 import app.pennypulse.domain.result.PennyError
@@ -41,12 +42,15 @@ class SettingsUiTest {
         theme: ThemeId = ThemeId.MIDNIGHT,
         afterLog: AfterLogPrefs = AfterLogPrefs(),
         onAfterLog: (AfterLogPrefs) -> Unit = {},
+        penny: PennyAi = PennyAi(),
+        devTools: SettingsDevTools? = null,
     ) {
         rule.setContent {
             PhoneFrame {
                 SettingsScreen(
                     profile, {}, {}, {}, {}, {}, onUpdate = {}, onSalaryDay = {}, onExport = {}, onDelete = { _, _ -> },
                     counts = { DataCounts(12, 16, 2, 12) }, theme = theme, initialSheet = sheet, afterLog = afterLog, onAfterLog = onAfterLog,
+                    penny = penny, devTools = devTools,
                 )
             }
         }
@@ -87,6 +91,40 @@ class SettingsUiTest {
             changes,
         )
         rule.onNodeWithText("Encouraging only").assertDoesNotExist() // the picker closed after the pick
+    }
+
+    private val learned = listOf(LearnedRow("1", "rapido", "Transport"), LearnedRow("2", "chai", "Food"))
+
+    /** Step 5: Settings → Penny AI (chat background, what Penny learned, delete chats) and, in test builds only, Internal testing. */
+    @Test fun pennyAiGroup() {
+        screen(penny = PennyAi(learned = learned), devTools = SettingsDevTools({}, {}))
+        rule.onNodeWithText("Try a chat answer").performScrollTo()
+        rule.onNodeWithText("Chat background").assertExists()
+        rule.onNodeWithText("See-through").assertExists()
+        rule.onNodeWithText("2 words").assertExists()
+        rule.onNodeWithText("Delete all chats now").assertExists()
+        rule.onRoot().captureRoboImage("src/test/screenshots/settings-penny-ai.png")
+    }
+
+    @Test fun internalTestingIsHiddenWithoutDevTools() {
+        screen()
+        rule.onNodeWithText("Internal testing", ignoreCase = true).assertDoesNotExist()
+    }
+
+    @Test fun theChatBackgroundPickerReportsTheChoice() {
+        val picked = mutableListOf<ChatBackground>()
+        screen(sheet = SHEET_CHAT_BACKGROUND, penny = PennyAi(onBackground = { picked += it }))
+        rule.onRoot().captureRoboImage("src/test/screenshots/dialog-chat-background.png")
+        rule.onNodeWithText("Solid").performClick()
+        assertEquals(listOf(ChatBackground.SOLID), picked)
+    }
+
+    @Test fun learnedWordsCanBeForgottenOneByOne() {
+        val forgotten = mutableListOf<String>()
+        screen(sheet = SHEET_LEARNED, penny = PennyAi(learned = learned, onForget = { forgotten += it }))
+        rule.onRoot().captureRoboImage("src/test/screenshots/dialog-learned.png")
+        rule.onNodeWithContentDescription("Forget rapido").performClick()
+        assertEquals(listOf("1"), forgotten)
     }
 
     @Test fun settings() {

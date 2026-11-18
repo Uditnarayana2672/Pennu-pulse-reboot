@@ -4,22 +4,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.actions.review.SavedBatch
-import app.pennypulse.core.ui.components.AmountAttention
 import app.pennypulse.core.ui.components.ReviewRowUi
+import app.pennypulse.core.ui.components.ReviewRows
 import app.pennypulse.domain.accounts.AccountWithBalance
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryKind
-import app.pennypulse.domain.money.ExpressionEvaluator
-import app.pennypulse.domain.money.ExpressionResult
-import app.pennypulse.domain.money.Keypad
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.result.PennyResult
-import app.pennypulse.domain.review.EntryField
-import app.pennypulse.domain.review.FieldFlag
 import app.pennypulse.domain.review.ProposalBatch
 import app.pennypulse.domain.review.ProposalOrigin
 import app.pennypulse.domain.review.ProposedEntry
@@ -117,14 +112,14 @@ class ReviewViewModel @Inject constructor(private val proposals: ProposalService
         if (b == null) return@combine ReviewUiState()
         val catById = cats.associateBy { it.id }
         val acctById = allAccounts.associateBy { it.account.id }
-        val rows = b.entries.map { row(it, e, catById, acctById) }
-        val amountsNow = b.entries.map { amountOf(it, e.amounts) }
-        val ready = b.entries.zip(amountsNow).filter { (entry, amount) -> amount != null && (entry.categoryId != null || entry.newCategoryName != null) }
+        val names = acctById.mapValues { it.value.account.name }
+        val rows = b.entries.map { ReviewRows.row(it, e.amounts, e.notes, catById, names) }
+        val ready = b.entries.filter { ReviewRows.isReady(it, e.amounts) }
         ReviewUiState(
             batchId = b.id,
             transcript = b.transcript,
             rows = rows,
-            total = Money(ready.sumOf { it.second!!.minor }),
+            total = Money(ready.sumOf { ReviewRows.amountOf(it, e.amounts)!!.minor }),
             saveCount = ready.size,
             picker = e.picker,
             categories = cats.filter { !it.archived },
@@ -134,48 +129,11 @@ class ReviewViewModel @Inject constructor(private val proposals: ProposalService
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), ReviewUiState())
 
-    private fun row(
-        e: ProposedEntry,
-        edits: Edits,
-        cats: Map<String, Category>,
-        accounts: Map<String, AccountWithBalance>,
-    ): ReviewRowUi {
-        val category = e.categoryId?.let(cats::get)
-        val amountText = edits.amounts[e.id] ?: e.amount?.let { Keypad.minorToPlain(it.minor) }.orEmpty()
-        val attention = when {
-            amountOf(e, edits.amounts) == null -> AmountAttention.EMPTY
-            e.flags[EntryField.AMOUNT] == FieldFlag.SUSPICIOUS && e.id !in edits.amounts -> AmountAttention.SUSPICIOUS
-            else -> AmountAttention.NONE
-        }
-        return ReviewRowUi(
-            id = e.id,
-            amountText = amountText,
-            amountAttention = attention,
-            categoryLabel = category?.label ?: e.newCategoryName,
-            categoryIcon = category?.icon,
-            newCategory = category == null && e.newCategoryName != null,
-            income = e.mode == AddMode.INCOME,
-            accountLabel = e.accountId?.let { accounts[it]?.account?.name },
-            accountGuessed = e.flags[EntryField.ACCOUNT] == FieldFlag.GUESSED,
-            note = edits.notes[e.id] ?: e.note.orEmpty(),
-            preview = e.preview?.let { it.categoryName to it.usedPercent },
-            possibleDuplicate = e.possibleDuplicate,
-        )
-    }
-
-    private fun amountOf(
-        e: ProposedEntry,
-        typed: Map<String, String>,
-    ): Money? {
-        val text = typed[e.id] ?: return e.amount
-        return (ExpressionEvaluator.evaluate(text) as? ExpressionResult.Ok)?.amount?.takeIf { it.minor > 0 }
-    }
-
     fun setAmount(
         rowId: String,
         text: String,
     ) {
-        amounts.value += rowId to text.filter { it.isDigit() || it == '.' }
+        amounts.value += rowId to ReviewRows.cleanAmount(text)
     }
 
     fun setNote(
@@ -219,7 +177,7 @@ class ReviewViewModel @Inject constructor(private val proposals: ProposalService
         busy.value = true
         viewModelScope.launch {
             for (entry in b.entries) {
-                val typedAmount = amounts.value[entry.id]?.let { amountOf(entry, amounts.value) }
+                val typedAmount = amounts.value[entry.id]?.let { ReviewRows.amountOf(entry, amounts.value) }
                 val typedNote = notes.value[entry.id]
                 if (entry.id in amounts.value || typedNote != null) {
                     proposals.edit(b.id, entry.copy(amount = if (entry.id in amounts.value) typedAmount else entry.amount, note = typedNote ?: entry.note))

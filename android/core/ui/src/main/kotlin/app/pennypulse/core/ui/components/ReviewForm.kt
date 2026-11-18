@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -90,7 +91,7 @@ fun ReviewForm(
     Column(modifier.fillMaxWidth().background(c.surface, shape).pennyBorder(c.hairline, shape).padding(PennyTheme.spacing.s12)) {
         Row(Modifier.fillMaxWidth().padding(bottom = PennyTheme.spacing.s2), verticalAlignment = Alignment.Bottom) {
             BasicText(
-                stringResource(R.string.ui_review_title, rows.size),
+                pluralStringResource(R.plurals.ui_review_title, rows.size, rows.size),
                 style = PennyTheme.type.s135.medium().heading(PennyTheme.type.headingFamily),
                 modifier = Modifier.weight(1f),
             )

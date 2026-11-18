@@ -104,3 +104,10 @@ data class VisualSpec(
         const val LINE_MAX_POINTS = 60
     }
 }
+
+/** Reads and writes one visual spec v1 with [FormatJson]. A spec that cannot be read is null, never a crash (FC-73). */
+object VisualCodec {
+    fun decode(json: String): VisualSpec? = runCatching { FormatJson.decodeFromString(VisualSpec.serializer(), json) }.getOrNull()
+
+    fun encode(spec: VisualSpec): String = FormatJson.encodeToString(VisualSpec.serializer(), spec)
+}

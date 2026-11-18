@@ -30,7 +30,19 @@ class AppViewModel @Inject constructor(
     val lock: AppLockCoordinator,
     themeStore: ThemeStore,
     private val tour: TourStore,
+    private val demo: DevDemo,
 ) : ViewModel() {
+    /** Settings → Internal testing (debug and internal builds only): step 5's stand-ins for voice and live answers. */
+    val devTools: Boolean = BuildConfig.BUILD_TYPE != RELEASE
+
+    fun tryReview() {
+        if (devTools) viewModelScope.launch { demo.voiceBatch() }
+    }
+
+    fun tryChat() {
+        if (devTools) viewModelScope.launch { demo.chatAnswer() }
+    }
+
     /** The saved tour step: [TOUR_LOADING] until DataStore answers, then null (not started), a step name, or [TourStore.DONE]. */
     val tourStep: StateFlow<String?> = tour.step.stateIn(viewModelScope, SharingStarted.Eagerly, TOUR_LOADING)
     val settingsIntroSeen: StateFlow<Boolean> = tour.settingsIntroSeen.stateIn(viewModelScope, SharingStarted.Eagerly, true)
@@ -82,6 +94,9 @@ class AppViewModel @Inject constructor(
 }
 
 const val TOUR_LOADING = "loading"
+
+/** The build type that never shows Settings → Internal testing. */
+private const val RELEASE = "release"
 
 object Routes {
     const val WELCOME = "welcome"

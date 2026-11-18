@@ -13,11 +13,18 @@ import app.pennypulse.core.actions.settings.ExportDataAction
 import app.pennypulse.core.actions.settings.SetPreferenceAction
 import app.pennypulse.core.backup.BackupCoordinator
 import app.pennypulse.core.backup.BackupPreferences
+import app.pennypulse.domain.chat.ChatBackground
+import app.pennypulse.domain.chat.ChatPreferences
+import app.pennypulse.domain.chat.ChatStore
+import app.pennypulse.domain.model.CategoryKind
+import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.DataEraser
 import app.pennypulse.domain.port.ProfileReader
 import app.pennypulse.domain.port.ThemePreference
+import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.review.LearnedPreferences
 import app.pennypulse.domain.rules.AfterLogPreferences
 import app.pennypulse.domain.rules.AfterLogPrefs
 import app.pennypulse.domain.settings.ExportFormat
@@ -31,6 +38,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -40,6 +48,11 @@ class SettingsViewModel @Inject constructor(
     profiles: ProfileReader,
     themes: ThemePreference,
     afterLogPrefs: AfterLogPreferences,
+    chatLook: ChatPreferences,
+    private val learned: LearnedPreferences,
+    private val chats: ChatStore,
+    categories: CategoryReader,
+    accounts: AccountReader,
     private val eraser: DataEraser,
     private val actions: ActionExecutor,
     val backups: BackupCoordinator,
@@ -56,6 +69,43 @@ class SettingsViewModel @Inject constructor(
 
     fun setAfterLog(prefs: AfterLogPrefs) {
         viewModelScope.launch { actions.run<Unit>(SetPreferenceAction.NAME, Preference.AfterLog(prefs)) }
+    }
+
+/** Settings → Penny AI → Chat background (step 5): see-through by default, written through `set_preference`. */
+    val chatBackground = chatLook.background.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChatBackground.TRANSLUCENT)
+
+    fun setChatBackground(background: ChatBackground) {
+        viewModelScope.launch { actions.run<Unit>(SetPreferenceAction.NAME, Preference.ChatLook(background)) }
+    }
+
+    /** Settings → Penny AI → Things Penny has learned (LLD 07 §5): each word with what it points to, removable. */
+    val learnedRows = combine(
+        learned.observeAll(),
+        categories.observe(CategoryKind.EXPENSE),
+        categories.observe(CategoryKind.INCOME),
+        accounts.observeAccountsWithBalances(),
+    ) { prefs, e, i, a ->
+        val names = (e + i).associate { it.category.id to it.category.name } + a.associate { it.account.id to it.account.name }
+        prefs.mapNotNull { p -> names[p.valueId]?.let { LearnedRow(p.id, p.word, it) } }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * Forgetting a learned word and deleting the chats change only Penny's own memory on this phone, never Records, so they call
+     * their ports directly rather than an action (step 5 design note for Udit).
+     */
+    fun forget(id: String) {
+        viewModelScope.launch { learned.remove(id) }
+    }
+
+    fun forgetAll() {
+        viewModelScope.launch { learned.clear() }
+    }
+
+    fun deleteChats() {
+        viewModelScope.launch {
+            chats.deleteAll()
+            outgoing.send(SettingsEvent.ChatsDeleted)
+        }
     }
 
     val profile = profiles.profile.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -144,4 +194,9 @@ sealed interface SettingsEvent {
     data object Deleted : SettingsEvent
 
     data object Saved : SettingsEvent
+
+    data object ChatsDeleted : SettingsEvent
 }
+
+/** One learned preference as Settings lists it: the word and the category or account it now points to. */
+data class LearnedRow(val id: String, val word: String, val target: String)

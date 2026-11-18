@@ -8,6 +8,7 @@ import app.pennypulse.core.actions.ActionSpec
 import app.pennypulse.core.actions.FeatureKey
 import app.pennypulse.core.actions.OutputField
 import app.pennypulse.core.actions.Sensitivity
+import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.port.DataEraser
 import app.pennypulse.domain.port.DataExporter
 import app.pennypulse.domain.port.ProfileWriter
@@ -36,6 +37,7 @@ class SetPreferenceAction(
     private val themes: ThemePreference,
     private val reminders: ReminderScheduler,
     private val afterLog: AfterLogPreferences,
+    private val chat: ChatPreferences,
 ) : Action<Preference, Unit> {
     override val spec = spec(NAME, ActionKind.WRITE)
 
@@ -46,6 +48,7 @@ class SetPreferenceAction(
         when (input) {
             is Preference.Theme -> PennyResult.Ok(themes.set(input.id))
             is Preference.AfterLog -> PennyResult.Ok(afterLog.set(input.prefs))
+            is Preference.ChatLook -> PennyResult.Ok(chat.set(input.background))
             is ProfilePreference ->
                 profile.setPreference(input).also { result ->
                     if (input is Preference.ReminderAt && result is PennyResult.Ok) reminders.schedule(input.time)

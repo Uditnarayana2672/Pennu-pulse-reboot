@@ -3,6 +3,7 @@ package app.pennypulse
 import app.pennypulse.core.backup.BackupCoordinator
 import app.pennypulse.core.backup.BackupPreferences
 import app.pennypulse.core.data.settings.SettingsRepository
+import app.pennypulse.domain.chat.ChatStore
 import app.pennypulse.domain.onboarding.DataCounts
 import app.pennypulse.domain.port.DataEraser
 import app.pennypulse.domain.repo.AppLockRepository
@@ -20,6 +21,7 @@ class AppDataEraser @Inject constructor(
     private val backups: BackupCoordinator,
     private val preferences: BackupPreferences,
     private val lock: AppLockRepository,
+    private val chats: ChatStore,
 ) : DataEraser {
     override suspend fun counts(): DataCounts = settings.counts()
 
@@ -30,6 +32,7 @@ class AppDataEraser @Inject constructor(
                 settings.deleteAll(CONFIRMATION)
                 lock.disable()
                 preferences.clear()
+                chats.deleteAll()
             }
             PennyResult.Ok(Unit)
         } catch (cancelled: CancellationException) {

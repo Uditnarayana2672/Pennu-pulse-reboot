@@ -63,7 +63,7 @@ class CatalogueTest {
             DeleteAccountAction(unused()), ListAccountsAction(unused()), GetBalanceAction(unused()),
             CreateCategoryAction(unused()), RenameCategoryAction(unused()), ArchiveCategoryAction(unused()), RestoreCategoryAction(unused()),
             DeleteCategoryAction(unused()), MergeCategoriesAction(unused()), ListCategoriesAction(unused()),
-            SetPreferenceAction(unused(), unused(), unused(), unused()), ChangeSalaryDateAction(unused()), ExportDataAction(unused()),
+            SetPreferenceAction(unused(), unused(), unused(), unused(), unused()), ChangeSalaryDateAction(unused()), ExportDataAction(unused()),
             DeleteAllDataAction(unused()),
             GetSpendingAction(unused()), GetIncomeAction(unused()), TopCategoriesAction(unused()), CompareMonthsAction(unused()),
             SavingsThisMonthAction(unused()),
