@@ -161,7 +161,8 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
     // Ask Penny opens over the page you were on too (step 5); see-through blurs that page, solid hides it.
     val chat: ChatViewModel = hiltViewModel()
     var chatOpen by rememberSaveable { mutableStateOf(false) }
-    val chatSeeThrough = chatSeeThrough(chat)
+    // Read only while the chat is open, so chat.db is not watched the rest of the time.
+    val chatSeeThrough = if (chatOpen) chatSeeThrough(chat) else false
     // P7 §0.4: "New category" and "New account" open as dialogs in place, over the logger or Budget, never as a separate screen.
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     CompositionLocalProvider(LocalTour provides tour) {

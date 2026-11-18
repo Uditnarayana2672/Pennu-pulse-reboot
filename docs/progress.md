@@ -692,6 +692,46 @@ Design corrections for Udit: see the lists under parts A, B and C above; part D 
 
 P10 next part: none (step 4 complete)
 
+### P11 part 0 (2026-11-18) — step 5 plan answered by Udit
+Udit approved LLD 07 and the step-5 parts of LLD 11 (proposals, Room v3 → v4, a separate `chat.db`), and chose: a static CFO figure in the composer slot (no Rive yet), Send keeps the message and adds a "answers arrive later" note, all nine chart renderers, chat reached from Home's menu. He also asked for: multi-colour charts instead of single-hue ramps, a "% of each limit spent" chart, and a Settings choice for the chat background (see-through over the last page by default, or solid). Order: charts first.
+
+### P11 part 0b (2026-11-18) — vibrant charts and "Budget used"
+- The donut / chart ramps `d1`–`d9` in all five themes are now eight distinct, theme-tuned hues plus a grey "Other" (was nine shades of one colour, so the donut read as one disk). Analysis goldens re-recorded; Daylight and Royal expense-overview goldens added.
+- Analysis → Expense overview gains a **Budget used** card: each limited category as the share of its OWN limit spent (carried-in money counts, as on the Budget page), most used first, the Budget page's green-to-red ramp, the figure green under 80 %, yellow from 80 %, red at 100 % and over, "₹X over the limit" when past it. Categories without a limit are left out (a percentage needs a limit). `BudgetUsage` in `:core:domain` (pure), tests `BudgetUsageTest`.
+
+### P11 part A (2026-11-18) — proposals, Room v4, re-entrant gate
+- `:core:domain` `review`: `ProposedEntry`, `ProposalBatch`, field flags, review reasons, learned preferences, the ports (`ProposalStore`, `LearnedPreferences`, `ReviewMarks`, `AtomicWrites`, `ReviewFacts`, `SuspiciousAmount`) and `ProposalValidator` (LLD 07 §3: never invents a value; empty + flagged; new-category rows; archived account emptied; future date → today; mistake check; duplicate in the last 3 days; budget preview from 80 % counting earlier rows of the same batch; 15 rows per batch).
+- `:core:actions` `review`: `ProposalIntake` is now the executor's `ReviewSink` (replaces `NoReviewSink`); `ProposalService` edits, removes, discards, confirms (one transaction, new categories first with an auto-picked icon, the proposal id as the transaction id and as `Confirmation.Proposal`) and undoes; learned preferences only from fields the user changed.
+- Room v4 (`MIGRATION_3_4`, `schemas/4.json`, `Migration3To4Test`): `proposal_batch`, `proposal`, `learned_preference`, `txn_review`. Outside `PortedSchema` like the v3 rule tables, so backup v1, export and restore are unchanged; restore and delete-all empty them. Editing a row clears its review mark.
+- `serializedTransaction` is re-entrant and `runAfterCommit` holds domain events until the outermost commit (`ReviewRepositoriesTest`: a refused row rolls the batch back, no deadlock, nothing told).
+
+### P11 part B (2026-11-18) — voice result form, Undo, To review
+- `:core:ui`: the AI tokens `soft`, `onSoft`, `hi`, `signal`, `aiScrim` (+ `onSignal`) in all five themes (THEME §2.2); `ReviewForm` (shared by voice and chat); `ReviewRows` and `ChoicePicker`; toast action (Undo, 5 s); `fillFlash` (0.9 s `hi` ring).
+- New `:feature:speak`: `ReviewViewModel`, `VoiceResultOverlay` (the theme's see-through layer, the page blurred 14dp under it on Android 12+), `ReviewHost` (toasts "Saved N · ₹X" with Undo). One spoken entry opens the logger filled (`AddViewModel.openFilled`) with the `hi` flash.
+- Records → To review chip with its `signal` count badge, a Review tag and the reason line on each row; `RecordFilter.TO_REVIEW`. Every Records golden re-recorded for the fourth chip.
+
+### P11 parts C and D (2026-11-18) — Ask Penny shell, chat.db, charts
+- `chat.db` (`ChatDatabase` v1, `schemas/…ChatDatabase/1.json`): conversations (a new one after 6 hours idle or "New chat"), messages with the trace and chart specs as JSON; `ChatCleanupWorker` deletes after 60 days, daily and on start; delete-all-data also deletes chats. Never in the Drive backup by construction.
+- New `:feature:chat`: thread (user bubble, trace, answer, charts, inline review form, system note), composer (suggestion chips, the static line-art CFO in its 44/30dp slot, input, send), route chip "On this phone", "New chat". Opens over the last page: see-through (default) or solid, from Settings. Live answers wait for step 7: a sent message is kept and a note says so.
+- `:core:ui`: `TracePanel` (collapsible, steps with phone/cloud dots, tool in mono `hi`, "Sent to Penny cloud" with placeholders as `soft` chips, "Kept on this phone"), `RouteChip`, `CfoFigure` (the comp's "him" line art), `VisualCard` + nine renderers in the multi-colour palette.
+- Settings → **Penny AI**: Chat background (See-through / Solid, through `set_preference` → `Preference.ChatLook`), Things Penny has learned (remove one, forget all), Delete all chats now. **Internal testing** (debug and internal builds only, `BuildConfig.BUILD_TYPE`): try the voice result form and a chat answer with your own categories (PP-D73 stand-ins). Home ⋮ → Ask Penny.
+
+- Checks (P11 Final): `ktlintCheck detekt test verifyRoborazziDebug assembleDebug assembleRelease assembleInternal` — 1,327 tests; only the 11 known Windows-only failures remain (Konsist path scopes, DataStore rename and SQLite short-path in `:core:config`, `:core:backup`, `ThemeStoreTest`), identical to before; Konsist's five rules were checked by hand for the new code; `tools/check_tokens.sh` and `scripts/check-no-sample-data.sh` pass. Restore clearing the review tables sits in the Windows-failing `BackupCoordinatorTest` and still needs a Mac run. Not yet on a phone or emulator (no AVD on this machine).
+
+Design corrections and notes for Udit (step 5, Claude Code does not edit the vault):
+1. LLD 02 §4 puts `review_reason` and `proposal_id` on `txn` and `learned_preference` in the backup. Built as a separate `txn_review` table and the proposal id reused as the transaction id, and `learned_preference` left out of the backup: restore copies `txn` with `SELECT *` and the manifest must list exactly the PortedSchema tables, so either change would break restoring every existing `.ppb`. Learned preferences can join backup v2 (PP-Q44).
+2. LLD 07 puts `ProposalService` in `:core:domain`; it calls the `ActionExecutor`, so it lives in `:core:actions` (pure Kotlin) next to it. The mistake check reaches it through a small domain port `SuspiciousAmount`, adapted in `:app`.
+3. LLD 11 §4 registers renderers with `@IntoMap`; `:core:ui` has no Hilt, so they are one list in `Visuals.kt` (adding a kind is a new renderer object plus one entry). `:core:ui` and `:feature:chat` now depend on `:core:formats` for the spec types.
+4. The visual format did not say what `PERCENT` values are; built as hundredths of a percent (10000 = 100 %), like Analysis. Written in `docs/formats/README.md`.
+5. THEME calls the overlay token `scrim`; the code already had `scrim` for the sheets' backdrop, so the AI one is `aiScrim`. The badge text `#121212` is a token `onSignal`.
+6. The toast with Undo stays 5 s (LLD 07 §4) instead of 2.8 s.
+7. Forgetting a learned word and deleting chats call their ports directly from Settings, not an action: they touch only Penny's memory on the phone, never Records. Say if you want actions for them.
+8. Chat background is a new Settings choice (Udit, 18 Nov) not in THEME/LLD 11; see-through is the default, solid draws the theme's `bg`. Below Android 12 see-through is scrim only (FC-115), so the page shows faintly through.
+9. Instrument Serif is not bundled, so the quote voice is not used yet (no thinking line until step 7).
+10. Chat's inline form supports the same edits as the voice form (amount, note, category, account, remove); proposing from chat arrives with step 7.
+
+P11 next part: none (step 5 complete)
+
 ### P8 Final (2026-11-17) — Step 1 complete
 - Spec tests: the chip rules (`RecordFilterTest`, written from the prompt in part A), the policy table (`PolicyEngineTest`, LLD 04 §4, P8a) and the catalogue rules (`CatalogueTest`, LLD 04 §7, part G) cover the Final list; added Konsist rule 5 `featureCodeNeverHoldsAWritePort` (feature code never imports a write port nor calls `eraseAll`), proved by a temporary `BudgetWriter` import in BudgetViewModel that failed the rule (file restored).
 - `./gradlew ktlintCheck detekt test verifyRoborazziDebug assembleDebug --rerun-tasks` green: 1,007 tests, 0 failures, 0 skipped. `tools/check_tokens.sh` and `scripts/check-no-sample-data.sh` pass.
@@ -744,6 +784,7 @@ Branch `Penny-Pulse-Phase-2`. Design: vault `09 Design/LLD/` (LLD 00 index) and 
 | P8 part G | Read actions for chat (`get_spending`, `get_income`, `top_categories`, `compare_months`, `savings_this_month`, `search_transactions`); catalogue-wide tests | ✅ done (tests; no screen change) | 2026-11-17 |
 | P8 part H | Lilac, the fifth theme: palette, picker, reference targets, 22 goldens, contrast test | ✅ done (pixel-reviewed against the Lilac targets) | 2026-11-17 |
 | P8 Final | Step 1 complete: all checks green (1,007 tests), write-port Konsist rule, ADR-13 port table, design corrections listed | ✅ done | 2026-11-17 |
+| P11 | Step 5: review list (voice result form, To review, proposals, Room v4), Ask Penny chat shell (chat.db, trace, nine chart renderers, chat background), vibrant chart palettes and Analysis "Budget used" | ✅ done (tests and goldens; not yet on a phone) | 2026-11-18 |
 
 **P9 (`docs/prompts/P9-step2-freeze-formats.md`) — DRAFT, not started.** Refresh pass (PP-D73) of LLD 02/03/04/05/08/16 against the code and eight decisions for Udit (§B) are in the file; it runs only after Udit answers them and marks the notes decided.
 
