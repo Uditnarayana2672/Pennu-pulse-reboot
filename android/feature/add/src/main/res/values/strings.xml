@@ -34,6 +34,9 @@
     <string name="saved_left">%1$s left this month</string>
     <string name="saved_over">%1$s over this month</string>
     <string name="saved_no_limit">No limit on this category</string>
+    <!-- Post-log line (LLD 06 §4): a budget threshold crossed by this save, and the sentence behind it -->
+    <string name="postlog_warning">%1$s now %2$d%% used</string>
+    <string name="postlog_warning_why">This save took %2$s past %1$d%% of its limit for the month.</string>
     <string name="transferred_title">Transferred %1$s</string>
     <string name="transferred_sub">%1$s → %2$s · not counted as spending</string>
     <string name="add_when_today">today</string>

@@ -176,6 +176,14 @@ internal fun TopBarAndToastPreview() = PreviewFrame {
     PennyToast("Saved · Food ₹260", "HDFC · ₹2,890 left this month · streak 15")
 }
 
+/** The save toast mid-pulse (THEME.md §6), with a post-log line in place of the second line, and the same toast with the pulse finished. */
+@Preview(widthDp = 390, name = "Toast pulse")
+@Composable
+internal fun ToastPulsePreview() = PreviewFrame {
+    PennyToast("Saved · Food ₹260", "Food now 82% used", pulse = 0.7f, onClick = {})
+    PennyToast("Saved · Food ₹260", "Food now 82% used")
+}
+
 @Preview(widthDp = 390, name = "Icon picker")
 @Composable
 internal fun IconPickerPreview() = PreviewFrame {

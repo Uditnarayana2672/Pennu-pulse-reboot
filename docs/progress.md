@@ -631,7 +631,24 @@ Design corrections for Udit (step 4, so far):
 4. Mistake Check.md still lists "Manual save | Post-log card" and puts the check first in the post-log order; LLD 06 / PP-D67 / S4-C1 (pre-save dialog) were followed.
 5. The comp's dialog footer says "Settings → Capture & more"; built as "Settings → After you log" (S4-C8).
 
-P10 next part: B
+P10 next part: B (done, see below)
+
+### P10 part B (2026-11-18) — post-log slot, budget warning, pulse
+- B1 (`:core:rules`): `PostLogRule` (priority, featureKey, `evaluate`), `PostLogContext` (the saved event, today, session), `PostLogCard` (Warning, Quote, Insight: data, not text), `PostLogSlot` (rules ordered by priority, first card wins, a rule the gate refuses or that throws is skipped, and only a new, manual, same-day, non-transfer save is eligible, S4-C9), `PostLogCoordinator` (listens on the bus, handles each save once, keeps the latest outcome in a StateFlow so the logger can ask before or after it is ready), `SessionTracker` (a session ends after 30 minutes in the background; the quote-once-per-session flag lives here for Part C). `:app` `RulesModule` is now an abstract module with `@Multibinds`, so a new rule is one `@Provides @IntoSet`; `SessionLifecycle` feeds the tracker from the process lifecycle.
+- B2 `BudgetThresholdRule` (priority 10): fires only when this save CROSSES a threshold (before < t <= after, compared as exact whole-number products, no rounding). The limit is limit + carried in, the same figure the toast's "left" uses. Each crossing is claimed in `threshold_crossing` (one atomic insert-or-ignore), so a limit changed mid-period cannot make it fire twice; a save that crosses 80 and 100 together shows 100 and remembers both. Thresholds come from `limits.budgetWarning.thresholds` (default 80 and 100; one to five whole percentages, anything else keeps the default). New ports in `:core:domain`: `PostLogReader`, `ThresholdMemory`, `BudgetWarningLimits`; `PostLogRepository` in `:core:data` implements the first two. Tests: crossing, landing exactly on the line, just under, already over, 100 after 80, both at once, never twice, limit raised, limit lowered, no limit, income, config thresholds.
+- B3 Pulse (`:core:ui` `Toast.kt`): a thin heartbeat line sweeps along the toast's bottom edge for 500 ms and one light haptic fires; a new save replaces the toast, so the running sweep is cancelled and never queued. Reduce motion (Android "Remove animations") keeps the haptic and the static check mark and drops the line (Post-Log Reward note). Golden `toast-pulse.png` shows the line mid-sweep; `top-bar-and-toast.png` is unchanged.
+- B4 Toast: the title stays; a rule's text replaces only the second line; tapping the toast swaps in the one-sentence reason (`ToastController.explain`); with no card the second line (account, limit left, streak) stays. Every new, same-day, non-transfer save pulses; edits, backfilled dates and transfers do not. Warning wording: "Food now 82% used"; reason: "This save took Food past 80% of its limit for the month." The logger asks the slot for its card off the save, so the sheet is free at once and the toast waits at most 400 ms for it.
+- Checks: ktlintCheck, detekt, verifyRoborazziDebug, assembleDebug, check_tokens.sh and check-no-sample-data.sh are green. The same 11 Windows-only test failures as part A remain (DataStore rename and SQLite short-path errors in `:core:config`, `:core:backup`, `ThemeStoreTest`, and Konsist finding no files); they fail identically on the untouched commit. All new tests pass (rules 49, toast 3, repository 3, config 3, `AddViewModelTest` 28).
+
+Design corrections and notes for Udit (step 4, part B):
+1. LLD 06 §2 gives `PostLogContext` a `locked` flag; the P10 event has no `lockedAtSave`. Manual saves are never locked, and every other channel (widget, SMS, voice…) gets no line at all, so nothing can reveal a budget on a locked quick-add. Revisit when quick-add and SMS arrive.
+2. THEME §6 and LLD 06 §7 say "every save gets the pulse"; S4-C9 excludes edits, backfills and transfers. Built per S4-C9.
+3. THEME §6 says the toast lasts 2.6 s; the code and your answer say 2.8 s (already settled).
+4. The comp shows no "tap for why" cue, so none was added; the reason appears only on tap. Say if you want a visible hint.
+5. The pulse is drawn along the bottom edge, 1.5 dp at 55 % opacity, because THEME gives no geometry. Tune on the phone.
+6. Known edge: if two saves land within milliseconds, the later one's spend can be included in the earlier one's evaluation. The crossing is still claimed once, but it could be worded under the earlier save.
+
+P10 next part: C
 
 ### P8 Final (2026-11-17) — Step 1 complete
 - Spec tests: the chip rules (`RecordFilterTest`, written from the prompt in part A), the policy table (`PolicyEngineTest`, LLD 04 §4, P8a) and the catalogue rules (`CatalogueTest`, LLD 04 §7, part G) cover the Final list; added Konsist rule 5 `featureCodeNeverHoldsAWritePort` (feature code never imports a write port nor calls `eraseAll`), proved by a temporary `BudgetWriter` import in BudgetViewModel that failed the rule (file restored).

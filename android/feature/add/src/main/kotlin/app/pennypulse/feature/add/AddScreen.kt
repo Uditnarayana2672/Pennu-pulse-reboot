@@ -99,6 +99,7 @@ import app.pennypulse.domain.money.Keypad
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.result.PennyError
+import app.pennypulse.rules.PostLogCard
 import java.time.LocalDate
 import java.util.Locale
 
@@ -135,7 +136,9 @@ fun LoggerHost(viewModel: AddViewModel, onNewCategory: (AddMode) -> Unit, onNewA
             when (e) {
                 is AddEffect.Saved -> {
                     val (title, sub) = toastText(e.summary) { id, args -> res.getString(id, *args) }
-                    toast.show(title, sub)
+                    // A rule's line replaces the second line only; the title stays (P10 Part 0 answer 2).
+                    val line = e.card?.let { postLogLine(it) { id, args -> res.getString(id, *args) } }
+                    toast.show(title, line?.text ?: sub, why = line?.why, pulse = e.pulse)
                 }
                 AddEffect.Updated -> toast.show(res.getString(R.string.updated_title), res.getString(R.string.updated_sub))
             }
@@ -167,6 +170,19 @@ internal fun toastText(s: SaveSummary, string: (Int, Array<Any>) -> String): Pai
         else -> string(R.string.saved_left, arrayOf(MoneyFormatter.formatRounded(remaining)))
     }
     return title to listOfNotNull(s.accountName, left, string(R.string.saved_streak, arrayOf(s.streak))).joinToString(" · ")
+}
+
+/** The post-log line for the toast's second line, and the one sentence behind it that a tap shows ("Why this?"). */
+internal data class PostLogLine(val text: String, val why: String?)
+
+internal fun postLogLine(card: PostLogCard, string: (Int, Array<Any>) -> String): PostLogLine = when (card) {
+    is PostLogCard.Warning ->
+        PostLogLine(
+            string(R.string.postlog_warning, arrayOf(card.categoryName, card.percent)),
+            string(R.string.postlog_warning_why, arrayOf(card.threshold, card.categoryName)),
+        )
+    is PostLogCard.Quote -> PostLogLine(card.text, null)
+    is PostLogCard.Insight -> PostLogLine(card.text, null)
 }
 
 /** The words for a refused save: a broken rule says which, anything else says try again (S1-C5). */

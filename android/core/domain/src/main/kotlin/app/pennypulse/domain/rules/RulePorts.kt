@@ -27,6 +27,32 @@ fun interface RuleLimits {
     fun mistakeCheck(): MistakeCheckLimits
 }
 
+/** `limits.budgetWarning.thresholds` (S4-C2, PP-D78): the used-percentages that warn when a save crosses them. Default 80 and 100. */
+fun interface BudgetWarningLimits {
+    fun thresholds(): List<Int>
+
+    companion object {
+        val DEFAULT: List<Int> = listOf(80, 100)
+    }
+}
+
+/**
+ * A category's budget in the period of a saved expense, right after that save. [limitMinor] already includes what was carried in,
+ * the same figure the save toast's "left" uses; [spentMinor] counts every live, non-excluded expense of the period, this one included.
+ */
+data class CategoryUse(val periodId: String, val categoryName: String, val limitMinor: Long, val spentMinor: Long)
+
+/** Port: what the post-log rules read after a save. Null when the row is gone, is not a counted expense, or its category has no limit. */
+fun interface PostLogReader {
+    suspend fun categoryUseAfterSave(txnId: String): CategoryUse?
+}
+
+/** Port: crossings already warned about (`threshold_crossing`), so a warning never fires twice for a category, period and threshold (FC-41). */
+fun interface ThresholdMemory {
+    /** Records the crossing and returns true, or returns false when it was recorded before. One atomic step. */
+    suspend fun claim(categoryId: String, periodId: String, threshold: Int, at: java.time.Instant): Boolean
+}
+
 /** How often this user put [keyword] under [categoryId] (`keyword_category_stat`). */
 data class KeywordCategoryStat(val keyword: String, val categoryId: String, val count: Int, val lastSeenAt: String)
 

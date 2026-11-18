@@ -33,6 +33,8 @@ import app.pennypulse.domain.rules.AfterLogPreferences
 import app.pennypulse.rules.CheckContext
 import app.pennypulse.rules.CheckDraft
 import app.pennypulse.rules.CheckOutcome
+import app.pennypulse.rules.PostLogCard
+import app.pennypulse.rules.PostLogResults
 import app.pennypulse.rules.PreSaveCheck
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
@@ -102,7 +104,11 @@ data class MistakeDialog(
 )
 
 sealed interface AddEffect {
-    data class Saved(val summary: SaveSummary) : AddEffect
+    /**
+     * [card] is the post-log line chosen for this save, or null when nothing fires (the toast keeps its usual second line). [pulse]:
+     * every new, same-day, non-transfer save gets the heartbeat and haptic; edits, backfills and transfers do not (S4-C9).
+     */
+    data class Saved(val summary: SaveSummary, val card: PostLogCard? = null, val pulse: Boolean = false) : AddEffect
 
     data object Updated : AddEffect
 }
@@ -124,6 +130,7 @@ class AddViewModel @Inject constructor(
     private val mistakeCheck: PreSaveCheck,
     private val gate: FeatureGate,
     private val afterLog: AfterLogPreferences,
+    private val postLog: PostLogResults,
 ) : ViewModel() {
     private val open = MutableStateFlow(saved["open"] ?: false)
     private val editId = MutableStateFlow<String?>(saved["editId"])
@@ -439,10 +446,21 @@ class AddViewModel @Inject constructor(
                 is PennyResult.Ok -> {
                     close()
                     reset()
-                    effects.send(AddEffect.Saved(result.value))
+                    announce(draft.id, result.value, backfill = s.date.isBefore(s.today))
                 }
                 is PennyResult.Err -> error.value = result.error
             }
+        }
+    }
+
+    /**
+     * Tells the screen about a finished save. A new, same-day, non-transfer save gets the pulse and asks the post-log slot for its one
+     * line (S4-C2, S4-C9). The wait happens off the save, so the logger is free at once.
+     */
+    private fun announce(id: String, summary: SaveSummary, backfill: Boolean) {
+        val rewarded = !summary.duplicate && !backfill && summary.mode != AddMode.TRANSFER
+        viewModelScope.launch {
+            effects.send(AddEffect.Saved(summary, card = if (rewarded) postLog.cardFor(id) else null, pulse = rewarded))
         }
     }
 

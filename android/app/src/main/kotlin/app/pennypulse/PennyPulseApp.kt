@@ -13,6 +13,7 @@ import app.pennypulse.core.data.settings.SettingsRepository
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.domain.reminder.ReminderPlanner
 import app.pennypulse.domain.reminder.ReminderScheduler
+import app.pennypulse.rules.PostLogCoordinator
 import app.pennypulse.rules.StatsUpdater
 import dagger.hilt.android.HiltAndroidApp
 import java.util.concurrent.TimeUnit
@@ -44,11 +45,19 @@ class PennyPulseApp :
 
     @Inject lateinit var stats: StatsUpdater
 
+    @Inject lateinit var postLog: PostLogCoordinator
+
+    @Inject lateinit var sessions: SessionLifecycle
+
     override fun onCreate() {
         super.onCreate()
         ProcessLifecycleOwner.get().lifecycle.addObserver(lock)
+        ProcessLifecycleOwner.get().lifecycle.addObserver(sessions)
         // The mistake check's history follows every committed save, edit and delete for the life of the process (LLD 06, A3).
-        stats.start(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val rules = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        stats.start(rules)
+        // The post-log slot picks the one line for each new manual save (LLD 06, S4-C2).
+        postLog.start(rules)
         // Open Room (schema identity check, ported-DDL callback) while the activity and first frame are being built (S-NF-1).
         CoroutineScope(Dispatchers.IO).launch { database.openHelper.writableDatabase }
         // WorkManager creates its own database on first use; doing it on the main thread delays the first frame (S-NF-1).

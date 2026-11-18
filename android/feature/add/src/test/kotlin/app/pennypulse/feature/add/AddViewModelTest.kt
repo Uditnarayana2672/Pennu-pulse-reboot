@@ -30,6 +30,8 @@ import app.pennypulse.domain.rules.AfterLogPreferences
 import app.pennypulse.domain.rules.AfterLogPrefs
 import app.pennypulse.domain.rules.MistakeCheckLimits
 import app.pennypulse.rules.MistakeCheck
+import app.pennypulse.rules.PostLogCard
+import app.pennypulse.rules.PostLogResults
 import app.pennypulse.rules.StatsUpdater
 import java.time.Clock
 import java.time.LocalDate
@@ -95,7 +97,15 @@ class AddViewModelTest {
         object : AfterLogPreferences {
             override val prefs = afterLog
         },
+        PostLogResults { id ->
+            asked += id
+            postLogCard
+        },
     )
+
+    /** What the post-log slot would answer, and which saves asked it (B4). */
+    private var postLogCard: PostLogCard? = null
+    private val asked = mutableListOf<String>()
 
     private suspend fun AddViewModel.await(what: (AddUiState) -> Boolean): AddUiState = withTimeout(10_000) { state.first(what) }
 
@@ -535,5 +545,70 @@ class AddViewModelTest {
         vm.await { it.amount == Money(2_400_000) }
         vm.save()
         assertEquals(Money(24_000), vm.await { it.check != null }.check?.fixAmount)
+    }
+
+    // B4 (P10 part B): what a save tells the toast, and when (S4-C2, S4-C9).
+
+    private suspend fun saveOne(vm: AddViewModel): AddEffect = withTimeout(10_000) {
+        vm.save()
+        vm.effectFlow.first()
+    }
+
+    @Test fun aNewSaveGetsThePulseAndThePostLogLine() = runBlocking {
+        val (hdfc, _) = accounts()
+        postLogCard = PostLogCard.Warning("Food", 82, 80)
+        val effect = saveOne(ready(hdfc, categoryId("food"), "262")) as AddEffect.Saved
+        assertEquals(PostLogCard.Warning("Food", 82, 80), effect.card)
+        assertTrue(effect.pulse)
+        assertEquals(listOf(db.txnDao().between("2026-01-01", "2026-12-31").single().id), asked, "it asked the slot about exactly this save")
+    }
+
+    @Test fun aSaveWithNoLineStillPulses() = runBlocking {
+        val (hdfc, _) = accounts()
+        val effect = saveOne(ready(hdfc, categoryId("food"), "262")) as AddEffect.Saved
+        assertNull(effect.card)
+        assertTrue(effect.pulse)
+    }
+
+    @Test fun aBackfilledSaveGetsNeitherALineNorAPulse() = runBlocking {
+        val (hdfc, _) = accounts()
+        postLogCard = PostLogCard.Warning("Food", 82, 80)
+        val vm = ready(hdfc, categoryId("food"), "262")
+        vm.setDate(LocalDate.parse("2026-08-10"))
+        vm.await { it.date == LocalDate.parse("2026-08-10") }
+        val effect = saveOne(vm) as AddEffect.Saved
+        assertNull(effect.card)
+        assertEquals(false, effect.pulse)
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test fun aTransferGetsNeitherALineNorAPulse() = runBlocking {
+        val (hdfc, cash) = accounts()
+        postLogCard = PostLogCard.Warning("Food", 82, 80)
+        val vm = model()
+        vm.openAdd()
+        vm.setMode(AddMode.TRANSFER)
+        type(vm, "5000")
+        vm.await { it.accounts.size == 2 && it.amount != null }
+        vm.pickAccount(AddSheet.AccountFrom, hdfc)
+        vm.pickAccount(AddSheet.AccountTo, cash)
+        vm.await { it.from != null && it.to != null }
+        val effect = saveOne(vm) as AddEffect.Saved
+        assertNull(effect.card)
+        assertEquals(false, effect.pulse)
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test fun anEditAnnouncesAnUpdateWithNoLine() = runBlocking {
+        val (hdfc, _) = accounts()
+        TransactionRepository(db, clock, ids).save(TransactionDraft("w", AddMode.EXPENSE, Money(26_000), categoryId = categoryId("food"), accountId = hdfc))
+        postLogCard = PostLogCard.Warning("Food", 82, 80)
+        val vm = model()
+        vm.openEdit("w")
+        vm.await { it.editing && it.amount != null }
+        vm.setNote("lunch")
+        vm.await { it.note == "lunch" }
+        assertEquals(AddEffect.Updated, saveOne(vm))
+        assertTrue(asked.isEmpty())
     }
 }

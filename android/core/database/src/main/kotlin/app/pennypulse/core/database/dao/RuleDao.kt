@@ -8,6 +8,7 @@ import app.pennypulse.core.database.entity.CategoryAmountStatEntity
 import app.pennypulse.core.database.entity.KeywordAmountStatEntity
 import app.pennypulse.core.database.entity.KeywordCategoryStatEntity
 import app.pennypulse.core.database.entity.MistakeSuppressionEntity
+import app.pennypulse.core.database.entity.ThresholdCrossingEntity
 
 /** One live expense row for the stats; a merged category counts as its target (ADR-11). */
 data class StatSampleRow(val id: String, val categoryId: String, val amountMinor: Long, val note: String?, val occurredOnLocal: String, val createdAt: String)
@@ -70,4 +71,11 @@ interface RuleDao {
 
     @Query("SELECT COUNT(*) FROM mistake_suppression")
     suspend fun suppressionCount(): Int
+
+    /** Returns the new row id, or -1 when this crossing is already remembered: the "claim" that makes a warning fire once. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun claimThreshold(row: ThresholdCrossingEntity): Long
+
+    @Query("SELECT COUNT(*) FROM threshold_crossing")
+    suspend fun thresholdCount(): Int
 }
