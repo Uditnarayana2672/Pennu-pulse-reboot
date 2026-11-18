@@ -88,7 +88,10 @@ data class PennyColors(
     val bad: Color = Color(0xFFE5604F),
     val grid: Color = Color(0xFF2C2C2A),
     val axis: Color = Color(0xFF383835),
-    /** Donut ramp d1..d9; the last entry is the "Other" slice. */
+    /**
+     * Categorical chart colours d1..d9: eight distinct hues tuned per theme, so neighbouring slices never blend (Udit,
+     * 18 Nov 2026, replacing the comp's single-hue ramps). The last entry is the grey "Other" slice.
+     */
     val donut: List<Color> = PennyPalettes.midnight.donut,
     /** Heat ramp h1..h5, lightest intensity first. */
     val heat: List<Color> = PennyPalettes.midnight.heat,
@@ -201,7 +204,7 @@ object PennyPalettes {
             pos = 0xFF4EC16A, neg = 0xFFE66767,
             sem = listOf(0xFF3FBF7F, 0xFFE8A53A, 0xFFE5604F),
             grid = 0xFF2C2C2A, axis = 0xFF383835,
-            d = listOf(0xFFB7D3F6, 0xFF9EC5F4, 0xFF86B6EF, 0xFF6DA7EC, 0xFF5598E7, 0xFF3987E5, 0xFF2A78D6, 0xFF1C5CAB, 0xFF6E7076),
+            d = listOf(0xFF5B9CF0, 0xFFF08A4B, 0xFF3FBF7F, 0xFFE5C24A, 0xFFB07CEB, 0xFFE5677E, 0xFF3EC3C9, 0xFFA3B85A, 0xFF6E7076),
             h = listOf(0xFF0D366B, 0xFF184F95, 0xFF256ABF, 0xFF3987E5, 0xFF86B6EF),
             shadow = 0x73000000,
         )
@@ -217,7 +220,7 @@ object PennyPalettes {
             pos = 0xFF0A7D0A, neg = 0xFFC23434,
             sem = listOf(0xFF2B9A5F, 0xFFD98A14, 0xFFC93C2B),
             grid = 0xFFE1E0D9, axis = 0xFFC3C2B7,
-            d = listOf(0xFF0D366B, 0xFF104281, 0xFF184F95, 0xFF1C5CAB, 0xFF256ABF, 0xFF2A78D6, 0xFF3987E5, 0xFF5598E7, 0xFF918D85),
+            d = listOf(0xFF2A78D6, 0xFFE2672B, 0xFF1E9C64, 0xFFD19A00, 0xFF8455D1, 0xFFD04462, 0xFF1A9AA6, 0xFF7A8F2A, 0xFF918D85),
             h = listOf(0xFFCDE2FB, 0xFF9EC5F4, 0xFF6DA7EC, 0xFF2A78D6, 0xFF104281),
             shadow = 0x1A1C1B19,
         )
@@ -234,7 +237,7 @@ object PennyPalettes {
             pos = 0xFF1C6B4A, neg = 0xFFB03A22,
             sem = listOf(0xFF2B9A5F, 0xFFD98A14, 0xFFC93C2B),
             grid = 0xFFE3DCCD, axis = 0xFFC8BEAA,
-            d = listOf(0xFF7A3410, 0xFF934015, 0xFFA8481A, 0xFFC4521F, 0xFFCE6730, 0xFFD87E4D, 0xFFDE9268, 0xFFE4A684, 0xFF94877A),
+            d = listOf(0xFFB34A1B, 0xFF2E7D6B, 0xFFC98A12, 0xFF3D6BA8, 0xFF8E3D7F, 0xFF6B8E23, 0xFFC0607A, 0xFF3C9AB8, 0xFF94877A),
             h = listOf(0xFFF6E3D8, 0xFFEFCDB9, 0xFFE3A782, 0xFFD1773F, 0xFF8F3D13),
             shadow = 0x1A2A211A,
         )
@@ -250,7 +253,7 @@ object PennyPalettes {
             pos = 0xFF4FBF9A, neg = 0xFFEC8A6A,
             sem = listOf(0xFF3FBF7F, 0xFFE8A53A, 0xFFE5604F),
             grid = 0xFF352B22, axis = 0xFF42352A,
-            d = listOf(0xFFF3B394, 0xFFEF9A72, 0xFFE8805A, 0xFFE0703C, 0xFFCE6228, 0xFFB45420, 0xFF9A4B1E, 0xFF7E3C18, 0xFF7D6E5E),
+            d = listOf(0xFFE0703C, 0xFF4FBFA8, 0xFFE8C15A, 0xFF7EA6E8, 0xFFC77DBA, 0xFF9CCB6A, 0xFFE57A9A, 0xFF5FB3D9, 0xFF7D6E5E),
             h = listOf(0xFF4A2410, 0xFF6E3617, 0xFF9A4B1E, 0xFFC45C24, 0xFFEF9A72),
             shadow = 0x80000000,
         )
@@ -271,7 +274,7 @@ object PennyPalettes {
             pos = 0xFF1F7A4C, neg = 0xFFC2412D,
             sem = listOf(0xFF1F7A4C, 0xFF9A6B00, 0xFFC2412D),
             grid = 0xFFE7E1D3, axis = 0xFFD6CFBF,
-            d = listOf(0xFFE7D6FB, 0xFFD3BAF5, 0xFFBE9CEE, 0xFFA67FE3, 0xFF8E62D4, 0xFF1D3FD6, 0xFF3553DB, 0xFF5B72E2, 0xFF8D887D),
+            d = listOf(0xFF1D3FD6, 0xFF8E62D4, 0xFFE0A100, 0xFF1F7A4C, 0xFFE0567A, 0xFF19A3B5, 0xFFE86F2C, 0xFF7C8C2A, 0xFF8D887D),
             h = listOf(0xFFF1EBFB, 0xFFDCC8F7, 0xFFB490E8, 0xFF7E5BC4, 0xFF3B2470),
             shadow = 0x14121212,
             swatch = 0xFFE7D6FB,

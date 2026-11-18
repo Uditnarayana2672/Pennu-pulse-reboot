@@ -38,4 +38,10 @@
     <string name="analysis_cd_flow">%1$s per day, highest %2$s on %3$s, total %4$s</string>
     <string name="analysis_cd_flow_empty">%1$s per day: nothing recorded</string>
     <string name="analysis_cd_calendar_day">%1$s, %2$s</string>
+    <string name="analysis_budget_used">Budget used</string>
+    <string name="analysis_budget_used_sub">How much of each limit is spent, so small categories aren\'t hidden by big ones</string>
+    <string name="analysis_budget_used_pct">%1$d%%</string>
+    <string name="analysis_budget_used_of">%1$s of %2$s</string>
+    <string name="analysis_budget_used_over">%1$s over the limit</string>
+    <string name="analysis_cd_budget_used">%1$s, %2$s of its limit used, %3$s</string>
 </resources>

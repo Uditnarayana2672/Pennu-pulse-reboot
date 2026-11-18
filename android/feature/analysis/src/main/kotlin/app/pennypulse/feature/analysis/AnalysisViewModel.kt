@@ -4,7 +4,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pennypulse.domain.analysis.AnalysisView
+import app.pennypulse.domain.analysis.BudgetUsage
+import app.pennypulse.domain.analysis.BudgetUse
 import app.pennypulse.domain.port.AnalysisReader
+import app.pennypulse.domain.port.BudgetBoardReader
 import app.pennypulse.domain.port.PeriodNavigator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -31,7 +34,12 @@ sealed interface AnalysisLoad {
     data class Ready(val data: AnalysisView) : AnalysisLoad
 }
 
-data class AnalysisUiState(val load: AnalysisLoad = AnalysisLoad.Loading, val pane: AnalysisPane = AnalysisPane.EXPENSE_OVERVIEW)
+data class AnalysisUiState(
+    val load: AnalysisLoad = AnalysisLoad.Loading,
+    val pane: AnalysisPane = AnalysisPane.EXPENSE_OVERVIEW,
+    /** The "Budget used" card on Expense overview: limited categories, most used first; empty hides the card. */
+    val budgetUse: List<BudgetUse> = emptyList(),
+)
 
 /**
  * Analysis state. The period and the chosen view live in [SavedStateHandle], so process death restores both (C-29); the data flow
@@ -39,8 +47,12 @@ data class AnalysisUiState(val load: AnalysisLoad = AnalysisLoad.Loading, val pa
  */
 @HiltViewModel
 @OptIn(ExperimentalCoroutinesApi::class)
-class AnalysisViewModel @Inject constructor(private val budget: PeriodNavigator, analysis: AnalysisReader, private val saved: SavedStateHandle) :
-    ViewModel() {
+class AnalysisViewModel @Inject constructor(
+    private val budget: PeriodNavigator,
+    analysis: AnalysisReader,
+    boards: BudgetBoardReader,
+    private val saved: SavedStateHandle,
+) : ViewModel() {
     private val periodId = MutableStateFlow<String?>(saved[PERIOD])
     private val pane = MutableStateFlow(saved.get<String>(PANE)?.let { runCatching { AnalysisPane.valueOf(it) }.getOrNull() } ?: AnalysisPane.EXPENSE_OVERVIEW)
     private val attempt = MutableStateFlow(0)
@@ -56,7 +68,14 @@ class AnalysisViewModel @Inject constructor(private val budget: PeriodNavigator,
                 .catch { emit(AnalysisLoad.Failed) }
         }
 
-    val state = combine(load, pane) { l, p -> AnalysisUiState(l, p) }
+    private val budgetUse =
+        periodId.filterNotNull().flatMapLatest { id ->
+            boards.observeBoard(id).map { board -> board?.let { BudgetUsage.rows(it.model) }.orEmpty() }
+                .onStart { emit(emptyList()) }
+                .catch { emit(emptyList()) }
+        }
+
+    val state = combine(load, pane, budgetUse) { l, p, u -> AnalysisUiState(l, p, u) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), AnalysisUiState())
 
     private fun select(id: String) {

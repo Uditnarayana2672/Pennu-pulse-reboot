@@ -37,8 +37,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.pennypulse.core.ui.components.BarFill
 import app.pennypulse.core.ui.components.HeaderStat
 import app.pennypulse.core.ui.components.IconTile
+import app.pennypulse.core.ui.components.PaceProgressBar
 import app.pennypulse.core.ui.components.PennyButton
 import app.pennypulse.core.ui.components.PennyCard
 import app.pennypulse.core.ui.components.PennyStatHeader
@@ -56,9 +58,11 @@ import app.pennypulse.core.ui.theme.semibold
 import app.pennypulse.domain.analysis.AnalysisMath
 import app.pennypulse.domain.analysis.AnalysisSnapshot
 import app.pennypulse.domain.analysis.AnalysisView
+import app.pennypulse.domain.analysis.BudgetUse
 import app.pennypulse.domain.analysis.CategoryShare
 import app.pennypulse.domain.analysis.DayValue
 import app.pennypulse.domain.analysis.Rollup
+import app.pennypulse.domain.analysis.UsageTone
 import app.pennypulse.domain.format.DateLabels
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
@@ -108,7 +112,7 @@ fun AnalysisContent(
                 AnalysisLoad.Loading -> Skeleton()
                 AnalysisLoad.Failed -> Failed(actions.onRetry)
                 is AnalysisLoad.Ready ->
-                    if (load.data.snapshot.isEmpty) Empty(actions.onAdd) else Pane(state.pane, load.data, today)
+                    if (load.data.snapshot.isEmpty) Empty(actions.onAdd) else Pane(state.pane, load.data, today, state.budgetUse)
             }
         }
     }
@@ -206,11 +210,12 @@ private fun Pane(
     pane: AnalysisPane,
     data: AnalysisView,
     today: LocalDate,
+    budgetUse: List<BudgetUse>,
 ) {
     val snap = data.snapshot
     when (pane) {
         AnalysisPane.ACCOUNT -> AccountPane(snap)
-        AnalysisPane.EXPENSE_OVERVIEW -> OverviewPane(snap.expenseRollup, isIncome = false)
+        AnalysisPane.EXPENSE_OVERVIEW -> OverviewPane(snap.expenseRollup, isIncome = false, budgetUse)
         AnalysisPane.INCOME_OVERVIEW -> OverviewPane(snap.incomeRollup, isIncome = true)
         AnalysisPane.EXPENSE_FLOW -> FlowPane(snap, snap.expenseDaily, isIncome = false, today)
         AnalysisPane.INCOME_FLOW -> FlowPane(snap, snap.incomeDaily, isIncome = true, today)
@@ -224,6 +229,7 @@ private fun shareName(share: CategoryShare): String = share.name.ifBlank { strin
 private fun OverviewPane(
     rollup: Rollup,
     isIncome: Boolean,
+    budgetUse: List<BudgetUse> = emptyList(),
 ) {
     val c = PennyTheme.colors
     var selected by rememberSaveable(isIncome) { mutableStateOf<Int?>(null) }
@@ -280,6 +286,7 @@ private fun OverviewPane(
             }
         }
     }
+    if (budgetUse.isNotEmpty()) BudgetUsedCard(budgetUse)
     PennyCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = PennyTheme.spacing.s14)) {
             rollup.shares.forEachIndexed { i, share ->
@@ -293,6 +300,67 @@ private fun OverviewPane(
 }
 
 private fun percent(hundredths: Int): String = "${hundredths / 100}.${(hundredths % 100).toString().padStart(2, '0')}%"
+
+/**
+ * "Budget used": each limited category as the share of its OWN limit spent, so a large category (rent) never crowds out a small one
+ * that is nearly used up. The bar is the Budget page's green-to-red ramp; the figure takes the tone's colour.
+ */
+@Composable
+private fun BudgetUsedCard(rows: List<BudgetUse>) {
+    val c = PennyTheme.colors
+    PennyCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(PennyTheme.spacing.s14)) {
+            BasicText(stringResource(R.string.analysis_budget_used), style = PennyTheme.type.s125.medium().heading(PennyTheme.type.headingFamily))
+            BasicText(
+                stringResource(R.string.analysis_budget_used_sub),
+                style = PennyTheme.type.s105.colored(c.muted),
+                modifier = Modifier.padding(top = PennyTheme.spacing.s2, bottom = PennyTheme.spacing.s4),
+            )
+            rows.forEach { row ->
+                val tone = when (row.tone) {
+                    UsageTone.OK -> c.ok
+                    UsageTone.NEAR -> c.warn
+                    UsageTone.OVER -> c.bad
+                }
+                val pct = stringResource(R.string.analysis_budget_used_pct, row.used.tenths / TENTHS)
+                val over = row.spent - row.limit
+                val detail = if (over.minor > 0) {
+                    stringResource(R.string.analysis_budget_used_over, MoneyFormatter.formatRounded(over))
+                } else {
+                    stringResource(R.string.analysis_budget_used_of, MoneyFormatter.formatRounded(row.spent), MoneyFormatter.formatRounded(row.limit))
+                }
+                Column(Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s10)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9)) {
+                        IconTile(glyph = "", size = 28.dp, radius = PennyTheme.radii.r8, content = { TokenIcon(row.icon, size = 15.dp) })
+                        BasicText(
+                            row.name,
+                            style = PennyTheme.type.s12.semibold(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        BasicText(pct, style = PennyTheme.type.s12.semibold().colored(tone), maxLines = 1)
+                    }
+                    PaceProgressBar(
+                        row.used.tenths.coerceAtMost(FULL_TENTHS),
+                        Modifier.padding(top = PennyTheme.spacing.s7),
+                        fill = BarFill.Ramp,
+                        height = 6.dp,
+                        description = stringResource(R.string.analysis_cd_budget_used, row.name, pct, detail),
+                    )
+                    BasicText(
+                        detail,
+                        style = PennyTheme.type.s105.colored(if (over.minor > 0) c.bad else c.muted),
+                        modifier = Modifier.padding(top = PennyTheme.spacing.s5),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val TENTHS = 10
+private const val FULL_TENTHS = 1000
 
 @Composable
 private fun CategoryRow(

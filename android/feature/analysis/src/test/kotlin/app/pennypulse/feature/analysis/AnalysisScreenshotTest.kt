@@ -65,6 +65,10 @@ class AnalysisScreenshotTest {
 
     @Test fun lilacExpenseOverview() = shoot("analysis-expense_overview-lilac", ThemeId.LILAC, AnalysisFixtures.ready(AnalysisPane.EXPENSE_OVERVIEW))
 
+    @Test fun daylightExpenseOverview() = shoot("analysis-expense_overview-daylight", ThemeId.DAYLIGHT, AnalysisFixtures.ready(AnalysisPane.EXPENSE_OVERVIEW))
+
+    @Test fun royalExpenseOverview() = shoot("analysis-expense_overview-royal", ThemeId.ROYAL, AnalysisFixtures.ready(AnalysisPane.EXPENSE_OVERVIEW))
+
     @Test fun lilacExpenseFlow() = shoot("analysis-expense_flow-lilac", ThemeId.LILAC, AnalysisFixtures.ready(AnalysisPane.EXPENSE_FLOW))
 
     @Test fun lilacIncomeFlow() = shoot("analysis-income_flow-lilac", ThemeId.LILAC, AnalysisFixtures.ready(AnalysisPane.INCOME_FLOW))

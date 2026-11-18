@@ -4,9 +4,12 @@ import app.pennypulse.domain.analysis.AccountTotal
 import app.pennypulse.domain.analysis.AnalysisMath
 import app.pennypulse.domain.analysis.AnalysisSnapshot
 import app.pennypulse.domain.analysis.AnalysisView
+import app.pennypulse.domain.analysis.BudgetUsage
+import app.pennypulse.domain.analysis.BudgetUse
 import app.pennypulse.domain.analysis.CategoryTotal
 import app.pennypulse.domain.analysis.DayTotal
 import app.pennypulse.domain.analysis.Label
+import app.pennypulse.domain.budget.Percent
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.period.PeriodSpan
 import java.time.LocalDate
@@ -51,5 +54,18 @@ object AnalysisFixtures {
 
     val twentyCategories = (1..20).map { CategoryTotal("n$it", Money(it * 1_000L)) }
 
-    fun ready(pane: AnalysisPane, data: AnalysisView = data()) = AnalysisUiState(AnalysisLoad.Ready(data), pane)
+    /** One row per tone: over the limit, near it, comfortably under. */
+    val budgetUse = listOf(
+        use("e", "Echo", 60_000, 50_000),
+        use("b", "Bravo", 43_000, 50_000),
+        use("a", "Alpha", 82_000, 250_000),
+    )
+
+    private fun use(id: String, name: String, spent: Long, limit: Long): BudgetUse {
+        val used = Percent.ratio(spent, limit)
+        return BudgetUse(id, name, "tabler:dots", Money(spent), Money(limit), used, BudgetUsage.tone(used))
+    }
+
+    fun ready(pane: AnalysisPane, data: AnalysisView = data()) =
+        AnalysisUiState(AnalysisLoad.Ready(data), pane, if (pane == AnalysisPane.EXPENSE_OVERVIEW) budgetUse else emptyList())
 }
