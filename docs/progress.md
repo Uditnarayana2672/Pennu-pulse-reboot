@@ -740,13 +740,13 @@ P11 next part: none (step 5 complete)
 - architecture.md: ADR-13 extended with the final port table. CLAUDE.md: the baseline rule updated.
 
 **Design corrections for Udit (Claude Code does not edit the vault):**
-1. THEME.md §9: Parchment `onAccent #FAF7F0` on `accent #C4521F` is 4.29:1, below 4.5. A slightly darker clay (around `#B34A1B`) would pass; it changes the Parchment look, so it is your call.
-2. THEME.md §1: default theme "Lilac (proposed)". Not applied; new installs still start on Midnight.
+1. ~~THEME.md §9: Parchment `onAccent` on `accent #C4521F` is 4.29:1.~~ **Decided and built (Udit, 17 Nov 2026):** `accent` and `c1` become `#B34A1B` (5.02:1 under the button text, 4.59:1 as text on `bg`). **Vault THEME.md §2.1 still says `#C4521F`: update `accent` (and `c1`) for Parchment.** `--hi` (the AI accent, same clay) and the donut ramp `d4` were left at `#C4521F`: revisit `hi` when the AI tokens are built (it must reach 4.5:1 on `soft`).
+2. ~~THEME.md §1: default theme "Lilac (proposed)".~~ **Decided and built (PP-Q40, Udit, 17 Nov 2026):** a brand-new install starts in Lilac; an install that already has data keeps Midnight (`ThemeStore.settle` writes the first choice once; tested in `ThemeStoreTest`). **Vault: mark PP-Q40 decided and drop "(proposed)" in THEME.md §1.**
 3. THEME.md: the theme card's second swatch for Lilac is lilac (`#E7D6FB`, comp `THEMES[].s`), not its surface; built as a picker-only `swatch` token. Worth one line in §2.
 4. LLD 04 §4 says a confirmed proposal re-enters "with `ctx.proposalId` set"; the code has `confirmedBy: Confirmation` (Dialog or Proposal(id)), approved in part A.
 5. LLD 04 §5 should list the 11 actions added in the Phase 0 plan: `remove_limit`, `set_income_split`, `update_account`, `archive_account`, `restore_account`, `delete_account`, `restore_category`, `delete_category`, `change_salary_date`, `export_data`, `delete_all_data`. The prompt's `correct_balance` is not built (inside `update_account`, Phase 0 point 2).
 6. The prompt's `StreakReader` is a writer (`StreakKeeper`, housekeeping).
-7. "Deletes still ask first": account and category delete never had a confirm dialog; their edit dialog's Delete button is treated as the confirmation. Add a dialog if you want one (it is a friction choice).
+7. ~~"Deletes still ask first": account and category delete never had a confirm dialog.~~ **Decided and built (Udit, 17 Nov 2026):** both now ask "Delete this account?" / "Delete this category?" over the name with No / Yes, the same card as entries (S-RE-10; specs S-AC-5 and S-CA-10 updated). The view models refuse to delete unless the question was shown, so a screen cannot skip it. Goldens `sheet-account-delete` and `sheet-category-delete`.
 8. Unexpected errors now show the screen's existing generic line instead of raw exception text (Add, Budget, Accounts, Settings); every rule the user can break keeps its exact words.
 
 ## 8. Handover — what is left before Phase 1 is truly shipped, and where Phase 2 starts
@@ -786,7 +786,7 @@ Branch `Penny-Pulse-Phase-2`. Design: vault `09 Design/LLD/` (LLD 00 index) and 
 | P8 Final | Step 1 complete: all checks green (1,007 tests), write-port Konsist rule, ADR-13 port table, design corrections listed | ✅ done | 2026-11-17 |
 | P11 | Step 5: review list (voice result form, To review, proposals, Room v4), Ask Penny chat shell (chat.db, trace, nine chart renderers, chat background), vibrant chart palettes and Analysis "Budget used" | ✅ done (tests and goldens; not yet on a phone) | 2026-11-18 |
 
-**P9 (`docs/prompts/P9-step2-freeze-formats.md`) — DRAFT, not started.** Refresh pass (PP-D73) of LLD 02/03/04/05/08/16 against the code and eight decisions for Udit (§B) are in the file; it runs only after Udit answers them and marks the notes decided.
+**P9 (`docs/prompts/P9-step2-freeze-formats.md`)** — done: see "P9 parts A and B" to "P9 part D (Steps 2 and 3 complete)" above (this line said "DRAFT, not started" until 18 Nov 2026).
 
 **P8 (`docs/prompts/P8-step1-complete.md`) — Step 1 complete** (all parts A–H and Final done; commits by Udit). Phase 0 plan approved by Udit on 2026-11-17, including the
 eight points: add `set_income_split`, `restore_account`, `delete_account`, `restore_category`, `delete_category`; account balance stays
