@@ -98,7 +98,37 @@ class ArchitectureTest {
         if (problems.isNotEmpty()) fail("Write through ActionExecutor, never a write port (P8):\n" + problems.joinToString("\n"))
     }
 
+    // Rule 6 (P11 crash fix): Android's ICU regex rejects a bare `{` or `}` that the JVM accepts, so every unit test passes
+    // and the phone crashes (TracePanel's `\{[a-z0-9_]+}` closed Ask Penny on open). Braces must be escaped or a quantifier.
+    @Test fun regexBracesAreEscapedForAndroid() {
+        val problems =
+            production.flatMap { file ->
+                regexLiterals(file.text).mapNotNull { pattern ->
+                    "${file.relativePath}: $pattern".takeIf { strayBrace(pattern) }
+                }
+            }
+        if (problems.isNotEmpty()) fail("Escape literal braces as \\{ and \\} (ICU on Android rejects them bare):\n" + problems.joinToString("\n"))
+    }
+
+    @Test fun strayBraceSpotsWhatIcuRejects() {
+        assertTrue(strayBrace("""\{[a-z]+}"""))
+        assertTrue(strayBrace("""{x}"""))
+        assertTrue(!strayBrace("""\{[a-z]+\}|\p{L}{1,2}\d{3}x{2,}"""))
+    }
+
+    private fun regexLiterals(text: String): List<String> =
+        RAW_REGEX.findAll(text).map { it.groupValues[1] }.toList() +
+            QUOTED_REGEX.findAll(text).map { it.groupValues[1].replace("\\\\", "\\") }.toList()
+
+    private fun strayBrace(pattern: String): Boolean = ALLOWED_BRACES.replace(pattern, "").any { it == '{' || it == '}' }
+
     private companion object {
+        val RAW_REGEX = Regex("Regex\\(\"\"\"(.*?)\"\"\"")
+        val QUOTED_REGEX = Regex("""Regex\("((?:[^"\\]|\\.)*)"""")
+
+        /** Escapes (including `\p{L}`) and `{n}`, `{n,}`, `{n,m}` quantifiers; whatever brace is left over is stray. */
+        val ALLOWED_BRACES = Regex("""\\[pPx]\{[^}]*\}|\\.|\{\d+(,\d*)?\}""")
+
         val WRITE_PORTS =
             listOf(
                 "TransactionWriter",

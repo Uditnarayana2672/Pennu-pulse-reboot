@@ -12,6 +12,7 @@ import app.pennypulse.domain.repo.OnboardingRepository
 import app.pennypulse.domain.theme.ThemeId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,9 +32,24 @@ class AppViewModel @Inject constructor(
     themeStore: ThemeStore,
     private val tour: TourStore,
     private val demo: DevDemo,
+    private val crashNote: CrashNote,
 ) : ViewModel() {
     /** Settings → Internal testing (debug and internal builds only): step 5's stand-ins for voice and live answers. */
     val devTools: Boolean = BuildConfig.BUILD_TYPE != RELEASE
+
+    private val _lastCrash = MutableStateFlow<String?>(null)
+
+    /** The last crash's stack trace, kept by [CrashNote] in test builds so it can be copied without adb. */
+    val lastCrash: StateFlow<String?> = _lastCrash.asStateFlow()
+
+    fun copyCrash() {
+        _lastCrash.value?.let(crashNote::copy)
+    }
+
+    fun clearCrash() {
+        crashNote.clear()
+        _lastCrash.value = null
+    }
 
     fun tryReview() {
         if (devTools) viewModelScope.launch { demo.voiceBatch() }
@@ -90,6 +106,7 @@ class AppViewModel @Inject constructor(
             _start.value = if (onboarding.profileExists()) Routes.HOME else Routes.WELCOME
             _resolver.value = IconResolver(catalogue.await())
         }
+        if (devTools) viewModelScope.launch(Dispatchers.IO) { _lastCrash.value = crashNote.read() }
     }
 }
 

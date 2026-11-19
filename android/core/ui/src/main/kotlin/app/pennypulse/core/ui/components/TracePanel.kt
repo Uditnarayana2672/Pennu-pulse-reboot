@@ -185,7 +185,7 @@ private fun KeptChip(text: String) {
 }
 
 /** Placeholders in what was sent (`ACCOUNT_1`, `RESULT_2`, `{food_pct}`) become `soft` mono chips (THEME.md §8). */
-private val PLACEHOLDER = Regex("""\{[a-z0-9_]+}|\b[A-Z]+_\d+\b""")
+private val PLACEHOLDER = Regex("""\{[a-z0-9_]+\}|\b[A-Z]+_\d+\b""")
 
 @Composable
 private fun placeholders(text: String): AnnotatedString {

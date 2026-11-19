@@ -250,6 +250,7 @@ private fun AppNavContent(
                 composable(Routes.ANALYSIS) { AnalysisRoute(onAddTransaction = { logger.openAdd() }) }
                 composable(Routes.BUDGET) { entry -> BudgetEntry(entry, onBudgetNewCategory) }
                 composable(Routes.SETTINGS) {
+                    val lastCrash by appViewModel.lastCrash.collectAsStateWithLifecycle()
                     SettingsRoute(
                         onBack = { nav.popBackStack() },
                         onCategories = { nav.navigate(Routes.CATEGORIES) },
@@ -263,10 +264,16 @@ private fun AppNavContent(
                             nav.navigate(Routes.HOME) { popUpTo(Routes.HOME) { inclusive = false } }
                         },
                         devTools = if (appViewModel.devTools) {
-                            SettingsDevTools(onTryReview = appViewModel::tryReview, onTryChat = {
-                                appViewModel.tryChat()
-                                onAskPenny()
-                            })
+                            SettingsDevTools(
+                                onTryReview = appViewModel::tryReview,
+                                onTryChat = {
+                                    appViewModel.tryChat()
+                                    onAskPenny()
+                                },
+                                lastCrash = lastCrash,
+                                onCopyCrash = appViewModel::copyCrash,
+                                onClearCrash = appViewModel::clearCrash,
+                            )
                         } else {
                             null
                         },

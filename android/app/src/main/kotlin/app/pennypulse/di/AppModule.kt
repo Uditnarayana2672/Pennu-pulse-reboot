@@ -2,6 +2,7 @@ package app.pennypulse.di
 
 import android.content.Context
 import app.pennypulse.AppDataEraser
+import app.pennypulse.BuildConfig
 import app.pennypulse.core.data.AppBuild
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.chat.ChatDatabase
@@ -41,9 +42,7 @@ object AppModule {
     @Provides
     fun eraser(impl: AppDataEraser): DataEraser = impl
 
-    /** `icon_pack.min_app_build` is compared with this (S-CA-12). */
+    /** `icon_pack.min_app_build` is compared with this (S-CA-12). BuildConfig, not `PackageInfo.longVersionCode` (API 28; minSdk 26). */
     @Provides @AppBuild
-    fun appBuild(@ApplicationContext context: Context): Int =
-        @Suppress("DEPRECATION")
-        context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()
+    fun appBuild(): Int = BuildConfig.VERSION_CODE
 }

@@ -7,7 +7,7 @@ import java.time.LocalDate
 
 /** Fills `{placeholders}` in insight wording on the phone (LLD 18 §1). Wording that names a value the rule did not supply is unusable. */
 object ContentWording {
-    private val placeholder = Regex("""\{(\w+)}""")
+    private val placeholder = Regex("""\{(\w+)\}""")
 
     /** The body with every `{name}` replaced, or null when any name has no value (so a wrong or half-filled line is never shown). */
     fun fill(body: String, values: Map<String, String>): String? {

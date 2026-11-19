@@ -1,9 +1,25 @@
 package app.pennypulse.core.config
 
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Clock
 import javax.net.ssl.HttpsURLConnection
+
+/** `InputStream.readNBytes(Int)` needs API 33 (minSdk is 26): read at most [limit] bytes, stopping at the end of the stream. */
+internal fun InputStream.readAtMost(limit: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(READ_BUFFER)
+    while (out.size() < limit) {
+        val n = read(buffer, 0, minOf(buffer.size, limit - out.size()))
+        if (n < 0) break
+        out.write(buffer, 0, n)
+    }
+    return out.toByteArray()
+}
+
+private const val READ_BUFFER = 8192
 
 sealed interface HttpResult {
     data object NotModified : HttpResult
@@ -33,7 +49,7 @@ class HttpsConfigHttp : ConfigHttp {
             when (val code = connection.responseCode) {
                 HttpURLConnection.HTTP_NOT_MODIFIED -> HttpResult.NotModified
                 HttpURLConnection.HTTP_OK -> {
-                    val body = connection.inputStream.use { it.readNBytes(MAX_BYTES + 1) }
+                    val body = connection.inputStream.use { it.readAtMost(MAX_BYTES + 1) }
                     if (body.size >
                         MAX_BYTES
                     ) {

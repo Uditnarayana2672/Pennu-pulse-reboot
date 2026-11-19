@@ -591,7 +591,11 @@ fun MenuSheet(actions: HomeActions) {
     val c = PennyTheme.colors
     PennySheet(onDismiss = actions.onCloseSheet) {
         Column(Modifier.padding(bottom = PennyTheme.spacing.s26)) {
-            MenuRow("sparkles", stringResource(R.string.menu_ask_penny), actions.onAskPenny)
+            MenuRow("sparkles", stringResource(R.string.menu_ask_penny)) {
+                // The chat opens over Home; close the menu so it is not waiting underneath when the chat closes.
+                actions.onCloseSheet()
+                actions.onAskPenny()
+            }
             MenuRow("category", stringResource(R.string.menu_categories), actions.onCategories)
             MenuRow("wallet", stringResource(R.string.menu_accounts), actions.onAccounts)
             RowDivider(color = c.dividerSoft)

@@ -111,6 +111,16 @@ class SettingsUiTest {
         rule.onNodeWithText("Internal testing", ignoreCase = true).assertDoesNotExist()
     }
 
+    @Test fun theLastCrashCanBeCopiedAndCleared() {
+        val taps = mutableListOf<String>()
+        val trace = "Penny Pulse 0.1 (debug)\njava.lang.ExceptionInInitializerError"
+        screen(devTools = SettingsDevTools({}, {}, lastCrash = trace, onCopyCrash = { taps += "copy" }, onClearCrash = { taps += "clear" }))
+        rule.onNodeWithText("Copy").performScrollTo().performClick()
+        rule.onNodeWithText("Clear").performClick()
+        rule.onNodeWithText("Last crash").assertExists()
+        assertEquals(listOf("copy", "clear"), taps)
+    }
+
     @Test fun theChatBackgroundPickerReportsTheChoice() {
         val picked = mutableListOf<ChatBackground>()
         screen(sheet = SHEET_CHAT_BACKGROUND, penny = PennyAi(onBackground = { picked += it }))

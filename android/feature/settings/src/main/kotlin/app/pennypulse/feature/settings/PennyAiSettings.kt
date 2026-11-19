@@ -32,8 +32,17 @@ import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.domain.chat.ChatBackground
 
-/** The internal-testing rows (debug and internal builds only): stand-ins for voice and live answers until steps 7 and 8 (PP-D73). */
-data class SettingsDevTools(val onTryReview: () -> Unit, val onTryChat: () -> Unit)
+/**
+ * The internal-testing rows (debug and internal builds only): stand-ins for voice and live answers until steps 7 and 8 (PP-D73),
+ * and the last crash's stack trace so a tester without adb can copy it.
+ */
+data class SettingsDevTools(
+    val onTryReview: () -> Unit,
+    val onTryChat: () -> Unit,
+    val lastCrash: String? = null,
+    val onCopyCrash: () -> Unit = {},
+    val onClearCrash: () -> Unit = {},
+)
 
 /** Settings → Penny AI (step 5): how the chat looks, what Penny has learned from your edits, and deleting the chats. */
 @Composable
@@ -59,8 +68,32 @@ internal fun DevToolsSection(tools: SettingsDevTools) {
         SettingsNavigation(stringResource(R.string.dev_try_review), "sparkles", tools.onTryReview)
         SettingsNavigation(stringResource(R.string.dev_try_chat), "sparkles", tools.onTryChat)
         SettingsNote(stringResource(R.string.dev_tools_note))
+        tools.lastCrash?.let { CrashRow(it, tools.onCopyCrash, tools.onClearCrash) }
     }
 }
+
+/** The first lines of the last crash, and buttons to copy the whole trace or clear it. */
+@Composable
+private fun CrashRow(
+    trace: String,
+    onCopy: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val c = PennyTheme.colors
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s10),
+        verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
+    ) {
+        BasicText(stringResource(R.string.dev_last_crash), style = PennyTheme.type.s13)
+        BasicText(trace.lineSequence().take(CRASH_PREVIEW_LINES).joinToString("\n"), style = PennyTheme.type.s105.colored(c.muted))
+        Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
+            PennyButton(stringResource(R.string.dev_copy_crash), onCopy, Modifier.weight(1f), style = ButtonStyle.Secondary, size = ButtonSize.Compact)
+            PennyButton(stringResource(R.string.dev_clear_crash), onClear, Modifier.weight(1f), style = ButtonStyle.Secondary, size = ButtonSize.Compact)
+        }
+    }
+}
+
+private const val CRASH_PREVIEW_LINES = 4
 
 @Composable
 private fun backgroundLabel(background: ChatBackground): String =

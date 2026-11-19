@@ -21,6 +21,13 @@ class ConfigRefresherTest {
 
     @After fun cleanUp() = kit.close()
 
+    /** The size cap without `readNBytes` (API 33): stops one past the cap so "too large" is still seen, and keeps short bodies whole. */
+    @Test fun readAtMostStopsAtTheLimitAndKeepsShortStreamsWhole() {
+        val big = ByteArray(20_000) { it.toByte() }
+        assertEquals(big.copyOf(10_001).toList(), big.inputStream().readAtMost(10_001).toList())
+        assertEquals(listOf<Byte>(1, 2, 3), byteArrayOf(1, 2, 3).inputStream().readAtMost(10).toList())
+    }
+
     @Test fun aNewFileIsAppliedAndItsEtagSentNextTime() = runTest {
         next = HttpResult.Ok(kit.signedConfig(2), "\"abc\"")
         assertEquals(RefreshOutcome.UPDATED, refresher.refresh())

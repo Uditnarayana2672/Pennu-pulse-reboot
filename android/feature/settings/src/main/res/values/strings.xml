@@ -123,5 +123,8 @@
     <string name="dev_tools">Internal testing</string>
     <string name="dev_try_review">Try the voice result form</string>
     <string name="dev_try_chat">Try a chat answer</string>
+    <string name="dev_last_crash">Last crash</string>
+    <string name="dev_copy_crash">Copy</string>
+    <string name="dev_clear_crash">Clear</string>
     <string name="dev_tools_note">Only in test builds. Uses your own categories; nothing is saved until you tap Save.</string>
 </resources>

@@ -54,6 +54,9 @@ import kotlinx.coroutines.launch
 
 enum class AddSheet { Categories, AccountPaid, AccountFrom, AccountTo }
 
+/** Before the clock is read. Not `LocalDate.EPOCH`: that field needs API 34 and minSdk is 26. */
+private val UNSET_DATE: LocalDate = LocalDate.ofEpochDay(0)
+
 data class AddUiState(
     /** The logger is a sheet over the current screen (P7 §0.2.2); closed, it draws nothing. */
     val open: Boolean = false,
@@ -72,8 +75,8 @@ data class AddUiState(
     val account: AccountWithBalance? = null,
     val from: AccountWithBalance? = null,
     val to: AccountWithBalance? = null,
-    val date: LocalDate = LocalDate.EPOCH,
-    val today: LocalDate = LocalDate.EPOCH,
+    val date: LocalDate = UNSET_DATE,
+    val today: LocalDate = UNSET_DATE,
     val note: String = "",
     val sheet: AddSheet? = null,
     /** What a save would still need right now. */

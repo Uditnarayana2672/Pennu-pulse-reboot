@@ -31,11 +31,14 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+/** Before the clock is read. Not `LocalDate.EPOCH`: that field needs API 34 and minSdk is 26. */
+private val UNSET_DATE: LocalDate = LocalDate.ofEpochDay(0)
+
 data class RecordsUiState(
     val data: RecordsView? = null,
     val selected: RecordRow? = null,
     val confirmDelete: Boolean = false,
-    val today: LocalDate = LocalDate.EPOCH,
+    val today: LocalDate = UNSET_DATE,
     val busy: Boolean = false,
     /** The All / Expense / Income / To review chips; kept across periods and process death. */
     val filter: RecordFilter = RecordFilter.ALL,

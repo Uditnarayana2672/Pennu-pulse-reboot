@@ -52,8 +52,11 @@ class PennyPulseApp :
 
     @Inject lateinit var chatRetention: ChatRetention
 
+    @Inject lateinit var crashNote: CrashNote
+
     override fun onCreate() {
         super.onCreate()
+        if (BuildConfig.BUILD_TYPE != "release") crashNote.install()
         ProcessLifecycleOwner.get().lifecycle.addObserver(lock)
         ProcessLifecycleOwner.get().lifecycle.addObserver(sessions)
         // The mistake check's history follows every committed save, edit and delete for the life of the process (LLD 06, A3).

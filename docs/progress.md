@@ -732,6 +732,16 @@ Design corrections and notes for Udit (step 5, Claude Code does not edit the vau
 
 P11 next part: none (step 5 complete)
 
+### P11 part E (2026-11-19) — Ask Penny crash on phones, Android Lint API errors
+- Udit's phone: Home ⋮ → Ask Penny closed the app. Reproduced on an API 35 emulator (`pp35`): `ExceptionInInitializerError` in `TracePanelKt.<clinit>` ← `PatternSyntaxException` for `\{[a-z0-9_]+}`. Android's ICU regex rejects a bare `}` that the JVM (and so every Robolectric test) accepts. Escaped it, and the same bug in `:core:rules` `ContentSupport` (`\{(\w+)}`).
+- Konsist rule 6 `regexBracesAreEscapedForAndroid`: every `Regex("…")` in production code with a bare `{`/`}` that is not a quantifier or `\p{…}` fails; proved by putting the bug back (failed, file restored).
+- On-phone crash note (debug and internal builds): `CrashNote` keeps the last uncaught crash in `files/last_crash.txt`; Settings → Internal testing shows its first lines with Copy and Clear, so testers without adb can send it. Checked with `adb shell am crash`.
+- Home ⋮ → Ask Penny now closes the menu, so closing the chat lands on Home.
+- Android Lint (`lintDebug`, not in CI) found API-level crashes for phones older than the build target, all fixed: `LocalDate.EPOCH` (API 34) in AddUiState/RecordsUiState → `LocalDate.ofEpochDay(0)`; `InputStream.readNBytes` (API 33) in ConfigRefresher → `readAtMost` (tested); `PackageInfo.longVersionCode` (API 28) in AppModule → `BuildConfig.VERSION_CODE`. Left as is: `LocalContextGetResourceValueCall` warnings-as-errors in AnalysisScreen, BackupPanel and SettingsScreen (stale strings after a language change, no crash).
+- Emulator walk (debug and an internal build signed locally with the debug key, R8 on): onboarding, Ask Penny open/send/history, both Internal testing demos, Save + Undo, To review, trace panel placeholders, chat background Solid, Budget used, crash note. No crash.
+- Checks: `ktlintCheck detekt test` — only the 11 known Windows-only failures; `:app:lintDebug` clean of errors.
+- For Udit: a **release** APK never shows Internal testing (by design). To test step 5, install the debug APK, or an internal APK once `signing.properties` exists.
+
 ### P8 Final (2026-11-17) — Step 1 complete
 - Spec tests: the chip rules (`RecordFilterTest`, written from the prompt in part A), the policy table (`PolicyEngineTest`, LLD 04 §4, P8a) and the catalogue rules (`CatalogueTest`, LLD 04 §7, part G) cover the Final list; added Konsist rule 5 `featureCodeNeverHoldsAWritePort` (feature code never imports a write port nor calls `eraseAll`), proved by a temporary `BudgetWriter` import in BudgetViewModel that failed the rule (file restored).
 - `./gradlew ktlintCheck detekt test verifyRoborazziDebug assembleDebug --rerun-tasks` green: 1,007 tests, 0 failures, 0 skipped. `tools/check_tokens.sh` and `scripts/check-no-sample-data.sh` pass.
