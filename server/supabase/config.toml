@@ -1,0 +1,14 @@
+# Penny Pulse server (P12). Project ref lives in docs/progress.md, never secrets here.
+project_id = "penny-pulse-server"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+
+[db]
+port = 54322
+major_version = 17
+
+[db.seed]
+enabled = false

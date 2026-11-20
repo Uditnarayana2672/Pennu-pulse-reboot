@@ -16,3 +16,8 @@ signing.properties
 # Config signing keys never enter the repository (P9-C4)
 *.key
 *.pem
+
+# Server secrets never enter the repo (P12-C18)
+service-account*.json
+.env*
+server/supabase/.temp/

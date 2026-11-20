@@ -848,4 +848,10 @@ delete-all; error keys map to today's exact strings; chips reuse `ChoiceChip`; L
 - Approved versions to record when installed: credentials 1.6.0, googleid 1.2.1, billing-ktx 9.1.0 (confirm artifact), integrity 1.6.0.
 - Needs from Udit for Part A: Supabase project (Mumbai), Supabase CLI, Docker.
 
-P12 next part: A
+### P12 part A (2026-11-20) — server schema
+- New Supabase project "Penny Pulse Server", Mumbai (ap-south-1), ref `snrkfyncxakbkgjfbxxy` (the older project `aicizmcvkqcbrsxmdpyj` is untouched; the MCP had no access to it). Tools installed on the Mac in `~/.local/bin`: Supabase CLI 3.2.0, Deno 2.9.8.
+- `server/supabase/`: 4 migrations (core tables, RLS deny-all + audit triggers, seed v1 matrix + pg_cron jobs, function search_path), `tests/part_a.test.sql` (18 pgTAP tests, `supabase test db` passes locally). Same 4 migrations applied to the remote project; security advisor shows only the intended "RLS enabled, no policy" notices.
+- Matrix v1: Free 10, Pro 250, Max 300 `cloud_allowance`; `slm_pack` is a plan row of kind `pack`; usage resets on the 1st in India time (`usage_period`). `refund_log` has no foreign key so a deleted account cannot get a second refund.
+- `.gitignore` now blocks `service-account*.json`, `.env*`.
+
+P12 next part: B
