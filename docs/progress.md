@@ -898,5 +898,11 @@ delete-all; error keys map to today's exact strings; chips reuse `ChoiceChip`; L
   4. Play's real grace length is set in the console; 7 days of access is my ceiling until a renewal check exists. Say if you want it longer or shorter.
   5. `orders.refund` may be refused by Google after some time or for some purchases; the user then keeps the pack and can retry. Part E should show a plain message for a 500 from `refund-pack`.
 
+### P12 deployed (2026-11-20) — server is live, no secrets yet
+- Project `snrkfyncxakbkgjfbxxy` (Penny Pulse Server, Mumbai): migrations 1-6 applied (the remote history was repaired first: the 4 part A migrations had been recorded under MCP timestamps; same content). All 9 functions deployed with `supabase functions deploy` (the Edge bundler accepted everything, including `config-publish/base.ts`). Security advisor: only the 18 intended "RLS enabled, no policy" notices.
+- Live check without secrets: `auth-exchange` and `billing-rtdn` answer 500 "Server is not configured"; `config-publish` answers 401 at the gateway. Base URL `https://snrkfyncxakbkgjfbxxy.supabase.co/functions/v1/<name>`.
+- This CLI (3.2.0) defaults to the LOCAL database: use `--remote` for `db push` and `migration list`; changes to the hosted project need `--yes` after Udit approves (it refuses in agent mode otherwise).
+- Still to do by Udit, one at a time: Google Cloud OAuth web client id and service account (`GOOGLE_CLIENT_IDS`, `GOOGLE_SERVICE_ACCOUNT_JSON`), the secrets (`SID_SECRET_V1`, `SESSION_JWT_SECRET`, `ENT_KEY_ID`, `ENT_PRIVATE_KEY`; later config keys, GitHub token, `ADMIN_EMAILS`, Pub/Sub values), then `supabase secrets set`. Play Console products and notifications wait for part E's build.
+
 P12 next part: D
 
