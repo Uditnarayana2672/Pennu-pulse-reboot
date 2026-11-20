@@ -1,0 +1,129 @@
+// POST (session) { requestId, purpose, integrityToken, qlog, body, context } -> SSE stream.   (LLD 14 §4)
+// Steps 6 stub: everything real except the model (PP-D87).
+//
+// Order: session -> input -> per-user rate limit -> circuit breaker and daily cap -> request id
+// -> feature and allowance -> Play Integrity -> relay -> count (success only, once per requestId)
+// -> question log -> final event with usesLeft.
+// Request and reply bodies are never logged.
+
+import { b64url, sha256 } from "../_shared/bytes.ts";
+import type { Deps } from "../_shared/deps.ts";
+import { buildEntitlement, pickGrant } from "../_shared/entitlement.ts";
+import { AppError, readJson, requirePost, str } from "../_shared/errors.ts";
+import { bearer, verifySession } from "../_shared/session.ts";
+
+export const PURPOSES = ["log", "route", "workflow_explain", "open_loop"] as const;
+type Purpose = typeof PURPOSES[number];
+
+/** Extra feature a purpose needs on top of the shared allowance. */
+const PURPOSE_FEATURE: Partial<Record<Purpose, string>> = { workflow_explain: "workflows", open_loop: "open_loop" };
+/** Purposes that are questions, so the question log applies (typed logging is not a question). */
+const LOGGED: Purpose[] = ["route", "workflow_explain", "open_loop"];
+const ALLOWANCE = "cloud_allowance";
+
+const sse = (event: string, data: unknown): Uint8Array => new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+
+export async function handle(req: Request, d: Deps): Promise<Response> {
+  requirePost(req);
+  const now = d.now();
+  const { sid } = await verifySession(d.env.sessionSecret, bearer(req), now);
+
+  const body = await readJson(req, 64 * 1024);
+  const requestId = str(body, "requestId", 64);
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(requestId)) throw new AppError("BadRequest", "Invalid requestId.");
+  const purpose = str(body, "purpose", 32) as Purpose;
+  if (!PURPOSES.includes(purpose)) throw new AppError("BadRequest", "Invalid purpose.");
+  const integrityToken = str(body, "integrityToken", 16384);
+  const masked = body.body;
+  if (typeof masked !== "object" || masked === null || Array.isArray(masked)) throw new AppError("BadRequest", "Missing body.");
+  const ctx = (typeof body.context === "object" && body.context !== null ? body.context : {}) as Record<string, unknown>;
+  const qlog = body.qlog === true;
+
+  // Cheap checks first; Google is only called for requests that could be served.
+  if (!(await d.store.rateHit(sid, d.env.rateLimitPerMinute))) {
+    throw new AppError("RateLimited", "Too many requests. Try again in a minute.");
+  }
+  const state = await d.store.aiState(sid, requestId);
+  if (state.circuitOpen || (state.dailyCap !== null && state.dailyUsed >= state.dailyCap)) {
+    throw new AppError("ServiceBusy", "Cloud answers are paused. Please try again later.");
+  }
+  if (state.requestState === "closed") throw new AppError("RequestIdReused", "That request id was already used.");
+
+  const inputs = await d.store.entitlementInputs(sid);
+  if (!inputs) throw new AppError("Unauthorized", "Sign in again.");
+  const grants = buildEntitlement(inputs).grants;
+  const allowance = pickGrant(grants, ALLOWANCE);
+  const extra = PURPOSE_FEATURE[purpose];
+  if (!allowance || (extra && !pickGrant(grants, extra))) {
+    throw new AppError("FeatureLocked", "Your plan does not include this.", { feature: !allowance ? ALLOWANCE : extra });
+  }
+  const limit = allowance.limit;
+  if (state.requestState === "new" && limit !== null && state.used >= limit) {
+    throw new AppError("QuotaExhausted", "Monthly allowance used.", { resetsOn: state.resetsOn, used: state.used, limit });
+  }
+
+  await d.verifyIntegrity(integrityToken, b64url(await sha256(`${requestId}:${purpose}`)));
+
+  const relay = d.relay({ purpose, body: masked as Record<string, unknown> });
+  const replies: string[] = [];
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let reply = "";
+      try {
+        for await (const text of relay.chunks) {
+          reply += text;
+          controller.enqueue(sse("delta", { text }));
+        }
+      } catch (e) {
+        console.error("relay failed:", e instanceof Error ? e.name : "unknown");
+        if (qlog && LOGGED.includes(purpose)) await logQuestion(d, masked, ctx, reply ? [reply] : [], false);
+        controller.enqueue(sse("error", { code: "Internal" })); // not counted
+        controller.close();
+        return;
+      }
+      replies.push(reply);
+
+      // Counted only now, after success, once per requestId (PP-D48). A plain read is never counted.
+      let used = state.used;
+      let counted = false;
+      if (relay.kind() === "normal") {
+        const r = await d.store.countUse(sid, requestId, ALLOWANCE, purpose, limit);
+        if (r.used !== null) used = r.used;
+        counted = r.counted;
+      }
+      if (qlog && LOGGED.includes(purpose)) await logQuestion(d, masked, ctx, replies, true);
+
+      controller.enqueue(sse("done", {
+        counted,
+        limit,
+        usesLeft: limit === null ? null : Math.max(0, limit - used),
+        resetsOn: state.resetsOn,
+      }));
+      controller.close();
+    },
+  });
+  return new Response(stream, {
+    headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" },
+  });
+}
+
+/** Anonymous question log (S6-C11): no sid, no requestId. A log failure never fails the answer. */
+async function logQuestion(d: Deps, masked: unknown, ctx: Record<string, unknown>, replies: string[], success: boolean): Promise<void> {
+  const question = (masked as Record<string, unknown>).question;
+  if (typeof question !== "string") return;
+  const text = (v: unknown, max: number): string | null => (typeof v === "string" ? v.slice(0, max) : null);
+  try {
+    await d.store.logQuestion({
+      maskedQuestion: question.slice(0, 4000),
+      actions: Array.isArray(ctx.actions) ? ctx.actions.slice(0, 50) : [],
+      workflowId: text(ctx.workflowId, 100),
+      replies,
+      success,
+      rephrased: ctx.rephrased === true,
+      language: text(ctx.language, 16),
+      appVersion: text(ctx.appVersion, 32),
+    });
+  } catch (e) {
+    console.error("question log failed:", e instanceof Error ? e.name : "unknown");
+  }
+}

@@ -12,3 +12,20 @@ major_version = 17
 
 [db.seed]
 enabled = false
+
+# P12 part B. The functions verify their own session token (HS256) or Google token, so the
+# gateway's Supabase-JWT check is off. Without this every app call would be refused.
+[functions.auth-exchange]
+verify_jwt = false
+
+[functions.refresh]
+verify_jwt = false
+
+[functions.entitlement]
+verify_jwt = false
+
+[functions.ai-converse]
+verify_jwt = false
+
+[functions.account-delete]
+verify_jwt = false
