@@ -29,6 +29,11 @@ sealed interface RefreshOutcome {
     data class Failed(val code: String) : RefreshOutcome
 }
 
+/** All that billing needs from the entitlement: hand over a signed token from a live server reply. It cannot read the plan. */
+fun interface EntitlementApplier {
+    suspend fun accept(envelopeJson: String): Accepted
+}
+
 /**
  * The entitlement the phone is using: the last server-signed token that passed every check, cached with an offline grace.
  * The phone never decides it is paid (S6-C5): it only keeps what the server signed, and honours it by the trusted clock.
@@ -41,7 +46,8 @@ class EntitlementRepository(
     private val time: TrustedTime,
     private val usage: UsageTracker,
     initial: Entitlement?,
-) : EntitlementSource {
+) : EntitlementSource,
+    EntitlementApplier {
     private val lock = Mutex()
     private val current = MutableStateFlow(initial)
 
@@ -56,7 +62,7 @@ class EntitlementRepository(
     }
 
     /** A token from a live server reply (entitlement, billing-verify, refund-pack). Wrong, forged or older tokens change nothing. */
-    suspend fun accept(envelopeJson: String): Accepted = lock.withLock {
+    override suspend fun accept(envelopeJson: String): Accepted = lock.withLock {
         val signedIn = auth.state.value as? AuthState.SignedIn ?: return@withLock Accepted.Rejected(SIGNED_OUT)
         val entitlement = when (val v = verifier.verify(envelopeJson)) {
             is Verified.Ok -> v.entitlement

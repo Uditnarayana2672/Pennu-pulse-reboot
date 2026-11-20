@@ -31,17 +31,20 @@ object AuthModule {
     )
 
     @Provides @Singleton
+    fun integrity(@ApplicationContext context: Context): IntegrityTokenSource = PlayIntegritySource(context)
+
+    @Provides @Singleton
     fun authSession(
-        @ApplicationContext context: Context,
         config: ServerConfig,
         http: ServerHttp,
+        integrity: IntegrityTokenSource,
         store: SessionStore,
         clock: Clock,
     ): AuthSession = DefaultAuthSession(
         config = config,
         http = http,
         google = CredentialManagerGoogleId(config.googleWebClientId),
-        integrity = PlayIntegritySource(context),
+        integrity = integrity,
         store = store,
         clock = clock,
         // One small read at start-up so the first screen already knows whether the user is signed in.

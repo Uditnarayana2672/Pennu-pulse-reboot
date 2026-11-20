@@ -68,5 +68,8 @@ object EntitlementModule {
     }
 
     @Provides @Singleton
+    fun applier(repository: EntitlementRepository): EntitlementApplier = repository
+
+    @Provides @Singleton
     fun sync(auth: AuthSession, repository: EntitlementRepository): EntitlementSync = EntitlementSync(auth, repository, scope)
 }

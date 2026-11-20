@@ -8,6 +8,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import app.pennypulse.core.backup.BackupCoordinator
+import app.pennypulse.core.billing.BillingService
 import app.pennypulse.core.config.ConfigScheduler
 import app.pennypulse.core.data.settings.SettingsRepository
 import app.pennypulse.core.database.PennyDatabase
@@ -57,6 +58,8 @@ class PennyPulseApp :
 
     @Inject lateinit var entitlementSync: EntitlementSync
 
+    @Inject lateinit var billing: BillingService
+
     @Inject lateinit var entitlementLifecycle: EntitlementLifecycle
 
     override fun onCreate() {
@@ -66,6 +69,8 @@ class PennyPulseApp :
         ProcessLifecycleOwner.get().lifecycle.addObserver(sessions)
         // Signing in asks the server for the plan; signing out clears it. Nothing here touches local data (S6-C4).
         entitlementSync.start()
+        // Listens for Play's purchase results and confirms what the signed-in account already owns (restore on a new phone).
+        billing.start()
         ProcessLifecycleOwner.get().lifecycle.addObserver(entitlementLifecycle)
         // The mistake check's history follows every committed save, edit and delete for the life of the process (LLD 06, A3).
         val rules = CoroutineScope(SupervisorJob() + Dispatchers.Default)

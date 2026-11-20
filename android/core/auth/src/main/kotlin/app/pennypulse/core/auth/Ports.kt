@@ -29,6 +29,15 @@ interface IntegrityTokenSource {
     suspend fun token(binding: String): IntegrityResult
 }
 
+/**
+ * What a Play Integrity token is bound to, so it cannot be replayed on another request: base64url(SHA-256(text)). The server
+ * computes the same value (functions/_shared/integrity.ts): the Google token for sign-in, "refund-pack:<sid>" for a refund.
+ */
+object IntegrityBinding {
+    fun of(text: String): String =
+        java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()))
+}
+
 /** Port over the Android Keystore: encrypts the refresh token so a copy of the app's files is not enough to use it. */
 interface SecretBox {
     fun encrypt(plain: String): String

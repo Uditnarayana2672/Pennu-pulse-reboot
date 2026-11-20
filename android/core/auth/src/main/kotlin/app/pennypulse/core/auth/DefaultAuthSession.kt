@@ -2,10 +2,8 @@ package app.pennypulse.core.auth
 
 import android.content.Context
 import java.io.IOException
-import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
-import java.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -141,7 +139,6 @@ class DefaultAuthSession(
         private const val INTEGRITY_FAILED = "IntegrityFailed"
 
         /** The server checks this: the integrity token must be bound to the Google token it protects. */
-        fun binding(idToken: String): String =
-            Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(idToken.toByteArray()))
+        fun binding(idToken: String): String = IntegrityBinding.of(idToken)
     }
 }
