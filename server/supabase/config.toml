@@ -29,3 +29,18 @@ verify_jwt = false
 
 [functions.account-delete]
 verify_jwt = false
+
+# P12 part C. billing-verify and refund-pack check our session token; billing-rtdn checks the
+# Pub/Sub OIDC token. config-publish keeps the gateway check ON (a real Supabase login is needed to
+# reach it at all) and then requires an admin email with two-factor.
+[functions.billing-verify]
+verify_jwt = false
+
+[functions.billing-rtdn]
+verify_jwt = false
+
+[functions.refund-pack]
+verify_jwt = false
+
+[functions.config-publish]
+verify_jwt = true

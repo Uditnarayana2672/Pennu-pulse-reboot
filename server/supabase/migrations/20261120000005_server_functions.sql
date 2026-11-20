@@ -35,13 +35,23 @@ insert into server_setting (key, value) values
   ('ai_circuit_open', 'false'::jsonb),   -- true = every AI call is refused with ServiceBusy
   ('ai_daily_cap',    '5000'::jsonb);    -- counted uses a day across all users (India day); null = no cap
 
+-- Count-only record left by account deletion: how many uses the sid had this month. Without it,
+-- deleting the account and signing in again would hand out a fresh Free allowance. No foreign key
+-- (it must survive the deletion), no other data, purged when the month rolls over.
+create table usage_tombstone (
+  sid          text not null,
+  usage_period date not null,
+  uses         int  not null check (uses > 0),
+  primary key (sid, usage_period)
+);
+
 -- Calls that share one requestId (route, then workflow_explain, retries, open-loop round trips).
 alter table usage_event add column calls int not null default 1;
 
 do $$
 declare t text;
 begin
-  foreach t in array array['refresh_token','rate_bucket','server_setting']
+  foreach t in array array['refresh_token','rate_bucket','server_setting','usage_tombstone']
   loop
     execute format('alter table public.%I enable row level security', t);
     execute format('alter table public.%I force row level security', t);
@@ -55,6 +65,8 @@ create trigger server_setting_audit after insert or update or delete on server_s
 -- ------------------------------------------------------------------ cron
 select cron.schedule('rate-bucket-purge', '*/30 * * * *',
   $$ delete from public.rate_bucket where minute < now() - interval '1 hour' $$);
+select cron.schedule('usage-tombstone-purge', '20 18 1 * *',
+  $$ delete from public.usage_tombstone where usage_period < public.current_usage_period() $$);
 select cron.schedule('refresh-token-purge', '45 21 * * *',
   $$ delete from public.refresh_token where expires_at < now() - interval '7 days' $$);
 
@@ -179,6 +191,14 @@ begin
 end $$;
 
 -- ------------------------------------------------------------------ AI allowance
+-- Uses this period: counted events plus what an earlier, deleted account of the same sid left.
+create function fn_usage_used(p_sid text, p_period date)
+returns int language sql stable
+as $$
+  select (select count(*)::int from usage_event where sid = p_sid and usage_period = p_period)
+       + coalesce((select uses from usage_tombstone where sid = p_sid and usage_period = p_period), 0)
+$$;
+
 -- true = this request is within the per-minute limit.
 create function fn_rate_hit(p_sid text, p_limit int)
 returns boolean language plpgsql
@@ -216,7 +236,7 @@ begin
   select value into cap from server_setting where key = 'ai_daily_cap';
   return jsonb_build_object(
     'requestState', state,
-    'used',         (select count(*) from usage_event where sid = p_sid and usage_period = period),
+    'used',         fn_usage_used(p_sid, period),
     'resetsOn',     (period + interval '1 month')::date,
     'circuitOpen',  coalesce(circuit, false),
     'dailyUsed',    (select count(*) from usage_event where counted_at >= day_start),
@@ -243,11 +263,11 @@ begin
       return jsonb_build_object('counted', false, 'status', 'closed', 'used', null);
     end if;
     update usage_event set calls = calls + 1 where request_id = p_request_id;
-    select count(*) into used from usage_event where sid = p_sid and usage_period = period;
+    used := fn_usage_used(p_sid, period);
     return jsonb_build_object('counted', false, 'status', 'repeat', 'used', used);
   end if;
 
-  select count(*) into used from usage_event where sid = p_sid and usage_period = period;
+  used := fn_usage_used(p_sid, period);
   if p_limit is not null and used >= p_limit then
     return jsonb_build_object('counted', false, 'status', 'over_limit', 'used', used);
   end if;
@@ -276,10 +296,16 @@ $$;
 -- Removes the app_user and, by cascade, purchases, grants, usage, refresh tokens, rate buckets.
 -- Audit rows that mention the sid are removed too, after the cascade has written its own.
 -- refund_log stays on purpose: deleting the account must not earn a second refund (S6-C14).
+-- usage_tombstone keeps this month's count so deleting does not reset the Free allowance.
 create function fn_account_delete(p_sid text)
 returns void language plpgsql
 as $$
+declare used int := fn_usage_used(p_sid, current_usage_period());
 begin
+  if used > 0 then
+    insert into usage_tombstone (sid, usage_period, uses) values (p_sid, current_usage_period(), used)
+    on conflict (sid, usage_period) do update set uses = excluded.uses;
+  end if;
   delete from app_user where sid = p_sid;
   delete from audit_log where old_value ->> 'sid' = p_sid or new_value ->> 'sid' = p_sid;
 end $$;

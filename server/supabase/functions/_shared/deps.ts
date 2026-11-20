@@ -1,13 +1,19 @@
 // What every handler is given. index.ts wires the real thing; tests wire fakes.
 
+import { supabaseAdminVerifier, type VerifyAdmin } from "./admin.ts";
+import type { BaseConfig, Channel } from "./config_build.ts";
+import { type ConfigSigner, configSigner } from "./config_sign.ts";
 import { importEntKey } from "./entitlement.ts";
-import { type Env, loadEnv } from "./env.ts";
-import { googleVerifier, type VerifyIdToken } from "./google.ts";
+import { type Env, loadEnv, required } from "./env.ts";
+import { googleJwtVerifier, googleVerifier, type VerifyIdToken } from "./google.ts";
 import { serviceAccountTokens } from "./google_auth.ts";
 import { integrityVerifier, type VerifyIntegrity } from "./integrity.ts";
+import { AppError } from "./errors.ts";
+import { googlePlayClient, type PlayClient } from "./play.ts";
 import { postgrestStore } from "./postgrest.ts";
 import type { Relay } from "./relay.ts";
 import { stubRelay } from "./relay.ts";
+import { githubSite, type SitePublisher } from "./site.ts";
 import type { Store } from "./store.ts";
 
 export interface Deps {
@@ -18,15 +24,41 @@ export interface Deps {
   verifyIntegrity: VerifyIntegrity;
   entKey: () => Promise<CryptoKey>;
   relay: Relay;
+  // part C
+  play: PlayClient;
+  /** Checks the Pub/Sub push (a Google-signed token from our push service account). */
+  verifyPush: (token: string) => Promise<void>;
+  verifyAdmin: VerifyAdmin;
+  site: SitePublisher;
+  configSigner: (channel: Channel) => Promise<ConfigSigner>;
+  baseConfig: (channel: Channel) => BaseConfig;
 }
 
 let real: Deps | null = null;
+
+const siteOptions = (env: Env) => ({
+  token: required(env.githubToken, "GITHUB_TOKEN"),
+  repo: required(env.siteRepo, "SITE_REPO"),
+  branch: env.siteBranch,
+});
+
+/** Pub/Sub signs each push with an OIDC token: audience = our URL, email = the push service account. */
+export function pubsubPushVerifier(audience: string, serviceAccountEmail: string, opts: { fetchFn?: typeof fetch; now?: () => Date } = {}) {
+  const verify = googleJwtVerifier({ clientIds: [audience], ...opts });
+  return async (token: string): Promise<void> => {
+    const claims = await verify(token);
+    if (claims.email !== serviceAccountEmail || claims.email_verified !== true) throw new AppError("Unauthorized", "Not from Pub/Sub.");
+  };
+}
 
 /** Built once per function instance, from the function secrets. */
 export function realDeps(): Deps {
   if (real) return real;
   const env = loadEnv();
   let key: Promise<CryptoKey> | null = null;
+  const accessToken = serviceAccountTokens(env.serviceAccountJson);
+  const signers: Partial<Record<Channel, Promise<ConfigSigner>>> = {};
+  let push: ((token: string) => Promise<void>) | null = null;
   real = {
     env,
     store: postgrestStore(env.supabaseUrl, env.serviceRoleKey),
@@ -35,10 +67,35 @@ export function realDeps(): Deps {
     verifyIntegrity: integrityVerifier({
       packageNames: env.packageNames,
       requireRecognized: env.requireRecognized,
-      accessToken: serviceAccountTokens(env.serviceAccountJson),
+      accessToken,
     }),
     entKey: () => (key ??= importEntKey(env.entPrivateKey)),
     relay: stubRelay,
+    play: googlePlayClient({ packageName: env.packageNames[0], accessToken }),
+    verifyPush: (token) => {
+      push ??= pubsubPushVerifier(
+        required(env.pubsubAudience, "PUBSUB_AUDIENCE"),
+        required(env.pubsubServiceAccount, "PUBSUB_SERVICE_ACCOUNT_EMAIL"),
+      );
+      return push(token);
+    },
+    verifyAdmin: (req) =>
+      supabaseAdminVerifier({
+        url: env.supabaseUrl,
+        anonKey: required(env.supabaseAnonKey, "SUPABASE_ANON_KEY"),
+        adminEmails: env.adminEmails,
+      })(req),
+    site: {
+      current: (c) => githubSite(siteOptions(env)).current(c),
+      put: (c, content, sha, msg) => githubSite(siteOptions(env)).put(c, content, sha, msg),
+    },
+    configSigner: (channel) => {
+      const k = required(env.configKeys[channel], `CONFIG_${channel.toUpperCase()}_KEY_ID / _PRIVATE_KEY`);
+      return (signers[channel] ??= configSigner(k.keyId, k.privateKey));
+    },
+    baseConfig: () => {
+      throw new AppError("Internal", "Base config is only available to config-publish."); // see config-publish/index.ts
+    },
   };
   return real;
 }

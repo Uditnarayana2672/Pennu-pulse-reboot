@@ -2,7 +2,8 @@
 // No third-party client library: one fetch helper.
 
 import { AppError } from "./errors.ts";
-import type { AiState, CountResult, QuestionLogRow, RotateResult, SignInResult, Store } from "./store.ts";
+import type { AiState, BillingResult, CountResult, PurchaseLookup, QuestionLogRow, RotateResult, SignInResult, Store } from "./store.ts";
+import type { ConfigInputs } from "./config_build.ts";
 import type { EntitlementInputs } from "./entitlement.ts";
 
 export function postgrestStore(baseUrl: string, serviceKey: string, fetchFn: typeof fetch = fetch): Store {
@@ -46,5 +47,38 @@ export function postgrestStore(baseUrl: string, serviceKey: string, fetchFn: typ
         },
       }),
     deleteAccount: (sid) => rpc<void>("fn_account_delete", { p_sid: sid }),
+
+    billingApply: (a) =>
+      rpc<BillingResult>("fn_billing_apply", {
+        p: {
+          sid: a.sid,
+          productId: a.productId,
+          tokenHash: a.tokenHash,
+          orderId: a.orderId,
+          state: a.state,
+          expiresAt: a.expiresAt?.toISOString() ?? null,
+          acknowledged: a.acknowledged,
+        },
+      }),
+    billingAcked: (tokenHash) => rpc<void>("fn_billing_acked", { p_token_hash: tokenHash }),
+    purchaseLookup: (tokenHash) => rpc<PurchaseLookup | null>("fn_purchase_lookup", { p_token_hash: tokenHash }),
+    userExists: (sid) => rpc<boolean>("fn_user_exists", { p_sid: sid }),
+    rtdnSeen: (id) => rpc<boolean>("fn_rtdn_seen", { p_message_id: id }),
+    rtdnMark: (id) => rpc<void>("fn_rtdn_mark", { p_message_id: id }),
+    packForRefund: (sid) => rpc<{ orderId: string; tokenHash: string } | null>("fn_pack_for_refund", { p_sid: sid }),
+    refundClaim: (sid, productId, orderId) => rpc<boolean>("fn_refund_claim", { p_sid: sid, p_product_id: productId, p_order_id: orderId }),
+    refundRelease: (sid, productId) => rpc<void>("fn_refund_release", { p_sid: sid, p_product_id: productId }),
+    refundDone: (sid, tokenHash) => rpc<void>("fn_refund_done", { p_sid: sid, p_token_hash: tokenHash }),
+
+    configInputs: () => rpc<ConfigInputs>("fn_config_inputs", {}),
+    configNextVersion: (channel, floor) => rpc<number>("fn_config_next_version", { p_channel: channel, p_floor: floor }),
+    configRecord: (channel, version, matrixVersion, admin, sha256) =>
+      rpc<void>("fn_config_record", {
+        p_channel: channel,
+        p_version: version,
+        p_matrix_version: matrixVersion,
+        p_admin: admin,
+        p_sha: sha256,
+      }),
   };
 }

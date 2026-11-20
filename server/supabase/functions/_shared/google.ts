@@ -20,7 +20,27 @@ export interface GoogleVerifierOptions {
 
 export type VerifyIdToken = (idToken: string) => Promise<{ sub: string }>;
 
+export interface GoogleClaims {
+  iss?: string;
+  aud?: string;
+  exp?: number;
+  sub?: string;
+  email?: string;
+  email_verified?: boolean;
+}
+
+/** The sign-in check: our client ids as audience, only the user number is used. */
 export function googleVerifier(opts: GoogleVerifierOptions): VerifyIdToken {
+  const verify = googleJwtVerifier(opts);
+  return async (idToken) => {
+    const claims = await verify(idToken);
+    if (!claims.sub) throw new AppError("Unauthorized", "Google sign-in could not be verified.");
+    return { sub: claims.sub };
+  };
+}
+
+/** Any Google-signed JWT (RS256, Google's published keys) with one of `clientIds` as audience. */
+export function googleJwtVerifier(opts: GoogleVerifierOptions): (token: string) => Promise<GoogleClaims> {
   const fetchFn = opts.fetchFn ?? fetch;
   const now = opts.now ?? (() => new Date());
   let cache: { keys: Jwk[]; until: number } | null = null;
@@ -39,7 +59,7 @@ export function googleVerifier(opts: GoogleVerifierOptions): VerifyIdToken {
     const parts = idToken.split(".");
     if (parts.length !== 3) throw bad();
     let header: { alg?: string; kid?: string };
-    let claims: { iss?: string; aud?: string; exp?: number; sub?: string };
+    let claims: GoogleClaims;
     try {
       header = JSON.parse(fromUtf8(fromB64(parts[0])));
       claims = JSON.parse(fromUtf8(fromB64(parts[1])));
@@ -65,7 +85,6 @@ export function googleVerifier(opts: GoogleVerifierOptions): VerifyIdToken {
     if (!claims.iss || !ISSUERS.includes(claims.iss)) throw bad();
     if (!claims.aud || !opts.clientIds.includes(claims.aud)) throw bad();
     if (typeof claims.exp !== "number" || claims.exp * 1000 + CLOCK_SKEW_MS <= now().getTime()) throw bad();
-    if (!claims.sub) throw bad();
-    return { sub: claims.sub };
+    return claims;
   };
 }

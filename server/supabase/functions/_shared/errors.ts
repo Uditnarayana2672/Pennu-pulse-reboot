@@ -6,6 +6,9 @@ export type ErrorCode =
   | "Unauthorized"
   | "IntegrityFailed"
   | "FeatureLocked"
+  | "Forbidden"
+  | "NotFound"
+  | "AlreadyRefunded"
   | "QuotaExhausted"
   | "RateLimited"
   | "RequestIdReused"
@@ -18,6 +21,9 @@ const STATUS: Record<ErrorCode, number> = {
   Unauthorized: 401,
   IntegrityFailed: 403,
   FeatureLocked: 403,
+  Forbidden: 403,
+  NotFound: 404,
+  AlreadyRefunded: 409,
   MethodNotAllowed: 405,
   RequestIdReused: 409,
   QuotaExhausted: 429,

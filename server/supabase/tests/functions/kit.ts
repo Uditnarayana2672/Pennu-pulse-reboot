@@ -2,15 +2,31 @@
 // signatures, served as a key set), a fake Play Integrity, and helpers. Nothing here touches the network.
 
 import { createPublicKey, createVerify } from "node:crypto";
-import { b64, b64url, fromB64, sha256, utf8 } from "../../functions/_shared/bytes.ts";
+import { b64, b64url, fromB64, fromUtf8, sha256, utf8 } from "../../functions/_shared/bytes.ts";
 import type { Deps } from "../../functions/_shared/deps.ts";
 import { type EntitlementInputs, importEntKey } from "../../functions/_shared/entitlement.ts";
 import type { Env } from "../../functions/_shared/env.ts";
 import { GOOGLE_CERTS_URL, googleVerifier } from "../../functions/_shared/google.ts";
 import { integrityVerifier } from "../../functions/_shared/integrity.ts";
+import { AppError } from "../../functions/_shared/errors.ts";
+import { BASE } from "../../functions/config-publish/base.ts";
 import { stubRelay } from "../../functions/_shared/relay.ts";
 import { signSession } from "../../functions/_shared/session.ts";
-import type { AiState, CountResult, QuestionLogRow, RotateResult, SignInResult, Store } from "../../functions/_shared/store.ts";
+import type {
+  AiState,
+  BillingApply,
+  BillingResult,
+  CountResult,
+  PurchaseLookup,
+  QuestionLogRow,
+  RotateResult,
+  SignInResult,
+  Store,
+} from "../../functions/_shared/store.ts";
+import type { PlayClient, PlayProduct, PlaySubscription } from "../../functions/_shared/play.ts";
+import type { Channel, ConfigInputs } from "../../functions/_shared/config_build.ts";
+import { type ConfigSigner, configSigner } from "../../functions/_shared/config_sign.ts";
+import type { SiteFile, SitePublisher } from "../../functions/_shared/site.ts";
 
 export const NOW = new Date("2026-11-20T10:00:00Z");
 export const CLIENT_ID = "web-client.apps.googleusercontent.com";
@@ -47,7 +63,18 @@ export class MemoryStore implements Store {
   circuitOpen = false;
   dailyCap: number | null = 5000;
   deleted: string[] = [];
+  tombstones = new Map<string, number>();
   signIns: { sid: string; version: number }[] = [];
+  purchases = new Map<
+    string,
+    { sid: string; productId: string; orderId: string | null; state: string; expires: Date | null; acked: boolean; version: number | null }
+  >();
+  userPlan = new Map<string, { plan: string; until: Date | null; version: number | null }>();
+  currentMatrixVersion = 1;
+  rtdn = new Set<string>();
+  refunds = new Map<string, string>();
+  releases: { channel: string; version: number; admin: string; sha: string }[] = [];
+  configInputsValue: ConfigInputs | null = null;
   clock = () => NOW.getTime();
 
   signIn(sid: string, version: number): Promise<SignInResult> {
@@ -57,7 +84,129 @@ export class MemoryStore implements Store {
     return Promise.resolve({ sid, plan: this.users.get(sid)!.plan });
   }
   entitlementInputs(sid: string): Promise<EntitlementInputs | null> {
-    return Promise.resolve(this.users.has(sid) ? (this.inputs.get(sid) ?? null) : null);
+    if (!this.users.has(sid)) return Promise.resolve(null);
+    const base = this.inputs.get(sid) ?? freeInputs(sid);
+    const plan = this.userPlan.get(sid);
+    const paid = plan && plan.plan !== "free" && (!plan.until || plan.until.getTime() > this.clock());
+    const packs = [...this.purchases.values()].filter((p) => p.sid === sid && p.productId === "slm_pack" && p.state === "active");
+    return Promise.resolve({
+      ...base,
+      plan: paid ? plan!.plan : base.plan,
+      planValidUntil: paid ? (plan!.until?.toISOString() ?? null) : null,
+      matrixVersion: paid ? (plan!.version ?? this.currentMatrixVersion) : base.matrixVersion,
+      planFeatures: paid
+        ? [{ key: "cloud_allowance", enabled: true, limit: 250 }, { key: "voice_cloud", enabled: true, limit: null }, {
+          key: "workflows",
+          enabled: true,
+          limit: null,
+        }, { key: "open_loop", enabled: true, limit: null }]
+        : base.planFeatures,
+      packs: packs.length ? [{ plan: "slm_pack", features: [{ key: "slm_logging", enabled: true, limit: null }] }] : [],
+    });
+  }
+
+  // ---- part C: same rules as migration 6
+  billingApply(a: BillingApply): Promise<BillingResult> {
+    return Promise.resolve(this.applyNow(a));
+  }
+  private applyNow(a: BillingApply): BillingResult {
+    if (!this.users.has(a.sid)) return { status: "no_user" };
+    const old = this.purchases.get(a.tokenHash);
+    if (old && old.sid !== a.sid) return { status: "owned_by_other" };
+    let state: string = a.state;
+    let expires = a.expiresAt;
+    if (old && (old.state === "refunded" || old.state === "revoked")) {
+      state = old.state;
+      expires = old.expires;
+    }
+    let version: number | null;
+    if (!old) version = this.currentMatrixVersion;
+    else if (state === "active" && expires && old.expires && expires > old.expires) version = this.currentMatrixVersion;
+    else version = old.version;
+    this.purchases.set(a.tokenHash, {
+      sid: a.sid,
+      productId: a.productId,
+      orderId: a.orderId ?? old?.orderId ?? null,
+      state,
+      expires,
+      acked: old?.acked || a.acknowledged,
+      version,
+    });
+    this.recompute(a.sid);
+    const p = this.userPlan.get(a.sid)!;
+    return { status: "ok", state: state as never, plan: p.plan, planValidUntil: p.until?.toISOString() ?? null, matrixVersion: p.version };
+  }
+  private recompute(sid: string): void {
+    const now = this.clock();
+    const live = [...this.purchases.values()].filter((p) =>
+      p.sid === sid && p.productId !== "slm_pack" && ["active", "grace", "cancelled"].includes(p.state) && p.expires &&
+      p.expires.getTime() > now
+    );
+    live.sort((x, y) =>
+      Number(y.productId.startsWith("max")) - Number(x.productId.startsWith("max")) || y.expires!.getTime() - x.expires!.getTime()
+    );
+    const best = live[0];
+    this.userPlan.set(
+      sid,
+      best
+        ? { plan: best.productId.split("_")[0], until: best.expires, version: best.version }
+        : { plan: "free", until: null, version: null },
+    );
+  }
+  billingAcked(tokenHash: string): Promise<void> {
+    const p = this.purchases.get(tokenHash);
+    if (p) p.acked = true;
+    return Promise.resolve();
+  }
+  purchaseLookup(tokenHash: string): Promise<PurchaseLookup | null> {
+    const p = this.purchases.get(tokenHash);
+    return Promise.resolve(
+      p ? { sid: p.sid, productId: p.productId, state: p.state as never, orderId: p.orderId, acknowledged: p.acked } : null,
+    );
+  }
+  userExists(sid: string): Promise<boolean> {
+    return Promise.resolve(this.users.has(sid));
+  }
+  rtdnSeen(id: string): Promise<boolean> {
+    return Promise.resolve(this.rtdn.has(id));
+  }
+  rtdnMark(id: string): Promise<void> {
+    this.rtdn.add(id);
+    return Promise.resolve();
+  }
+  packForRefund(sid: string): Promise<{ orderId: string; tokenHash: string } | null> {
+    for (const [hash, p] of this.purchases) {
+      if (p.sid === sid && p.productId === "slm_pack" && p.state === "active") {
+        return Promise.resolve({ orderId: p.orderId ?? "", tokenHash: hash });
+      }
+    }
+    return Promise.resolve(null);
+  }
+  refundClaim(sid: string, productId: string, orderId: string): Promise<boolean> {
+    const k = `${sid}/${productId}`;
+    if (this.refunds.has(k)) return Promise.resolve(false);
+    this.refunds.set(k, orderId);
+    return Promise.resolve(true);
+  }
+  refundRelease(sid: string, productId: string): Promise<void> {
+    this.refunds.delete(`${sid}/${productId}`);
+    return Promise.resolve();
+  }
+  refundDone(sid: string, tokenHash: string): Promise<void> {
+    const p = this.purchases.get(tokenHash);
+    if (p) p.state = "refunded";
+    this.recompute(sid);
+    return Promise.resolve();
+  }
+  configInputs(): Promise<ConfigInputs> {
+    return Promise.resolve(this.configInputsValue!);
+  }
+  configNextVersion(_channel: string, floor: number): Promise<number> {
+    return Promise.resolve(Math.max(floor, ...this.releases.map((r) => r.version), 0) + 1);
+  }
+  configRecord(channel: string, version: number, _matrix: number, admin: string, sha: string): Promise<void> {
+    this.releases.push({ channel, version, admin, sha });
+    return Promise.resolve();
   }
   issueRefresh(sid: string, hash: string, family: string, expires: Date): Promise<void> {
     this.refresh.set(hash, { sid, family, usedAt: null, revoked: false, expires: expires.getTime() });
@@ -82,7 +231,7 @@ export class MemoryStore implements Store {
     return Promise.resolve(n <= limit);
   }
   usedBy(sid: string): number {
-    return [...this.usage.values()].filter((u) => u.sid === sid).length;
+    return [...this.usage.values()].filter((u) => u.sid === sid).length + (this.tombstones.get(sid) ?? 0);
   }
   aiState(sid: string, requestId: string): Promise<AiState> {
     const ev = this.usage.get(requestId);
@@ -116,6 +265,8 @@ export class MemoryStore implements Store {
   }
   deleteAccount(sid: string): Promise<void> {
     this.deleted.push(sid);
+    const used = this.usedBy(sid);
+    if (used > 0) this.tombstones.set(sid, used);
     this.users.delete(sid);
     this.inputs.delete(sid);
     for (const [k, v] of this.usage) if (v.sid === sid) this.usage.delete(k);
@@ -224,8 +375,145 @@ export function verifyEnvelopeLikeAndroid(env: { payload: string; signature: str
   return v.verify(createPublicKey({ key: Buffer.from(publicDer), format: "der", type: "spki" }), Buffer.from(fromB64(env.signature)));
 }
 
+// ---------------------------------------------------------------- fake Google Play
+export class FakePlay implements PlayClient {
+  subs = new Map<string, PlaySubscription>();
+  products = new Map<string, PlayProduct>();
+  acked: string[] = [];
+  refunded: string[] = [];
+  failRefund = false;
+  failAck = false;
+  failFetch = false;
+  fetches = 0;
+
+  sub(token: string, over: Partial<PlaySubscription> & { productId?: string } = {}): void {
+    this.subs.set(token, {
+      productId: "pro_monthly",
+      state: "SUBSCRIPTION_STATE_ACTIVE",
+      expiryTime: new Date(NOW.getTime() + 30 * 86_400_000),
+      orderId: "GPA.SUB-1",
+      acknowledged: false,
+      obfuscatedAccountId: null,
+      ...over,
+    });
+  }
+  product(token: string, over: Partial<PlayProduct> = {}): void {
+    this.products.set(token, {
+      productId: "slm_pack",
+      state: "PURCHASED",
+      orderId: "GPA.PACK-1",
+      acknowledged: false,
+      obfuscatedAccountId: null,
+      ...over,
+    });
+  }
+  getSubscription(token: string): Promise<PlaySubscription | null> {
+    this.fetches++;
+    if (this.failFetch) return Promise.reject(new Error("google down"));
+    return Promise.resolve(this.subs.get(token) ?? null);
+  }
+  getProduct(_productId: string, token: string): Promise<PlayProduct | null> {
+    this.fetches++;
+    if (this.failFetch) return Promise.reject(new Error("google down"));
+    return Promise.resolve(this.products.get(token) ?? null);
+  }
+  acknowledgeSubscription(productId: string, token: string): Promise<void> {
+    if (this.failAck) return Promise.reject(new Error("ack failed"));
+    this.acked.push(`sub:${productId}:${token}`);
+    return Promise.resolve();
+  }
+  acknowledgeProduct(productId: string, token: string): Promise<void> {
+    if (this.failAck) return Promise.reject(new Error("ack failed"));
+    this.acked.push(`product:${productId}:${token}`);
+    return Promise.resolve();
+  }
+  refundOrder(orderId: string): Promise<void> {
+    if (this.failRefund) return Promise.reject(new Error("refund refused"));
+    this.refunded.push(orderId);
+    return Promise.resolve();
+  }
+}
+
+// ---------------------------------------------------------------- fake site (GitHub) and admin
+export class FakeSite implements SitePublisher {
+  files = new Map<Channel, { sha: string; content: string }>();
+  puts: { channel: Channel; previousSha: string | null; message: string }[] = [];
+  failPut = false;
+  private n = 0;
+  current(channel: Channel): Promise<SiteFile | null> {
+    const f = this.files.get(channel);
+    if (!f) return Promise.resolve(null);
+    const env = JSON.parse(f.content) as { payload: string };
+    return Promise.resolve({
+      sha: f.sha,
+      configVersion: (JSON.parse(fromUtf8(fromB64(env.payload))) as { meta: { configVersion: number } }).meta.configVersion,
+    });
+  }
+  put(channel: Channel, content: string, previousSha: string | null, message: string): Promise<{ commit: string }> {
+    if (this.failPut) return Promise.reject(new Error("github down"));
+    this.puts.push({ channel, previousSha, message });
+    this.files.set(channel, { sha: `sha-${++this.n}`, content });
+    return Promise.resolve({ commit: `commit-${this.n}` });
+  }
+}
+
+/** A tiny plan matrix shaped like fn_config_inputs: Free 10, Pro 250 and the lifetime pack. */
+export function matrix(
+  over: { freeLimit?: number; smsFree?: boolean; version?: number; extraVersions?: ConfigInputs["versions"] } = {},
+): ConfigInputs {
+  const f = (key: string, enabled = true, limit: number | null = null) => ({ key, enabled, limit });
+  const version = over.version ?? 2;
+  const plans = (freeLimit: number, smsFree: boolean) => [
+    {
+      id: "free",
+      kind: "plan" as const,
+      order: 1,
+      features: [
+        f("screens_all"),
+        f("reads_basic"),
+        f("quotes"),
+        f("sms_reader", smsFree),
+        f("cloud_allowance", true, freeLimit),
+        f("slm_logging", false),
+        f("voice_cloud", false),
+      ],
+    },
+    {
+      id: "pro",
+      kind: "plan" as const,
+      order: 2,
+      features: [
+        f("screens_all"),
+        f("reads_basic"),
+        f("quotes"),
+        f("sms_reader"),
+        f("cloud_allowance", true, 250),
+        f("slm_logging", false),
+        f("voice_cloud"),
+      ],
+    },
+    { id: "slm_pack", kind: "pack" as const, order: 4, features: [f("slm_logging")] },
+  ];
+  return {
+    currentVersion: version,
+    killSwitches: {},
+    versions: [
+      { version: 1, effectiveFrom: "2026-11-01T00:00:00Z", plans: plans(10, true) },
+      { version, effectiveFrom: "2026-11-20T00:00:00Z", plans: plans(over.freeLimit ?? 20, over.smsFree ?? false) },
+      ...(over.extraVersions ?? []),
+    ].filter((v, i, all) => all.findIndex((x) => x.version === v.version) === i),
+  };
+}
+
+export const FAKE_ADMIN = "admin@example.com";
+
 // ---------------------------------------------------------------- deps and requests
 export interface Kit {
+  play: FakePlay;
+  site: FakeSite;
+  pushOk: { current: boolean };
+  adminOk: { email: string | null; aal2: boolean };
+  configPublicDer: Record<Channel, Uint8Array>;
   deps: Deps;
   store: MemoryStore;
   google: FakeGoogle;
@@ -240,6 +528,13 @@ export async function makeKit(over: { env?: Partial<Env>; relay?: Deps["relay"] 
   const ent = await entKeyPair();
   let now = NOW;
   const integrityReply = { current: (_t: string): IntegrityReply => ({}) };
+  const play = new FakePlay();
+  const site = new FakeSite();
+  const pushOk = { current: true };
+  const adminOk: { email: string | null; aal2: boolean } = { email: FAKE_ADMIN, aal2: true };
+  const keys: Record<Channel, { pkcs8: string; publicDer: Uint8Array }> = { test: await entKeyPair(), prod: await entKeyPair() };
+  const signers: Partial<Record<Channel, Promise<ConfigSigner>>> = {};
+  store.configInputsValue = matrix();
   const env: Env = {
     sidSecret: "test-sid-secret-v1",
     sidVersion: 1,
@@ -253,6 +548,14 @@ export async function makeKit(over: { env?: Partial<Env>; relay?: Deps["relay"] 
     rateLimitPerMinute: 10,
     supabaseUrl: "http://unused",
     serviceRoleKey: "unused",
+    supabaseAnonKey: "unused",
+    pubsubAudience: "https://fn/billing-rtdn",
+    pubsubServiceAccount: "push@project.iam.gserviceaccount.com",
+    adminEmails: [FAKE_ADMIN],
+    configKeys: { test: null, prod: null },
+    githubToken: null,
+    siteRepo: null,
+    siteBranch: "main",
     ...over.env,
   };
   const deps: Deps = {
@@ -269,8 +572,30 @@ export async function makeKit(over: { env?: Partial<Env>; relay?: Deps["relay"] 
     }),
     entKey: () => Promise.resolve(ent.cryptoKey),
     relay: over.relay ?? stubRelay,
+    play,
+    verifyPush: () => (pushOk.current ? Promise.resolve() : Promise.reject(new AppError("Unauthorized", "Not from Pub/Sub."))),
+    verifyAdmin: () => {
+      if (!adminOk.email) return Promise.reject(new AppError("Forbidden", "Not an admin."));
+      if (!adminOk.aal2) return Promise.reject(new AppError("Forbidden", "Two-factor sign-in is required."));
+      return Promise.resolve({ email: adminOk.email });
+    },
+    site,
+    configSigner: (channel) => (signers[channel] ??= configSigner(`${channel === "prod" ? "prod" : "dev"}-test`, keys[channel].pkcs8)),
+    baseConfig: (channel) => BASE[channel],
   };
-  return { deps, store, google, integrityReply, entPublicDer: ent.publicDer, setNow: (d) => (now = d) };
+  return {
+    play,
+    site,
+    pushOk,
+    adminOk,
+    configPublicDer: { test: keys.test.publicDer, prod: keys.prod.publicDer },
+    deps,
+    store,
+    google,
+    integrityReply,
+    entPublicDer: ent.publicDer,
+    setNow: (d) => (now = d),
+  };
 }
 
 export const post = (body: unknown, headers: Record<string, string> = {}) =>

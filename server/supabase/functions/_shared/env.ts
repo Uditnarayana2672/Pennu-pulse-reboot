@@ -12,7 +12,17 @@
 //   GOOGLE_SERVICE_ACCOUNT_JSON     service account key JSON (Play Integrity and, in part C, Play API)
 //   INTEGRITY_REQUIRE_RECOGNIZED    "true" (default): app must be Play-recognised. Set "false" only
 //                                   on a test project where sideloaded debug builds must sign in.
-// Provided by Supabase itself: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
+//
+// Part C (billing and config publishing), each needed only by the function that uses it:
+//   PUBSUB_AUDIENCE                 audience set on the Pub/Sub push subscription (the billing-rtdn URL)
+//   PUBSUB_SERVICE_ACCOUNT_EMAIL    the service account the push subscription signs with
+//   ADMIN_EMAILS                    comma list of admins who may publish config (Udit only, PP-D95)
+//   CONFIG_TEST_KEY_ID / CONFIG_TEST_PRIVATE_KEY   dev key that signs the test channel (PKCS#8 base64)
+//   CONFIG_PROD_KEY_ID / CONFIG_PROD_PRIVATE_KEY   prod key that signs the prod channel
+//   GITHUB_TOKEN                    fine-grained token, contents:write on the site repo only
+//   SITE_REPO                       owner/name of the site repo that serves config/v1/<channel>.json
+//   SITE_BRANCH                     default main
+// Provided by Supabase itself: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY.
 
 import { AppError } from "./errors.ts";
 
@@ -29,8 +39,26 @@ export interface Env {
   rateLimitPerMinute: number;
   supabaseUrl: string;
   serviceRoleKey: string;
+  supabaseAnonKey: string | null;
+  pubsubAudience: string | null;
+  pubsubServiceAccount: string | null;
+  adminEmails: string[];
+  configKeys: Record<"test" | "prod", { keyId: string; privateKey: string } | null>;
+  githubToken: string | null;
+  siteRepo: string | null;
+  siteBranch: string;
 }
 
+/** For the few secrets only one function needs: a clear failure, never the value. */
+export function required<T>(value: T | null | undefined, name: string): T {
+  if (value === null || value === undefined || value === "") {
+    console.error("missing secret:", name);
+    throw new AppError("Internal", "Server is not configured.");
+  }
+  return value;
+}
+
+const pair = (keyId?: string, privateKey?: string) => (keyId && privateKey ? { keyId, privateKey } : null);
 const list = (v: string | undefined): string[] => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 
 export function loadEnv(get: (k: string) => string | undefined = (k) => Deno.env.get(k)): Env {
@@ -57,5 +85,16 @@ export function loadEnv(get: (k: string) => string | undefined = (k) => Deno.env
     rateLimitPerMinute: Number(get("RATE_LIMIT_PER_MINUTE") ?? "10"),
     supabaseUrl: need("SUPABASE_URL"),
     serviceRoleKey: need("SUPABASE_SERVICE_ROLE_KEY"),
+    supabaseAnonKey: get("SUPABASE_ANON_KEY") ?? null,
+    pubsubAudience: get("PUBSUB_AUDIENCE") ?? null,
+    pubsubServiceAccount: get("PUBSUB_SERVICE_ACCOUNT_EMAIL") ?? null,
+    adminEmails: list(get("ADMIN_EMAILS")).map((e) => e.toLowerCase()),
+    configKeys: {
+      test: pair(get("CONFIG_TEST_KEY_ID"), get("CONFIG_TEST_PRIVATE_KEY")),
+      prod: pair(get("CONFIG_PROD_KEY_ID"), get("CONFIG_PROD_PRIVATE_KEY")),
+    },
+    githubToken: get("GITHUB_TOKEN") ?? null,
+    siteRepo: get("SITE_REPO") ?? null,
+    siteBranch: get("SITE_BRANCH") ?? "main",
   };
 }

@@ -100,9 +100,19 @@ Deno.test("account-delete removes the user's data and later calls with the old s
   const res = await accountDelete(post({}, auth(token)), kit.deps);
   assertEquals(await res.json(), { deleted: true });
   assertEquals(kit.store.deleted, ["sid-del"]);
-  assertEquals(kit.store.usedBy("sid-del"), 0);
+  assertEquals(kit.store.usedBy("sid-del"), 1, "the count survives as a tombstone, so deleting does not reset the Free allowance");
   assertEquals(kit.store.usedBy("sid-other"), 1, "other users are untouched");
   assertEquals((await guarded(() => entitlement(post({}, auth(token)), kit.deps))).status, 401);
   assertEquals((await guarded(() => accountDelete(new Request("http://fn/"), kit.deps))).status, 405);
   assertEquals((await guarded(() => accountDelete(post({}), kit.deps))).status, 401);
+});
+
+Deno.test("deleting the account and signing in again does not give a fresh Free allowance", async () => {
+  const kit = await makeKit();
+  const token = await sessionFor(kit, "sid-again");
+  for (let i = 0; i < 10; i++) await kit.store.countUse("sid-again", `req-again-${i}`, "cloud_allowance", "route", 10);
+  await accountDelete(post({}, auth(token)), kit.deps);
+  const state = await kit.store.aiState("sid-again", "brand-new-request");
+  assertEquals(state.used, 10);
+  assertEquals((await kit.store.countUse("sid-again", "req-again-11", "cloud_allowance", "route", 10)).status, "over_limit");
 });

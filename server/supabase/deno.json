@@ -4,7 +4,7 @@
   "lint": { "include": ["functions", "tests/functions"] },
   "tasks": {
     "check": "deno check functions/*/index.ts functions/*/handler.ts && deno lint && deno fmt --check functions tests/functions",
-    "test": "deno test --allow-env tests/functions",
+    "test": "deno test --allow-env --allow-read=../.. tests/functions",
     "test:integration": "deno test --allow-env --allow-net=127.0.0.1 tests/functions/store_integration_test.ts"
   }
 }

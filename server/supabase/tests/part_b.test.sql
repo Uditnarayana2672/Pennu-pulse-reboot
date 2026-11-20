@@ -143,7 +143,7 @@ update server_setting set value = 'true'::jsonb where key = 'ai_circuit_open';
 update server_setting set value = '0'::jsonb where key = 'ai_daily_cap';
 select is((fn_ai_state('sid-a', 'x') ->> 'circuitOpen')::boolean, true, 'circuit breaker flag is read');
 select is((fn_ai_state('sid-a', 'x') ->> 'dailyCap')::int, 0, 'daily cap is read');
-select is((select count(*)::int from audit_log where table_name = 'server_setting'), 2, 'setting changes are audited');
+select is((select count(*)::int from audit_log where table_name = 'server_setting' and op = 'UPDATE'), 2, 'setting changes are audited');
 
 select * from finish();
 rollback;
