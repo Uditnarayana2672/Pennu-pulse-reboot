@@ -22,6 +22,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.pennypulse.core.auth.AuthSession
+import app.pennypulse.core.auth.AuthState
+import app.pennypulse.core.auth.SignInResult
 import app.pennypulse.core.backup.*
 import app.pennypulse.core.ui.components.*
 import app.pennypulse.core.ui.theme.PennyTheme
@@ -36,14 +39,18 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @HiltViewModel
-class BackupViewModel @Inject constructor(val coordinator: BackupCoordinator, val preferences: BackupPreferences, val authorization: GoogleDriveAuthorization) :
-    ViewModel()
+class BackupViewModel @Inject constructor(
+    val coordinator: BackupCoordinator,
+    val preferences: BackupPreferences,
+    val authorization: GoogleDriveAuthorization,
+    val auth: AuthSession,
+) : ViewModel()
 
 @Composable
 fun RestoreRoute(onBack: () -> Unit, onRestored: () -> Unit, model: BackupViewModel = hiltViewModel()) {
     Column(Modifier.fillMaxSize()) {
         PennyTopBar(stringResource(R.string.restore_title), onBack)
-        BackupPanel(model.coordinator, model.preferences, onRestored, model.authorization, initiallyRestore = true)
+        BackupPanel(model.coordinator, model.preferences, onRestored, model.authorization, model.auth, initiallyRestore = true)
     }
 }
 
@@ -55,6 +62,7 @@ fun BackupPanel(
     preferences: BackupPreferences,
     onRestored: () -> Unit,
     authorization: GoogleDriveAuthorization = hiltViewModel<BackupViewModel>().authorization,
+    auth: AuthSession = hiltViewModel<BackupViewModel>().auth,
     initiallyRestore: Boolean = false,
 ) {
     val state by preferences.state.collectAsStateWithLifecycle()
@@ -145,11 +153,34 @@ fun BackupPanel(
             enableAfterConsent = false
         }
     }
-    fun connect() {
+    fun chooseAccountWithPicker() {
         // Changing accounts is an explicit user choice; do not silently reuse another account's consent.
         picker.launch(
             AccountPicker.newChooseAccountIntent(AccountPicker.AccountChooserOptions.Builder().setAllowableAccountsTypes(listOf("com.google")).build()),
         )
+    }
+
+    // Turning on Drive backup is one of the three moments the app asks for Google sign-in (PP-D30). The account the person signs in
+    // with is also the Drive account, so there is one account prompt, not two. If sign-in is not set up in this build, the old account
+    // chooser still works, so Drive backup never depends on the server.
+    fun connect() {
+        val activity = context.activity() ?: return chooseAccountWithPicker()
+        scope.launch {
+            val signedIn = auth.state.value as? AuthState.SignedIn
+            val result = if (signedIn != null) SignInResult.Done(signedIn) else auth.signIn(activity)
+            when {
+                result is SignInResult.NotConfigured -> chooseAccountWithPicker()
+                result is SignInResult.Done && result.state.accountEmail != null -> {
+                    val account = requireNotNull(result.state.accountEmail)
+                    if (account != state.connectedAccount) coordinator.changeConnection { preferences.connected(account) }
+                    run { connectSelectedAccount() }
+                }
+                else -> {
+                    enableAfterConsent = false
+                    error = signInMessage(context, result)
+                }
+            }
+        }
     }
 
     SettingsSection(stringResource(R.string.backup_title)) {
@@ -336,6 +367,15 @@ private fun BackupSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         PennySheet(onDismiss) { content() }
     }
+}
+
+/** Why signing in did not work, in words the person can act on; null when they simply closed Google's sheet. */
+internal fun signInMessage(context: Context, result: SignInResult): String? = when (result) {
+    SignInResult.Cancelled -> null
+    SignInResult.Network -> context.getString(R.string.signin_offline)
+    is SignInResult.DeviceNotVerified -> context.getString(R.string.signin_device)
+    SignInResult.NotConfigured, SignInResult.NoGoogleAccount, is SignInResult.GoogleFailed, is SignInResult.ServerRejected, is SignInResult.Done ->
+        context.getString(R.string.signin_failed)
 }
 
 /** A Drive or Google sign-in failure in words the person can act on. */

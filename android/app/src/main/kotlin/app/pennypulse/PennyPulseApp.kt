@@ -11,6 +11,7 @@ import app.pennypulse.core.backup.BackupCoordinator
 import app.pennypulse.core.config.ConfigScheduler
 import app.pennypulse.core.data.settings.SettingsRepository
 import app.pennypulse.core.database.PennyDatabase
+import app.pennypulse.core.entitlements.EntitlementSync
 import app.pennypulse.domain.chat.ChatRetention
 import app.pennypulse.domain.reminder.ReminderPlanner
 import app.pennypulse.domain.reminder.ReminderScheduler
@@ -54,11 +55,18 @@ class PennyPulseApp :
 
     @Inject lateinit var crashNote: CrashNote
 
+    @Inject lateinit var entitlementSync: EntitlementSync
+
+    @Inject lateinit var entitlementLifecycle: EntitlementLifecycle
+
     override fun onCreate() {
         super.onCreate()
         if (BuildConfig.BUILD_TYPE != "release") crashNote.install()
         ProcessLifecycleOwner.get().lifecycle.addObserver(lock)
         ProcessLifecycleOwner.get().lifecycle.addObserver(sessions)
+        // Signing in asks the server for the plan; signing out clears it. Nothing here touches local data (S6-C4).
+        entitlementSync.start()
+        ProcessLifecycleOwner.get().lifecycle.addObserver(entitlementLifecycle)
         // The mistake check's history follows every committed save, edit and delete for the life of the process (LLD 06, A3).
         val rules = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         stats.start(rules)

@@ -5,6 +5,7 @@ import app.pennypulse.domain.event.TransactionSaved
 import app.pennypulse.domain.event.TxnDirection
 import app.pennypulse.domain.gate.Channel
 import app.pennypulse.domain.gate.FeatureGate
+import app.pennypulse.domain.gate.allows
 import java.time.Clock
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
@@ -34,7 +35,7 @@ class PostLogSlot(private val rules: Set<PostLogRule>, private val gate: Feature
         if (!eligible(event)) return null
         val ctx = PostLogContext(event, LocalDate.now(clock), sessions.current())
         for (rule in ordered) {
-            if (!gate.canUse(rule.featureKey)) continue
+            if (!gate.allows(rule.featureKey)) continue
             val card = try {
                 rule.evaluate(ctx)
             } catch (cancelled: CancellationException) {

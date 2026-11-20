@@ -24,8 +24,15 @@ androidxTest = "1.7.0"
 detekt = "1.23.8"
 ktlintPlugin = "14.2.0"
 konsist = "0.18.1"
+credentials = "1.6.0"
+googleid = "1.2.1"
+playIntegrity = "1.6.0"
 
 [libraries]
+androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
+androidx-credentials-play = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
+google-googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
+play-integrity = { module = "com.google.android.play:integrity", version.ref = "playIntegrity" }
 google-auth = { module = "com.google.android.gms:play-services-auth", version = "22.0.0" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }

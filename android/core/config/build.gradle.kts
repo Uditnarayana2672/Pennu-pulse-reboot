@@ -40,6 +40,7 @@ kotlin {
 dependencies {
     api(project(":core:domain"))
     implementation(project(":core:formats"))
+    implementation(project(":core:entitlements"))
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
@@ -49,6 +50,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(project(":core:formats"))
+    testImplementation(project(":core:entitlements"))
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.junit)

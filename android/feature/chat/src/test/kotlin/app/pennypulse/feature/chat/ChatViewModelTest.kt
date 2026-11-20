@@ -26,6 +26,7 @@ import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.chat.ChatBackground
 import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.chat.ChatRole
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
@@ -94,7 +95,7 @@ class ChatViewModelTest {
         service = ProposalService(
             proposals,
             validator,
-            ActionExecutor(SetActionCatalog(setOf(LogTransactionAction(txns), DeleteTransactionAction(txns))), PolicyEngine { true }, intake),
+            ActionExecutor(SetActionCatalog(setOf(LogTransactionAction(txns), DeleteTransactionAction(txns))), PolicyEngine { GateDecision.Allowed }, intake),
             RoomAtomicWrites(db),
             RoomReviewMarks(db, clock),
             RoomLearnedPreferences(db, clock, ids),

@@ -19,6 +19,7 @@ import app.pennypulse.domain.budget.RecordFilter
 import app.pennypulse.domain.budget.TransactionDraft
 import app.pennypulse.domain.budget.TxnEdit
 import app.pennypulse.domain.budget.filtered
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
@@ -76,7 +77,7 @@ class RecordsViewModelTest {
         BudgetRepository(db, clock, ids),
         RecordsRepository(db, clock),
         RoomReviewMarks(db, clock),
-        ActionExecutor(SetActionCatalog(setOf(DeleteTransactionAction(transactions))), PolicyEngine { true }, NoReviewSink),
+        ActionExecutor(SetActionCatalog(setOf(DeleteTransactionAction(transactions))), PolicyEngine { GateDecision.Allowed }, NoReviewSink),
         clock,
         saved,
     )

@@ -22,6 +22,7 @@ import app.pennypulse.core.data.review.RoomReviewFacts
 import app.pennypulse.core.data.review.RoomReviewMarks
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.domain.budget.AddMode
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
@@ -80,7 +81,7 @@ class ReviewViewModelTest {
         val categories = RoomCategoryRepository(db, clock, ids)
         val executor = ActionExecutor(
             SetActionCatalog(setOf(LogTransactionAction(txns), DeleteTransactionAction(txns), CreateCategoryAction(categories))),
-            PolicyEngine { true },
+            PolicyEngine { GateDecision.Allowed },
             intake,
         )
         service = ProposalService(

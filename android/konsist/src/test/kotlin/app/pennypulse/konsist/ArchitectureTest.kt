@@ -116,6 +116,47 @@ class ArchitectureTest {
         assertTrue(!strayBrace("""\{[a-z]+\}|\p{L}{1,2}\d{3}x{2,}"""))
     }
 
+    // Rule 7 (S6-C7, LLD 05 §1): only the gate reads the plan or the entitlement. Screens, actions and the harness ask canUse(key) and
+    // react to the GateDecision; there is no `isPro` anywhere. Wiring for the build types (src/debug, src/nonDebug) may name the ports.
+    @Test fun onlyTheGateReadsThePlanOrTheEntitlement() {
+        val allowed = listOf("core/entitlements/", "core/config/", "app/src/debug/", "app/src/nonDebug/")
+        val problems =
+            production.filterNot { file -> allowed.any { file.relativePath.startsWith(it) } }.flatMap { file ->
+                file.imports.map { it.name }.filter { it in ENTITLEMENT_READERS }.map { "${file.relativePath} imports $it" } +
+                    code(file.text).mapIndexedNotNull { index, line ->
+                        "${file.relativePath}:${index + 1}: ${line.trim()}".takeIf { readsPlanDirectly(line) }
+                    }
+            } +
+                production.filter {
+                    it.relativePath.startsWith("core/entitlements/").not() && it.relativePath.startsWith("core/config/").not()
+                }.flatMap { file ->
+                    code(file.text).mapIndexedNotNull { index, line ->
+                        "${file.relativePath}:${index + 1}: ${line.trim()}".takeIf { IS_PLAN_NAME.containsMatchIn(line) }
+                    }
+                }
+        if (problems.isNotEmpty()) {
+            fail(
+                "Ask the gate (FeatureGate.canUse) and react to the GateDecision; never read the plan or entitlement yourself:\n" +
+                    problems.distinct().joinToString("\n"),
+            )
+        }
+    }
+
+    @Test fun thePlanReadingRuleSpotsWhatItShould() {
+        assertTrue(readsPlanDirectly("""if (plan == "pro") showAds()"""))
+        assertTrue(readsPlanDirectly("""val paid = tier != "free""""))
+        assertTrue(!readsPlanDirectly("""val label = "pro""""))
+        assertTrue(IS_PLAN_NAME.containsMatchIn("val isPro = true"))
+        assertTrue(IS_PLAN_NAME.containsMatchIn("fun isSubscribed() = x"))
+        assertTrue(!IS_PLAN_NAME.containsMatchIn("val isProcessing = true"))
+    }
+
+    /** The lines that are code: comments and KDoc are where the rule is explained, not where it is broken. */
+    private fun code(text: String): List<String> =
+        text.lineSequence().map { if (it.trimStart().let { t -> t.startsWith("//") || t.startsWith("*") || t.startsWith("/*") }) "" else it }.toList()
+
+    private fun readsPlanDirectly(line: String): Boolean = PLAN_COMPARISON.containsMatchIn(line)
+
     private fun regexLiterals(text: String): List<String> =
         RAW_REGEX.findAll(text).map { it.groupValues[1] }.toList() +
             QUOTED_REGEX.findAll(text).map { it.groupValues[1].replace("\\\\", "\\") }.toList()
@@ -147,6 +188,17 @@ class ArchitectureTest {
 
         /** `class X(...) : Action<`, the constructor possibly over several lines, never running into the next class. */
         val ACTION_CLASS = Regex("""class (\w+)\((?:(?!\bclass\b)[^{])*?\)\s*:\s*Action<""")
+
+        /** The types that carry the plan: only the gate, the entitlement module and the build wiring may touch them. */
+        val ENTITLEMENT_READERS =
+            listOf("EntitlementSource", "EntitlementView", "Entitlement", "EntitlementRepository", "Standing", "Grant", "GrantSource")
+                .map { "app.pennypulse.core.entitlements.$it" } + "app.pennypulse.core.entitlements.pick" + "app.pennypulse.core.entitlements.effective"
+
+        /** `isPro`, `isMax`, `isPaid`, `isPremium`, `isSubscribed`: asking the plan instead of the gate. Whole words only. */
+        val IS_PLAN_NAME = Regex("""\b(isPro|isMax|isPaid|isPremium|isSubscribed|isSubscriber)\b""")
+
+        /** `plan == "pro"`, `tier != "free"` and the like. */
+        val PLAN_COMPARISON = Regex("""\b(plan|tier)\w*\s*[!=]=\s*"(free|pro|max)"""")
 
         val SYSTEM_CLOCK = Regex("""\b(LocalDate|LocalDateTime|Instant)\.now\(\s*\)|System\.currentTimeMillis\(""")
     }

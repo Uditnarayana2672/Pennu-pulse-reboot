@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Development only: lets adb switch the pretend plan. Not in internal or release builds (S6-C15). -->
+        <receiver android:name="app.pennypulse.debug.DebugEntitlementsReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="app.pennypulse.debug.ENTITLEMENT" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

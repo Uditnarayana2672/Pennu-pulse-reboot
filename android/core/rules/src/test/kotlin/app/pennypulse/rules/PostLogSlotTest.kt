@@ -3,6 +3,7 @@ package app.pennypulse.rules
 import app.pennypulse.domain.event.DomainEventBus
 import app.pennypulse.domain.event.TxnDirection
 import app.pennypulse.domain.gate.Channel
+import app.pennypulse.domain.gate.GateDecision
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -48,7 +49,15 @@ class PostLogSlotTest {
     private val sessions = SessionTracker(clock)
     private var allowed: Set<String> = setOf("k", "quotes", "insights")
 
-    private fun slot(vararg rules: PostLogRule) = PostLogSlot(rules.toSet(), { it in allowed }, sessions, clock)
+    private fun slot(vararg rules: PostLogRule) = PostLogSlot(rules.toSet(), {
+        if (it in
+            allowed
+        ) {
+            GateDecision.Allowed
+        } else {
+            GateDecision.Locked
+        }
+    }, sessions, clock)
 
     @Test fun theFirstRuleThatFiresWinsAndTheRestNeverRun() = runTest {
         val budget = FakeRule(10, card = warning)

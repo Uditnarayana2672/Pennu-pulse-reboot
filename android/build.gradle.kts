@@ -46,3 +46,11 @@ val designGuards =
         }
     }
 tasks.register("check") { dependsOn(designGuards) }
+
+// S6-C15: the pretend-plan switcher must not be in a release or internal build. Heavy (three assemblies), so it is not part of
+// the default check: run it in CI and before every release.   ./gradlew verifyNoDebugEntitlements
+tasks.register<Exec>("verifyNoDebugEntitlements") {
+    dependsOn(":app:assembleDebug", ":app:assembleRelease", ":app:assembleInternal")
+    workingDir = rootDir.parentFile
+    commandLine("bash", "scripts/check-no-debug-entitlements.sh")
+}

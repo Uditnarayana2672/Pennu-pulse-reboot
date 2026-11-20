@@ -20,6 +20,7 @@ import app.pennypulse.domain.budget.LimitKey
 import app.pennypulse.domain.budget.LimitSeed
 import app.pennypulse.domain.budget.RolloverMode
 import app.pennypulse.domain.gate.Channel
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.BucketPercentages
 import app.pennypulse.domain.money.Money
@@ -99,7 +100,7 @@ class BudgetActionsTest {
                     BudgetPaceAction(reader),
                 ),
             ),
-            PolicyEngine { true },
+            PolicyEngine { GateDecision.Allowed },
             sink,
         )
 

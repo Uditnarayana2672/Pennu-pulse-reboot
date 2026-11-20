@@ -12,6 +12,7 @@ import app.pennypulse.domain.gate.Channel.MANUAL
 import app.pennypulse.domain.gate.Channel.SMS
 import app.pennypulse.domain.gate.Channel.VOICE
 import app.pennypulse.domain.gate.Channel.WIDGET
+import app.pennypulse.domain.gate.GateDecision
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -24,7 +25,7 @@ class PolicyEngineTest {
     private val locked = PolicyDecision.Deny(DenyReason.LOCKED)
     private val gateClosed = PolicyDecision.Deny(DenyReason.GATE_CLOSED)
 
-    private val open = PolicyEngine { true }
+    private val open = PolicyEngine { GateDecision.Allowed }
 
     private fun spec(
         kind: ActionKind,
@@ -95,7 +96,7 @@ class PolicyEngineTest {
     }
 
     @Test fun aClosedGateDeniesEverythingFirst() {
-        val closed = PolicyEngine { false }
+        val closed = PolicyEngine { GateDecision.Locked }
         for (kind in ActionKind.entries) {
             for (channel in Channel.entries) {
                 assertEquals(
@@ -110,7 +111,7 @@ class PolicyEngineTest {
         val asked = mutableListOf<String>()
         PolicyEngine {
             asked += it
-            true
+            GateDecision.Allowed
         }.decide(spec(READ).copy(featureKey = FeatureKey.READS_BASIC), ActionContext(MANUAL, locked = false))
         assertEquals(listOf("reads_basic"), asked)
     }

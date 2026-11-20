@@ -19,6 +19,7 @@ import app.pennypulse.domain.category.CategoryPeer
 import app.pennypulse.domain.category.CategoryValidation
 import app.pennypulse.domain.category.CategoryValidator
 import app.pennypulse.domain.category.NameNormalizer
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryKind
@@ -185,7 +186,10 @@ class CategoriesViewModelTest {
             DeleteCategoryAction(repo),
             MergeCategoriesAction(repo),
         )
-        return CategoriesViewModel(repo, ActionExecutor(SetActionCatalog(writes), PolicyEngine { true }, NoReviewSink), icons).also { it.texts = texts }
+        return CategoriesViewModel(repo, ActionExecutor(SetActionCatalog(writes), PolicyEngine { GateDecision.Allowed }, NoReviewSink), icons).also {
+            it.texts =
+                texts
+        }
     }
 
     private suspend fun CategoriesViewModel.collectState(block: suspend (CategoriesViewModel) -> Unit) {

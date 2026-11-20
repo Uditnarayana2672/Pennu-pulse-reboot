@@ -2,6 +2,7 @@ package app.pennypulse.core.actions
 
 import app.pennypulse.domain.gate.Channel
 import app.pennypulse.domain.gate.FeatureGate
+import app.pennypulse.domain.gate.allows
 
 sealed interface PolicyDecision {
     data object Run : PolicyDecision
@@ -39,7 +40,7 @@ class PolicyEngine(private val gate: FeatureGate) {
         val offlineChannel = ctx.channel == Channel.SMS || ctx.channel == Channel.IMPORT
         val confirmed = ctx.confirmedBy != null
         return when {
-            !gate.canUse(spec.featureKey.value) -> PolicyDecision.Deny(DenyReason.GATE_CLOSED)
+            !gate.allows(spec.featureKey.value) -> PolicyDecision.Deny(DenyReason.GATE_CLOSED)
             ctx.locked && (!spec.lockSafe || spec.kind == ActionKind.DESTRUCTIVE) -> PolicyDecision.Deny(DenyReason.LOCKED)
             else ->
                 when (spec.kind) {

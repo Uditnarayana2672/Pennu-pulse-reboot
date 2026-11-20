@@ -15,6 +15,7 @@ import app.pennypulse.core.data.RoomOnboardingRepository
 import app.pennypulse.core.data.budget.BudgetRepository
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.domain.budget.CLOSED_PERIOD
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
@@ -68,7 +69,7 @@ class BudgetViewModelTest {
     private fun viewModel(saved: SavedStateHandle = SavedStateHandle()): BudgetViewModel {
         val repo = BudgetRepository(db, clock, ids)
         val writes = setOf(SetBudgetAction(repo), RemoveLimitAction(repo), CopyBudgetsFromLastMonthAction(repo), SetIncomeSplitAction(repo))
-        return BudgetViewModel(repo, repo, ActionExecutor(SetActionCatalog(writes), PolicyEngine { true }, NoReviewSink), saved)
+        return BudgetViewModel(repo, repo, ActionExecutor(SetActionCatalog(writes), PolicyEngine { GateDecision.Allowed }, NoReviewSink), saved)
     }
 
     private suspend fun BudgetViewModel.await(what: (BudgetUiState) -> Boolean) = withTimeout(10_000) { state.first(what) }

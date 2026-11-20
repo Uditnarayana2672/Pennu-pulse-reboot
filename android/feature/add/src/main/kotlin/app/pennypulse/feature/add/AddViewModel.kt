@@ -15,6 +15,7 @@ import app.pennypulse.domain.budget.TransactionDraft
 import app.pennypulse.domain.budget.TxnEdit
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.FeatureKeys
+import app.pennypulse.domain.gate.allows
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.model.CategoryWithStats
@@ -435,7 +436,7 @@ class AddViewModel @Inject constructor(
         val editing = editId.value
         if (editing != null && amount.minor == saved.get<Long>("origAmt") && category.id == saved.get<String>("origCat")) return null
         return try {
-            if (!gate.canUse(FeatureKeys.MISTAKE_CHECK) || !afterLog.prefs.first().checkUnusualAmounts) return null
+            if (!gate.allows(FeatureKeys.MISTAKE_CHECK) || !afterLog.prefs.first().checkUnusualAmounts) return null
             val active = s.picker.associateBy { it.id }
             when (val out = mistakeCheck.check(CheckDraft(amount.minor, category.id, s.note), CheckContext(active.keys))) {
                 CheckOutcome.LooksFine -> null

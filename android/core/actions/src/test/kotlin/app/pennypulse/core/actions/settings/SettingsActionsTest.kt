@@ -11,6 +11,7 @@ import app.pennypulse.core.actions.SetActionCatalog
 import app.pennypulse.domain.chat.ChatBackground
 import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.gate.Channel
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.onboarding.DataCounts
 import app.pennypulse.domain.port.DataEraser
 import app.pennypulse.domain.port.DataExporter
@@ -95,7 +96,7 @@ class SettingsActionsTest {
             ExportDataAction(exporter),
             DeleteAllDataAction(eraser),
         )
-    private val executor = ActionExecutor(SetActionCatalog(all.toSet()), PolicyEngine { true }, NoReviewSink)
+    private val executor = ActionExecutor(SetActionCatalog(all.toSet()), PolicyEngine { GateDecision.Allowed }, NoReviewSink)
 
     @Test fun specsMatchTheApprovedTable() {
         assertEquals(

@@ -35,3 +35,27 @@ class DriveFailureMessageTest {
 
     @Test fun aNetworkFailureSaysOffline() = assertEquals(context.getString(R.string.drive_offline), msg(IOException("timeout")))
 }
+
+/** The same account serves sign-in and Drive; when sign-in fails the person is told what to do, or nothing if they just closed the sheet. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class SignInMessageTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+
+    @Test fun closingGoogleSheetSaysNothing() = assertEquals(null, signInMessage(context, app.pennypulse.core.auth.SignInResult.Cancelled))
+
+    @Test fun offlineAndUnverifiedDevicesGetTheirOwnWords() {
+        assertEquals(context.getString(R.string.signin_offline), signInMessage(context, app.pennypulse.core.auth.SignInResult.Network))
+        assertEquals(
+            context.getString(R.string.signin_device),
+            signInMessage(context, app.pennypulse.core.auth.SignInResult.DeviceNotVerified("IntegrityFailed")),
+        )
+    }
+
+    @Test fun everythingElseIsOneKindMessage() {
+        val failed = context.getString(R.string.signin_failed)
+        assertEquals(failed, signInMessage(context, app.pennypulse.core.auth.SignInResult.ServerRejected("Internal")))
+        assertEquals(failed, signInMessage(context, app.pennypulse.core.auth.SignInResult.GoogleFailed("x")))
+        assertEquals(failed, signInMessage(context, app.pennypulse.core.auth.SignInResult.NoGoogleAccount))
+    }
+}

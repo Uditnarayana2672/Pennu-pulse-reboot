@@ -6,6 +6,7 @@ import app.pennypulse.core.actions.review.ProposalIntake
 import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.FeatureKeys
+import app.pennypulse.domain.gate.allows
 import app.pennypulse.domain.repo.IconCatalogRepository
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.review.AtomicWrites
@@ -36,7 +37,7 @@ object ReviewModule {
     @Provides
     fun suspiciousAmount(check: PreSaveCheck, facts: ReviewFacts, gate: FeatureGate, afterLog: AfterLogPreferences): SuspiciousAmount =
         SuspiciousAmount { amount, categoryId, note ->
-            if (!gate.canUse(FeatureKeys.MISTAKE_CHECK) || !afterLog.prefs.first().checkUnusualAmounts) return@SuspiciousAmount false
+            if (!gate.allows(FeatureKeys.MISTAKE_CHECK) || !afterLog.prefs.first().checkUnusualAmounts) return@SuspiciousAmount false
             val active = facts.categories().filter { !it.archived && !it.isIncome }.map { it.id }.toSet()
             check.check(CheckDraft(amount.minor, categoryId, note), CheckContext(active)) is CheckOutcome.Suggest
         }

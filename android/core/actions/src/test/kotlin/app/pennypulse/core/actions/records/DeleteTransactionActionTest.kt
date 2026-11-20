@@ -7,6 +7,7 @@ import app.pennypulse.core.actions.Confirmation
 import app.pennypulse.core.actions.NoReviewSink
 import app.pennypulse.core.actions.PolicyEngine
 import app.pennypulse.core.actions.SetActionCatalog
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.port.TransactionDeleter
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
@@ -27,7 +28,7 @@ class DeleteTransactionActionTest {
                     PennyResult.Ok(Unit)
                 }
         }
-    private val executor = ActionExecutor(SetActionCatalog(setOf(DeleteTransactionAction(deleter))), PolicyEngine { true }, NoReviewSink)
+    private val executor = ActionExecutor(SetActionCatalog(setOf(DeleteTransactionAction(deleter))), PolicyEngine { GateDecision.Allowed }, NoReviewSink)
     private val confirmed = ActionContext.MANUAL.copy(confirmedBy = Confirmation.Dialog)
 
     @Test fun isDestructiveAndNotLockSafe() {

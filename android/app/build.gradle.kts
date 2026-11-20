@@ -23,6 +23,10 @@ android {
         targetSdk = 36
         versionCode = 4
         versionName = "0.3.0"
+        // The thin server and the Google "Web" OAuth client the sign-in token is for. Both are public values.
+        // The client id is set in gradle.properties (pennypulse.googleWebClientId); empty = sign-in not set up yet.
+        buildConfigField("String", "SERVER_URL", "\"https://snrkfyncxakbkgjfbxxy.supabase.co/functions/v1\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${providers.gradleProperty("pennypulse.googleWebClientId").orElse("").get()}\"")
     }
     signingConfigs {
         if (hasReleaseSigning) {
@@ -46,6 +50,11 @@ android {
             initWith(getByName("release"))
             matchingFallbacks += "release"
         }
+    }
+    sourceSets {
+        // Release and internal builds share what debug swaps out (DebugEntitlements exists only in src/debug, S6-C15).
+        getByName("release").kotlin.directories.add("src/nonDebug/kotlin")
+        getByName("internal").kotlin.directories.add("src/nonDebug/kotlin")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -71,6 +80,8 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:backup"))
     implementation(project(":core:config"))
+    implementation(project(":core:auth"))
+    implementation(project(":core:entitlements"))
     implementation(project(":core:formats"))
     implementation(project(":feature:onboarding"))
     implementation(project(":feature:categories"))

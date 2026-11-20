@@ -15,6 +15,7 @@ import app.pennypulse.domain.accounts.Account
 import app.pennypulse.domain.accounts.AccountDraft
 import app.pennypulse.domain.accounts.AccountProblem
 import app.pennypulse.domain.accounts.AccountWithBalance
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.AccountWriter
@@ -105,7 +106,7 @@ class AccountsViewModelTest {
             RestoreAccountAction(store),
             DeleteAccountAction(store),
         )
-        val vm = AccountsViewModel(store, ActionExecutor(SetActionCatalog(actions), PolicyEngine { true }, NoReviewSink), icons, saved)
+        val vm = AccountsViewModel(store, ActionExecutor(SetActionCatalog(actions), PolicyEngine { GateDecision.Allowed }, NoReviewSink), icons, saved)
         models += vm
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
         runCurrent()

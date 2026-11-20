@@ -13,6 +13,7 @@ import app.pennypulse.domain.budget.SaveSummary
 import app.pennypulse.domain.budget.TransactionDraft
 import app.pennypulse.domain.budget.TxnEdit
 import app.pennypulse.domain.gate.Channel
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.Money
@@ -208,7 +209,7 @@ class ProposalServiceTest {
     }
     private val executor = ActionExecutor(
         SetActionCatalog(setOf(LogTransactionAction(ledger), DeleteTransactionAction(ledger), CreateCategoryAction(categories))),
-        PolicyEngine { true },
+        PolicyEngine { GateDecision.Allowed },
         intake,
     )
     private val service = ProposalService(store, validator, executor, Atomic(), marks, learned, icons)
@@ -334,7 +335,7 @@ class ProposalServiceTest {
         val probing = ProposalService(
             store,
             validator,
-            ActionExecutor(SetActionCatalog(setOf(probe)), PolicyEngine { true }, intake),
+            ActionExecutor(SetActionCatalog(setOf(probe)), PolicyEngine { GateDecision.Allowed }, intake),
             Atomic(),
             marks,
             learned,

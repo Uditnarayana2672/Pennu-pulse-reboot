@@ -13,6 +13,7 @@ import app.pennypulse.domain.accounts.Account
 import app.pennypulse.domain.accounts.AccountDraft
 import app.pennypulse.domain.accounts.AccountWithBalance
 import app.pennypulse.domain.gate.Channel
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.AccountWriter
 import app.pennypulse.domain.result.PennyError
@@ -60,7 +61,7 @@ class AccountActionsTest {
             ListAccountsAction(accounts),
             GetBalanceAction(accounts),
         )
-    private val executor = ActionExecutor(SetActionCatalog(all.toSet()), PolicyEngine { true }, NoReviewSink)
+    private val executor = ActionExecutor(SetActionCatalog(all.toSet()), PolicyEngine { GateDecision.Allowed }, NoReviewSink)
 
     @Test fun specsMatchTheApprovedTable() {
         val kinds = all.associate { it.spec.name.value to it.spec.kind }

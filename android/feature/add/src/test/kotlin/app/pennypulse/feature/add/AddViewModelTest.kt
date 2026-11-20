@@ -21,6 +21,7 @@ import app.pennypulse.domain.budget.TransactionDraft
 import app.pennypulse.domain.event.DomainEventBus
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.FeatureKeys
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
@@ -99,12 +100,18 @@ class AddViewModelTest {
         RoomCategoryRepository(db, clock, ids),
         AccountRepository(db, clock, ids),
         TransactionRepository(db, clock, ids).let { txns ->
-            ActionExecutor(SetActionCatalog(setOf(LogTransactionAction(txns), EditTransactionAction(txns))), PolicyEngine { true }, NoReviewSink)
+            ActionExecutor(
+                SetActionCatalog(setOf(LogTransactionAction(txns), EditTransactionAction(txns))),
+                PolicyEngine {
+                    GateDecision.Allowed
+                },
+                NoReviewSink,
+            )
         },
         clock,
         handle,
         MistakeCheck(RuleStatsRepository(db)) { MistakeCheckLimits() },
-        FeatureGate { key -> key != FeatureKeys.MISTAKE_CHECK || gateOn.value },
+        FeatureGate { key -> if (key != FeatureKeys.MISTAKE_CHECK || gateOn.value) GateDecision.Allowed else GateDecision.Locked },
         object : AfterLogPreferences {
             override val prefs = afterLog
 

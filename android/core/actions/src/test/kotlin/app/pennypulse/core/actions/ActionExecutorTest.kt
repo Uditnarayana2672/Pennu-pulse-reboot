@@ -1,6 +1,7 @@
 package app.pennypulse.core.actions
 
 import app.pennypulse.domain.gate.Channel
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import kotlin.test.Test
@@ -67,7 +68,7 @@ class ActionExecutorTest {
     private fun executor(
         gateOpen: Boolean = true,
         sink: ReviewSink = NoReviewSink,
-    ) = ActionExecutor(catalog, PolicyEngine { gateOpen }, sink)
+    ) = ActionExecutor(catalog, PolicyEngine { if (gateOpen) GateDecision.Allowed else GateDecision.Locked }, sink)
 
     @Test fun unknownNameIsNotFoundAndNeverGuessed() =
         runTest {

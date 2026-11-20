@@ -14,6 +14,7 @@ import app.pennypulse.domain.budget.SaveSummary
 import app.pennypulse.domain.budget.TransactionDraft
 import app.pennypulse.domain.budget.TxnEdit
 import app.pennypulse.domain.gate.Channel
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.port.TransactionWriter
 import app.pennypulse.domain.result.PennyResult
@@ -46,7 +47,7 @@ class TransactionActionsTest {
     private val draft = TransactionDraft("d1", AddMode.EXPENSE, Money(26_000), categoryId = "food", accountId = "hdfc")
 
     private fun executor(sink: ReviewSink = NoReviewSink) =
-        ActionExecutor(SetActionCatalog(setOf(LogTransactionAction(writer), EditTransactionAction(writer))), PolicyEngine { true }, sink)
+        ActionExecutor(SetActionCatalog(setOf(LogTransactionAction(writer), EditTransactionAction(writer))), PolicyEngine { GateDecision.Allowed }, sink)
 
     @Test fun logTransactionIsALockSafeWriteWithAccountNamesCore() {
         val spec = LogTransactionAction(writer).spec

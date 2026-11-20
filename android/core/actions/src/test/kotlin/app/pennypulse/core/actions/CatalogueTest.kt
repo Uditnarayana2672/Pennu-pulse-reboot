@@ -34,6 +34,7 @@ import app.pennypulse.core.actions.settings.DeleteAllDataAction
 import app.pennypulse.core.actions.settings.ExportDataAction
 import app.pennypulse.core.actions.settings.SetPreferenceAction
 import app.pennypulse.domain.gate.Channel
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.result.PennyResult
 import java.lang.reflect.Proxy
 import kotlin.test.Test
@@ -69,7 +70,7 @@ class CatalogueTest {
             SavingsThisMonthAction(unused()),
         )
     private val specs = all.map { it.spec }
-    private val policy = PolicyEngine { true }
+    private val policy = PolicyEngine { GateDecision.Allowed }
     private val people = listOf(Channel.VOICE, Channel.CHAT, Channel.AGENT)
 
     /** P9 A3: docs/formats/action-names.txt is append-only. A renamed action keeps its old name as an alias. */

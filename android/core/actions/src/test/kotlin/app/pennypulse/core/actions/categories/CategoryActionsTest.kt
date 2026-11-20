@@ -10,6 +10,7 @@ import app.pennypulse.core.actions.Sensitivity
 import app.pennypulse.core.actions.SetActionCatalog
 import app.pennypulse.domain.category.CategoryErrorCode
 import app.pennypulse.domain.category.CategoryValidation
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryKind
@@ -88,7 +89,7 @@ class CategoryActionsTest {
             MergeCategoriesAction(categories),
             ListCategoriesAction(categories),
         )
-    private val executor = ActionExecutor(SetActionCatalog(all.toSet()), PolicyEngine { true }, NoReviewSink)
+    private val executor = ActionExecutor(SetActionCatalog(all.toSet()), PolicyEngine { GateDecision.Allowed }, NoReviewSink)
     private val confirmed = ActionContext.MANUAL.copy(confirmedBy = Confirmation.Dialog)
 
     @Test fun specsMatchTheApprovedTable() {
