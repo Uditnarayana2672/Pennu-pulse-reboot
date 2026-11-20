@@ -156,7 +156,7 @@ fun PennyButton(
         modifier
             .heightIn(min = 48.dp) // S-NF-3: the comp's 43-46dp buttons are lifted to the 48dp minimum touch target
             .background(bg, shape)
-            .then(if (style == ButtonStyle.Outline) Modifier.border(AccentBorderWidth, border, shape) else Modifier.pennyBorder(border, shape))
+            // The tap area comes BEFORE the hairline's own half-pixel padding, so it is the full 48dp and not 47.
             .clickable(
                 enabled = enabled,
                 role = Role.Button,
@@ -166,7 +166,9 @@ fun PennyButton(
                 },
                 indication = null,
                 onClick = onClick,
-            ).padding(
+            )
+            .then(if (style == ButtonStyle.Outline) Modifier.border(AccentBorderWidth, border, shape) else Modifier.pennyBorder(border, shape))
+            .padding(
                 when {
                     style == ButtonStyle.Outline -> PennyTheme.spacing.s12
                     size == ButtonSize.Regular -> PennyTheme.spacing.s14

@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.pennypulse.core.auth.SignInResult
 import app.pennypulse.core.ui.components.LocalToast
 import app.pennypulse.core.ui.components.ToastAction
 import app.pennypulse.domain.chat.ChatBackground
@@ -15,10 +16,19 @@ import app.pennypulse.domain.money.MoneyFormatter
 fun ChatHost(
     viewModel: ChatViewModel,
     onClose: () -> Unit,
+    onSeePlans: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val toast = LocalToast.current
     val res = LocalContext.current.resources
+    val context = LocalContext.current
+    // A cloud question needs sign-in (moment 2 of PP-D30): Google's sheet opens at once, then the question is asked again.
+    LaunchedEffect(state.signInRequested) {
+        if (state.signInRequested) {
+            val activity = context.findActivity()
+            viewModel.signInDone(if (activity != null) viewModel.authSession.signIn(activity) else SignInResult.NoGoogleAccount)
+        }
+    }
     LaunchedEffect(viewModel) {
         viewModel.effectFlow.collect { e ->
             when (e) {
@@ -50,6 +60,7 @@ fun ChatHost(
             onSave = viewModel::save,
             onPick = viewModel::pick,
             onClosePicker = viewModel::closePicker,
+            onSeePlans = onSeePlans,
         ),
     )
 }
@@ -58,3 +69,9 @@ fun ChatHost(
 @Composable
 fun chatSeeThrough(viewModel: ChatViewModel): Boolean =
     viewModel.state.collectAsStateWithLifecycle().value.background == ChatBackground.TRANSLUCENT
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}

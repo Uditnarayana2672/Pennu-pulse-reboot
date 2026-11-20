@@ -41,3 +41,12 @@ internal fun HttpReply.toResult(): ServerResult<JsonObject> {
     val code = error?.get("code")?.jsonPrimitive?.contentOrNull ?: ServerError.BAD_REPLY
     return ServerResult.Failed(ServerError(code, status, JsonObject(error?.filterKeys { it != "code" && it != "message" }.orEmpty())))
 }
+
+/** Like [toResult] but a success is the raw text (a server-sent-events body is not one JSON object). */
+internal fun HttpReply.toTextResult(): ServerResult<String> {
+    if (status in 200..299) return ServerResult.Ok(body)
+    return when (val failed = toResult()) {
+        is ServerResult.Failed -> failed
+        is ServerResult.Ok -> ServerResult.Failed(ServerError(ServerError.BAD_REPLY, status))
+    }
+}

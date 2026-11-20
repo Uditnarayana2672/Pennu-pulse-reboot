@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plans_title">Plans</string>
+    <string name="plans_back">Back</string>
+    <string name="plans_unavailable">Plans aren\'t available right now. Please try again later.</string>
+
+
+    <!-- Row labels, one per feature key (S6-C12). A key without a label here has no row. -->
+    <string name="plan_feature_screens_all">All manual screens</string>
+    <string name="plan_feature_reads_basic">Balance and spending</string>
+    <string name="plan_feature_mistake_check">Mistake check</string>
+    <string name="plan_feature_insights">Insights</string>
+    <string name="plan_feature_quotes">Quotes</string>
+    <string name="plan_feature_tips">Money tips</string>
+    <string name="plan_feature_sms_reader">SMS reading</string>
+    <string name="plan_feature_cloud_allowance">Questions a month</string>
+    <string name="plan_feature_voice_cloud">Voice logging</string>
+    <string name="plan_feature_slm_logging">Log on this phone</string>
+    <string name="plan_feature_learn">Learning videos</string>
+    <string name="plan_feature_ads">No ads</string>
+
+    <string name="plans_included">Included</string>
+    <string name="plans_not_included">Not included</string>
+    <string name="plans_limit_month">%1$d a month</string>
+    <string name="plans_row_description">%1$s: %2$s</string>
+    <string name="plans_column_description">%1$s, %2$s</string>
+
+    <string name="plans_your_plan">Your plan</string>
+    <string name="plans_renews">Renews on %1$s</string>
+    <string name="plans_get_title">Get %1$s</string>
+    <string name="plans_price_month">%1$s / month</string>
+    <string name="plans_price_year">%1$s / year</string>
+    <string name="plans_price_unavailable">Not available</string>
+    <string name="plans_manage">Manage subscription</string>
+
+    <string name="plans_keeps">Your plan keeps its current features until it renews on %1$s.</string>
+    <string name="plans_change">Plans change on %1$s.</string>
+
+    <string name="plans_pack_title">Local model</string>
+    <string name="plans_pack_tag">One-time</string>
+    <string name="plans_pack_blurb">Log by voice and typing on this phone, even offline. Yours for good.</string>
+    <string name="plans_pack_button">Get it · %1$s</string>
+    <string name="plans_pack_button_unavailable">Not available</string>
+    <string name="plans_pack_owned">You have the local model.</string>
+
+    <string name="plans_msg_purchased">Thanks! Your plan is updated.</string>
+    <string name="plans_msg_pending">Waiting for payment. It switches on by itself when Google confirms it.</string>
+    <string name="plans_msg_confirming">Payment received. We\'re confirming it and will finish on our own.</string>
+    <string name="plans_msg_failed">That didn\'t go through. Please try again.</string>
+    <string name="plans_msg_owned">You already have this. Your plan has been restored.</string>
+    <string name="plans_msg_restored">Your purchases have been restored.</string>
+    <string name="plans_msg_unavailable">Google Play isn\'t available right now.</string>
+    <string name="plans_msg_not_available">That isn\'t available right now.</string>
+    <string name="plans_msg_dismiss">Dismiss</string>
+</resources>

@@ -2,6 +2,7 @@ package app.pennypulse.feature.settings
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.pennypulse.core.auth.signInMessage
 import app.pennypulse.core.backup.DriveHttpException
 import app.pennypulse.core.backup.NeedsDriveConsentException
 import com.google.android.gms.common.api.ApiException
@@ -45,15 +46,15 @@ class SignInMessageTest {
     @Test fun closingGoogleSheetSaysNothing() = assertEquals(null, signInMessage(context, app.pennypulse.core.auth.SignInResult.Cancelled))
 
     @Test fun offlineAndUnverifiedDevicesGetTheirOwnWords() {
-        assertEquals(context.getString(R.string.signin_offline), signInMessage(context, app.pennypulse.core.auth.SignInResult.Network))
+        assertEquals(context.getString(app.pennypulse.core.auth.R.string.signin_offline), signInMessage(context, app.pennypulse.core.auth.SignInResult.Network))
         assertEquals(
-            context.getString(R.string.signin_device),
+            context.getString(app.pennypulse.core.auth.R.string.signin_device),
             signInMessage(context, app.pennypulse.core.auth.SignInResult.DeviceNotVerified("IntegrityFailed")),
         )
     }
 
     @Test fun everythingElseIsOneKindMessage() {
-        val failed = context.getString(R.string.signin_failed)
+        val failed = context.getString(app.pennypulse.core.auth.R.string.signin_failed)
         assertEquals(failed, signInMessage(context, app.pennypulse.core.auth.SignInResult.ServerRejected("Internal")))
         assertEquals(failed, signInMessage(context, app.pennypulse.core.auth.SignInResult.GoogleFailed("x")))
         assertEquals(failed, signInMessage(context, app.pennypulse.core.auth.SignInResult.NoGoogleAccount))

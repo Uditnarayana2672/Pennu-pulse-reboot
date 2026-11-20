@@ -85,6 +85,7 @@ import app.pennypulse.feature.onboarding.lock.AppLockSettingsRoute
 import app.pennypulse.feature.onboarding.lock.LockScreen
 import app.pennypulse.feature.onboarding.lock.SetPinScreen
 import app.pennypulse.feature.onboarding.lock.SetPinViewModel
+import app.pennypulse.feature.plans.PlansRoute
 import app.pennypulse.feature.records.RecordsRoute
 import app.pennypulse.feature.settings.RestoreRoute
 import app.pennypulse.feature.settings.SettingsDevTools
@@ -177,7 +178,12 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
                     onNewAccount = { dialog = DIALOG_ACCOUNT },
                 )
             }
-            if (chatOpen && route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) ChatHost(chat, onClose = { chatOpen = false })
+            if (chatOpen && route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) {
+                ChatHost(chat, onClose = { chatOpen = false }, onSeePlans = {
+                    chatOpen = false
+                    nav.navigate(Routes.plans("pro"))
+                })
+            }
             if (route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) {
                 ReviewHost(review) { e -> logger.openFilled(e.mode, e.amount, e.categoryId, e.accountId, e.date, e.note) }
             }
@@ -257,6 +263,7 @@ private fun AppNavContent(
                         onAccounts = { nav.navigate(Routes.ACCOUNTS) },
                         onReplay = { nav.navigate(Routes.REPLAY) },
                         onAppLock = { nav.navigate(Routes.LOCK_SETTINGS) },
+                        onPlans = { nav.navigate(Routes.plans()) },
                         onDeleted = { nav.navigate(Routes.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } } },
                         onRestored = { nav.navigate(Routes.HOME) { popUpTo(nav.graph.id) { inclusive = true } } },
                         onReplayTour = {
@@ -280,6 +287,18 @@ private fun AppNavContent(
                     )
                 }
                 composable(Routes.ACCOUNTS) { AccountsRoute(onBack = { nav.popBackStack() }) }
+                composable(
+                    Routes.PLANS,
+                    arguments = listOf(
+                        navArgument(Routes.PLANS_ARG_FOCUS) {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
+                    ),
+                ) { entry ->
+                    PlansRoute(onBack = { nav.popBackStack() }, focus = entry.arguments?.getString(Routes.PLANS_ARG_FOCUS))
+                }
                 composable(Routes.RESTORE) {
                     RestoreRoute(onBack = { nav.popBackStack() }, onRestored = {
                         nav.navigate(Routes.HOME) { popUpTo(nav.graph.id) { inclusive = true } }

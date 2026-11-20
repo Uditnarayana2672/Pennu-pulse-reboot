@@ -58,6 +58,12 @@ object ConfigModule {
     fun content(@ApplicationContext context: Context, repository: ConfigRepository): ContentSource =
         ContentRepository(repository) { context.assets.open(BUNDLED_CONTENT).use { it.readBytes().decodeToString() } }
 
+    @Provides @Singleton
+    fun plans(provider: PlansProvider): PlansSource = provider
+
+    @Provides @Singleton
+    fun allowance(gate: ConfigFeatureGate): AllowanceSource = gate
+
     private const val BUNDLED_ASSET = "config/bundled.json"
     private const val BUNDLED_CONTENT = "content/bundled.json"
 }

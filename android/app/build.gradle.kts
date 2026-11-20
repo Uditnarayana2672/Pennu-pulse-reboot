@@ -95,6 +95,7 @@ dependencies {
     implementation(project(":feature:home"))
     implementation(project(":feature:speak"))
     implementation(project(":feature:chat"))
+    implementation(project(":feature:plans"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

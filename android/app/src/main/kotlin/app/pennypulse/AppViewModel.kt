@@ -130,4 +130,10 @@ object Routes {
     const val RESTORE = "restore"
     const val REPLAY = "replay"
     const val SET_PIN = "set-pin?change={change}"
+
+    /** The plans screen; [focus] is the plan to scroll to when the person arrives from a lock. */
+    const val PLANS = "plans?focus={focus}"
+    const val PLANS_ARG_FOCUS = "focus"
+
+    fun plans(focus: String? = null): String = if (focus == null) "plans" else "plans?focus=$focus"
 }

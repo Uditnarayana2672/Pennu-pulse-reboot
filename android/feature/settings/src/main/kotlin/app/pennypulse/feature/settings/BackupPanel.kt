@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pennypulse.core.auth.AuthSession
 import app.pennypulse.core.auth.AuthState
 import app.pennypulse.core.auth.SignInResult
+import app.pennypulse.core.auth.signInMessage
 import app.pennypulse.core.backup.*
 import app.pennypulse.core.ui.components.*
 import app.pennypulse.core.ui.theme.PennyTheme
@@ -367,15 +368,6 @@ private fun BackupSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         PennySheet(onDismiss) { content() }
     }
-}
-
-/** Why signing in did not work, in words the person can act on; null when they simply closed Google's sheet. */
-internal fun signInMessage(context: Context, result: SignInResult): String? = when (result) {
-    SignInResult.Cancelled -> null
-    SignInResult.Network -> context.getString(R.string.signin_offline)
-    is SignInResult.DeviceNotVerified -> context.getString(R.string.signin_device)
-    SignInResult.NotConfigured, SignInResult.NoGoogleAccount, is SignInResult.GoogleFailed, is SignInResult.ServerRejected, is SignInResult.Done ->
-        context.getString(R.string.signin_failed)
 }
 
 /** A Drive or Google sign-in failure in words the person can act on. */

@@ -6,6 +6,23 @@
     <string name="chat_route_phone">On this phone</string>
     <string name="chat_welcome_title">Ask Penny about your money</string>
     <string name="chat_welcome_body">Penny, your AI CFO, is on the way. For now your messages stay on this phone; answers arrive in a coming update.</string>
+    <string name="chat_note_locked">Cloud questions are part of a paid plan. See plans to turn them on.</string>
+    <string name="chat_note_allowance">You\'ve used this month\'s questions. They come back next month, or see plans for more.</string>
+    <string name="chat_note_rate_limited">That\'s a lot of questions at once. Try again in a minute.</string>
+    <string name="chat_note_busy">Penny cloud is paused for now. Please try again later.</string>
+    <string name="chat_note_device">This phone couldn\'t be verified for cloud questions.</string>
+    <string name="chat_note_offline">No connection. Try again when you\'re online.</string>
+    <string name="chat_note_failed">Something went wrong. Please try again.</string>
+    <string name="chat_note_signin_needed">Sign in with Google to ask cloud questions.</string>
+    <string name="chat_note_signin_failed">Couldn\'t sign in. Please try again.</string>
+    <string name="chat_see_plans">See plans</string>
+    <string name="chat_allowance_reached">Used %1$d of %2$d this month · resets %3$s</string>
+    <string name="chat_allowance_locked">Cloud questions are part of a paid plan</string>
+    <string name="chat_locked_description">Part of a paid plan</string>
+    <plurals name="chat_allowance_left">
+        <item quantity="one">%1$d question left this month</item>
+        <item quantity="other">%1$d questions left this month</item>
+    </plurals>
     <string name="chat_not_yet">Penny can\'t answer yet. Answers arrive in a coming update. Your message stays on this phone.</string>
     <string name="chat_suggest_today">How much can I spend today?</string>
     <string name="chat_suggest_week">Where did my money go this week?</string>

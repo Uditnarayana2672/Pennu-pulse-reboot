@@ -18,8 +18,25 @@ class ServerClient(private val config: ServerConfig, private val http: ServerHtt
         return result
     }
 
+    /** For a function that answers with text rather than one JSON object (the cloud answer stream). Same refresh-and-retry. */
+    suspend fun postText(function: String, body: JsonObject = JsonObject(emptyMap())): ServerResult<String> {
+        var token = auth.accessToken() ?: return ServerResult.Failed(signedOutOrOffline())
+        var result = sendText(function, body, token)
+        if (result is ServerResult.Failed && result.error.status == HTTP_UNAUTHORIZED) {
+            token = auth.accessToken(forceRefresh = true) ?: return ServerResult.Failed(signedOutOrOffline())
+            result = sendText(function, body, token)
+        }
+        return result
+    }
+
     private suspend fun send(function: String, body: JsonObject, token: String): ServerResult<JsonObject> = try {
         http.post(config.url(function), body.toString(), token).toResult()
+    } catch (_: IOException) {
+        ServerResult.Failed(ServerError(ServerError.NETWORK, 0))
+    }
+
+    private suspend fun sendText(function: String, body: JsonObject, token: String): ServerResult<String> = try {
+        http.post(config.url(function), body.toString(), token).toTextResult()
     } catch (_: IOException) {
         ServerResult.Failed(ServerError(ServerError.NETWORK, 0))
     }

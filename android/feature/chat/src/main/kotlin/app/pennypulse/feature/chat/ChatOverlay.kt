@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -44,9 +45,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.pennypulse.core.config.AllowanceInfo
+import app.pennypulse.core.ui.components.AllowanceLine
 import app.pennypulse.core.ui.components.CfoFigure
 import app.pennypulse.core.ui.components.ChoiceChip
 import app.pennypulse.core.ui.components.ChoicePicker
+import app.pennypulse.core.ui.components.LockBadge
 import app.pennypulse.core.ui.components.PickChoice
 import app.pennypulse.core.ui.components.ReviewForm
 import app.pennypulse.core.ui.components.ReviewFormActions
@@ -64,6 +68,8 @@ import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.domain.chat.ChatBackground
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.MoneyFormatter
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 data class ChatActions(
     val onClose: () -> Unit = {},
@@ -80,6 +86,7 @@ data class ChatActions(
     val onSave: (String) -> Unit = {},
     val onPick: (String?) -> Unit = {},
     val onClosePicker: () -> Unit = {},
+    val onSeePlans: () -> Unit = {},
 )
 
 /**
@@ -172,7 +179,7 @@ private fun Thread(
             when (item) {
                 is ChatItem.User -> UserBubble(item.text)
                 is ChatItem.Answer -> Answer(item, item.key in state.openTraces, actions)
-                is ChatItem.Note -> SystemNote(if (item.text == ChatViewModel.NOT_YET) stringResource(R.string.chat_not_yet) else item.text)
+                is ChatItem.Note -> SystemNote(noteText(item.text))
                 is ChatItem.Form -> Form(item, state.busy, actions)
             }
         }
@@ -289,6 +296,7 @@ private fun ComposerBody(
         Modifier.fillMaxWidth()
             .padding(start = PennyTheme.spacing.s12, end = PennyTheme.spacing.s12, top = PennyTheme.spacing.s8, bottom = PennyTheme.spacing.s10),
     ) {
+        state.allowance?.let { AllowanceRow(it, actions) }
         if (!state.typing) {
             val chips =
                 listOf(stringResource(R.string.chat_suggest_today), stringResource(R.string.chat_suggest_week), stringResource(R.string.chat_suggest_budget))
@@ -374,5 +382,44 @@ private fun Picker(
             onPick = actions.onPick,
             onDismiss = actions.onClosePicker,
         )
+    }
+}
+
+/** The text of a system note: its own words for the codes the view model uses, otherwise the stub relay's reply as it came. */
+@Composable
+private fun noteText(code: String): String = when (code) {
+    ChatViewModel.NOT_YET -> stringResource(R.string.chat_not_yet)
+    ChatViewModel.LOCKED -> stringResource(R.string.chat_note_locked)
+    ChatViewModel.ALLOWANCE -> stringResource(R.string.chat_note_allowance)
+    ChatViewModel.RATE_LIMITED -> stringResource(R.string.chat_note_rate_limited)
+    ChatViewModel.BUSY -> stringResource(R.string.chat_note_busy)
+    ChatViewModel.DEVICE -> stringResource(R.string.chat_note_device)
+    ChatViewModel.OFFLINE -> stringResource(R.string.chat_note_offline)
+    ChatViewModel.FAILED -> stringResource(R.string.chat_note_failed)
+    ChatViewModel.SIGNIN_NEEDED -> stringResource(R.string.chat_note_signin_needed)
+    ChatViewModel.SIGNIN_FAILED -> stringResource(R.string.chat_note_signin_failed)
+    else -> code
+}
+
+/** Above the composer: how many cloud questions are left, that they are used up, or that the plan does not include them (LLD 05 §7). */
+@Composable
+private fun AllowanceRow(info: AllowanceInfo, actions: ChatActions) {
+    val plans = stringResource(R.string.chat_see_plans)
+    val day = { date: java.time.LocalDate -> date.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        when (info) {
+            is AllowanceInfo.Left ->
+                AllowanceLine(pluralStringResource(R.plurals.chat_allowance_left, info.left, info.left))
+            is AllowanceInfo.Reached ->
+                AllowanceLine(
+                    stringResource(R.string.chat_allowance_reached, info.used, info.limit, day(info.resetsOn)),
+                    plansLabel = plans,
+                    onSeePlans = actions.onSeePlans,
+                )
+            AllowanceInfo.NotIncluded -> {
+                LockBadge(stringResource(R.string.chat_locked_description), Modifier.padding(end = PennyTheme.spacing.s6))
+                AllowanceLine(stringResource(R.string.chat_allowance_locked), plansLabel = plans, onSeePlans = actions.onSeePlans)
+            }
+        }
     }
 }

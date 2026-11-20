@@ -5,6 +5,9 @@
     <string name="ui_search_icons">Search icons</string>
     <string name="ui_no_icon_match">No icon matches “%1$s”</string>
     <string name="ui_dismiss">Close</string>
+    <string name="plan_name_free">Free</string>
+    <string name="plan_name_pro">Pro</string>
+    <string name="plan_name_max">Max</string>
     <string name="ui_toast_why">Why this?</string>
     <string name="theme_midnight">Midnight</string>
     <string name="theme_midnight_desc">Your current dark</string>

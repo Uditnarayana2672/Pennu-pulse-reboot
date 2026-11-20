@@ -53,4 +53,7 @@ object AuthModule {
 
     @Provides @Singleton
     fun serverClient(config: ServerConfig, http: ServerHttp, auth: AuthSession): ServerClient = ServerClient(config, http, auth)
+
+    @Provides @Singleton
+    fun accountApi(client: ServerClient, auth: AuthSession): AccountApi = AccountApi(client, auth)
 }

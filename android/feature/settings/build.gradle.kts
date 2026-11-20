@@ -30,6 +30,7 @@ dependencies {
     implementation(project(":core:actions"))
     implementation(project(":core:backup"))
     implementation(project(":core:auth"))
+    implementation(project(":core:config"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.google.auth)
     implementation(project(":core:ui"))

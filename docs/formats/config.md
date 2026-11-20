@@ -78,7 +78,7 @@ When a new release should start with newer defaults, re-sign the bundled copy fo
   - `versions` holds the version in force, the next announced one (`effectiveFrom` in the future, so the screen can say what changes and when), the version Free is on, and every version a paying user still holds (S6-C8). A payer sees their own `matrixVersion`; Free sees the one in force at the start of the month; new buyers see `currentVersion`.
   - `limit` is a monthly number or `null`; `enabled: false` is a cross. Feature row labels are string resources keyed by `key`; an unknown key has no row (never crash).
   - Prices are never here: they come from Play at runtime (PP-D83).
-- Old phones ignore `plans` and `limits.planLimits` (unknown fields are skipped).
+- Old phones ignore `plans` and `limits.planLimits` (unknown fields are skipped). The current app reads it in `:core:formats` (`PlansSection`), checked against a payload the server's own builder produced (`server/scripts/make-config-fixture.ts`).
 
 ### Publishing from the server
 `POST config-publish {"channel":"test"}` with an admin's Supabase access token (two-factor session; email on `ADMIN_EMAILS`). `{"channel":"prod","confirmProd":true}` for prod. `{"dryRun":true}` builds and signs but publishes nothing and returns a summary. The version is above the bundled source file, the file already in the repo and every earlier release (`config_release`). The file is signed with the channel's key held in function secrets (test: the dev key, prod: the prod key) and committed to the site repo as `config/v1/<channel>.json`. Set the matrix in Supabase Studio (plan_feature rows under a new `plan_version` with an `effective_from`: copy all rows of the old version, change the cells), then publish.

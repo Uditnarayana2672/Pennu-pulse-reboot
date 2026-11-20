@@ -21,6 +21,21 @@ data class ConfigEnvelope(val keyId: String, val payload: String, val signature:
 @Serializable
 data class ConfigMeta(val schemaVersion: Int, val configVersion: Long, val channel: String, val issuedAt: String)
 
+/** One feature in one plan: on or off, and a monthly limit when it has one (docs/formats/config.md, "plans"). */
+@Serializable
+data class PlanFeatureCell(val key: String, val enabled: Boolean, val limit: Int? = null)
+
+@Serializable
+data class PlanDef(val id: String, val kind: String = "plan", val order: Int = 0, val features: List<PlanFeatureCell> = emptyList())
+
+/** A version of the plan matrix with the date it takes effect. Payers keep the version they paid for until renewal (S6-C8). */
+@Serializable
+data class PlanVersion(val version: Int, val effectiveFrom: String = "", val plans: List<PlanDef> = emptyList())
+
+/** The plan matrix as the admin set it, for the plans screen (S6-C12). [order] is the row order; [versions] always holds [currentVersion]. */
+@Serializable
+data class PlansSection(val currentVersion: Int, val order: List<String> = emptyList(), val versions: List<PlanVersion> = emptyList())
+
 /**
  * What the file says (LLD 05 §5). Sections after [limits] are carried but unused until later steps.
  * [features] maps a feature key to the plans that include it; in step 3 every key lists "free".
@@ -38,6 +53,7 @@ data class ConfigPayload(
     val ads: JsonElement? = null,
     val cfoPacks: JsonElement? = null,
     val models: JsonElement? = null,
+    val plans: PlansSection? = null,
 )
 
 /** A config whose signature checked out and whose sections were validated. [payloadBytes] are the exact signed bytes. */
@@ -80,6 +96,8 @@ object ConfigPayloadParser {
                 ads = root["ads"],
                 cfoPacks = root["cfoPacks"],
                 models = root["models"],
+                // A plans section whose current version is missing would show nothing true, so it is skipped (P9-C6).
+                plans = section<PlansSection>(root, "plans")?.takeIf { p -> p.versions.any { it.version == p.currentVersion } },
             ),
         )
     }

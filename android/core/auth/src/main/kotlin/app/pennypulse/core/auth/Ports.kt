@@ -25,7 +25,7 @@ sealed interface IntegrityResult {
 }
 
 /** Port over Play Integrity. [binding] ties the token to the request it protects (see the server's integrity.ts). */
-interface IntegrityTokenSource {
+fun interface IntegrityTokenSource {
     suspend fun token(binding: String): IntegrityResult
 }
 

@@ -54,6 +54,7 @@ fun SettingsRoute(
     onDeleted: () -> Unit,
     onRestored: () -> Unit,
     onReplayTour: () -> Unit = {},
+    onPlans: () -> Unit = {},
     devTools: SettingsDevTools? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -93,6 +94,7 @@ fun SettingsRoute(
             afterLog = afterLog, onAfterLog = viewModel::setAfterLog,
             penny = PennyAi(chatBackground, viewModel::setChatBackground, learned, viewModel::forget, viewModel::forgetAll, viewModel::deleteChats),
             devTools = devTools,
+            accountContent = { AccountPanel(onPlans = onPlans) },
             onReminder = viewModel::setReminder, backupContent = {
                 BackupPanel(viewModel.backups, viewModel.preferences, onRestored = onRestored)
             },
@@ -136,6 +138,7 @@ fun SettingsScreen(
     devTools: SettingsDevTools? = null,
     onReminder: (LocalTime?) -> Unit = {},
     backupContent: @Composable () -> Unit = {},
+    accountContent: (@Composable () -> Unit)? = null,
     initialSheet: String? = null,
 ) {
     var sheet by rememberSaveable { mutableStateOf<String?>(initialSheet) }
@@ -160,7 +163,8 @@ fun SettingsScreen(
                     rememberScrollState(),
                 ).padding(start = PennyTheme.spacing.s14, end = PennyTheme.spacing.s14, top = PennyTheme.spacing.s14, bottom = PennyTheme.spacing.s20),
             ) {
-                SettingsSection(stringResource(R.string.appearance), first = true) {
+                accountContent?.invoke()
+                SettingsSection(stringResource(R.string.appearance), first = accountContent == null) {
                     Column(
                         Modifier.fillMaxWidth().tourTarget(TourStep.THEMES)
                             .padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s14),

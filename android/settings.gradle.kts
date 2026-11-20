@@ -18,7 +18,7 @@ rootProject.name = "penny-pulse"
 
 include(":app")
 include(":core:domain", ":core:formats", ":core:config", ":core:actions", ":core:rules", ":core:database", ":core:data", ":core:backup", ":core:ui")
-include(":core:auth", ":core:entitlements", ":core:billing")
+include(":core:auth", ":core:entitlements", ":core:billing", ":core:aicloud")
 include(":konsist")
 include(":tools:configsigner")
 include(
@@ -33,4 +33,5 @@ include(
     ":feature:home",
     ":feature:speak",
     ":feature:chat",
+    ":feature:plans",
 )

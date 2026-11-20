@@ -4,6 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.actions.review.SavedBatch
+import app.pennypulse.core.aicloud.AskOutcome
+import app.pennypulse.core.aicloud.CloudAsker
+import app.pennypulse.core.auth.AuthSession
+import app.pennypulse.core.auth.SignInResult
+import app.pennypulse.core.config.AllowanceInfo
+import app.pennypulse.core.config.AllowanceSource
 import app.pennypulse.core.ui.components.ReviewRowUi
 import app.pennypulse.core.ui.components.ReviewRows
 import app.pennypulse.domain.accounts.AccountWithBalance
@@ -14,6 +20,9 @@ import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.chat.ChatRole
 import app.pennypulse.domain.chat.ChatStore
 import app.pennypulse.domain.chat.Trace
+import app.pennypulse.domain.gate.FeatureGate
+import app.pennypulse.domain.gate.FeatureKeys
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.Money
@@ -69,6 +78,10 @@ data class ChatUiState(
     val categories: List<Category> = emptyList(),
     val accounts: List<AccountWithBalance> = emptyList(),
     val busy: Boolean = false,
+    /** The allowance line under the composer: uses left, used up, or not in the plan (LLD 05 §7). */
+    val allowance: AllowanceInfo? = null,
+    /** A cloud question needs the person to sign in: the host opens Google's sheet (moment 2 of PP-D30). */
+    val signInRequested: Boolean = false,
 ) {
     val typing: Boolean get() = input.isNotBlank()
     val empty: Boolean get() = items.isEmpty()
@@ -90,11 +103,17 @@ class ChatViewModel @Inject constructor(
     looks: ChatPreferences,
     categories: CategoryReader,
     accounts: AccountReader,
+    private val gate: FeatureGate,
+    private val asker: CloudAsker,
+    private val auth: AuthSession,
+    private val allowance: AllowanceSource,
 ) : ViewModel() {
     private val input = MutableStateFlow("")
     private val openTraces = MutableStateFlow<Set<String>>(emptySet())
     private val picker = MutableStateFlow<ChatPicker?>(null)
     private val busy = MutableStateFlow(false)
+    private val allowanceTick = MutableStateFlow(0)
+    private val signInRequested = MutableStateFlow(false)
     private val amounts = MutableStateFlow<Map<String, String>>(emptyMap())
     private val notes = MutableStateFlow<Map<String, String>>(emptyMap())
     private val saved = MutableStateFlow<Map<String, Int>>(emptyMap())
@@ -111,6 +130,7 @@ class ChatViewModel @Inject constructor(
         val amounts: Map<String, String>,
         val notes: Map<String, String>,
         val saved: Map<String, Int>,
+        val signIn: Boolean,
     )
 
     private val lookups = combine(categories.observe(CategoryKind.EXPENSE), categories.observe(CategoryKind.INCOME), accounts.observeAccountsWithBalances()) {
@@ -121,12 +141,17 @@ class ChatViewModel @Inject constructor(
         Lookups((e + i).map { it.category }, a.filter { !it.account.isArchived }, a)
     }
 
-    private data class Screen(val input: String, val openTraces: Set<String>, val picker: ChatPicker?, val busy: Boolean)
+    private data class Screen(val input: String, val openTraces: Set<String>, val picker: ChatPicker?, val busy: Boolean, val signIn: Boolean = false)
+
+    private val screen = combine(
+        combine(input, openTraces, picker, busy, allowanceTick) { a, b, c, d, _ -> Screen(a, b, c, d) },
+        signInRequested,
+    ) { s, signIn -> s.copy(signIn = signIn) }
 
     private val local = combine(
-        combine(input, openTraces, picker, busy) { a, b, c, d -> Screen(a, b, c, d) },
+        screen,
         combine(amounts, notes, saved) { a, b, c -> Triple(a, b, c) },
-    ) { s, (a, n, done) -> Local(s.input, s.openTraces, s.picker, s.busy, a, n, done) }
+    ) { s, (a, n, done) -> Local(s.input, s.openTraces, s.picker, s.busy, a, n, done, s.signIn) }
 
     val state = combine(chat.observeCurrent(), proposals.observeOpen(), looks.background, lookups, local) { messages, open, background, l, x ->
         ChatUiState(
@@ -138,6 +163,8 @@ class ChatViewModel @Inject constructor(
             categories = l.categories.filter { !it.archived },
             accounts = l.accounts,
             busy = x.busy,
+            allowance = allowance.allowance(),
+            signInRequested = x.signIn,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), ChatUiState())
 
@@ -179,16 +206,61 @@ class ChatViewModel @Inject constructor(
         input.value = text
     }
 
-    /** Send (or a suggestion chip): the message is kept on the phone; answers arrive in step 7, and the note says so. */
+    /**
+     * Send (or a suggestion chip). The message is always kept on the phone. A cloud question goes through the gate first: switched off,
+     * not in the plan, or this month's allowance used up each get a note and the plans entry instead (LLD 05 §7). Otherwise it goes to the
+     * STUB relay (step 6): the person's words are not sent until the privacy layer of step 7 exists, so the stub only counts it and
+     * answers with a canned line. Logging on the phone is never blocked by any of this.
+     */
     fun send(text: String = input.value) {
         val message = text.trim()
         if (message.isEmpty()) return
         input.value = ""
         viewModelScope.launch {
             chat.append(ChatRole.USER, message)
-            chat.append(ChatRole.NOTE, NOT_YET)
+            when (gate.canUse(FeatureKeys.OPEN_LOOP)) {
+                GateDecision.Allowed -> askCloud()
+                GateDecision.Locked -> chat.append(ChatRole.NOTE, LOCKED)
+                is GateDecision.LimitReached -> chat.append(ChatRole.NOTE, ALLOWANCE)
+                GateDecision.Hidden, GateDecision.Unsupported -> chat.append(ChatRole.NOTE, NOT_YET)
+            }
+            allowanceTick.value++
         }
     }
+
+    private suspend fun askCloud() {
+        val note = when (val outcome = asker.ask()) {
+            is AskOutcome.Answered -> outcome.text.ifBlank { NOT_YET }
+            AskOutcome.NeedsSignIn -> {
+                signInRequested.value = true
+                return
+            }
+            is AskOutcome.QuotaExhausted -> ALLOWANCE
+            AskOutcome.Locked -> LOCKED
+            AskOutcome.RateLimited -> RATE_LIMITED
+            AskOutcome.Busy -> BUSY
+            AskOutcome.DeviceNotVerified -> DEVICE
+            AskOutcome.Offline -> OFFLINE
+            is AskOutcome.Failed -> FAILED
+        }
+        chat.append(ChatRole.NOTE, note)
+    }
+
+    /** The host opened Google's sheet because a question needed sign-in; a good sign-in asks again, anything else says so. */
+    fun signInDone(result: SignInResult) {
+        signInRequested.value = false
+        viewModelScope.launch {
+            when (result) {
+                is SignInResult.Done -> askCloud()
+                SignInResult.Cancelled -> chat.append(ChatRole.NOTE, SIGNIN_NEEDED)
+                else -> chat.append(ChatRole.NOTE, SIGNIN_FAILED)
+            }
+            allowanceTick.value++
+        }
+    }
+
+    /** For the host: the sign-in itself (needs an Activity), kept out of this class. */
+    val authSession: AuthSession get() = auth
 
     fun newChat() {
         viewModelScope.launch { chat.startNew() }
@@ -295,5 +367,14 @@ class ChatViewModel @Inject constructor(
 
         /** The system note under a message until live answers arrive (step 7); the screen shows its own translated text. */
         const val NOT_YET = "not_yet"
+        const val LOCKED = "locked"
+        const val ALLOWANCE = "allowance"
+        const val RATE_LIMITED = "rate_limited"
+        const val BUSY = "busy"
+        const val DEVICE = "device"
+        const val OFFLINE = "offline"
+        const val FAILED = "failed"
+        const val SIGNIN_NEEDED = "signin_needed"
+        const val SIGNIN_FAILED = "signin_failed"
     }
 }

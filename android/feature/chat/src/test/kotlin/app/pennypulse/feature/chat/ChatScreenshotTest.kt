@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
+import app.pennypulse.core.config.AllowanceInfo
 import app.pennypulse.core.ui.components.PennyCard
 import app.pennypulse.core.ui.components.ReviewRowUi
 import app.pennypulse.core.ui.preview.PhoneFrame
@@ -97,6 +98,15 @@ class ChatScreenshotTest {
     @Test fun empty() = shoot("chat-empty", ChatUiState())
 
     @Test fun typing() = shoot("chat-typing", ChatUiState(input = "how much on food"))
+
+    // The allowance line under the thread (LLD 05 §7): used up with the plans link, and "not in your plan" with a lock.
+    @Test fun allowanceUsedUp() = shoot("chat-allowance", thread.copy(allowance = AllowanceInfo.Reached(10, 10, java.time.LocalDate.of(2026, 12, 1))))
+
+    @Test fun allowanceNotInPlan() = PreviewTheme.with(ThemeId.LILAC) { shoot("chat-locked-lilac", thread.copy(allowance = AllowanceInfo.NotIncluded)) }
+
+    @Test fun allowanceLeft() = PreviewTheme.with(ThemeId.DAYLIGHT) {
+        shoot("chat-allowance-left-daylight", thread.copy(allowance = AllowanceInfo.Left(7, 10, java.time.LocalDate.of(2026, 12, 1))))
+    }
 }
 
 /** A stand-in for the page Ask Penny was opened from. */

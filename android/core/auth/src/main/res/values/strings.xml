@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="signin_failed">Couldn\'t sign in. Please try again.</string>
+    <string name="signin_offline">No connection. Check your internet and try again.</string>
+    <string name="signin_device">This phone or app couldn\'t be verified, so sign-in is not available here.</string>
+</resources>
