@@ -840,3 +840,12 @@ delete-all; error keys map to today's exact strings; chips reuse `ChoiceChip`; L
   | `get_income` | READ | reads_basic | no | total, categories CORE |
   | `savings_this_month` | READ | reads_basic | no | saved CORE; saved_of_income PUBLIC |
   | `search_transactions` | READ | reads_basic | no | id, date, direction, amount, category PUBLIC; note NOTE; account CORE |
+
+### P12 phase 0 (2026-11-20) — step 6 plan answered by Udit
+- Plan written in chat (server layout, `plans` config section, plans-screen sketch, 10 vault conflicts); no code yet.
+- Answers: PP-Q45 simple reads are NOT counted. `slm_pack` stays kill-switched in prod until step 11 (test channel can buy it). Allowances: Free 10, Pro 250, Max 300 a month (admin-editable; Max is only slightly above Pro — Udit to confirm it is not a typo). config-publish commits the signed file to the penny-pulse-site repo via a GitHub token in Supabase secrets; prod-1 key moves into secrets; non-plan sections come from `config/source/<channel>.json` bundled as the base.
+- Still open: Udit approves the plans-screen layout before Part F.
+- Approved versions to record when installed: credentials 1.6.0, googleid 1.2.1, billing-ktx 9.1.0 (confirm artifact), integrity 1.6.0.
+- Needs from Udit for Part A: Supabase project (Mumbai), Supabase CLI, Docker.
+
+P12 next part: A
