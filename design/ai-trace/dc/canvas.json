@@ -1,0 +1,14 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-11-21T20:10:00Z"},"title":"Penny Pulse · Ask Penny trace (Claude Code-style)","launch":{"view":"canvas"},"pages":[],
+"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":390,"h":1480,"title":"1 · Live run (press Play)","is_interactive":true},
+"Phone-step.dc.html":{"x":470,"y":0,"w":390,"h":1420,"title":"2 · Tap a phone step: tool, data, calculation"},
+"Cloud-step.dc.html":{"x":940,"y":0,"w":390,"h":1720,"title":"3 · Tap a cloud step: what was sent, what stayed"},
+"Answer.dc.html":{"x":1410,"y":0,"w":390,"h":1180,"title":"4 · Done: trace collapses, answer + chart"},
+"Retry.dc.html":{"x":1880,"y":0,"w":390,"h":900,"title":"5 · When a step fails (red), then retries"}
+},
+"order":["Main.dc.html","Phone-step.dc.html","Cloud-step.dc.html","Answer.dc.html","Retry.dc.html"],
+"notes":{
+"title":{"x":0,"y":-300,"text":"Ask Penny · the whole workflow, shown as it runs","kind":"title1","maxW":2270},
+"legend":{"x":0,"y":-190,"text":"Lilac theme. Left rail: green = done, yellow = running, red = failed. Tag: green 'This phone' or purple 'Penny cloud'. Reasoning blocks are what Penny cloud wrote for its plan, not hidden model thinking. All names and amounts are sample data.","w":1100,"size":"m"}
+},
+"designSystems":[]}

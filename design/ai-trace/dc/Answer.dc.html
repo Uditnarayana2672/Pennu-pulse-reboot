@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ask Penny · answer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Instrument+Serif:ital@0;1&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBF8EE}
+a{color:#1D3FD6}a:hover{color:#16309F}
+.ph{width:390px;background:#FBF8EE;font-family:'Instrument Sans',system-ui,sans-serif;color:#121212;display:flex;flex-direction:column;box-sizing:border-box}
+.top{height:52px;flex:none;background:#FFFFFF;border-bottom:0.5px solid rgba(18,18,18,.10);display:flex;align-items:center;gap:10px;padding:0 14px}
+.ttl{font-size:17px;font-weight:500;letter-spacing:-0.01em}
+.route{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:10.5px;color:#5E5A52;background:#F3EEE2;border-radius:99px;padding:5px 10px}
+.dot{width:7px;height:7px;border-radius:99px;flex:none}
+.thread{flex:1;padding:14px;display:flex;flex-direction:column;gap:12px}
+.ubub{align-self:flex-end;max-width:290px;background:#E7D6FB;color:#2A1B47;border-radius:16px 16px 4px 16px;padding:10px 13px;font-size:13.5px;line-height:1.45}
+.trace{background:#FFFFFF;border:0.5px solid rgba(18,18,18,.10);border-radius:14px;overflow:hidden}
+.thead{display:flex;align-items:center;gap:8px;padding:11px 12px;font-size:12px;color:#121212;border:none;background:transparent;width:100%;text-align:left;font-family:inherit;cursor:pointer}
+.thead .sum{flex:1;min-width:0}
+.lock{color:#1F7A4C;font-size:10.5px;display:flex;align-items:center;gap:4px}
+.steps{border-top:0.5px solid rgba(18,18,18,.07);padding:6px 12px 10px 12px;display:flex;flex-direction:column}
+.st{display:flex;gap:10px}
+.railc{width:12px;display:flex;flex-direction:column;align-items:center;flex:none}
+.sdot{width:9px;height:9px;border-radius:99px;margin-top:5px;flex:none}
+.rail{width:2px;flex:1;border-radius:2px;margin:3px 0 0 0;min-height:10px}
+.sbody{flex:1;min-width:0;padding-bottom:9px}
+.sname{font-size:12.5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tag{font-size:9.5px;font-weight:500;text-transform:uppercase;letter-spacing:0.05em;border-radius:99px;padding:2px 7px}
+.tphone{color:#1F7A4C;background:rgba(31,122,76,.10)}
+.tcloud{color:#5B3D8F;background:rgba(91,61,143,.12)}
+.ms{font-size:10.5px;color:#8D887D;margin-left:auto}
+.tool{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:#5B3D8F;margin-top:3px;word-break:break-word}
+.res{font-size:11px;color:#5E5A52;margin-top:3px;line-height:1.45}
+.think{margin:2px 0 4px 0;background:#F3EEE2;border-radius:11px;padding:9px 11px}
+.thlab{font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:0.09em;color:#5E5A52;display:flex;align-items:center;gap:6px}
+.thtxt{font-size:12px;line-height:1.5;color:#121212;margin-top:4px}
+.thsrc{font-size:10px;color:#8D887D;margin-top:5px}
+.box{border:0.5px solid rgba(18,18,18,.10);border-radius:12px;padding:10px 11px;background:#FFFFFF}
+.blab{font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:0.09em;color:#8D887D;margin-bottom:6px}
+.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;line-height:1.55;color:#121212;background:#FBF8EE;border-radius:9px;padding:8px 9px;white-space:pre-wrap;word-break:break-word}
+.ph-chip{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:#E7D6FB;color:#2A1B47;border-radius:5px;padding:0 4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.kchip{font-size:10.5px;color:#1F7A4C;background:rgba(31,122,76,.10);border-radius:9px;padding:4px 8px;display:flex;align-items:center;gap:4px}
+.ans{font-size:13.5px;line-height:1.55;color:#121212}
+.ans p{margin:0 0 8px 0}
+.ans ol{margin:0 0 8px 0;padding-left:18px}
+.ans li{margin-bottom:4px}
+.num{font-feature-settings:"tnum"}
+.card{background:#FFFFFF;border:0.5px solid rgba(18,18,18,.10);border-radius:14px;padding:12px}
+.h2{font-size:13.5px;font-weight:500}
+.cap{font-size:10.5px;color:#5E5A52}
+.btnchip{font-family:inherit;font-size:11.5px;color:#121212;background:#FFFFFF;border:0.5px solid rgba(18,18,18,.10);border-radius:9px;padding:7px 10px;min-height:32px;cursor:pointer}
+.comp{flex:none;background:#FFFFFF;border-top:0.5px solid rgba(18,18,18,.10);padding:10px 14px 12px 14px;display:flex;flex-direction:column;gap:8px}
+.inrow{display:flex;align-items:center;gap:8px}
+.cfo{width:44px;height:44px;border-radius:99px;background:#F3EEE2;flex:none;display:flex;align-items:center;justify-content:center}
+.inp{flex:1;height:40px;border-radius:11px;border:0.5px solid rgba(18,18,18,.10);background:#FBF8EE;font-family:inherit;font-size:12.5px;padding:0 12px;color:#121212}
+.send{width:40px;height:40px;border-radius:11px;background:#1D3FD6;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.foot{font-size:10px;color:#8D887D;text-align:center}
+.quote{font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-size:14px;color:#5E5A52;text-align:center}
+@keyframes pulse{0%{transform:scale(1);opacity:1}50%{transform:scale(1.5);opacity:.45}100%{transform:scale(1);opacity:1}}
+.pulse{animation:pulse .8s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.pulse{animation:none}}
+</style>
+
+</helmet>
+<div class="ph" style="height: 1180px">
+<div class="top">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.6" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+  <div class="ttl">Ask Penny</div>
+  <div class="route"><span class="dot" style="background: #1F7A4C"></span><span>On this phone</span></div>
+</div>
+<div class="thread">
+<div class="ubub">Why am I spending so much more this month? Where can I cut ₹3,000 before salary day?</div>
+<div class="trace"><button class="thead" aria-label="Show or hide the steps">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5E5A52" stroke-width="2" aria-hidden="true" style="transform: rotate(0deg)"><path d="M9 6l6 6-6 6"/></svg>
+  <span class="dot " style="background: #1F7A4C"></span>
+  <span class="sum">Worked 7.4 s · 13 steps · 3 cloud calls · salary, balances and account names stayed on this phone</span>
+  <span class="lock"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#1F7A4C" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>private</span>
+</button></div>
+<div class="ans">
+<p>You've spent <b class="num">₹6,840</b> more than in the same 22 days of October. Most of it is <b>food delivery</b>: Swiggy and Zomato came to <span class="num">₹7,420</span> over 20 orders, and 62% of your food spending landed Friday to Sunday.</p>
+<p>To cut ₹3,000 before salary on 1 Dec:</p>
+<ol>
+<li>Skip delivery on the next two weekends. Your weekend orders average <span class="num">₹410</span>, so about <span class="num">₹2,460</span>.</li>
+<li>Pause Netflix before it renews on 28 Nov: <span class="num">₹649</span>.</li>
+<li>Leave Shopping as it is; you're at 74% of its limit.</li>
+</ol>
+<p>That keeps you near <b class="num">₹612 a day</b> until salary.</p>
+</div>
+<div class="card">
+<div style="display: flex; align-items: baseline; justify-content: space-between"><div class="h2">1–22 Oct vs 1–22 Nov</div><div class="cap">by category</div></div>
+<div style="display: flex; flex-direction: column; gap: 10px; margin-top: 10px"><div style="display: flex; flex-direction: column; gap: 3px">
+<div style="display: flex; justify-content: space-between; font-size: 11.5px"><span>Food</span><span class="num" style="color: #C2412D">+₹4,120</span></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #8D887D; width: 61%"></div></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #1D3FD6; width: 100%"></div></div>
+</div><div style="display: flex; flex-direction: column; gap: 3px">
+<div style="display: flex; justify-content: space-between; font-size: 11.5px"><span>Shopping</span><span class="num" style="color: #C2412D">+₹2,310</span></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #8D887D; width: 29%"></div></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #1D3FD6; width: 51%"></div></div>
+</div><div style="display: flex; flex-direction: column; gap: 3px">
+<div style="display: flex; justify-content: space-between; font-size: 11.5px"><span>Bills</span><span class="num" style="color: #C2412D">+₹820</span></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #8D887D; width: 46%"></div></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #1D3FD6; width: 53%"></div></div>
+</div><div style="display: flex; flex-direction: column; gap: 3px">
+<div style="display: flex; justify-content: space-between; font-size: 11.5px"><span>Travel</span><span class="num" style="color: #1F7A4C">−₹410</span></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #8D887D; width: 21%"></div></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #1D3FD6; width: 17%"></div></div>
+</div></div>
+<div style="display: flex; gap: 14px; margin-top: 10px" class="cap"><span style="display: flex; align-items: center; gap: 5px"><span class="dot" style="background: #8D887D"></span>October</span><span style="display: flex; align-items: center; gap: 5px"><span class="dot" style="background: #1D3FD6"></span>November</span></div>
+</div>
+<div class="chips"><button class="btnchip">Show the Swiggy orders</button><button class="btnchip">Remind me on Friday</button><button class="btnchip">Why weekends?</button></div>
+<div style="display: flex; align-items: center; gap: 8px" class="cap"><span>Did I get that right?</span><button class="btnchip">Yes</button><button class="btnchip">No</button></div>
+</div>
+<div class="comp">
+  <div class="cap">Used 1 of 10 this month</div>
+  <div class="inrow">
+    <div class="cfo" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.5"><circle cx="12" cy="9" r="4"/><path d="M5 21c1.2-4 4-6 7-6s5.8 2 7 6"/><circle cx="10.5" cy="9" r="0.6" fill="#121212"/><circle cx="13.5" cy="9" r="0.6" fill="#121212"/></svg></div>
+    <label for="askX" style="position: absolute; left: -9999px">Ask Penny</label>
+    <input id="askX" class="inp" placeholder="Ask about your money">
+    <button class="send" aria-label="Send"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  </div>
+  <div class="foot">Chats stay on this phone for 2 months, then delete themselves. Not in Drive backup.</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 390, "height": 1180}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

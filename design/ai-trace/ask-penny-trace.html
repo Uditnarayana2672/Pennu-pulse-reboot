@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Ask Penny · trace comp (Lilac)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Instrument+Serif:ital@0;1&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBF8EE}
+a{color:#1D3FD6}a:hover{color:#16309F}
+.ph{width:390px;background:#FBF8EE;font-family:'Instrument Sans',system-ui,sans-serif;color:#121212;display:flex;flex-direction:column;box-sizing:border-box}
+.top{height:52px;flex:none;background:#FFFFFF;border-bottom:0.5px solid rgba(18,18,18,.10);display:flex;align-items:center;gap:10px;padding:0 14px}
+.ttl{font-size:17px;font-weight:500;letter-spacing:-0.01em}
+.route{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:10.5px;color:#5E5A52;background:#F3EEE2;border-radius:99px;padding:5px 10px}
+.dot{width:7px;height:7px;border-radius:99px;flex:none}
+.thread{flex:1;padding:14px;display:flex;flex-direction:column;gap:12px}
+.ubub{align-self:flex-end;max-width:290px;background:#E7D6FB;color:#2A1B47;border-radius:16px 16px 4px 16px;padding:10px 13px;font-size:13.5px;line-height:1.45}
+.trace{background:#FFFFFF;border:0.5px solid rgba(18,18,18,.10);border-radius:14px;overflow:hidden}
+.thead{display:flex;align-items:center;gap:8px;padding:11px 12px;font-size:12px;color:#121212;border:none;background:transparent;width:100%;text-align:left;font-family:inherit;cursor:pointer}
+.thead .sum{flex:1;min-width:0}
+.lock{color:#1F7A4C;font-size:10.5px;display:flex;align-items:center;gap:4px}
+.steps{border-top:0.5px solid rgba(18,18,18,.07);padding:6px 12px 10px 12px;display:flex;flex-direction:column}
+.st{display:flex;gap:10px}
+.railc{width:12px;display:flex;flex-direction:column;align-items:center;flex:none}
+.sdot{width:9px;height:9px;border-radius:99px;margin-top:5px;flex:none}
+.rail{width:2px;flex:1;border-radius:2px;margin:3px 0 0 0;min-height:10px}
+.sbody{flex:1;min-width:0;padding-bottom:9px}
+.sname{font-size:12.5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tag{font-size:9.5px;font-weight:500;text-transform:uppercase;letter-spacing:0.05em;border-radius:99px;padding:2px 7px}
+.tphone{color:#1F7A4C;background:rgba(31,122,76,.10)}
+.tcloud{color:#5B3D8F;background:rgba(91,61,143,.12)}
+.ms{font-size:10.5px;color:#8D887D;margin-left:auto}
+.tool{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:#5B3D8F;margin-top:3px;word-break:break-word}
+.res{font-size:11px;color:#5E5A52;margin-top:3px;line-height:1.45}
+.think{margin:2px 0 4px 0;background:#F3EEE2;border-radius:11px;padding:9px 11px}
+.thlab{font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:0.09em;color:#5E5A52;display:flex;align-items:center;gap:6px}
+.thtxt{font-size:12px;line-height:1.5;color:#121212;margin-top:4px}
+.thsrc{font-size:10px;color:#8D887D;margin-top:5px}
+.box{border:0.5px solid rgba(18,18,18,.10);border-radius:12px;padding:10px 11px;background:#FFFFFF}
+.blab{font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:0.09em;color:#8D887D;margin-bottom:6px}
+.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;line-height:1.55;color:#121212;background:#FBF8EE;border-radius:9px;padding:8px 9px;white-space:pre-wrap;word-break:break-word}
+.ph-chip{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:#E7D6FB;color:#2A1B47;border-radius:5px;padding:0 4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.kchip{font-size:10.5px;color:#1F7A4C;background:rgba(31,122,76,.10);border-radius:9px;padding:4px 8px;display:flex;align-items:center;gap:4px}
+.ans{font-size:13.5px;line-height:1.55;color:#121212}
+.ans p{margin:0 0 8px 0}
+.ans ol{margin:0 0 8px 0;padding-left:18px}
+.ans li{margin-bottom:4px}
+.num{font-feature-settings:"tnum"}
+.card{background:#FFFFFF;border:0.5px solid rgba(18,18,18,.10);border-radius:14px;padding:12px}
+.h2{font-size:13.5px;font-weight:500}
+.cap{font-size:10.5px;color:#5E5A52}
+.btnchip{font-family:inherit;font-size:11.5px;color:#121212;background:#FFFFFF;border:0.5px solid rgba(18,18,18,.10);border-radius:9px;padding:7px 10px;min-height:32px;cursor:pointer}
+.comp{flex:none;background:#FFFFFF;border-top:0.5px solid rgba(18,18,18,.10);padding:10px 14px 12px 14px;display:flex;flex-direction:column;gap:8px}
+.inrow{display:flex;align-items:center;gap:8px}
+.cfo{width:44px;height:44px;border-radius:99px;background:#F3EEE2;flex:none;display:flex;align-items:center;justify-content:center}
+.inp{flex:1;height:40px;border-radius:11px;border:0.5px solid rgba(18,18,18,.10);background:#FBF8EE;font-family:inherit;font-size:12.5px;padding:0 12px;color:#121212}
+.send{width:40px;height:40px;border-radius:11px;background:#1D3FD6;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.foot{font-size:10px;color:#8D887D;text-align:center}
+.quote{font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-size:14px;color:#5E5A52;text-align:center}
+@keyframes pulse{0%{transform:scale(1);opacity:1}50%{transform:scale(1.5);opacity:.45}100%{transform:scale(1);opacity:1}}
+.pulse{animation:pulse .8s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.pulse{animation:none}}
+</style>
+
+</head><body style="padding: 32px">
+<h1 style="font: 500 22px Instrument Sans, sans-serif; margin: 0 0 6px 0">Ask Penny · the whole workflow, shown as it runs</h1>
+<p style="font: 400 13px Instrument Sans, sans-serif; color: #5E5A52; margin: 0 0 24px 0; max-width: 900px">Lilac theme. Rail and dot: green done, yellow running, red failed. Tag: green "This phone", purple "Penny cloud". Reasoning blocks are what Penny cloud wrote with its plan, not hidden model thinking. All names and amounts are sample data. Design source: LLD 21 §14, THEME.md §5 (Transparency trace).</p>
+<div style="display: flex; gap: 40px; align-items: flex-start"><section style="flex: none"><h2 style="font: 500 13px Instrument Sans, sans-serif; color: #5E5A52; margin: 0 0 10px 0">1 · Live run (plays on open)</h2><div style="border-radius: 18px; overflow: hidden; box-shadow: 0 2px 18px rgba(18,18,18,.08)"><div class="ph" style="height: 1480px" id="live">
+<div class="top">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.6" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+<div class="ttl">Ask Penny</div>
+<div class="route"><span class="dot" id="routeDot"></span><span id="routeText"></span></div>
+</div>
+<div class="thread">
+<div class="ubub">Why am I spending so much more this month? Where can I cut ₹3,000 before salary day?</div>
+<div class="trace">
+<button class="thead" id="head" aria-label="Show or hide the steps">
+<svg id="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5E5A52" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+<span class="dot" id="headDot"></span><span class="sum" id="headText"></span>
+<span class="lock"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#1F7A4C" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>private</span>
+</button>
+<div class="steps" id="steps"></div>
+</div>
+<div id="answer" style="display: none; flex-direction: column; gap: 12px"><div class="ans">
+<p>You've spent <b class="num">₹6,840</b> more than in the same 22 days of October. Most of it is <b>food delivery</b>: Swiggy and Zomato came to <span class="num">₹7,420</span> over 20 orders, and 62% of your food spending landed Friday to Sunday.</p>
+<p>To cut ₹3,000 before salary on 1 Dec:</p>
+<ol>
+<li>Skip delivery on the next two weekends. Your weekend orders average <span class="num">₹410</span>, so about <span class="num">₹2,460</span>.</li>
+<li>Pause Netflix before it renews on 28 Nov: <span class="num">₹649</span>.</li>
+<li>Leave Shopping as it is; you're at 74% of its limit.</li>
+</ol>
+<p>That keeps you near <b class="num">₹612 a day</b> until salary.</p>
+</div>
+<div class="card">
+<div style="display: flex; align-items: baseline; justify-content: space-between"><div class="h2">1–22 Oct vs 1–22 Nov</div><div class="cap">by category</div></div>
+<div style="display: flex; flex-direction: column; gap: 10px; margin-top: 10px"><div style="display: flex; flex-direction: column; gap: 3px">
+<div style="display: flex; justify-content: space-between; font-size: 11.5px"><span>Food</span><span class="num" style="color: #C2412D">+₹4,120</span></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #8D887D; width: 61%"></div></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #1D3FD6; width: 100%"></div></div>
+</div><div style="display: flex; flex-direction: column; gap: 3px">
+<div style="display: flex; justify-content: space-between; font-size: 11.5px"><span>Shopping</span><span class="num" style="color: #C2412D">+₹2,310</span></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #8D887D; width: 29%"></div></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #1D3FD6; width: 51%"></div></div>
+</div><div style="display: flex; flex-direction: column; gap: 3px">
+<div style="display: flex; justify-content: space-between; font-size: 11.5px"><span>Bills</span><span class="num" style="color: #C2412D">+₹820</span></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #8D887D; width: 46%"></div></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #1D3FD6; width: 53%"></div></div>
+</div><div style="display: flex; flex-direction: column; gap: 3px">
+<div style="display: flex; justify-content: space-between; font-size: 11.5px"><span>Travel</span><span class="num" style="color: #1F7A4C">−₹410</span></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #8D887D; width: 21%"></div></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #1D3FD6; width: 17%"></div></div>
+</div></div>
+<div style="display: flex; gap: 14px; margin-top: 10px" class="cap"><span style="display: flex; align-items: center; gap: 5px"><span class="dot" style="background: #8D887D"></span>October</span><span style="display: flex; align-items: center; gap: 5px"><span class="dot" style="background: #1D3FD6"></span>November</span></div>
+</div>
+<div class="chips"><button class="btnchip">Show the Swiggy orders</button><button class="btnchip">Remind me on Friday</button><button class="btnchip">Why weekends?</button></div>
+<div style="display: flex; align-items: center; gap: 8px" class="cap"><span>Did I get that right?</span><button class="btnchip">Yes</button><button class="btnchip">No</button></div>
+</div>
+<div class="quote" id="tip">“Compare the same days of two months, never whole months.”</div>
+</div>
+<div class="comp">
+<div style="display: flex; justify-content: space-between; align-items: center"><span class="cap" id="uses"></span><button class="btnchip" id="replay" style="color: #1D3FD6">Play again</button></div>
+<div class="foot">Chats stay on this phone for 2 months, then delete themselves. Not in Drive backup.</div>
+</div>
+</div></div></section><section style="flex: none"><h2 style="font: 500 13px Instrument Sans, sans-serif; color: #5E5A52; margin: 0 0 10px 0">2 · Tap a phone step: tool, data, calculation</h2><div style="border-radius: 18px; overflow: hidden; box-shadow: 0 2px 18px rgba(18,18,18,.08)"><div class="ph" style="height: 1420px">
+<div class="top">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.6" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+  <div class="ttl">Ask Penny</div>
+  <div class="route"><span class="dot" style="background: #1F7A4C"></span><span>On this phone</span></div>
+</div>
+<div class="thread">
+<div class="ubub">Why am I spending so much more this month? Where can I cut ₹3,000 before salary day?</div>
+<div class="trace"><button class="thead" aria-label="Show or hide the steps">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5E5A52" stroke-width="2" aria-hidden="true" style="transform: rotate(90deg)"><path d="M9 6l6 6-6 6"/></svg>
+  <span class="dot " style="background: #1F7A4C"></span>
+  <span class="sum">Worked 7.4 s · 13 steps · 3 cloud calls · salary, balances and account names stayed on this phone</span>
+  <span class="lock"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#1F7A4C" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>private</span>
+</button><div class="steps"><div class="st">
+  <div class="railc"><span class="sdot " style="background: #1F7A4C"></span><span class="rail" style="background: #1F7A4C"></span></div>
+  <div class="sbody">
+    <div class="sname"><span>Read your message</span><span class="tag tphone">This phone</span><span class="ms">140 ms</span></div>
+    <div class="tool">understand(text, lang: "en")</div>
+    <div class="res">⎿ Question · two parts · period: this month</div>
+    
+  </div>
+</div><div class="st">
+  <div class="railc"><span class="sdot " style="background: #1F7A4C"></span><span class="rail" style="background: #1F7A4C"></span></div>
+  <div class="sbody">
+    <div class="sname"><span>Looked for a ready answer</span><span class="tag tphone">This phone</span><span class="ms">60 ms</span></div>
+    <div class="tool">match_workflow(top: 3)</div>
+    <div class="res">⎿ none above 0.60 → plan with Penny cloud</div>
+    
+  </div>
+</div><div class="st">
+  <div class="railc"><span class="sdot " style="background: #1F7A4C"></span><span class="rail" style="background: #1F7A4C"></span></div>
+  <div class="sbody">
+    <div class="sname"><span>Hid private details</span><span class="tag tphone">This phone</span><span class="ms">8 ms</span></div>
+    <div class="tool">privacy_floor()</div>
+    <div class="res">⎿ Salary, balances, account names kept here</div>
+    
+  </div>
+</div><div class="st">
+  <div class="railc"><span class="sdot " style="background: #1F7A4C"></span><span class="rail" style="background: #1F7A4C"></span></div>
+  <div class="sbody">
+    <div class="sname"><span>Planned the steps</span><span class="tag tcloud">Penny cloud</span><span class="ms">1.6 s</span></div>
+    <div class="tool">plan_question()</div>
+    <div class="res">⎿ 4 read steps, all exist in this app ✓</div>
+    
+  </div>
+</div><div class="st" style="background: #F3EEE2; border-radius: 11px; margin: 0 -6px; padding: 0 6px">
+  <div class="railc"><span class="sdot " style="background: #1F7A4C"></span><span class="rail" style="background: #1F7A4C"></span></div>
+  <div class="sbody">
+    <div class="sname"><span>Compared with last month</span><span class="tag tphone">This phone</span><span class="ms">38 ms</span></div>
+    <div class="tool">compare_spend(1–22 Nov vs 1–22 Oct, by: category)</div>
+    
+    <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 8px">
+  <div class="box"><div class="blab">Tool call</div><div class="code">compare_spend(
+  period:   1–22 Nov 2026,
+  versus:   1–22 Oct 2026,
+  group_by: category
+)</div></div>
+  <div class="box"><div class="blab">What came back · read 64 entries from your records</div>
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); font-size: 10px; color: #8D887D; padding-bottom: 4px"><span>Category</span><span style="text-align: right">Oct</span><span style="text-align: right">Nov</span><span style="text-align: right">Change</span></div>
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); font-size: 11px; padding: 5px 0; border-top: 0.5px solid rgba(18,18,18,.07)"><span>Food</span><span class="num" style="text-align: right; color: #5E5A52">6,400</span><span class="num" style="text-align: right">10,520</span><span class="num" style="text-align: right; color: #C2412D">+4,120</span></div>
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); font-size: 11px; padding: 5px 0; border-top: 0.5px solid rgba(18,18,18,.07)"><span>Shopping</span><span class="num" style="text-align: right; color: #5E5A52">3,100</span><span class="num" style="text-align: right">5,410</span><span class="num" style="text-align: right; color: #C2412D">+2,310</span></div>
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); font-size: 11px; padding: 5px 0; border-top: 0.5px solid rgba(18,18,18,.07)"><span>Bills</span><span class="num" style="text-align: right; color: #5E5A52">4,800</span><span class="num" style="text-align: right">5,620</span><span class="num" style="text-align: right; color: #C2412D">+820</span></div>
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); font-size: 11px; padding: 5px 0; border-top: 0.5px solid rgba(18,18,18,.07)"><span>Travel</span><span class="num" style="text-align: right; color: #5E5A52">2,250</span><span class="num" style="text-align: right">1,840</span><span class="num" style="text-align: right; color: #1F7A4C">−410</span></div>
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); font-size: 11px; padding: 5px 0; border-top: 0.5px solid rgba(18,18,18,.07)"><span><b>Total</b></span><span class="num" style="text-align: right; color: #5E5A52">16,550</span><span class="num" style="text-align: right">23,390</span><span class="num" style="text-align: right; color: #C2412D"><b>+6,840</b></span></div>
+  </div>
+  <div class="box"><div class="blab">How it was worked out</div>
+    <div style="font-size: 11.5px; line-height: 1.5">Same 22 days in both months, so October's extra days can't make November look smaller.</div>
+    <div class="code" style="margin-top: 6px">change = November − October, per category
+Food: 10,520 − 6,400 = +4,120
+total: 23,390 − 16,550 = +6,840</div>
+    <div class="cap" style="margin-top: 6px">Worked out by the app's code, not by AI.</div>
+  </div>
+  <div class="chips">
+    <span class="kchip">Ran on this phone · 38 ms</span>
+    <span class="kchip">Nothing sent for this step</span>
+  </div>
+  <div class="cap">Penny cloud later received only the totals above, not the 64 entries.</div>
+</div>
+  </div>
+</div><div class="st">
+  <div class="railc"><span class="sdot " style="background: #1F7A4C"></span><span class="rail" style="background: #1F7A4C"></span></div>
+  <div class="sbody">
+    <div class="sname"><span>Looked inside Food</span><span class="tag tphone">This phone</span><span class="ms">22 ms</span></div>
+    <div class="tool">top_merchants(Food, 1–22 Nov, limit: 5)</div>
+    <div class="res">⎿ Swiggy ₹5,280 (14) · Zomato ₹2,140 (6) · groceries ₹1,960</div>
+    
+  </div>
+</div><div class="st">
+  <div class="railc"><span class="sdot " style="background: #1F7A4C"></span><span class="rail" style="background: #1F7A4C"></span></div>
+  <div class="sbody">
+    <div class="sname"><span>Checked budgets</span><span class="tag tphone">This phone</span><span class="ms">15 ms</span></div>
+    <div class="tool">budget_status(period: Nov)</div>
+    <div class="res">⎿ Food 118% · Shopping 74% · Fun 41%</div>
+    
+  </div>
+</div><div class="cap" style="padding: 2px 0 0 22px">+ 6 more steps</div></div></div>
+<div class="cap" style="text-align: center">Tap any step to see its tool call, the data and the sums. Tap again to close.</div>
+</div>
+<div class="comp">
+  <div class="cap">Used 1 of 10 this month</div>
+  <div class="inrow">
+    <div class="cfo" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.5"><circle cx="12" cy="9" r="4"/><path d="M5 21c1.2-4 4-6 7-6s5.8 2 7 6"/><circle cx="10.5" cy="9" r="0.6" fill="#121212"/><circle cx="13.5" cy="9" r="0.6" fill="#121212"/></svg></div>
+    <label for="ask-Phone-step" style="position: absolute; left: -9999px">Ask Penny</label>
+    <input id="ask-Phone-step" class="inp" placeholder="Ask about your money">
+    <button class="send" aria-label="Send"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  </div>
+  <div class="foot">Chats stay on this phone for 2 months, then delete themselves. Not in Drive backup.</div>
+</div>
+</div></div></section><section style="flex: none"><h2 style="font: 500 13px Instrument Sans, sans-serif; color: #5E5A52; margin: 0 0 10px 0">3 · Tap a cloud step: what was sent, what stayed</h2><div style="border-radius: 18px; overflow: hidden; box-shadow: 0 2px 18px rgba(18,18,18,.08)"><div class="ph" style="height: 1720px">
+<div class="top">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.6" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+  <div class="ttl">Ask Penny</div>
+  <div class="route"><span class="dot" style="background: #1F7A4C"></span><span>On this phone</span></div>
+</div>
+<div class="thread">
+<div class="ubub">Why am I spending so much more this month? Where can I cut ₹3,000 before salary day?</div>
+<div class="trace"><button class="thead" aria-label="Show or hide the steps">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5E5A52" stroke-width="2" aria-hidden="true" style="transform: rotate(90deg)"><path d="M9 6l6 6-6 6"/></svg>
+  <span class="dot " style="background: #1F7A4C"></span>
+  <span class="sum">Worked 7.4 s · 13 steps · 3 cloud calls · salary, balances and account names stayed on this phone</span>
+  <span class="lock"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#1F7A4C" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>private</span>
+</button><div class="steps"><div class="cap" style="padding: 0 0 6px 22px">3 earlier steps</div><div class="st">
+  <div class="railc"><span class="sdot " style="background: #1F7A4C"></span><span class="rail" style="background: #1F7A4C"></span></div>
+  <div class="sbody">
+    <div class="sname"><span>Planned the steps</span><span class="tag tcloud">Penny cloud</span><span class="ms">1.6 s</span></div>
+    <div class="tool">plan_question()</div>
+    <div class="res">⎿ 4 read steps, all exist in this app ✓</div>
+    <div class="think" style="margin-top: 8px"><div class="thlab"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#5B3D8F" stroke-width="2" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Penny's reasoning</div><div class="thtxt">Two questions here. First find which categories grew, comparing the same 22 days so the month is fair. Then look inside the biggest riser, check what is left in each budget, and see which bills are still due before salary.</div><div class="thsrc">Written by Penny cloud with its plan</div></div>
+  </div>
+</div><div class="cap" style="padding: 0 0 6px 22px">+ 4 steps on this phone</div><div class="st">
+  <div class="railc"><span class="sdot " style="background: #1F7A4C"></span><span class="rail" style="background: #1F7A4C"></span></div>
+  <div class="sbody">
+    <div class="sname"><span>Checked the results</span><span class="tag tcloud">Penny cloud</span><span class="ms">1.1 s</span></div>
+    <div class="tool">review_results()</div>
+    <div class="res">⎿ Asked for 2 more steps</div>
+    <div class="think" style="margin-top: 8px"><div class="thlab"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#5B3D8F" stroke-width="2" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Penny's reasoning</div><div class="thtxt">Delivery is the driver. If it bunches on weekends, skipping two weekends is a concrete cut. I also need a safe daily amount, which depends on income, so the phone must work it out.</div><div class="thsrc">Written by Penny cloud with its plan</div></div>
+  </div>
+</div><div class="cap" style="padding: 0 0 6px 22px">+ 2 steps on this phone</div><div class="st" style="background: #F3EEE2; border-radius: 11px; margin: 0 -6px; padding: 0 6px">
+  <div class="railc"><span class="sdot " style="background: #1F7A4C"></span><span class="rail" style="background: #1F7A4C"></span></div>
+  <div class="sbody">
+    <div class="sname"><span>Wrote the answer</span><span class="tag tcloud">Penny cloud</span><span class="ms">2.3 s</span></div>
+    <div class="tool">explain(lang: "en")</div>
+    
+    <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 8px">
+  <div class="box" style="border-color: rgba(91,61,143,.35)"><div class="blab" style="color: #5B3D8F">Sent to Penny cloud · exactly this</div>
+<div class="code">Question: why is spending higher this month, and where to cut 3,000 before salary day.
+Same 22 days vs last month: total +6,840; Food +4,120; Shopping +2,310; Bills +820; Travel −410.
+Food top: Swiggy 5,280 (14 orders); Zomato 2,140 (6); groceries 1,960.
+Budgets: Food 118%, Shopping 74%, Fun 41%.
+Due before salary: Netflix 649 on 28 Nov.
+Weekends: 62% of Food; weekend order average 410.
+Safe per day until salary: <span class="ph-chip">RESULT_1</span>
+Answer in English, under 150 words, no product advice.</div>
+    <div class="cap" style="margin-top: 6px">No name, no account names, no balances, no salary. One placeholder.</div>
+  </div>
+  <div class="box"><div class="blab">Kept on this phone</div>
+    <div class="chips">
+      <span class="kchip">Your name</span><span class="kchip">Salary &amp; income</span><span class="kchip">Balances</span><span class="kchip">Account names &amp; numbers</span><span class="kchip">Other 61 entries</span>
+    </div>
+  </div>
+  <div class="box"><div class="blab">What came back</div>
+    <div class="code">…That keeps you near <span class="ph-chip">RESULT_1</span> a day until salary.</div>
+  </div>
+  <div class="box"><div class="blab">Then, on this phone</div>
+    <div class="code">RESULT_1 → ₹612   (worked out from your salary date and what's left)
+number guard: 9 numbers in the answer
+  9 match your data or your question ✓
+  0 invented</div>
+  </div>
+  <div class="chips">
+    <span class="tag tcloud" style="font-size: 10px">Penny cloud · 2.3 s</span>
+    <span class="kchip">Counted once for the whole question</span>
+  </div>
+  <div class="cap">Model: Claude Haiku through the Penny server. The server keeps no copy, apart from the anonymous question log, which you can turn off in Settings.</div>
+</div>
+  </div>
+</div><div class="st">
+  <div class="railc"><span class="sdot " style="background: #1F7A4C"></span><span class="rail" style="background: #1F7A4C"></span></div>
+  <div class="sbody">
+    <div class="sname"><span>Checked every number</span><span class="tag tphone">This phone</span><span class="ms">4 ms</span></div>
+    <div class="tool">number_guard()</div>
+    <div class="res">⎿ 9 numbers, all from your data ✓ · RESULT_1 → ₹612</div>
+    
+  </div>
+</div></div></div>
+</div>
+<div class="comp">
+  <div class="cap">Used 1 of 10 this month</div>
+  <div class="inrow">
+    <div class="cfo" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.5"><circle cx="12" cy="9" r="4"/><path d="M5 21c1.2-4 4-6 7-6s5.8 2 7 6"/><circle cx="10.5" cy="9" r="0.6" fill="#121212"/><circle cx="13.5" cy="9" r="0.6" fill="#121212"/></svg></div>
+    <label for="ask-Cloud-step" style="position: absolute; left: -9999px">Ask Penny</label>
+    <input id="ask-Cloud-step" class="inp" placeholder="Ask about your money">
+    <button class="send" aria-label="Send"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  </div>
+  <div class="foot">Chats stay on this phone for 2 months, then delete themselves. Not in Drive backup.</div>
+</div>
+</div></div></section><section style="flex: none"><h2 style="font: 500 13px Instrument Sans, sans-serif; color: #5E5A52; margin: 0 0 10px 0">4 · Done: trace collapses, answer + chart</h2><div style="border-radius: 18px; overflow: hidden; box-shadow: 0 2px 18px rgba(18,18,18,.08)"><div class="ph" style="height: 1180px">
+<div class="top">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.6" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+  <div class="ttl">Ask Penny</div>
+  <div class="route"><span class="dot" style="background: #1F7A4C"></span><span>On this phone</span></div>
+</div>
+<div class="thread">
+<div class="ubub">Why am I spending so much more this month? Where can I cut ₹3,000 before salary day?</div>
+<div class="trace"><button class="thead" aria-label="Show or hide the steps">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5E5A52" stroke-width="2" aria-hidden="true" style="transform: rotate(0deg)"><path d="M9 6l6 6-6 6"/></svg>
+  <span class="dot " style="background: #1F7A4C"></span>
+  <span class="sum">Worked 7.4 s · 13 steps · 3 cloud calls · salary, balances and account names stayed on this phone</span>
+  <span class="lock"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#1F7A4C" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>private</span>
+</button></div>
+<div class="ans">
+<p>You've spent <b class="num">₹6,840</b> more than in the same 22 days of October. Most of it is <b>food delivery</b>: Swiggy and Zomato came to <span class="num">₹7,420</span> over 20 orders, and 62% of your food spending landed Friday to Sunday.</p>
+<p>To cut ₹3,000 before salary on 1 Dec:</p>
+<ol>
+<li>Skip delivery on the next two weekends. Your weekend orders average <span class="num">₹410</span>, so about <span class="num">₹2,460</span>.</li>
+<li>Pause Netflix before it renews on 28 Nov: <span class="num">₹649</span>.</li>
+<li>Leave Shopping as it is; you're at 74% of its limit.</li>
+</ol>
+<p>That keeps you near <b class="num">₹612 a day</b> until salary.</p>
+</div>
+<div class="card">
+<div style="display: flex; align-items: baseline; justify-content: space-between"><div class="h2">1–22 Oct vs 1–22 Nov</div><div class="cap">by category</div></div>
+<div style="display: flex; flex-direction: column; gap: 10px; margin-top: 10px"><div style="display: flex; flex-direction: column; gap: 3px">
+<div style="display: flex; justify-content: space-between; font-size: 11.5px"><span>Food</span><span class="num" style="color: #C2412D">+₹4,120</span></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #8D887D; width: 61%"></div></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #1D3FD6; width: 100%"></div></div>
+</div><div style="display: flex; flex-direction: column; gap: 3px">
+<div style="display: flex; justify-content: space-between; font-size: 11.5px"><span>Shopping</span><span class="num" style="color: #C2412D">+₹2,310</span></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #8D887D; width: 29%"></div></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #1D3FD6; width: 51%"></div></div>
+</div><div style="display: flex; flex-direction: column; gap: 3px">
+<div style="display: flex; justify-content: space-between; font-size: 11.5px"><span>Bills</span><span class="num" style="color: #C2412D">+₹820</span></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #8D887D; width: 46%"></div></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #1D3FD6; width: 53%"></div></div>
+</div><div style="display: flex; flex-direction: column; gap: 3px">
+<div style="display: flex; justify-content: space-between; font-size: 11.5px"><span>Travel</span><span class="num" style="color: #1F7A4C">−₹410</span></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #8D887D; width: 21%"></div></div>
+<div style="height: 6px; border-radius: 99px; background: rgba(18,18,18,.07)"><div style="height: 6px; border-radius: 99px; background: #1D3FD6; width: 17%"></div></div>
+</div></div>
+<div style="display: flex; gap: 14px; margin-top: 10px" class="cap"><span style="display: flex; align-items: center; gap: 5px"><span class="dot" style="background: #8D887D"></span>October</span><span style="display: flex; align-items: center; gap: 5px"><span class="dot" style="background: #1D3FD6"></span>November</span></div>
+</div>
+<div class="chips"><button class="btnchip">Show the Swiggy orders</button><button class="btnchip">Remind me on Friday</button><button class="btnchip">Why weekends?</button></div>
+<div style="display: flex; align-items: center; gap: 8px" class="cap"><span>Did I get that right?</span><button class="btnchip">Yes</button><button class="btnchip">No</button></div>
+</div>
+<div class="comp">
+  <div class="cap">Used 1 of 10 this month</div>
+  <div class="inrow">
+    <div class="cfo" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.5"><circle cx="12" cy="9" r="4"/><path d="M5 21c1.2-4 4-6 7-6s5.8 2 7 6"/><circle cx="10.5" cy="9" r="0.6" fill="#121212"/><circle cx="13.5" cy="9" r="0.6" fill="#121212"/></svg></div>
+    <label for="ask-Answer" style="position: absolute; left: -9999px">Ask Penny</label>
+    <input id="ask-Answer" class="inp" placeholder="Ask about your money">
+    <button class="send" aria-label="Send"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  </div>
+  <div class="foot">Chats stay on this phone for 2 months, then delete themselves. Not in Drive backup.</div>
+</div>
+</div></div></section><section style="flex: none"><h2 style="font: 500 13px Instrument Sans, sans-serif; color: #5E5A52; margin: 0 0 10px 0">5 · When a step fails, then retries</h2><div style="border-radius: 18px; overflow: hidden; box-shadow: 0 2px 18px rgba(18,18,18,.08)"><div class="ph" style="height: 900px">
+<div class="top">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.6" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+  <div class="ttl">Ask Penny</div>
+  <div class="route"><span class="dot" style="background: #1F7A4C"></span><span>On this phone</span></div>
+</div>
+<div class="thread">
+<div class="ubub">Why am I spending so much more this month? Where can I cut ₹3,000 before salary day?</div>
+<div class="trace"><button class="thead" aria-label="Show or hide the steps">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5E5A52" stroke-width="2" aria-hidden="true" style="transform: rotate(90deg)"><path d="M9 6l6 6-6 6"/></svg>
+  <span class="dot pulse" style="background: #F5C842"></span>
+  <span class="sum">Working · Split Food by day…</span>
+  <span class="lock"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#1F7A4C" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>private</span>
+</button><div class="steps"><div class="cap" style="padding: 0 0 6px 22px">4 earlier steps</div><div class="st">
+  <div class="railc"><span class="sdot " style="background: #1F7A4C"></span><span class="rail" style="background: #1F7A4C"></span></div>
+  <div class="sbody">
+    <div class="sname"><span>Compared with last month</span><span class="tag tphone">This phone</span><span class="ms">38 ms</span></div>
+    <div class="tool">compare_spend(1–22 Nov vs 1–22 Oct, by: category)</div>
+    <div class="res">⎿ +₹6,840 · Food +₹4,120 · Shopping +₹2,310</div>
+    
+  </div>
+</div><div class="st">
+  <div class="railc"><span class="sdot " style="background: #1F7A4C"></span><span class="rail" style="background: #1F7A4C"></span></div>
+  <div class="sbody">
+    <div class="sname"><span>Looked inside Food</span><span class="tag tphone">This phone</span><span class="ms">22 ms</span></div>
+    <div class="tool">top_merchants(Food, 1–22 Nov, limit: 5)</div>
+    <div class="res">⎿ Swiggy ₹5,280 (14) · Zomato ₹2,140 (6)</div>
+    <div class="res" style="color: #9A6B00">⚠ 3 entries had no shop name · grouped as "Unnamed"</div>
+  </div>
+</div><div class="st">
+  <div class="railc"><span class="sdot " style="background: #C2412D"></span><span class="rail" style="background: #C2412D"></span></div>
+  <div class="sbody">
+    <div class="sname"><span>Checked the results</span><span class="tag tcloud">Penny cloud</span><span class="ms">10.0 s</span></div>
+    <div class="tool">review_results()</div>
+    
+    <div style="margin-top: 6px; border: 0.5px solid rgba(194,65,45,.35); background: rgba(194,65,45,.06); border-radius: 11px; padding: 8px 10px">
+<div style="font-size: 11.5px; color: #C2412D; font-weight: 500">Penny cloud didn't answer in 10 s</div>
+<div class="res" style="margin-top: 2px">Retried once with the same request id, so it can't be counted twice.</div>
+</div>
+  </div>
+</div><div class="st">
+  <div class="railc"><span class="sdot " style="background: #1F7A4C"></span><span class="rail" style="background: #1F7A4C"></span></div>
+  <div class="sbody">
+    <div class="sname"><span>Checked the results · retry</span><span class="tag tcloud">Penny cloud</span><span class="ms">1.2 s</span></div>
+    <div class="tool">review_results()</div>
+    <div class="res">⎿ Asked for 2 more steps</div>
+    
+  </div>
+</div><div class="st">
+  <div class="railc"><span class="sdot pulse" style="background: #F5C842"></span><span class="rail" style="background: #F5C842"></span></div>
+  <div class="sbody">
+    <div class="sname"><span>Split Food by day</span><span class="tag tphone">This phone</span><span class="ms">running…</span></div>
+    <div class="tool">split_by_weekday(Food, 1–22 Nov)</div>
+    
+    
+  </div>
+</div></div></div>
+<div class="card" style="display: flex; flex-direction: column; gap: 6px">
+<div class="h2">If the retry also fails</div>
+<div class="cap" style="line-height: 1.5">Penny shows what the phone already worked out (the comparison and the chart), says the explanation couldn't be written, and doesn't count a use. Nothing is lost; ask again later.</div>
+</div>
+<div class="quote">“Compare the same days of two months, never whole months.”</div>
+</div>
+<div class="comp">
+  <div class="cap">Using 1 of 10 · counted once, when it answers</div>
+  <div class="inrow">
+    <div class="cfo" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="1.5"><circle cx="12" cy="9" r="4"/><path d="M5 21c1.2-4 4-6 7-6s5.8 2 7 6"/><circle cx="10.5" cy="9" r="0.6" fill="#121212"/><circle cx="13.5" cy="9" r="0.6" fill="#121212"/></svg></div>
+    <label for="ask-Retry" style="position: absolute; left: -9999px">Ask Penny</label>
+    <input id="ask-Retry" class="inp" placeholder="Ask about your money">
+    <button class="send" aria-label="Send"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  </div>
+  <div class="foot">Chats stay on this phone for 2 months, then delete themselves. Not in Drive backup.</div>
+</div>
+</div></div></section></div>
+<script>
+const STEPS = [
+      { name: 'Read your message', p: 'phone', tool: 'understand(text, lang: "en")', result: 'Question · two parts: why higher, where to cut ₹3,000 · period: this month', ms: '140 ms' },
+      { name: 'Looked for a ready answer', p: 'phone', tool: 'match_workflow(top: 3)', result: 'compare_last_month 0.41 · budget_status 0.22 · none above 0.60 → plan with Penny cloud', ms: '60 ms' },
+      { name: 'Hid private details', p: 'phone', tool: 'privacy_floor()', result: 'Salary, balances, account names kept here · 1 placeholder', ms: '8 ms' },
+      { name: 'Planned the steps', p: 'cloud', tool: 'plan_question()', result: '4 read steps, all exist in this app ✓', ms: '1.6 s', thinking: 'Two questions here. First find which categories grew, comparing the same 22 days so the month is fair. Then look inside the biggest riser, check what is left in each budget, and see which bills are still due before salary.' },
+      { name: 'Compared with last month', p: 'phone', tool: 'compare_spend(1–22 Nov vs 1–22 Oct, by: category)', result: '+₹6,840 · Food +₹4,120 · Shopping +₹2,310 · Bills +₹820 · Travel −₹410', ms: '38 ms' },
+      { name: 'Looked inside Food', p: 'phone', tool: 'top_merchants(Food, 1–22 Nov, limit: 5)', result: 'Swiggy ₹5,280 (14) · Zomato ₹2,140 (6) · groceries ₹1,960', ms: '22 ms' },
+      { name: 'Checked budgets', p: 'phone', tool: 'budget_status(period: Nov)', result: 'Food 118% · Shopping 74% · Fun 41%', ms: '15 ms' },
+      { name: 'Checked bills still due', p: 'phone', tool: 'upcoming_fixed(until: 1 Dec)', result: 'Netflix ₹649 on 28 Nov · rent already paid', ms: '12 ms' },
+      { name: 'Checked the results', p: 'cloud', tool: 'review_results()', result: 'Asked for 2 more steps', ms: '1.1 s', thinking: 'Delivery is the driver. If it bunches on weekends, skipping two weekends is a concrete cut. I also need a safe daily amount, which depends on income, so the phone must work it out.' },
+      { name: 'Split Food by day', p: 'phone', tool: 'split_by_weekday(Food, 1–22 Nov)', result: '62% on Fri–Sun · weekend order average ₹410', ms: '19 ms' },
+      { name: 'Worked out a daily limit', p: 'phone', tool: 'safe_daily(until: 1 Dec)', result: 'RESULT_1 a day for 9 days (needs salary, so it stays a placeholder)', ms: '9 ms' },
+      { name: 'Wrote the answer', p: 'cloud', tool: 'explain(lang: "en")', result: '128 words, in your language', ms: '2.3 s' },
+      { name: 'Checked every number', p: 'phone', tool: 'number_guard()', result: '9 numbers, all from your data ✓ · RESULT_1 → ₹612', ms: '4 ms' }
+    ];
+const G='#1F7A4C',Y='#F5C842',P='#5B3D8F';let i=0,open=false,t=null;
+const $=id=>document.getElementById(id);
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function render(){const N=STEPS.length,done=i>=N,cur=STEPS[Math.min(i,N-1)];
+ $('steps').style.display=(!done||open)?'flex':'none';
+ $('chev').style.transform=(!done||open)?'rotate(90deg)':'rotate(0deg)';
+ $('headDot').style.background=done?G:Y;$('headDot').className='dot'+(done?'':' pulse');
+ $('headText').textContent=done?'Worked 7.4 s · 13 steps · 3 cloud calls · salary, balances and account names stayed on this phone':'Working · '+cur.name+'…';
+ const cloud=!done&&cur.p==='cloud';$('routeDot').style.background=cloud?P:G;$('routeText').textContent=cloud?'Penny cloud · 9 left':'On this phone';
+ $('answer').style.display=done?'flex':'none';$('tip').style.display=done?'none':'block';
+ $('uses').textContent=done?'Used 1 of 10 this month':'Using 1 of 10 · counted once, when it answers';
+ $('steps').innerHTML=STEPS.map((s,k)=>{if(k>i)return'';const d=k<i,run=k===i&&!done,c=run?Y:G;
+  return '<div class="st"><div class="railc"><span class="sdot'+(run?' pulse':'')+'" style="background:'+c+'"></span><span class="rail" style="background:'+c+'"></span></div><div class="sbody"><div class="sname"><span>'+esc(s.name)+'</span><span class="tag '+(s.p==='phone'?'tphone':'tcloud')+'">'+(s.p==='phone'?'This phone':'Penny cloud')+'</span><span class="ms">'+(d?s.ms:'running…')+'</span></div><div class="tool">'+esc(s.tool)+'</div>'+(d?'<div class="res">⎿ '+esc(s.result)+'</div>':'')+(d&&s.thinking?'<div class="think" style="margin-top:8px"><div class="thlab">Penny\'s reasoning</div><div class="thtxt">'+esc(s.thinking)+'</div><div class="thsrc">Written by Penny cloud with its plan</div></div>':'')+'</div></div>'}).join('');}
+function start(){clearInterval(t);i=0;open=false;render();t=setInterval(()=>{i++;if(i>=STEPS.length){i=STEPS.length;clearInterval(t)}render()},900)}
+$('head').onclick=()=>{if(i>=STEPS.length){open=!open;render()}};$('replay').onclick=start;start();
+</script>
+</body></html>
