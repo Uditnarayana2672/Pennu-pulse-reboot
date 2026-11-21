@@ -53,8 +53,12 @@ export function errorResponse(e: unknown): Response {
     if (e.code === "RateLimited") headers["retry-after"] = "60";
     return json({ error: { code: e.code, message: e.message, ...e.details } }, e.status, headers);
   }
-  // Only the error name is logged, never its message (it could carry a token or a body).
-  console.error("internal error:", e instanceof Error ? e.name : "unknown");
+  // Only the error name and where it happened are logged, never its message (it could carry a token
+  // or a body). The stack's first line holds the message, so only the "at ..." lines are kept.
+  const where = e instanceof Error
+    ? (e.stack ?? "").split("\n").filter((l) => l.trim().startsWith("at ")).slice(0, 4).map((l) => l.trim()).join(" | ")
+    : "";
+  console.error("internal error:", e instanceof Error ? e.name : "unknown", where);
   return json({ error: { code: "Internal", message: "Something went wrong on our side." } }, 500);
 }
 

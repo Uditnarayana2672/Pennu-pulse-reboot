@@ -21,7 +21,7 @@ android {
         applicationId = "app.pennypulse"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
+        versionCode = 5
         versionName = "0.3.0"
         // The thin server and the Google "Web" OAuth client the sign-in token is for. Both are public values.
         // The client id is set in gradle.properties (pennypulse.googleWebClientId); empty = sign-in not set up yet.

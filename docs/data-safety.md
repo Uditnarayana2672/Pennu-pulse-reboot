@@ -1,12 +1,38 @@
-# Play Console — Data safety answers (draft)
+# Play Console — Data safety answers (draft, updated for step 6)
 
-Penny Pulse is local-first: there is no server, no account, no analytics SDK, no ads SDK and no crash reporter. These are the answers the code supports today; re-check them whenever a dependency or feature changes.
+Penny Pulse is still local-first: your budget, transactions and accounts never leave the phone except in the optional encrypted Drive backup. Step 6 added a small server (sign-in, plans, the cloud allowance). These are the answers the code supports today. Re-check them whenever a dependency or feature changes, and read Play's current wording at submission time.
+
+## What the server holds
+
+| Data | Where it comes from | Kept | Linked to the user |
+|---|---|---|---|
+| Scrambled account id (`sid`): HMAC-SHA256 of the Google account number with a server secret. No email, name, photo or device id | Sign-in | until the account is deleted | it is the account id |
+| Plan, plan end date, matrix version | purchases | until the account is deleted | yes |
+| Purchases: product, state, expiry, order id, **hash** of the purchase token (the token itself is never stored) | Play Billing, Play notifications | until the account is deleted | yes |
+| Cloud-question counts per month and the request ids that were counted | Ask Penny | until the account is deleted; a count-only row for the current month is kept after deletion so deleting does not reset the Free allowance | yes |
+| Sign-in refresh tokens (hashed) | Sign-in | until they expire plus 7 days | yes |
+| Refund record for the local model pack (`sid`, product, order id) | pack refund | for ever, on purpose: one refund per user | yes |
+| Question log: masked question, actions run, replies, success, language, app version, date | Ask Penny, **only when the user allows it, which is not built yet** | 90 days | **no, no `sid`, no link to the user** |
+
+Not held: email, name, phone number, contacts, SMS, location, device id, advertising id, transactions, balances, budgets, categories, the Drive backup or its passphrase.
+
+Processed but not stored: the Google ID token (checked, then discarded; it contains the email and name, neither is kept) and the Play Integrity token (checked, then discarded).
+
+Today the question text sent to the server is a fixed placeholder, not anything the user typed: the model relay is a stub until step 7, and the question log is switched off (`qlog=false`) until its Settings opt-out and the privacy layer exist.
+
+## Answers
 
 | Question | Answer | Why |
 |---|---|---|
-| Does the app collect or share any of the required user data types? | **No data collected, no data shared** | Everything is stored on the device. The developer receives nothing. |
-| Is all of the user data encrypted in transit? | Yes (only network use is HTTPS to Google for the optional backup) | `usesCleartextTraffic="false"`; Drive REST calls are HTTPS-only and the upload-session URL is pinned to `www.googleapis.com`. |
-| Do you provide a way for users to request that their data be deleted? | Yes | Settings → **Delete all my data** (typed confirmation) wipes the local database and can delete the Drive backup too. Uninstalling removes local data. |
+| Does the app collect or share any of the required user data types? | **Collected: yes. Shared: no** | Sign-in and purchases need the items below. Google Play and the hosting provider act as service providers for the developer; that is not "sharing". |
+| Personal info → **User IDs** | Collected, not shared. Purpose: App functionality, Account management. Required for sign-in features, not needed otherwise | The scrambled `sid`. |
+| Financial info → **Purchase history** | Collected, not shared. Purpose: App functionality. Not optional for paid plans | Product, state, expiry, order id, token hash. |
+| App activity → **Other actions** (count of cloud questions) | Collected, not shared. Purpose: App functionality (the allowance) | Usage counts per month. |
+| App activity → In-app search history / other user-generated content | **Add this when the question log ships (step 10).** Collected, not shared, optional (user can turn it off). Purpose: Analytics, App functionality | The masked question has no link to any user. |
+| Email, name, financial transactions, balances, location, contacts, SMS, device or other IDs | Not collected | See "Not held" above. |
+| Is all of the user data encrypted in transit? | **Yes** | `usesCleartextTraffic="false"`; every call is HTTPS: the server, Google sign-in, Play, Drive. |
+| Do you provide a way for users to request that their data be deleted? | **Yes** | In the app: Settings → Account → **Delete account** (server data). Settings → **Delete all my data** (phone data and optionally the Drive backup). On the web: https://pennypulse.co.in/account-deletion (the page for the Play "delete account URL" field). |
+| Is the data collection optional? | Yes: signed out, everything works except cloud AI, Drive backup and plans | Sign-in is asked for at three moments only. |
 
 ## The optional Google Drive backup, and why it is still "not collected"
 
@@ -18,13 +44,21 @@ Google's data-safety guidance treats data a user sends to their *own* storage th
 
 | Permission | Used for |
 |---|---|
-| `INTERNET` | Optional encrypted backup to the user's Google Drive |
+| `INTERNET` | The server (sign-in, plans, cloud allowance) and the optional encrypted backup to the user's Google Drive |
 | `USE_BIOMETRIC` / `USE_FINGERPRINT` (via androidx.biometric) | Optional app-lock unlock |
 | `POST_NOTIFICATIONS` | The optional daily "log your expenses" reminder; requested only when a reminder time is saved |
 | `RECEIVE_BOOT_COMPLETED` | Re-arming that reminder after the phone restarts |
 
-No location, contacts, SMS, exact-alarm, notification-listener or storage permissions are requested. The reminder is a local alarm: nothing is sent to a server.
+The Play Billing library adds the `com.android.vending.BILLING` permission through the merged manifest. No location, contacts, SMS, exact-alarm, notification-listener or storage permissions are requested.
 
 ## Third-party SDKs
 
-Google Play services (Identity AuthorizationClient) — only when the user connects Drive. No Firebase, no analytics, no advertising id.
+- Google Play services: Credential Manager and Google ID (Sign in with Google), Identity AuthorizationClient (Drive, only when the user connects it).
+- Google Play Billing library: purchases.
+- Google Play Integrity API: proves to the server that the app is genuine; the token is checked and discarded.
+- No Firebase, no analytics, no ads SDK, no advertising id, no crash reporter.
+
+## Outside the Console form
+
+- Play also asks for the **account deletion URL** (in App content → Data safety → Account deletion). Use `https://pennypulse.co.in/account-deletion`.
+- The privacy policy URL (`https://pennypulse.co.in/privacy`) must describe the sign-in, the server and the question log before the first release that contains step 6. The live page still says "no account, no server": it has to change first. The new text is drafted in `docs/privacy-policy.md`.

@@ -953,5 +953,36 @@ delete-all; error keys map to today's exact strings; chips reuse `ChoiceChip`; L
   4. Plans screen rows: the matrix key order of the base file decides the order (part C note 3).
   5. The Account section shows the Support ID as plain text (no copy button) to keep taps down.
 
-P12 next part: G
+### P12 server go-live notes (21 Nov 2026, between F and G)
+- Secrets set on the hosted project: SID_SECRET_V1, SESSION_JWT_SECRET, ENT_KEY_ID/ENT_PRIVATE_KEY, GOOGLE_CLIENT_IDS (web + Android debug client), ADMIN_EMAILS, SITE_REPO, GITHUB_TOKEN, CONFIG_TEST_*/CONFIG_PROD_*. Web client id also in `android/gradle.properties`.
+- **Key format:** the signer tool's key files (`~/.pennypulse/keys/*.key`) are compact 67-byte PKCS#8 (no public half). They import and sign fine in local Deno, but the hosted edge runtime fails in `SubtleCrypto.sign` ("Error"). Secrets on the server are therefore the full 138-byte PKCS#8 (same key, same public key, re-exported through a JWK round trip). Any future key made for the server must be stored in that full form.
+- `_shared/errors.ts` now logs the first stack frames (never the message) for unexpected errors.
+- `server/scripts/admin-publish.mjs` (macOS): `enroll`/`finish` links the authenticator app, `publish test|prod [--dry-run] [--confirm-prod]` runs config-publish; password and code come from pop-ups.
+- Test channel published as config version 4 (matrix version 1, key dev-1) with the `plans` section. Prod not published. `INTEGRITY_REQUIRE_RECOGNIZED` left at its strict default.
 
+### P12 part G (2026-11-21) — verify and document (first half: everything except the real purchase run)
+**Status: NOT complete.** The real purchase run needs the Play products, which need Udit's payments-profile verification (KYC, being redone with the Aadhaar address). "Step 6 complete" is not written until that run passes.
+
+Done:
+- **Gap check of the tests against LLD 05, LLD 14 and the prompt.** The tests written in parts A to F already cover the abuse cases: old entitlement replay (`replayingAnOlderTokenCannotBringBackAMoreGenerousPlan`), clock change (`TrustedTimeTest`, `settingTheClockBackDoesNotBringTheGraceBack`), edited storage (a saved token is used only if it still verifies; a token of another account is refused), old config replay (`aReplayIsRejectedEvenIfTheCacheFileWasDeleted`), many requests (per-user rate limit, circuit breaker, daily cap), refresh-token theft (reuse after 30 s revokes the sign-in), purchase and notification replay (message ids, refunded and revoked are final). The one gap found was the scheduled clean-up jobs: new `server/supabase/tests/part_g.test.sql` (9 checks) runs the jobs' own command text from `cron.job` and proves the 90-day question-log boundary (90 days kept, 91 deleted), 7-day notification ids and refresh tokens, 1-hour rate buckets, and that the usage-period roll-over can run twice.
+- **All checks green** (21 Nov 2026): `deno task check` and `deno task test` (78 pass); `supabase test db` (5 files, 131 checks); `deno task test:integration` against the local database (3 pass); `./gradlew ktlintCheck detekt test verifyRoborazziDebug assembleDebug assembleRelease assembleInternal` (build successful, mostly from cache); `tools/check_tokens.sh`; `scripts/check-no-sample-data.sh`.
+- **Docs:** `docs/server.md` (new: functions, deploy, secrets, key format, publishing config, jobs, tests); `docs/data-safety.md` and `docs/privacy-policy.md` rewritten for sign-in, the server and the question log; ADR-10 in `docs/architecture.md`; account-deletion page `account-deletion.html` plus a sitemap line in the site repo (local, NOT committed or pushed).
+
+Left for part G second half (needs Udit):
+1. Create the five Play products (pro_monthly, pro_yearly, max_monthly, max_yearly, slm_pack), add license testers, set up the Pub/Sub topic and push subscription to `billing-rtdn` (then secrets PUBSUB_AUDIENCE and PUBSUB_SERVICE_ACCOUNT_EMAIL).
+2. Real run on the internal track: buy Pro, renew, cancel, refund; Max by admin grant; restore on a second phone; delete account.
+3. Publish the prod config (`admin-publish.mjs publish prod --confirm-prod`) and keep `INTEGRITY_REQUIRE_RECOGNIZED` strict (currently strict; sideloaded or emulator builds cannot sign in, so only the Play build can show Plans).
+4. Then write "Step 6 complete".
+
+Design corrections and decisions for Udit (vault not edited):
+1. LLD 05 section 5 still says Ed25519 and key id `pp-2026-a`; the build uses ECDSA P-256 and keys `dev-1`, `prod-1`, `ent-1`.
+2. LLD 14 section 2 lacks `refresh_token`, `rate_bucket`, `server_setting`, `usage_tombstone`, `refund_log`, `rtdn_message`, `config_release` and the column `usage_event.calls`. Its section 4 says the question log is for `open_loop` only; PP-D91 and the build log `route`, `workflow_explain` and `open_loop`, one row per call.
+3. Part B point 2 (deleting the account resets the Free allowance) is fixed: a count-only tombstone keeps the month's count. It does mean one non-identifying row per sid survives deletion; the privacy text and the data-safety page say so.
+4. **Web account deletion (part B point 4, decided here):** no self-service web form, because a web page cannot pass Play Integrity. `pennypulse.co.in/account-deletion` explains the in-app route, reinstall-and-sign-in for people who lost the app, and an email request that needs the Support ID (we hold no email, so nothing else can find the record). Say if you want a real web form instead; it would need its own Google sign-in path.
+5. **The live privacy page is now wrong.** https://pennypulse.co.in/privacy says "no account, no server". It must be replaced with the text drafted in `docs/privacy-policy.md` (reviewed) before the first release that contains step 6. Same for the Play Data safety form (`docs/data-safety.md`).
+6. The privacy draft says the AI provider is not allowed to keep or train on questions (LLD: zero retention). Nothing real is sent yet (stub relay); step 7 must make that true or the sentence changed.
+7. Open from part F: upgrading Pro to Max creates a second subscription; the question-log opt-out in Settings is not built (`qlog=false` is hard-coded); Max allowance 300 vs Pro 250 is still awaiting your confirmation that it is not a typo.
+8. The local clone of the site repo (`pennypulse sites/penny-pulse-site`) is behind GitHub: it has config v3, the server published v4. Pull before committing the new page.
+9. The support email address you created is not recorded anywhere yet; the site uses privacy@pennypulse.co.in.
+
+P12 next part: G2 (real purchase run; needs Play products, license tester, Pub/Sub)

@@ -191,6 +191,21 @@ The catalogue has 33 actions (LLD 04 §5 plus the additions approved in the P8 P
 
 ---
 
+### ADR-10 (step 6): the server decides who is paid; the phone only shows it
+
+**Context.** Plans, packs and the Free allowance must work online and offline, must not be unlockable by editing the phone's storage or clock, and the server must hold no financial data (S6-C2, S6-C5).
+
+**Decision.**
+1. **Identity:** `sid = HMAC-SHA256(server secret, Google account number)`. No email, name or device id is stored. Supabase's own user login is used for admins only.
+2. **Truth:** Google Play is verified by the server (Play Developer API); renewals, grace, hold, cancel and refund arrive as Play notifications. Refunded and revoked are final.
+3. **What the phone holds:** a server-signed **entitlement token** (ECDSA P-256 / SHA-256, a key pair of its own, `ent-1`, separate from the config keys). It lists the plan, packs and grants. The phone verifies it against a pinned public key, so edited storage or a token from another account is refused, and an older token cannot bring back a more generous plan.
+4. **Time:** validity uses the server's `serverTime`; the phone keeps the highest time it has ever seen, so moving the clock back gains nothing. Paid features have a **7-day offline grace**; after that the phone shows Free, but a bought **lifetime pack** stays.
+5. **Gate:** screens ask `canUse(key)` and get one of five answers (Allowed, Locked, Hidden, LimitReached, Unsupported), in the order kill switch, device, override, campaign, plan or pack, limit. Nothing outside `:core:entitlements` and `:core:config` asks "is the user Pro?". Cloud features are enforced again on the server on every request; the phone's answer is for display.
+6. **Plans screen:** data-driven from the signed config's `plans` section (the plan matrix in the database), so a matrix change shows after a config refresh without an app update. Payers keep the matrix version they bought under until renewal.
+7. **Allowance:** one question = one `requestId` = at most one count, counted only after a successful answer.
+
+**Consequences.** Sign-out removes the tier from the phone and never touches local data. Deleting the account keeps a count-only row so the Free allowance cannot be reset, and a refund record so the pack is refunded once. A rooted phone can show a lock differently, but cannot make the server answer a cloud call. Rotating `sid` (FC-103) is prepared, not built.
+
 ## Part B — Principles
 
 1. **The phone owns the data.** Room is the source of truth. Nothing leaves the device unless the user enables Drive backup.
