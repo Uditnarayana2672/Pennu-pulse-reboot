@@ -985,4 +985,6 @@ Design corrections and decisions for Udit (vault not edited):
 8. The local clone of the site repo (`pennypulse sites/penny-pulse-site`) is behind GitHub: it has config v3, the server published v4. Pull before committing the new page.
 9. The support email address you created is not recorded anywhere yet; the site uses privacy@pennypulse.co.in.
 
+**21 Nov 2026, later: `INTEGRITY_REQUIRE_RECOGNIZED=false` is now SET on the hosted project at Udit's request, so APK, debug and emulator builds can sign in and see Plans. Before real users: run `supabase secrets unset INTEGRITY_REQUIRE_RECOGNIZED --project-ref snrkfyncxakbkgjfbxxy` (back to strict). Item 3 above is no longer true until then.**
+
 P12 next part: G2 (real purchase run; needs Play products, license tester, Pub/Sub)

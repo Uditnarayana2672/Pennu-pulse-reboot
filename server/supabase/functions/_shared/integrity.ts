@@ -32,7 +32,11 @@ export function integrityVerifier(opts: IntegrityOptions): VerifyIntegrity {
   const fetchFn = opts.fetchFn ?? fetch;
   const now = opts.now ?? (() => new Date());
   return async (integrityToken, expectedBinding) => {
-    const fail = () => new AppError("IntegrityFailed", "This device or app could not be verified.");
+    // Only the name of the failed check is logged, never the token or its contents.
+    const fail = (why: string) => {
+      console.error("integrity refused:", why);
+      return new AppError("IntegrityFailed", "This device or app could not be verified.");
+    };
     const pkg = opts.packageNames[0];
     const res = await fetchFn(`https://playintegrity.googleapis.com/v1/${pkg}:decodeIntegrityToken`, {
       method: "POST",
@@ -40,18 +44,18 @@ export function integrityVerifier(opts: IntegrityOptions): VerifyIntegrity {
       body: JSON.stringify({ integrity_token: integrityToken }),
     });
     if (res.status >= 500) throw new AppError("Internal", "Could not reach Google.");
-    if (!res.ok) throw fail(); // Google could not decode it: not a token for this app
+    if (!res.ok) throw fail(`decode http ${res.status}`); // Google could not decode it: not a token for this app
     const body = await res.json() as { tokenPayloadExternal?: Verdict };
     const v = body.tokenPayloadExternal;
-    if (!v) throw fail();
+    if (!v) throw fail("no verdict");
 
     const d = v.requestDetails;
-    if (!d?.requestPackageName || !opts.packageNames.includes(d.requestPackageName)) throw fail();
-    if ((d.nonce ?? d.requestHash) !== expectedBinding) throw fail();
+    if (!d?.requestPackageName || !opts.packageNames.includes(d.requestPackageName)) throw fail("package");
+    if ((d.nonce ?? d.requestHash) !== expectedBinding) throw fail("binding");
     const stamp = Number(d.timestampMillis);
-    if (!Number.isFinite(stamp) || Math.abs(now().getTime() - stamp) > MAX_AGE_MS) throw fail();
+    if (!Number.isFinite(stamp) || Math.abs(now().getTime() - stamp) > MAX_AGE_MS) throw fail("too old");
 
-    if (!v.deviceIntegrity?.deviceRecognitionVerdict?.includes("MEETS_DEVICE_INTEGRITY")) throw fail();
-    if (opts.requireRecognized && v.appIntegrity?.appRecognitionVerdict !== "PLAY_RECOGNIZED") throw fail();
+    if (!v.deviceIntegrity?.deviceRecognitionVerdict?.includes("MEETS_DEVICE_INTEGRITY")) throw fail("device");
+    if (opts.requireRecognized && v.appIntegrity?.appRecognitionVerdict !== "PLAY_RECOGNIZED") throw fail("app not recognised");
   };
 }

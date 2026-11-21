@@ -322,7 +322,13 @@ private fun TxnRow(row: RecordRow, review: ReviewReason?, onClick: () -> Unit) {
         }
         BasicText(
             text,
-            style = PennyTheme.type.s135.colored(if (row.isTransfer) c.muted else c.ink),
+            style = PennyTheme.type.s135.colored(
+                when {
+                    row.isTransfer -> c.muted
+                    t.direction == "in" -> c.pos
+                    else -> c.neg
+                },
+            ),
             modifier = Modifier.semantics { contentDescription = description },
         )
     }
@@ -376,7 +382,13 @@ fun TxnSheet(row: RecordRow, state: RecordsUiState, actions: RecordsActions) {
         ) {
             BasicText(
                 (if (income) "+" else "") + MoneyFormatter.formatExact(t.amount),
-                style = PennyTheme.type.s34.medium().colored(if (income) c.pos else c.ink),
+                style = PennyTheme.type.s34.medium().colored(
+                    when {
+                        income -> c.pos
+                        row.isTransfer -> c.ink
+                        else -> c.neg
+                    },
+                ),
                 // The comp's `.num` at 34px is a 40px line, tighter than Instrument Sans' own 1.22 (measured).
                 modifier = Modifier.tightLine(PennyTheme.type.s34, AMOUNT_LINE),
             )
