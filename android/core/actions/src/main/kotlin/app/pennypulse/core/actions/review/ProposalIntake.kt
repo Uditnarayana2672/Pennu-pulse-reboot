@@ -11,11 +11,11 @@ import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.review.BatchStatus
+import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalBatch
 import app.pennypulse.domain.review.ProposalOrigin
 import app.pennypulse.domain.review.ProposalStore
 import app.pennypulse.domain.review.ProposalValidator
-import app.pennypulse.domain.review.ProposedEntry
 import java.time.Clock
 import java.time.Instant
 
@@ -25,14 +25,14 @@ import java.time.Instant
  */
 class ProposalIntake(private val store: ProposalStore, private val validator: ProposalValidator, private val ids: IdGenerator, private val clock: Clock) :
     ReviewSink {
-    /** Stores [entries] as one or more open batches of at most [ProposalValidator.MAX_ROWS] rows (FC-47). Returns the batch ids. */
+    /** Stores [proposals] as one or more open batches of at most [ProposalValidator.MAX_ROWS] rows (FC-47). Returns the batch ids. */
     suspend fun propose(
         origin: ProposalOrigin,
         transcript: String?,
-        entries: List<ProposedEntry>,
+        proposals: List<Proposal>,
     ): List<String> {
-        if (entries.isEmpty()) return emptyList()
-        val checked = validator.validate(entries)
+        if (proposals.isEmpty()) return emptyList()
+        val checked = validator.validate(proposals)
         return checked.chunked(ProposalValidator.MAX_ROWS).map { rows ->
             val batch = ProposalBatch(ids.newId(), origin, BatchStatus.OPEN, transcript, Instant.now(clock), rows)
             store.insert(batch)
@@ -51,7 +51,7 @@ class ProposalIntake(private val store: ProposalStore, private val validator: Pr
             return PennyResult.Err(PennyError.NotAllowed(NOT_REVIEWABLE))
         }
         val origin = originOf(ctx.channel) ?: return PennyResult.Err(PennyError.NotAllowed(NOT_REVIEWABLE))
-        val entry = ProposedEntry(draft.id, draft.mode, draft.amount, draft.categoryId, draft.accountId, draft.date, draft.note)
+        val entry = Proposal.Log(draft.id, draft.mode, draft.amount, draft.categoryId, draft.accountId, draft.date, draft.note)
         propose(origin, null, listOf(entry))
         return PennyResult.Ok(Unit)
     }

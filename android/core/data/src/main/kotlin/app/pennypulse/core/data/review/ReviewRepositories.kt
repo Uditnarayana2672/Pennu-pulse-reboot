@@ -13,19 +13,21 @@ import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.review.ActionNames
 import app.pennypulse.domain.review.AtomicWrites
 import app.pennypulse.domain.review.BatchStatus
 import app.pennypulse.domain.review.BudgetPreview
 import app.pennypulse.domain.review.EntryField
+import app.pennypulse.domain.review.EntryValues
 import app.pennypulse.domain.review.FieldFlag
 import app.pennypulse.domain.review.LearnedPreference
 import app.pennypulse.domain.review.LearnedPreferences
 import app.pennypulse.domain.review.LimitUse
 import app.pennypulse.domain.review.PreferenceKind
+import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalBatch
 import app.pennypulse.domain.review.ProposalOrigin
 import app.pennypulse.domain.review.ProposalStore
-import app.pennypulse.domain.review.ProposedEntry
 import app.pennypulse.domain.review.ReviewAccount
 import app.pennypulse.domain.review.ReviewCategory
 import app.pennypulse.domain.review.ReviewFacts
@@ -38,9 +40,13 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
-/** Proposal batches in `proposal_batch` / `proposal`. Each row's input is a `log_transaction` input plus its review state, as JSON. */
+/**
+ * Proposal batches in `proposal_batch` / `proposal`. Each row stores its action name and its input plus review state as JSON
+ * ([ProposalJson]), so every [Proposal] kind lives in the same two tables (PP-D103 R5).
+ */
 class RoomProposalStore @Inject constructor(private val db: PennyDatabase, private val clock: Clock) : ProposalStore {
     override fun observeOpen(): Flow<List<ProposalBatch>> = db.reviewDao().observeOpen().map { list -> list.map(::toDomain) }
 
@@ -52,14 +58,14 @@ class RoomProposalStore @Inject constructor(private val db: PennyDatabase, priva
         db.serializedTransaction {
             val at = batch.createdAt.toDbTime()
             db.reviewDao().insertBatch(ProposalBatchEntity(batch.id, batch.origin.stored, batch.status.stored, batch.transcript, at, at))
-            db.reviewDao().insertProposals(rows(batch.id, batch.entries))
+            db.reviewDao().insertProposals(rows(batch.id, batch.proposals))
         }
     }
 
-    override suspend fun replaceEntries(batchId: String, entries: List<ProposedEntry>) {
+    override suspend fun replaceProposals(batchId: String, proposals: List<Proposal>) {
         db.serializedTransaction {
             db.reviewDao().deleteProposals(batchId)
-            db.reviewDao().insertProposals(rows(batchId, entries))
+            db.reviewDao().insertProposals(rows(batchId, proposals))
             db.reviewDao().touch(batchId, Instant.now(clock).toDbTime())
         }
     }
@@ -75,8 +81,8 @@ class RoomProposalStore @Inject constructor(private val db: PennyDatabase, priva
         }
     }
 
-    private fun rows(batchId: String, entries: List<ProposedEntry>) =
-        entries.mapIndexed { i, e -> ProposalEntity(e.id, batchId, i, LOG_TRANSACTION, ProposalJson.encode(e)) }
+    private fun rows(batchId: String, proposals: List<Proposal>) =
+        proposals.mapIndexed { i, p -> ProposalEntity(p.id, batchId, i, p.actionName, ProposalJson.encode(p)) }
 
     private fun toDomain(row: BatchWithProposals) = ProposalBatch(
         id = row.batch.id,
@@ -84,17 +90,58 @@ class RoomProposalStore @Inject constructor(private val db: PennyDatabase, priva
         status = BatchStatus.parse(row.batch.status),
         transcript = row.batch.transcript,
         createdAt = Instant.parse(row.batch.createdAt),
-        entries = row.proposals.sortedBy { it.position }.map { ProposalJson.decode(it.id, it.inputJson) },
+        proposals = row.proposals.sortedBy { it.position }.mapNotNull { ProposalJson.decode(it.id, it.actionName, it.inputJson) },
     )
-
-    private companion object {
-        const val LOG_TRANSACTION = "log_transaction"
-    }
 }
 
-/** The proposal row's JSON. Internal to the phone (never backed up), so it can grow without a format version. */
+/**
+ * The proposal row's JSON, one shape per [Proposal] kind, chosen by the row's `action_name`. Internal to the phone (never backed up),
+ * so it can grow without a format version.
+ */
 internal object ProposalJson {
-    fun encode(e: ProposedEntry): String = JSONObject().apply {
+    fun encode(p: Proposal): String =
+        when (p) {
+            is Proposal.Log -> encodeLog(p)
+            is Proposal.CreateCategory -> JSONObject().put("name", p.name).put("income", p.income).put("exists", p.alreadyExists)
+            is Proposal.SetLimit ->
+                JSONObject().apply {
+                    p.amount?.let { put("amount_minor", it.minor) }
+                    put("category_id", p.categoryId ?: JSONObject.NULL)
+                    put("new_category", p.newCategoryName ?: JSONObject.NULL)
+                    put("flags", flagsJson(p.flags))
+                }
+            is Proposal.CopyBudgets -> JSONObject()
+            is Proposal.CreateAccount ->
+                JSONObject().put("name", p.name).put("type", p.type).apply { p.opening?.let { put("opening_minor", it.minor) } }
+            is Proposal.EditEntry -> JSONObject().put("txn_id", p.txnId).put("before", values(p.before)).put("after", values(p.after))
+            is Proposal.SettingChange -> JSONObject().put("key", p.key).put("value", p.value)
+        }.put("words", p.words ?: JSONObject.NULL).toString()
+
+    /** Null for an action name this build does not know, or a row whose JSON is broken: left out, never guessed. */
+    fun decode(id: String, actionName: String, json: String): Proposal? =
+        try {
+            decodeKnown(id, actionName, JSONObject(json))
+        } catch (_: JSONException) {
+            null
+        }
+
+    private fun decodeKnown(id: String, actionName: String, o: JSONObject): Proposal? {
+        val words = o.text("words")
+        return when (actionName) {
+            ActionNames.LOG_TRANSACTION -> decodeLog(id, o)
+            ActionNames.CREATE_CATEGORY -> Proposal.CreateCategory(id, o.getString("name"), o.optBoolean("income"), words, o.optBoolean("exists"))
+            ActionNames.SET_BUDGET ->
+                Proposal.SetLimit(id, o.text("category_id"), o.money("amount_minor"), o.text("new_category"), words, flags(o.optJSONObject("flags")))
+            ActionNames.COPY_BUDGETS -> Proposal.CopyBudgets(id, words)
+            ActionNames.CREATE_ACCOUNT -> Proposal.CreateAccount(id, o.getString("name"), o.getString("type"), o.money("opening_minor"), words)
+            ActionNames.EDIT_TRANSACTION ->
+                Proposal.EditEntry(id, o.getString("txn_id"), values(o.getJSONObject("before")), values(o.getJSONObject("after")), words)
+            ActionNames.SET_PREFERENCE, ActionNames.CHANGE_SALARY_DATE -> Proposal.SettingChange(id, o.getString("key"), o.getString("value"), words)
+            else -> null
+        }
+    }
+
+    private fun encodeLog(e: Proposal.Log): JSONObject = JSONObject().apply {
         put("mode", e.mode.name)
         e.amount?.let { put("amount_minor", it.minor) }
         put("category_id", e.categoryId ?: JSONObject.NULL)
@@ -102,41 +149,53 @@ internal object ProposalJson {
         put("date", e.date?.toString() ?: JSONObject.NULL)
         put("note", e.note ?: JSONObject.NULL)
         put("new_category", e.newCategoryName ?: JSONObject.NULL)
-        put("words", e.words ?: JSONObject.NULL)
-        put("flags", JSONObject().apply { e.flags.forEach { (field, flag) -> put(field.name, flag.stored) } })
+        put("flags", flagsJson(e.flags))
         put("duplicate", e.possibleDuplicate)
         e.preview?.let { put("preview", JSONObject().put("category", it.categoryName).put("percent", it.usedPercent)) }
         put("edited", JSONArray(e.edited.map { it.name }))
-    }.toString()
+    }
 
-    fun decode(id: String, json: String): ProposedEntry {
-        val o = JSONObject(json)
-        val flags = o.optJSONObject("flags")?.let { f ->
-            f.keys().asSequence().mapNotNull { k ->
-                val field = EntryField.entries.firstOrNull { it.name == k } ?: return@mapNotNull null
-                val flag = FieldFlag.parse(f.getString(k)) ?: return@mapNotNull null
-                field to flag
-            }.toMap()
-        }.orEmpty()
+    private fun decodeLog(id: String, o: JSONObject): Proposal.Log {
         val edited = o.optJSONArray("edited")?.let { a ->
             (0 until a.length()).mapNotNull { i -> EntryField.entries.firstOrNull { it.name == a.getString(i) } }
         }
-        return ProposedEntry(
+        return Proposal.Log(
             id = id,
             mode = AddMode.valueOf(o.getString("mode")),
-            amount = if (o.has("amount_minor")) Money(o.getLong("amount_minor")) else null,
+            amount = o.money("amount_minor"),
             categoryId = o.text("category_id"),
             accountId = o.text("account_id"),
             date = o.text("date")?.let(LocalDate::parse),
             note = o.text("note"),
             newCategoryName = o.text("new_category"),
             words = o.text("words"),
-            flags = flags,
+            flags = flags(o.optJSONObject("flags")),
             possibleDuplicate = o.optBoolean("duplicate"),
             preview = o.optJSONObject("preview")?.let { BudgetPreview(it.getString("category"), it.getInt("percent")) },
             edited = edited.orEmpty().toSet(),
         )
     }
+
+    private fun flagsJson(flags: Map<EntryField, FieldFlag>) = JSONObject().apply { flags.forEach { (field, flag) -> put(field.name, flag.stored) } }
+
+    private fun flags(f: JSONObject?): Map<EntryField, FieldFlag> =
+        f?.keys()?.asSequence()?.mapNotNull { k ->
+            val field = EntryField.entries.firstOrNull { it.name == k } ?: return@mapNotNull null
+            val flag = FieldFlag.parse(f.getString(k)) ?: return@mapNotNull null
+            field to flag
+        }?.toMap().orEmpty()
+
+    private fun values(v: EntryValues): JSONObject = JSONObject()
+        .put("amount_minor", v.amount.minor)
+        .put("category_id", v.categoryId ?: JSONObject.NULL)
+        .put("account_id", v.accountId ?: JSONObject.NULL)
+        .put("date", v.date.toString())
+        .put("note", v.note ?: JSONObject.NULL)
+
+    private fun values(o: JSONObject) =
+        EntryValues(Money(o.getLong("amount_minor")), o.text("category_id"), o.text("account_id"), LocalDate.parse(o.getString("date")), o.text("note"))
+
+    private fun JSONObject.money(key: String): Money? = if (has(key) && !isNull(key)) Money(getLong(key)) else null
 
     private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
 }

@@ -22,10 +22,10 @@ import app.pennypulse.domain.review.EntryField
 import app.pennypulse.domain.review.FieldFlag
 import app.pennypulse.domain.review.LearnedPreferences
 import app.pennypulse.domain.review.PreferenceKind
+import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalBatch
 import app.pennypulse.domain.review.ProposalStore
 import app.pennypulse.domain.review.ProposalValidator
-import app.pennypulse.domain.review.ProposedEntry
 import app.pennypulse.domain.review.ReviewMarks
 import app.pennypulse.domain.review.ReviewReason
 import kotlinx.coroutines.flow.Flow
@@ -52,22 +52,33 @@ class ProposalService(
 
     fun observe(batchId: String): Flow<ProposalBatch?> = store.observe(batchId)
 
-    /** Replaces one row with the user's edit. Fields that changed count as edited by hand; the batch is checked again. */
+    /**
+     * Replaces one row with the user's edit; the batch is checked again. For a [Proposal.Log] the fields that changed count as edited
+     * by hand (they become learned preferences on Save) and lose their flags. A row cannot change its kind.
+     */
     suspend fun edit(
         batchId: String,
-        entry: ProposedEntry,
+        proposal: Proposal,
     ): PennyResult<Unit> {
         val batch = openBatch(batchId) ?: return PennyResult.Err(PennyError.NotFound)
-        val old = batch.entries.firstOrNull { it.id == entry.id } ?: return PennyResult.Err(PennyError.NotFound)
+        val old = batch.proposals.firstOrNull { it.id == proposal.id } ?: return PennyResult.Err(PennyError.NotFound)
+        if (old::class != proposal::class) return PennyResult.Err(PennyError.Conflict(KIND_CHANGED))
+        val updated = if (old is Proposal.Log && proposal is Proposal.Log) handEdited(old, proposal) else proposal
+        store.replaceProposals(batchId, validator.validate(batch.proposals.map { if (it.id == proposal.id) updated else it }))
+        return PennyResult.Ok(Unit)
+    }
+
+    private fun handEdited(
+        old: Proposal.Log,
+        entry: Proposal.Log,
+    ): Proposal.Log {
         val changed = buildSet {
             if (entry.amount != old.amount) add(EntryField.AMOUNT)
             if (entry.categoryId != old.categoryId || entry.newCategoryName != old.newCategoryName) add(EntryField.CATEGORY)
             if (entry.accountId != old.accountId) add(EntryField.ACCOUNT)
             if (entry.date != old.date) add(EntryField.DATE)
         }
-        val updated = entry.copy(edited = old.edited + changed, flags = old.flags - changed)
-        store.replaceEntries(batchId, validator.validate(batch.entries.map { if (it.id == entry.id) updated else it }))
-        return PennyResult.Ok(Unit)
+        return entry.copy(edited = old.edited + changed, flags = old.flags - changed)
     }
 
     /** Removes one row; removing the last one discards the batch. */
@@ -76,8 +87,8 @@ class ProposalService(
         entryId: String,
     ): PennyResult<Unit> {
         val batch = openBatch(batchId) ?: return PennyResult.Err(PennyError.NotFound)
-        val rest = batch.entries.filterNot { it.id == entryId }
-        if (rest.isEmpty()) store.delete(batchId) else store.replaceEntries(batchId, validator.validate(rest))
+        val rest = batch.proposals.filterNot { it.id == entryId }
+        if (rest.isEmpty()) store.delete(batchId) else store.replaceProposals(batchId, validator.validate(rest))
         return PennyResult.Ok(Unit)
     }
 
@@ -87,26 +98,29 @@ class ProposalService(
     /**
      * Save N (LLD 07 §4): re-validate every row (data may have changed, FC-46); if a row that was ready is no longer, the form shows
      * why and nothing is saved. Otherwise the complete rows save in one transaction; incomplete rows are left out. Confirming a
-     * batch that is already saved answers with nothing saved twice.
+     * batch that is already saved answers with nothing saved twice. Only [Proposal.Log] rows can be saved so far: a batch with a ready
+     * row of another kind is refused whole until writes by chat exist (P13 part G).
      */
     suspend fun confirm(batchId: String): PennyResult<SavedBatch> {
         val batch = store.get(batchId) ?: return PennyResult.Err(PennyError.NotFound)
         if (batch.status == BatchStatus.CONFIRMED) return PennyResult.Ok(SavedBatch(batchId, 0, Money.ZERO))
         if (batch.status != BatchStatus.OPEN) return PennyResult.Err(PennyError.Conflict(BATCH_CLOSED))
-        val checked = validator.validate(batch.entries)
-        val wasReady = batch.entries.filter { it.isComplete }.map { it.id }.toSet()
-        val ready = checked.filter { it.isComplete }
-        if (ready.isEmpty() || ready.map { it.id }.toSet() != wasReady) {
-            store.replaceEntries(batchId, checked)
+        val checked = validator.validate(batch.proposals)
+        val wasReady = batch.proposals.filter { it.isComplete }.map { it.id }.toSet()
+        val readyRows = checked.filter { it.isComplete }
+        if (readyRows.isEmpty() || readyRows.map { it.id }.toSet() != wasReady) {
+            store.replaceProposals(batchId, checked)
             return PennyResult.Err(PennyError.Validation(mapOf(FIELD to CHANGED)))
         }
+        if (readyRows.any { it !is Proposal.Log }) return PennyResult.Err(PennyError.NotAllowed(KIND_NOT_SAVABLE))
+        val ready = readyRows.filterIsInstance<Proposal.Log>()
         val ctxFor = { id: String -> ActionContext(ProposalIntake.channelOf(batch.origin), locked = false, confirmedBy = Confirmation.Proposal(id)) }
         val saved = atomic.run { saveRows(ready, ctxFor) }
         if (saved is PennyResult.Err) {
-            store.replaceEntries(batchId, checked)
+            store.replaceProposals(batchId, checked)
             return saved
         }
-        store.replaceEntries(batchId, checked)
+        store.replaceProposals(batchId, checked)
         store.close(batchId, BatchStatus.CONFIRMED)
         learn(ready)
         return PennyResult.Ok(SavedBatch(batchId, ready.size, Money(ready.sumOf { it.amount!!.minor })))
@@ -117,7 +131,7 @@ class ProposalService(
         val batch = store.get(batchId) ?: return PennyResult.Err(PennyError.NotFound)
         if (batch.status != BatchStatus.CONFIRMED) return PennyResult.Err(PennyError.Conflict(BATCH_CLOSED))
         val result = atomic.run {
-            for (entry in batch.entries.filter { it.isComplete }) {
+            for (entry in batch.logs.filter { it.isComplete }) {
                 val ctx = ActionContext(ProposalIntake.channelOf(batch.origin), locked = false, confirmedBy = Confirmation.Proposal(entry.id))
                 val deleted = executor.execute(DeleteTransactionAction.NAME, entry.id, ctx)
                 if (deleted is PennyResult.Err && deleted.error != PennyError.NotFound) return@run deleted
@@ -129,7 +143,7 @@ class ProposalService(
     }
 
     private suspend fun saveRows(
-        rows: List<ProposedEntry>,
+        rows: List<Proposal.Log>,
         ctxFor: (String) -> ActionContext,
     ): PennyResult<Unit> {
         val created = mutableMapOf<String, String>()
@@ -178,7 +192,7 @@ class ProposalService(
     }
 
     /** A guessed category the user left as it was, or a possible duplicate, still deserves a look in Records (LLD 07 §6). */
-    private fun reasonFor(row: ProposedEntry): ReviewReason? =
+    private fun reasonFor(row: Proposal.Log): ReviewReason? =
         when {
             row.possibleDuplicate -> ReviewReason.POSSIBLE_DUPLICATE
             row.flags[EntryField.CATEGORY] == FieldFlag.GUESSED && EntryField.CATEGORY !in row.edited -> ReviewReason.CATEGORY_GUESSED
@@ -186,7 +200,7 @@ class ProposalService(
         }
 
     /** Only fields the user changed by hand become preferences (PP-D44); model guesses never do. */
-    private suspend fun learn(rows: List<ProposedEntry>) {
+    private suspend fun learn(rows: List<Proposal.Log>) {
         for (row in rows) {
             val words = words(row.words)
             if (words.isEmpty()) continue
@@ -206,6 +220,8 @@ class ProposalService(
         const val FIELD = "review"
         const val CHANGED = "review_changed"
         const val BATCH_CLOSED = "batch_closed"
+        const val KIND_CHANGED = "review_kind_changed"
+        const val KIND_NOT_SAVABLE = "review_kind_not_savable"
         const val NEW_CATEGORY_REFUSED = "review_new_category_refused"
         private const val DEFAULT_ICON = "tabler:dots"
         private const val MIN_WORD = 3

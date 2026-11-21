@@ -13,29 +13,77 @@ import app.pennypulse.domain.money.Keypad
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.review.EntryField
 import app.pennypulse.domain.review.FieldFlag
-import app.pennypulse.domain.review.ProposedEntry
+import app.pennypulse.domain.review.Proposal
 
 /**
- * Turns proposed rows into [ReviewRowUi], with what the user typed but has not saved yet ([typedAmounts], [typedNotes], by row id).
- * Shared by the voice result form and the chat thread so the two always show a row the same way.
+ * The one row contract of the review form (PP-D103 R5): turns any [Proposal] into a [ReviewRowUi], with what the user typed but has
+ * not saved yet ([typedAmounts], [typedNotes], by row id). Shared by the voice result form and the chat thread so the two always
+ * show a row the same way.
  */
 object ReviewRows {
     /** The row's amount now: what was typed (an expression such as "120+30" works, like the logger), else the proposal's. */
     fun amountOf(
-        entry: ProposedEntry,
+        proposal: Proposal,
         typedAmounts: Map<String, String>,
     ): Money? {
-        val text = typedAmounts[entry.id] ?: return entry.amount
+        val text = typedAmounts[proposal.id] ?: return proposedAmount(proposal)
         return (ExpressionEvaluator.evaluate(text) as? ExpressionResult.Ok)?.amount?.takeIf { it.minor > 0 }
     }
 
     fun isReady(
-        entry: ProposedEntry,
+        proposal: Proposal,
         typedAmounts: Map<String, String>,
-    ): Boolean = amountOf(entry, typedAmounts) != null && (entry.categoryId != null || entry.newCategoryName != null)
+    ): Boolean =
+        when (proposal) {
+            is Proposal.Log -> amountOf(proposal, typedAmounts) != null && (proposal.categoryId != null || proposal.newCategoryName != null)
+            is Proposal.SetLimit -> amountOf(proposal, typedAmounts) != null && (proposal.categoryId != null || proposal.newCategoryName != null)
+            else -> proposal.isComplete
+        }
 
     fun row(
-        entry: ProposedEntry,
+        proposal: Proposal,
+        typedAmounts: Map<String, String>,
+        typedNotes: Map<String, String>,
+        categories: Map<String, Category>,
+        accountNames: Map<String, String>,
+    ): ReviewRowUi =
+        when (proposal) {
+            is Proposal.Log -> logRow(proposal, typedAmounts, typedNotes, categories, accountNames)
+            is Proposal.CreateCategory ->
+                ReviewRowUi(proposal.id, "", kind = ReviewRowKind.NEW_CATEGORY, categoryLabel = proposal.name, newCategory = true, income = proposal.income)
+            is Proposal.SetLimit -> {
+                val category = proposal.categoryId?.let(categories::get)
+                ReviewRowUi(
+                    id = proposal.id,
+                    amountText = amountText(proposal, typedAmounts),
+                    amountAttention = if (amountOf(proposal, typedAmounts) == null) AmountAttention.EMPTY else AmountAttention.NONE,
+                    kind = ReviewRowKind.LIMIT,
+                    categoryLabel = category?.label ?: proposal.newCategoryName,
+                    categoryIcon = category?.icon,
+                    newCategory = category == null && proposal.newCategoryName != null,
+                )
+            }
+            is Proposal.CopyBudgets -> ReviewRowUi(proposal.id, "", kind = ReviewRowKind.COPY_BUDGETS)
+            is Proposal.CreateAccount ->
+                ReviewRowUi(proposal.id, amountText(proposal, typedAmounts), kind = ReviewRowKind.NEW_ACCOUNT, title = proposal.name)
+            is Proposal.EditEntry -> {
+                val category = proposal.after.categoryId?.let(categories::get)
+                ReviewRowUi(
+                    id = proposal.id,
+                    amountText = amountText(proposal, typedAmounts),
+                    kind = ReviewRowKind.EDIT,
+                    categoryLabel = category?.label,
+                    categoryIcon = category?.icon,
+                    accountLabel = proposal.after.accountId?.let(accountNames::get),
+                    note = proposal.after.note.orEmpty(),
+                    detail = Keypad.minorToPlain(proposal.before.amount.minor),
+                )
+            }
+            is Proposal.SettingChange -> ReviewRowUi(proposal.id, "", kind = ReviewRowKind.SETTING, title = proposal.key, detail = proposal.value)
+        }
+
+    private fun logRow(
+        entry: Proposal.Log,
         typedAmounts: Map<String, String>,
         typedNotes: Map<String, String>,
         categories: Map<String, Category>,
@@ -49,7 +97,7 @@ object ReviewRows {
         }
         return ReviewRowUi(
             id = entry.id,
-            amountText = typedAmounts[entry.id] ?: entry.amount?.let { Keypad.minorToPlain(it.minor) }.orEmpty(),
+            amountText = amountText(entry, typedAmounts),
             amountAttention = attention,
             categoryLabel = category?.label ?: entry.newCategoryName,
             categoryIcon = category?.icon,
@@ -62,6 +110,20 @@ object ReviewRows {
             possibleDuplicate = entry.possibleDuplicate,
         )
     }
+
+    private fun proposedAmount(proposal: Proposal): Money? =
+        when (proposal) {
+            is Proposal.Log -> proposal.amount
+            is Proposal.SetLimit -> proposal.amount
+            is Proposal.CreateAccount -> proposal.opening
+            is Proposal.EditEntry -> proposal.after.amount
+            is Proposal.CreateCategory, is Proposal.CopyBudgets, is Proposal.SettingChange -> null
+        }
+
+    private fun amountText(
+        proposal: Proposal,
+        typedAmounts: Map<String, String>,
+    ): String = typedAmounts[proposal.id] ?: proposedAmount(proposal)?.let { Keypad.minorToPlain(it.minor) }.orEmpty()
 
     /** Keeps digits and one decimal point's worth of characters, like the amount keypad. */
     fun cleanAmount(text: String): String = text.filter { it.isDigit() || it == '.' }

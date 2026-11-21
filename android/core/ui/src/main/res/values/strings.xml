@@ -43,6 +43,12 @@
     <string name="ui_review_preview">%1$s will be %2$d%% used after this</string>
     <string name="ui_review_suspicious">This amount looks unusual for you. Check it before saving.</string>
     <string name="ui_review_duplicate">Looks like an entry you already have</string>
+    <string name="ui_review_kind_new_category">New category, made on Save</string>
+    <string name="ui_review_kind_limit">Monthly limit</string>
+    <string name="ui_review_kind_copy_budgets">Copy last month\'s limits</string>
+    <string name="ui_review_kind_new_account">New account · %1$s</string>
+    <string name="ui_review_kind_edit">Change entry · was ₹%1$s</string>
+    <string name="ui_review_kind_setting">%1$s → %2$s</string>
     <string name="ui_trace_summary_local">Worked %1$s s · %2$d steps · nothing left this phone</string>
     <string name="ui_trace_summary_sent">Worked %1$s s · %2$d steps · private words replaced</string>
     <string name="ui_trace_open">Steps shown</string>

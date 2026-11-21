@@ -28,9 +28,9 @@ import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
 import app.pennypulse.domain.onboarding.OnboardingRules
 import app.pennypulse.domain.repo.IdGenerator
+import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalOrigin
 import app.pennypulse.domain.review.ProposalValidator
-import app.pennypulse.domain.review.ProposedEntry
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
@@ -104,7 +104,7 @@ class ReviewViewModelTest {
 
     private suspend fun food() = db.categoryDao().allLive().first { it.templateKey == "food" }.id
 
-    private fun row(amount: Long?, category: String?) = ProposedEntry(
+    private fun row(amount: Long?, category: String?) = Proposal.Log(
         UUID.randomUUID().toString(),
         AddMode.EXPENSE,
         amount?.let(::Money),

@@ -45,10 +45,21 @@ class ProposalValidatorTest {
         account: String? = null,
         date: LocalDate? = null,
         mode: AddMode = AddMode.EXPENSE,
-    ) = ProposedEntry("e", mode, amount?.let(::Money), categoryId, account, date, null, newCategoryName = newCategory)
+    ) = Proposal.Log("e", mode, amount?.let(::Money), categoryId, account, date, null, newCategoryName = newCategory)
+
+    private suspend fun ProposalValidator.validateLogs(rows: List<Proposal.Log>): List<Proposal.Log> = validate(rows).map { it as Proposal.Log }
+
+    @Test fun rowsThatAreNotLogEntriesPassThroughUntouchedAndKeepTheirPlace() = runTest {
+        val limit = Proposal.SetLimit("l", categoryId = "gone", amount = Money(800_000))
+        val setting = Proposal.SettingChange("s", "monthly_income", "a1")
+        val rows = validator().validate(listOf(limit, entry(), setting))
+        assertEquals(limit, rows[0])
+        assertTrue(rows[1] is Proposal.Log)
+        assertEquals(setting, rows[2])
+    }
 
     @Test fun anAmountThatIsMissingOrOutOfRangeIsLeftEmptyAndFlaggedNeverGuessed() = runTest {
-        val rows = validator().validate(listOf(entry(amount = null), entry(amount = 0), entry(amount = Money.MAX_ENTRY.minor + 1)))
+        val rows = validator().validateLogs(listOf(entry(amount = null), entry(amount = 0), entry(amount = Money.MAX_ENTRY.minor + 1)))
         rows.forEach {
             assertNull(it.amount)
             assertEquals(FieldFlag.EMPTY, it.flags[EntryField.AMOUNT])
@@ -56,7 +67,9 @@ class ProposalValidatorTest {
     }
 
     @Test fun anUnknownCategoryNameBecomesANewCategoryRowAndAKnownOneIsMatched() = runTest {
-        val (fresh, known) = validator().validate(listOf(entry(categoryId = null, newCategory = "Pet care"), entry(categoryId = null, newCategory = "food")))
+        val (fresh, known) = validator().validateLogs(
+            listOf(entry(categoryId = null, newCategory = "Pet care"), entry(categoryId = null, newCategory = "food")),
+        )
         assertEquals(FieldFlag.NEW_CATEGORY, fresh.flags[EntryField.CATEGORY])
         assertEquals("Pet care", fresh.newCategoryName)
         assertEquals("food", known.categoryId)
@@ -65,7 +78,7 @@ class ProposalValidatorTest {
     }
 
     @Test fun anArchivedOrWrongKindCategoryIsEmptiedAndFlagged() = runTest {
-        val rows = validator().validate(listOf(entry(categoryId = "old"), entry(categoryId = "salary")))
+        val rows = validator().validateLogs(listOf(entry(categoryId = "old"), entry(categoryId = "salary")))
         rows.forEach {
             assertNull(it.categoryId)
             assertEquals(FieldFlag.EMPTY, it.flags[EntryField.CATEGORY])
@@ -74,7 +87,7 @@ class ProposalValidatorTest {
 
     @Test fun anArchivedAccountIsEmptiedButAGuessedOneKeepsItsFlag() = runTest {
         val guessed = entry(account = "hdfc").copy(flags = mapOf(EntryField.ACCOUNT to FieldFlag.GUESSED))
-        val (closed, kept) = validator().validate(listOf(entry(account = "closed"), guessed))
+        val (closed, kept) = validator().validateLogs(listOf(entry(account = "closed"), guessed))
         assertNull(closed.accountId)
         assertEquals(FieldFlag.EMPTY, closed.flags[EntryField.ACCOUNT])
         assertEquals("hdfc", kept.accountId)
@@ -82,25 +95,25 @@ class ProposalValidatorTest {
     }
 
     @Test fun aFutureDateFallsBackToTodayAndIsFlagged() = runTest {
-        val row = validator().validate(listOf(entry(date = today.plusDays(1)))).single()
+        val row = validator().validateLogs(listOf(entry(date = today.plusDays(1)))).single()
         assertNull(row.date)
         assertEquals(FieldFlag.EMPTY, row.flags[EntryField.DATE])
     }
 
     @Test fun theMistakeCheckFlagsASuspiciousAmountUnlessTheUserTypedIt() = runTest {
         suspicious = SuspiciousAmount { a, _, _ -> a.minor == 240_000L }
-        assertEquals(FieldFlag.SUSPICIOUS, validator().validate(listOf(entry(amount = 240_000))).single().flags[EntryField.AMOUNT])
+        assertEquals(FieldFlag.SUSPICIOUS, validator().validateLogs(listOf(entry(amount = 240_000))).single().flags[EntryField.AMOUNT])
         val typed = entry(amount = 240_000).copy(edited = setOf(EntryField.AMOUNT))
-        assertNull(validator().validate(listOf(typed)).single().flags[EntryField.AMOUNT])
+        assertNull(validator().validateLogs(listOf(typed)).single().flags[EntryField.AMOUNT])
     }
 
     @Test fun aSimilarRecentEntryMarksAPossibleDuplicate() = runTest {
         facts.duplicates = setOf(500)
-        assertTrue(validator().validate(listOf(entry())).single().possibleDuplicate)
+        assertTrue(validator().validateLogs(listOf(entry())).single().possibleDuplicate)
     }
 
     @Test fun theBudgetPreviewCountsEarlierRowsOfTheSameBatch() = runTest {
-        val (first, second) = validator().validate(listOf(entry(amount = 500), entry(amount = 1_000)))
+        val (first, second) = validator().validateLogs(listOf(entry(amount = 500), entry(amount = 1_000)))
         assertNull(first.preview, "75 % is under the warning line")
         assertEquals(BudgetPreview("Food", 85), second.preview)
     }

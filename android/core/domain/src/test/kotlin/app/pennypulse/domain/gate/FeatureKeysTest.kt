@@ -20,8 +20,9 @@ class FeatureKeysTest {
         assertTrue(unlisted.isEmpty(), "add new keys to docs/formats/feature-keys.txt: $unlisted")
     }
 
-    @Test fun lld05KeysAreAllPresent() {
-        assertEquals(14, FeatureKeys.ALL.size)
+    @Test fun lld05AndStepSevenKeysAreAllPresent() {
+        assertEquals(18, FeatureKeys.ALL.size)
+        assertTrue(listOf("chat_logging", "chat_setup", "chat_settings", "ai_trace_detail").all { it in FeatureKeys.ALL })
         assertEquals(setOf("screens_all", "reads_basic"), FeatureKeys.ALWAYS_ON)
     }
 }

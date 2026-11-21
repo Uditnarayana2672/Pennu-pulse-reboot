@@ -20,11 +20,26 @@ object FeatureKeys {
     const val LEARN = "learn"
     const val ADS = "ads"
 
+    // Step 7 (P13): each new AI feature has its own key from day one, so moving it between plans is a config change (S7-C14).
+
+    /** Typed logging understood by the cloud (the review form in chat). */
+    const val CHAT_LOGGING = "chat_logging"
+
+    /** Setup, edit and delete by chat (categories, limits, accounts, entries), always through the review form or a confirm. */
+    const val CHAT_SETUP = "chat_setup"
+
+    /** Settings, navigation and help by chat (LLD 21 §7.4). */
+    const val CHAT_SETTINGS = "chat_settings"
+
+    /** Tapping a trace step to open its data, calculation, and what was sent and kept (THEME §5). */
+    const val AI_TRACE_DETAIL = "ai_trace_detail"
+
     /** Keys no config can switch off (Never Lock Users Out of Their Data). */
     val ALWAYS_ON: Set<String> = setOf(SCREENS_ALL, READS_BASIC)
 
     val ALL: List<String> = listOf(
         SCREENS_ALL, READS_BASIC, MISTAKE_CHECK, INSIGHTS, QUOTES, TIPS, SMS_READER,
         CLOUD_ALLOWANCE, SLM_LOGGING, VOICE_CLOUD, WORKFLOWS, OPEN_LOOP, LEARN, ADS,
+        CHAT_LOGGING, CHAT_SETUP, CHAT_SETTINGS, AI_TRACE_DETAIL,
     )
 }

@@ -36,11 +36,11 @@ import app.pennypulse.domain.review.LearnedPreference
 import app.pennypulse.domain.review.LearnedPreferences
 import app.pennypulse.domain.review.LimitUse
 import app.pennypulse.domain.review.PreferenceKind
+import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalBatch
 import app.pennypulse.domain.review.ProposalOrigin
 import app.pennypulse.domain.review.ProposalStore
 import app.pennypulse.domain.review.ProposalValidator
-import app.pennypulse.domain.review.ProposedEntry
 import app.pennypulse.domain.review.ReviewAccount
 import app.pennypulse.domain.review.ReviewCategory
 import app.pennypulse.domain.review.ReviewFacts
@@ -76,8 +76,8 @@ class ProposalServiceTest {
             batches.value += batch.id to batch
         }
 
-        override suspend fun replaceEntries(batchId: String, entries: List<ProposedEntry>) {
-            batches.value += batchId to batches.value.getValue(batchId).copy(entries = entries)
+        override suspend fun replaceProposals(batchId: String, proposals: List<Proposal>) {
+            batches.value += batchId to batches.value.getValue(batchId).copy(proposals = proposals)
         }
 
         override suspend fun close(batchId: String, status: BatchStatus) {
@@ -215,16 +215,16 @@ class ProposalServiceTest {
     private val service = ProposalService(store, validator, executor, Atomic(), marks, learned, icons)
 
     private fun row(id: String, amount: Long?, category: String? = "food", newCategory: String? = null, words: String? = null) =
-        ProposedEntry(id, AddMode.EXPENSE, amount?.let(::Money), category, null, null, null, newCategoryName = newCategory, words = words)
+        Proposal.Log(id, AddMode.EXPENSE, amount?.let(::Money), category, null, null, null, newCategoryName = newCategory, words = words)
 
-    private suspend fun batch(vararg rows: ProposedEntry) = intake.propose(ProposalOrigin.VOICE, "lunch 450 and rapido 120", rows.toList()).single()
+    private suspend fun batch(vararg rows: Proposal.Log) = intake.propose(ProposalOrigin.VOICE, "lunch 450 and rapido 120", rows.toList()).single()
 
     @Test fun aVoiceWriteThroughTheExecutorWaitsInReviewAndReachesNothing() = runTest {
         val draft = TransactionDraft("t1", AddMode.EXPENSE, Money(45_000), categoryId = "food")
         val result = executor.execute(LogTransactionAction.NAME, draft, ActionContext(Channel.VOICE, locked = false))
         assertTrue(result is PennyResult.Ok)
         assertTrue(ledger.saved.isEmpty(), "nothing reaches Records before the user confirms (PP-D15)")
-        assertEquals(listOf("t1"), store.batches.value.values.single().entries.map { it.id })
+        assertEquals(listOf("t1"), store.batches.value.values.single().proposals.map { it.id })
     }
 
     @Test fun confirmingSavesEveryRowWithTheProposalAsConfirmationAndClosesTheBatch() = runTest {
@@ -235,6 +235,21 @@ class ProposalServiceTest {
         assertTrue(ledger.saved.values.all { it.second == Channel.VOICE })
         assertEquals(BatchStatus.CONFIRMED, store.get(id)?.status)
         assertNull(store.get(id)?.transcript, "the transcript goes when the batch closes (FC-50)")
+    }
+
+    @Test fun aBatchWithAReadyRowOfAnotherKindIsRefusedWholeUntilWritesByChatExist() = runTest {
+        val id = intake.propose(ProposalOrigin.NL_TEXT, null, listOf(row("a", 45_000), Proposal.CopyBudgets("c"))).single()
+        val result = service.confirm(id)
+        assertEquals(PennyResult.Err(PennyError.NotAllowed(ProposalService.KIND_NOT_SAVABLE)), result)
+        assertTrue(ledger.saved.isEmpty())
+        assertEquals(BatchStatus.OPEN, store.get(id)?.status)
+    }
+
+    @Test fun anEditCannotChangeARowsKind() = runTest {
+        val id = batch(row("a", 45_000))
+        val result = service.edit(id, Proposal.CopyBudgets("a"))
+        assertEquals(PennyResult.Err(PennyError.Conflict(ProposalService.KIND_CHANGED)), result)
+        assertTrue(store.get(id)!!.proposals.single() is Proposal.Log)
     }
 
     @Test fun confirmingTwiceSavesOnce() = runTest {
@@ -273,12 +288,12 @@ class ProposalServiceTest {
         facts.categories = facts.categories.filterNot { it.id == "transport" }
         assertIs<PennyResult.Err>(service.confirm(id))
         assertTrue(ledger.saved.isEmpty())
-        assertEquals(FieldFlag.EMPTY, store.get(id)!!.entries.single().flags[EntryField.CATEGORY])
+        assertEquals(FieldFlag.EMPTY, store.get(id)!!.logs.single().flags[EntryField.CATEGORY])
     }
 
     @Test fun onlyAFieldTheUserChangedByHandIsLearned() = runTest {
         val id = batch(row("a", 12_000, category = "food", words = "Rapido 120"), row("b", 45_000, words = "lunch 450"))
-        val first = store.get(id)!!.entries.first()
+        val first = store.get(id)!!.logs.first()
         service.edit(id, first.copy(categoryId = "transport"))
         service.confirm(id)
         assertEquals(listOf(Triple(PreferenceKind.WORD_TO_CATEGORY, "rapido", "transport")), learned.recorded)
@@ -312,7 +327,7 @@ class ProposalServiceTest {
 
     @Test fun aBigBatchIsSplitIntoBatchesOfFifteen() = runTest {
         val ids = intake.propose(ProposalOrigin.VOICE, null, (1..20).map { row("r$it", 1_000L * it) })
-        assertEquals(listOf(15, 5), ids.map { store.get(it)!!.entries.size })
+        assertEquals(listOf(15, 5), ids.map { store.get(it)!!.proposals.size })
     }
 
     @Test fun aManualSaveStillSkipsReview() = runTest {

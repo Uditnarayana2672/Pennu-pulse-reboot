@@ -30,6 +30,7 @@ import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.review.BatchStatus
+import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalBatch
 import app.pennypulse.formats.VisualCodec
 import app.pennypulse.formats.VisualSpec
@@ -186,12 +187,12 @@ class ChatViewModel @Inject constructor(
             val batch = open[batchId]
             val form = when {
                 batch != null && batch.status == BatchStatus.OPEN -> {
-                    val ready = batch.entries.filter { ReviewRows.isReady(it, x.amounts) }
+                    val ready = batch.proposals.filter { ReviewRows.isReady(it, x.amounts) }
                     ChatItem.Form(
                         key = "form-$batchId",
                         batchId = batchId,
-                        rows = batch.entries.map { ReviewRows.row(it, x.amounts, x.notes, cats, names) },
-                        total = Money(ready.sumOf { ReviewRows.amountOf(it, x.amounts)!!.minor }),
+                        rows = batch.proposals.map { ReviewRows.row(it, x.amounts, x.notes, cats, names) },
+                        total = Money(ready.filterIsInstance<Proposal.Log>().sumOf { ReviewRows.amountOf(it, x.amounts)!!.minor }),
                         saveCount = ready.size,
                     )
                 }
@@ -300,7 +301,7 @@ class ChatViewModel @Inject constructor(
         account: Boolean,
     ) {
         viewModelScope.launch {
-            val entry = batch(batchId)?.entries?.firstOrNull { it.id == rowId }
+            val entry = batch(batchId)?.logs?.firstOrNull { it.id == rowId }
             picker.value = ChatPicker(batchId, rowId, account, entry?.mode == AddMode.INCOME)
         }
     }
@@ -313,7 +314,7 @@ class ChatViewModel @Inject constructor(
         val p = picker.value ?: return
         picker.value = null
         viewModelScope.launch {
-            val entry = batch(p.batchId)?.entries?.firstOrNull { it.id == p.rowId } ?: return@launch
+            val entry = batch(p.batchId)?.logs?.firstOrNull { it.id == p.rowId } ?: return@launch
             proposals.edit(p.batchId, if (p.account) entry.copy(accountId = id) else entry.copy(categoryId = id ?: return@launch, newCategoryName = null))
         }
     }
@@ -335,7 +336,7 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             val b = batch(batchId)
             if (b != null) {
-                for (entry in b.entries) {
+                for (entry in b.logs) {
                     val typedNote = notes.value[entry.id]
                     if (entry.id in amounts.value || typedNote != null) {
                         val amount = if (entry.id in amounts.value) ReviewRows.amountOf(entry, amounts.value) else entry.amount
@@ -343,8 +344,8 @@ class ChatViewModel @Inject constructor(
                     }
                 }
                 val result = proposals.confirm(batchId)
-                amounts.value = amounts.value - b.entries.map { it.id }.toSet()
-                notes.value = notes.value - b.entries.map { it.id }.toSet()
+                amounts.value = amounts.value - b.proposals.map { it.id }.toSet()
+                notes.value = notes.value - b.proposals.map { it.id }.toSet()
                 if (result is PennyResult.Ok) {
                     saved.value += batchId to result.value.count
                     effects.send(ChatEffect.Saved(result.value))

@@ -14,8 +14,8 @@ import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.review.EntryField
 import app.pennypulse.domain.review.FieldFlag
+import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalOrigin
-import app.pennypulse.domain.review.ProposedEntry
 import app.pennypulse.formats.Point
 import app.pennypulse.formats.Series
 import app.pennypulse.formats.VisualCodec
@@ -96,7 +96,7 @@ class DevDemo @Inject constructor(
         accountId: String?,
         note: String,
         newCategory: String? = null,
-    ) = ProposedEntry(ids.newId(), AddMode.EXPENSE, Money(minor), categoryId, accountId, null, note, newCategoryName = newCategory, words = note)
+    ) = Proposal.Log(ids.newId(), AddMode.EXPENSE, Money(minor), categoryId, accountId, null, note, newCategoryName = newCategory, words = note)
 
     private companion object {
         const val DEMO_CATEGORIES = 4

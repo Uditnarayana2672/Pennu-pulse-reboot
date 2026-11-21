@@ -53,6 +53,18 @@ export const BASE: Record<Channel, BaseConfig> = {
       "ads": [
         "free",
       ],
+      "chat_logging": [
+        "free",
+      ],
+      "chat_setup": [
+        "free",
+      ],
+      "chat_settings": [
+        "free",
+      ],
+      "ai_trace_detail": [
+        "free",
+      ],
     },
     "limits": {
       "mistakeCheck": {

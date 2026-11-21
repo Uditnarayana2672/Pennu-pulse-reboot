@@ -34,6 +34,22 @@ class WorkflowFormatTest {
         assertEquals(listOf(Problem("steps", "no_steps")), WorkflowValidator.validate(file, actions))
     }
 
+    /** PP-D103 R7: the seven slot types, stored by name; a type this build does not know makes the workflow invalid here. */
+    @Test fun slotTypesParseByStoredNameAndAnUnknownOneIsAProblem() {
+        assertEquals(
+            listOf("Period", "Category", "Account", "Amount", "Words", "Count", "Direction"),
+            SlotType.entries.map { it.stored },
+        )
+        SlotType.entries.forEach { assertEquals(it, Slot("s", it.stored).slotType) }
+        val file = WorkflowFile(
+            id = "x",
+            version = 1,
+            slots = listOf(Slot("period", "Period"), Slot("who", "Merchant")),
+            steps = listOf(Step("budget_pace")),
+        )
+        assertEquals(listOf(Problem("slots[1].type", "unknown_slot_type")), WorkflowValidator.validate(file, actions))
+    }
+
     @Test fun malformedJsonIsAProblemNotACrash() {
         assertTrue(WorkflowValidator.parseAndValidate("{not json", actions).isNotEmpty())
     }

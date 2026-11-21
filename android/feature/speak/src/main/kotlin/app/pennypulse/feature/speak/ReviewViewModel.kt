@@ -15,9 +15,9 @@ import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalBatch
 import app.pennypulse.domain.review.ProposalOrigin
-import app.pennypulse.domain.review.ProposedEntry
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
@@ -55,7 +55,7 @@ data class ReviewUiState(
 
 sealed interface ReviewEffect {
     /** One spoken entry: the logger opens filled instead of the form (PP-D66). */
-    data class OpenLogger(val entry: ProposedEntry) : ReviewEffect
+    data class OpenLogger(val entry: Proposal.Log) : ReviewEffect
 
     data class Saved(val batch: SavedBatch) : ReviewEffect
 }
@@ -81,12 +81,13 @@ class ReviewViewModel @Inject constructor(private val proposals: ProposalService
         viewModelScope.launch {
             proposals.observeOpen().collect { open ->
                 val voice = open.firstOrNull { it.origin == ProposalOrigin.VOICE }
-                if (voice != null && voice.entries.size == 1 && voice.id !in handledSingles) {
+                val single = voice?.proposals?.singleOrNull() as? Proposal.Log
+                if (voice != null && single != null && voice.id !in handledSingles) {
                     handledSingles += voice.id
-                    effects.send(ReviewEffect.OpenLogger(voice.entries.single()))
+                    effects.send(ReviewEffect.OpenLogger(single))
                     proposals.discard(voice.id)
                 } else {
-                    batch.value = voice?.takeIf { it.entries.size > 1 }
+                    batch.value = voice?.takeIf { it.proposals.size > 1 }
                 }
             }
         }
@@ -113,13 +114,13 @@ class ReviewViewModel @Inject constructor(private val proposals: ProposalService
         val catById = cats.associateBy { it.id }
         val acctById = allAccounts.associateBy { it.account.id }
         val names = acctById.mapValues { it.value.account.name }
-        val rows = b.entries.map { ReviewRows.row(it, e.amounts, e.notes, catById, names) }
-        val ready = b.entries.filter { ReviewRows.isReady(it, e.amounts) }
+        val rows = b.proposals.map { ReviewRows.row(it, e.amounts, e.notes, catById, names) }
+        val ready = b.proposals.filter { ReviewRows.isReady(it, e.amounts) }
         ReviewUiState(
             batchId = b.id,
             transcript = b.transcript,
             rows = rows,
-            total = Money(ready.sumOf { ReviewRows.amountOf(it, e.amounts)!!.minor }),
+            total = Money(ready.filterIsInstance<Proposal.Log>().sumOf { ReviewRows.amountOf(it, e.amounts)!!.minor }),
             saveCount = ready.size,
             picker = e.picker,
             categories = cats.filter { !it.archived },
@@ -176,7 +177,7 @@ class ReviewViewModel @Inject constructor(private val proposals: ProposalService
         if (busy.value) return
         busy.value = true
         viewModelScope.launch {
-            for (entry in b.entries) {
+            for (entry in b.logs) {
                 val typedAmount = amounts.value[entry.id]?.let { ReviewRows.amountOf(entry, amounts.value) }
                 val typedNote = notes.value[entry.id]
                 if (entry.id in amounts.value || typedNote != null) {
@@ -205,15 +206,15 @@ class ReviewViewModel @Inject constructor(private val proposals: ProposalService
     /** The toast's figure: "Saved 3 · ₹1,500". */
     fun format(total: Money): String = MoneyFormatter.format(total)
 
-    private fun editRow(change: (ProposedEntry) -> ProposedEntry) {
+    private fun editRow(change: (Proposal.Log) -> Proposal.Log) {
         val b = batch.value ?: return
         val rowId = picker.value?.rowId ?: return
-        val entry = b.entries.firstOrNull { it.id == rowId } ?: return
+        val entry = b.logs.firstOrNull { it.id == rowId } ?: return
         picker.value = null
         viewModelScope.launch { proposals.edit(b.id, change(entry)) }
     }
 
-    private fun entry(rowId: String) = batch.value?.entries?.firstOrNull { it.id == rowId }
+    private fun entry(rowId: String) = batch.value?.logs?.firstOrNull { it.id == rowId }
 
     private fun clearLocal() {
         amounts.value = emptyMap()

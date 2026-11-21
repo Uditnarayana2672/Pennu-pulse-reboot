@@ -9,7 +9,7 @@ import app.pennypulse.core.ui.components.LocalToast
 import app.pennypulse.core.ui.components.ReviewFormActions
 import app.pennypulse.core.ui.components.ToastAction
 import app.pennypulse.domain.money.MoneyFormatter
-import app.pennypulse.domain.review.ProposedEntry
+import app.pennypulse.domain.review.Proposal
 
 /**
  * Hosts the voice result form over whatever page is showing (layer 5, LLD 17 §1) and its toasts: "Saved 3 · ₹1,500" with Undo for
@@ -18,7 +18,7 @@ import app.pennypulse.domain.review.ProposedEntry
 @Composable
 fun ReviewHost(
     viewModel: ReviewViewModel,
-    onOpenLogger: (ProposedEntry) -> Unit,
+    onOpenLogger: (Proposal.Log) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val toast = LocalToast.current

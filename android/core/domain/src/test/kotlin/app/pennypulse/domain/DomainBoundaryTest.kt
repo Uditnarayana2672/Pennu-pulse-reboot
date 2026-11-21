@@ -18,7 +18,7 @@ class DomainBoundaryTest {
     }
 
     @Test fun noDoubleOrFloatInMoneyAndBudgetCode() {
-        val money = files.filter { f -> listOf("/money/", "/budget/", "/period/", "/category/", "/streak/").any { f.path.contains(it) } }
+        val money = files.filter { f -> listOf("/money/", "/budget/", "/period/", "/category/", "/streak/", "/ai/", "/review/").any { f.path.contains(it) } }
         val offenders =
             money
                 .filter {

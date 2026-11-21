@@ -51,6 +51,16 @@ class ArchitectureTest {
         if (problems.isNotEmpty()) fail(":core:actions must stay pure Kotlin (P8-C2):\n" + problems.joinToString("\n"))
     }
 
+    // Rule 2b (P13 A5): the AI harness (:core:ai, from P13 part C on) is pure Kotlin like :core:actions, so the understanding,
+    // privacy floor, validator and router are plain JVM code with no Android, Hilt or data-layer types. Empty until the module exists.
+    @Test fun coreAiIsPureKotlin() {
+        val problems =
+            production.filter { it.relativePath.startsWith("core/ai/") }.mapNotNull { file ->
+                file.importsAny(ACTIONS_FORBIDDEN).takeIf { it.isNotEmpty() }?.let { "${file.relativePath} imports ${it.joinToString()}" }
+            }
+        if (problems.isNotEmpty()) fail(":core:ai must stay pure Kotlin (P13 A5):\n" + problems.joinToString("\n"))
+    }
+
     // Rule 3 (CLAUDE.md rule 5): time comes from the injected Clock. :core:domain is covered by DomainBoundaryTest.
     @Test fun noSystemClockCallsOutsideDomain() {
         val problems =

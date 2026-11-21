@@ -1,6 +1,5 @@
 package app.pennypulse.domain.review
 
-import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.result.PennyResult
 import java.time.Instant
@@ -60,31 +59,6 @@ enum class FieldFlag(val stored: String) {
 /** A budget preview line: "[categoryName] will be [usedPercent]% used after this". */
 data class BudgetPreview(val categoryName: String, val usedPercent: Int)
 
-/**
- * One proposed `log_transaction` row. [id] becomes the transaction's id when saved, so confirming twice saves once (LLD 07 §4).
- * [newCategoryName] is set instead of [categoryId] for "New category: Pet care?". [edited] lists the fields the user changed by
- * hand: only those become learned preferences (PP-D44). [words] are the user's own words for this entry (from the transcript),
- * which the learned preferences key on.
- */
-data class ProposedEntry(
-    val id: String,
-    val mode: AddMode,
-    val amount: Money?,
-    val categoryId: String?,
-    val accountId: String?,
-    val date: LocalDate?,
-    val note: String?,
-    val newCategoryName: String? = null,
-    val words: String? = null,
-    val flags: Map<EntryField, FieldFlag> = emptyMap(),
-    val possibleDuplicate: Boolean = false,
-    val preview: BudgetPreview? = null,
-    val edited: Set<EntryField> = emptySet(),
-) {
-    /** A row the form must ask about before it can be saved. */
-    val isComplete: Boolean get() = amount != null && (categoryId != null || newCategoryName != null)
-}
-
 data class ProposalBatch(
     val id: String,
     val origin: ProposalOrigin,
@@ -92,8 +66,11 @@ data class ProposalBatch(
     /** What the user said, shown above the form; cleared when the batch closes and never backed up (FC-50). */
     val transcript: String?,
     val createdAt: Instant,
-    val entries: List<ProposedEntry>,
-)
+    val proposals: List<Proposal>,
+) {
+    /** The `log_transaction` rows: what the voice result form and the logger work with. */
+    val logs: List<Proposal.Log> get() = proposals.filterIsInstance<Proposal.Log>()
+}
 
 /** Why a saved row still shows under Records → To review (LLD 07 §6). */
 enum class ReviewReason(val stored: String) {
@@ -131,9 +108,9 @@ interface ProposalStore {
 
     suspend fun insert(batch: ProposalBatch)
 
-    suspend fun replaceEntries(
+    suspend fun replaceProposals(
         batchId: String,
-        entries: List<ProposedEntry>,
+        proposals: List<Proposal>,
     )
 
     /** Closing a batch also clears its transcript (FC-50). */

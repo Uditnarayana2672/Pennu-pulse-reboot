@@ -40,9 +40,9 @@ import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
 import app.pennypulse.domain.onboarding.OnboardingRules
 import app.pennypulse.domain.repo.IdGenerator
+import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalOrigin
 import app.pennypulse.domain.review.ProposalValidator
-import app.pennypulse.domain.review.ProposedEntry
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
@@ -166,7 +166,7 @@ class ChatViewModelTest {
 
     @Test fun proposedEntriesUnderAnAnswerSaveThroughTheReviewService() = runBlocking<Unit> {
         val food = db.categoryDao().allLive().first { it.templateKey == "food" }.id
-        val batch = intake.propose(ProposalOrigin.NL_TEXT, null, listOf(ProposedEntry("e1", AddMode.EXPENSE, Money(9_900), food, null, null, "tea"))).single()
+        val batch = intake.propose(ProposalOrigin.NL_TEXT, null, listOf(Proposal.Log("e1", AddMode.EXPENSE, Money(9_900), food, null, null, "tea"))).single()
         store.append(ChatRole.ASSISTANT, "Here is what I understood.", proposalBatchId = batch)
         val vm = model()
         val form = vm.await { s -> s.items.any { it is ChatItem.Form } }.items.filterIsInstance<ChatItem.Form>().single()

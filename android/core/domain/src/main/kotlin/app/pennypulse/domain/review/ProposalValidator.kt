@@ -10,12 +10,14 @@ import java.time.LocalDate
  * empty and flagged (PP-D50). Runs when a batch arrives, after every edit, and again just before saving (FC-46).
  */
 class ProposalValidator(private val facts: ReviewFacts, private val suspicious: SuspiciousAmount, private val clock: Clock) {
-    suspend fun validate(entries: List<ProposedEntry>): List<ProposedEntry> {
+    /** Checks the [Proposal.Log] rows; the other kinds pass through as they are until their writes by chat are built (P13 part G). */
+    suspend fun validate(proposals: List<Proposal>): List<Proposal> {
         val today = LocalDate.now(clock)
         val categories = facts.categories()
         val accounts = facts.accounts().associateBy { it.id }
         val pendingByCategory = mutableMapOf<String, Long>()
-        return entries.map { raw ->
+        return proposals.map { row ->
+            val raw = row as? Proposal.Log ?: return@map row
             var e = raw.copy(flags = raw.flags.filterValues { it == FieldFlag.GUESSED }, possibleDuplicate = false, preview = null)
             e = checkAmount(e)
             e = checkCategory(e, categories)
@@ -39,7 +41,7 @@ class ProposalValidator(private val facts: ReviewFacts, private val suspicious: 
         }
     }
 
-    private fun checkAmount(e: ProposedEntry): ProposedEntry =
+    private fun checkAmount(e: Proposal.Log): Proposal.Log =
         if (e.amount == null || e.amount.minor !in 1..Money.MAX_ENTRY.minor) {
             e.copy(amount = null).flag(EntryField.AMOUNT, FieldFlag.EMPTY)
         } else {
@@ -47,9 +49,9 @@ class ProposalValidator(private val facts: ReviewFacts, private val suspicious: 
         }
 
     private fun checkCategory(
-        e: ProposedEntry,
+        e: Proposal.Log,
         categories: List<ReviewCategory>,
-    ): ProposedEntry {
+    ): Proposal.Log {
         val income = e.mode == AddMode.INCOME
         val usable = categories.filter { !it.archived && it.isIncome == income }
         e.categoryId?.let { id ->
@@ -65,9 +67,9 @@ class ProposalValidator(private val facts: ReviewFacts, private val suspicious: 
     }
 
     private fun checkAccount(
-        e: ProposedEntry,
+        e: Proposal.Log,
         accounts: Map<String, ReviewAccount>,
-    ): ProposedEntry {
+    ): Proposal.Log {
         val id = e.accountId ?: return e
         val account = accounts[id]
         return if (account == null || account.archived) e.copy(accountId = null).flag(EntryField.ACCOUNT, FieldFlag.EMPTY) else e
@@ -84,7 +86,7 @@ class ProposalValidator(private val facts: ReviewFacts, private val suspicious: 
         return if (percent >= WARN_FROM_PERCENT) BudgetPreview(use.categoryName, percent) else null
     }
 
-    private fun ProposedEntry.flag(
+    private fun Proposal.Log.flag(
         field: EntryField,
         flag: FieldFlag,
     ) = copy(flags = flags + (field to flag))

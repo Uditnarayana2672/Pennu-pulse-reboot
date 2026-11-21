@@ -42,6 +42,17 @@ import app.pennypulse.core.ui.theme.pennyBorder
 /** Why a row's amount needs a look: not said (never guessed), or the mistake check thinks it is wrong. */
 enum class AmountAttention { NONE, EMPTY, SUSPICIOUS }
 
+/** Which [app.pennypulse.domain.review.Proposal] kind a row shows. Only [LOG] rows exist before writes by chat (P13 part G). */
+enum class ReviewRowKind(val hasAmount: Boolean) {
+    LOG(true),
+    NEW_CATEGORY(false),
+    LIMIT(true),
+    COPY_BUDGETS(false),
+    NEW_ACCOUNT(true),
+    EDIT(true),
+    SETTING(false),
+}
+
 /**
  * One row of the review form (THEME.md §5 "Voice result form", LLD 07 §2), already resolved for display. [categoryLabel] null means
  * no category yet; [newCategory] marks "New category: Pet care?" (created only on Save). [accountLabel] null means no account.
@@ -60,6 +71,11 @@ data class ReviewRowUi(
     val note: String = "",
     val preview: Pair<String, Int>? = null,
     val possibleDuplicate: Boolean = false,
+    val kind: ReviewRowKind = ReviewRowKind.LOG,
+    /** The account's name ([ReviewRowKind.NEW_ACCOUNT]) or the setting's key ([ReviewRowKind.SETTING]). */
+    val title: String? = null,
+    /** The old amount of an edit ([ReviewRowKind.EDIT]) or the setting's new value ([ReviewRowKind.SETTING]). */
+    val detail: String? = null,
 )
 
 data class ReviewFormActions(
@@ -127,6 +143,10 @@ private fun ReviewRow(
     row: ReviewRowUi,
     actions: ReviewFormActions,
 ) {
+    if (row.kind != ReviewRowKind.LOG) {
+        ProposalRow(row, actions)
+        return
+    }
     val c = PennyTheme.colors
     Column(Modifier.fillMaxWidth().padding(vertical = PennyTheme.spacing.s10)) {
         Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9)) {
@@ -154,6 +174,39 @@ private fun ReviewRow(
                 BasicText(warning, style = PennyTheme.type.s11.colored(c.warn))
             }
         }
+    }
+}
+
+/**
+ * A row that is not a log entry (setup, edit or a setting by chat): the same tile, a one-line summary, and the amount field when the
+ * kind has an amount. Provisional look until the chat's inline form for writes is reviewed (P13 parts G and H).
+ */
+@Composable
+private fun ProposalRow(
+    row: ReviewRowUi,
+    actions: ReviewFormActions,
+) {
+    val c = PennyTheme.colors
+    val summary = when (row.kind) {
+        ReviewRowKind.NEW_CATEGORY -> stringResource(R.string.ui_review_kind_new_category)
+        ReviewRowKind.LIMIT -> stringResource(R.string.ui_review_kind_limit)
+        ReviewRowKind.COPY_BUDGETS -> stringResource(R.string.ui_review_kind_copy_budgets)
+        ReviewRowKind.NEW_ACCOUNT -> stringResource(R.string.ui_review_kind_new_account, row.title.orEmpty())
+        ReviewRowKind.EDIT -> stringResource(R.string.ui_review_kind_edit, row.detail.orEmpty())
+        ReviewRowKind.SETTING -> stringResource(R.string.ui_review_kind_setting, row.title.orEmpty(), row.detail.orEmpty())
+        ReviewRowKind.LOG -> ""
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = PennyTheme.spacing.s10), horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9)) {
+        if (row.categoryLabel != null) CategoryTile(row) { actions.onCategory(row.id) }
+        Column(Modifier.weight(1f)) {
+            BasicText(summary, style = PennyTheme.type.s115.colored(c.muted), modifier = Modifier.padding(bottom = PennyTheme.spacing.s6))
+            if (row.kind.hasAmount) AmountField(row) { actions.onAmount(row.id, it) }
+        }
+        val remove = stringResource(R.string.ui_review_remove)
+        Box(
+            Modifier.size(30.dp).clickable(role = Role.Button) { actions.onRemove(row.id) }.semantics { contentDescription = remove },
+            contentAlignment = Alignment.Center,
+        ) { TablerIcon("x", size = 15.dp, tint = c.muted) }
     }
 }
 

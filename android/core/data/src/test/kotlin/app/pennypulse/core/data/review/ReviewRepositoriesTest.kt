@@ -6,6 +6,7 @@ import app.pennypulse.core.data.clockOn
 import app.pennypulse.core.data.newDb
 import app.pennypulse.core.data.onboard
 import app.pennypulse.core.database.PennyDatabase
+import app.pennypulse.core.database.entity.ProposalEntity
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.TransactionDraft
 import app.pennypulse.domain.budget.TxnEdit
@@ -16,11 +17,12 @@ import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.review.BatchStatus
 import app.pennypulse.domain.review.BudgetPreview
 import app.pennypulse.domain.review.EntryField
+import app.pennypulse.domain.review.EntryValues
 import app.pennypulse.domain.review.FieldFlag
 import app.pennypulse.domain.review.PreferenceKind
+import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalBatch
 import app.pennypulse.domain.review.ProposalOrigin
-import app.pennypulse.domain.review.ProposedEntry
 import app.pennypulse.domain.review.ReviewReason
 import java.time.Instant
 import java.time.LocalDate
@@ -106,21 +108,67 @@ class ReviewRepositoriesTest {
 
     @Test fun aBatchRoundTripsAndClosingClearsTheTranscript() = runBlocking {
         val store = RoomProposalStore(db, clock)
-        val entry = ProposedEntry(
+        val entry = Proposal.Log(
             "p1", AddMode.EXPENSE, Money(12_000), null, null, LocalDate.parse("2026-08-10"), "Rapido",
             newCategoryName = "Pet care", words = "rapido 120", flags = mapOf(EntryField.CATEGORY to FieldFlag.NEW_CATEGORY),
             possibleDuplicate = true, preview = BudgetPreview("Food", 82), edited = setOf(EntryField.AMOUNT),
         )
         store.insert(ProposalBatch("b1", ProposalOrigin.VOICE, BatchStatus.OPEN, "rapido 120", Instant.parse("2026-08-11T05:00:00Z"), listOf(entry)))
-        assertEquals(entry, store.observeOpen().first().single().entries.single())
-        store.replaceEntries("b1", listOf(entry.copy(amount = null), entry.copy(id = "p2")))
-        assertEquals(listOf("p1", "p2"), store.get("b1")!!.entries.map { it.id })
-        assertNull(store.get("b1")!!.entries.first().amount)
+        assertEquals(entry, store.observeOpen().first().single().proposals.single())
+        store.replaceProposals("b1", listOf(entry.copy(amount = null), entry.copy(id = "p2")))
+        assertEquals(listOf("p1", "p2"), store.get("b1")!!.proposals.map { it.id })
+        assertNull(store.get("b1")!!.logs.first().amount)
         store.close("b1", BatchStatus.CONFIRMED)
         assertNull(store.get("b1")!!.transcript)
         assertTrue(store.observeOpen().first().isEmpty())
         store.delete("b1")
         assertNull(store.get("b1"))
+    }
+
+    /** PP-D103 R5: every kind is stored as its own action name plus input JSON and comes back equal, in the same order. */
+    @Test fun everyProposalKindRoundTripsThroughActionNameAndInputJson() = runBlocking {
+        val store = RoomProposalStore(db, clock)
+        val day = LocalDate.parse("2026-08-10")
+        val all = listOf(
+            Proposal.Log("p1", AddMode.INCOME, Money(4_500_000), "salary", "acc", day, "Aug", words = "salary aaya"),
+            Proposal.CreateCategory("p2", "Gym", income = false, words = "add Gym", alreadyExists = true),
+            Proposal.SetLimit("p3", null, Money(800_000), newCategoryName = "Gym", words = "gym 8k", flags = mapOf(EntryField.AMOUNT to FieldFlag.EMPTY)),
+            Proposal.SetLimit("p4", "food", null),
+            Proposal.CopyBudgets("p5", words = "rest same as last month"),
+            Proposal.CreateAccount("p6", "SBI savings", "bank", Money(5_000_000), words = "naya account SBI"),
+            Proposal.CreateAccount("p7", "Wallet", "cash", null),
+            Proposal.EditEntry(
+                "p8",
+                "t9",
+                before = EntryValues(Money(45_000), "fuel", null, day, "petrol"),
+                after = EntryValues(Money(30_000), "fuel", "acc", day.minusDays(1), null),
+                words = "make it 300",
+            ),
+            Proposal.SettingChange("p9", "monthly_income", "6000000", words = "my salary is 60k"),
+            Proposal.SettingChange("p10", Proposal.SettingChange.SALARY_DATE, "last", words = null),
+        )
+        store.insert(ProposalBatch("b1", ProposalOrigin.NL_TEXT, BatchStatus.OPEN, null, Instant.parse("2026-08-11T05:00:00Z"), all))
+
+        assertEquals(all, store.get("b1")!!.proposals)
+        val stored = db.reviewDao().get("b1")!!.proposals.sortedBy { it.position }.map { it.actionName }
+        assertEquals(
+            listOf(
+                "log_transaction", "create_category", "set_budget", "set_budget", "copy_budgets_from_last_month",
+                "create_account", "create_account", "edit_transaction", "set_preference", "change_salary_date",
+            ),
+            stored,
+        )
+    }
+
+    @Test fun aRowWithAnUnknownActionNameOrBrokenJsonIsLeftOutNotGuessed() = runBlocking {
+        val store = RoomProposalStore(db, clock)
+        store.insert(
+            ProposalBatch("b1", ProposalOrigin.NL_TEXT, BatchStatus.OPEN, null, Instant.parse("2026-08-11T05:00:00Z"), listOf(Proposal.CopyBudgets("p1"))),
+        )
+        db.reviewDao().insertProposals(
+            listOf(ProposalEntity("p2", "b1", 1, "move_money", "{}"), ProposalEntity("p3", "b1", 2, "create_category", "{broken")),
+        )
+        assertEquals(listOf("p1"), store.get("b1")!!.proposals.map { it.id })
     }
 
     @Test fun aMarkShowsUntilTheRowIsEditedAndADeletedRowNeverCounts() = runBlocking {
