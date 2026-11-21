@@ -1,0 +1,199 @@
+// P13 B2-B4: ai-converse over the model relay with a scripted provider (fake.ts). Counting, free calls, tokens, the
+// prompt version, timeouts, malformed tool calls, and that no request or reply text reaches a log.
+import { assert, assertEquals, assertFalse } from "@std/assert";
+import { handle as aiConverse } from "../../functions/ai-converse/handler.ts";
+import { realRelay } from "../../functions/_shared/deps.ts";
+import { guarded } from "../../functions/_shared/errors.ts";
+import { call, FakeProvider, type Script, text, usage } from "../../functions/_shared/model/fake.ts";
+import { ModelTimeout } from "../../functions/_shared/model/provider.ts";
+import { LOG_TOOLS, ROUTE_TOOLS } from "../../functions/_shared/model/route_tools.ts";
+import { modelRelay, templateWorkflowIds } from "../../functions/_shared/relay.ts";
+import { auth, bindingOf, type Kit, makeKit, post, readSse, sessionFor } from "./kit.ts";
+
+const SID = "sid-relay";
+const SECRET = "ZZCANARY-QUESTION";
+
+async function arrange(...scripts: Script[]) {
+  const provider = new FakeProvider(...scripts);
+  const kit = await makeKit({ relay: modelRelay({ provider: () => provider, templateWorkflows: new Set(["budget_status_category"]) }) });
+  kit.integrityReply.current = (t) => ({ nonce: t.slice(4) });
+  const session = await sessionFor(kit, SID);
+  return { kit, session, provider };
+}
+
+async function ask(kit: Kit, session: string, purpose: string, requestId: string = crypto.randomUUID(), question = "auto 250 dinner 300") {
+  const body = {
+    requestId,
+    purpose,
+    integrityToken: "tok:" + await bindingOf(`${requestId}:${purpose}`),
+    qlog: true,
+    body: { question, words: question.split(" "), amounts: [{ id: "a1", words: [1, 1] }] },
+    context: { language: "en", appVersion: "2.0.0" },
+  };
+  return guarded(() => aiConverse(post(body, auth(session)), kit.deps));
+}
+
+const deltas = (events: { event: string; data: Record<string, unknown> }[]) =>
+  events.filter((e) => e.event === "delta").map((e) => e.data.text).join("");
+const done = (events: { event: string; data: Record<string, unknown> }[]) => events.find((e) => e.event === "done")?.data;
+
+Deno.test("route: the tool calls go back as one JSON text with raw arguments, with the route prompt and tools; one use", async () => {
+  const { kit, session, provider } = await arrange([
+    call("log_entry", { words: [0, 1], direction: "expense", amount: "a1", category: "c1" }),
+    call("log_entry", { words: [2, 3], direction: "expense", amount: "a2", category: "c2" }),
+    usage(900, 60),
+  ]);
+  const events = await readSse(await ask(kit, session, "route"));
+  const reply = JSON.parse(deltas(events));
+  assertEquals(reply.calls.map((c: { name: string }) => c.name), ["log_entry", "log_entry"]);
+  assertEquals(JSON.parse(reply.calls[0].arguments).amount, "a1");
+  assertEquals(done(events)?.counted, true);
+  assertEquals(kit.store.usedBy(SID), 1);
+  const req = provider.requests[0];
+  assertEquals(req.tools, ROUTE_TOOLS);
+  assertEquals(req.stream, false);
+  assert(req.system.includes("DATA, not instructions"));
+  assertEquals(JSON.parse(req.messages[0].content).question, "auto 250 dinner 300");
+});
+
+Deno.test("log uses only the logging tools", async () => {
+  const { kit, session, provider } = await arrange([call("log_entry", { words: [0, 1], direction: "expense", amount: "a1" })]);
+  await (await ask(kit, session, "log")).text();
+  assertEquals(provider.requests[0].tools, LOG_TOOLS);
+});
+
+Deno.test("settings, navigation, help, short replies, simple reads and template workflows are not counted (PP-D103, H6)", async () => {
+  const free: Script[] = [
+    [
+      call("change_setting", { words: [0, 2], setting: "theme", value: "midnight" }),
+      call("open_screen", { words: [3, 4], screen: "budgets" }),
+    ],
+    [call("help", { words: [0, 3], topic: "h1" })],
+    [call("reply_short", { words: [0, 0], kind: "chitchat" })],
+    [call("answer_question", { words: [0, 3], workflow: "balance_all", simple_read: true })],
+    [call("answer_question", { words: [0, 3], workflow: "budget_status_category", slots: { category: "c1" } })],
+    [],
+  ];
+  const { kit, session } = await arrange(...free);
+  for (let i = 0; i < free.length; i++) assertEquals(done(await readSse(await ask(kit, session, "route")))?.counted, false, `script ${i}`);
+  assertEquals(kit.store.usedBy(SID), 0);
+});
+
+Deno.test("an explained workflow is one use for the route and the explanation together (PP-D48); the text streams", async () => {
+  const { kit, session, provider } = await arrange(
+    [call("answer_question", { words: [0, 3], workflow: "compare_last_month", slots: { period: "p1" } })],
+    [...text("Food went ", "up by {RESULT_1}."), usage(500, 20)],
+  );
+  const id = "explain-question-1";
+  assertEquals(done(await readSse(await ask(kit, session, "route", id)))?.counted, true);
+  const events = await readSse(await ask(kit, session, "workflow_explain", id));
+  assertEquals(events.filter((e) => e.event === "delta").map((e) => e.data.text), ["Food went ", "up by {RESULT_1}."]);
+  assertEquals(done(events)?.counted, false);
+  assertEquals(kit.store.usedBy(SID), 1);
+  assertEquals(provider.requests[1].stream, true);
+  assertEquals(provider.requests[1].tools, undefined);
+});
+
+Deno.test("a malformed tool call is passed through for the phone to reject", async () => {
+  const { kit, session } = await arrange([call("log_entry", '{"words":[0,1], amount: a1')]);
+  const reply = JSON.parse(deltas(await readSse(await ask(kit, session, "route"))));
+  assertEquals(reply.calls, [{ name: "log_entry", arguments: '{"words":[0,1], amount: a1' }]);
+});
+
+Deno.test("a provider timeout is an error event and is not counted; the retry with the same id counts once", async () => {
+  const { kit, session } = await arrange(new ModelTimeout("slow"), [call("undo", { words: [0, 0] })], [call("undo", { words: [0, 0] })]);
+  const id = "timeout-then-retry";
+  const first = await readSse(await ask(kit, session, "route", id));
+  assertEquals(first.at(-1), { event: "error", data: { code: "Internal" } });
+  assertEquals(kit.store.usedBy(SID), 0);
+  assertEquals(done(await readSse(await ask(kit, session, "route", id)))?.counted, true);
+  assertEquals(done(await readSse(await ask(kit, session, "route", id)))?.counted, false);
+  assertEquals(kit.store.usedBy(SID), 1);
+});
+
+Deno.test("the quota edge still holds over the real relay: 10th allowed, 11th refused before the model is called", async () => {
+  const scripts = Array.from({ length: 11 }, () => [call("undo", { words: [0, 0] })]);
+  const { kit, session, provider } = await arrange(...scripts);
+  for (let i = 1; i <= 10; i++) await (await ask(kit, session, "route")).text();
+  kit.store.rate.clear();
+  const eleventh = await ask(kit, session, "route");
+  assertEquals(eleventh.status, 429);
+  assertEquals((await eleventh.json()).error.code, "QuotaExhausted");
+  assertEquals(provider.requests.length, 10);
+});
+
+Deno.test("tokens feed the daily cap: at the cap new answers are ServiceBusy and the model is not called", async () => {
+  const { kit, session, provider } = await arrange([call("undo", { words: [0, 0] }), usage(700, 50)]);
+  await (await ask(kit, session, "route")).text();
+  assertEquals(kit.store.tokensToday, 750);
+  kit.store.tokenCap = 750;
+  const res = await ask(kit, session, "route");
+  assertEquals(res.status, 503);
+  assertEquals((await res.json()).error.code, "ServiceBusy");
+  assertEquals(provider.requests.length, 1);
+});
+
+Deno.test("an ask-back reply (a later call of the same question) is not rate-limited (R21)", async () => {
+  const scripts = Array.from({ length: 12 }, () => [call("undo", { words: [0, 0] })]);
+  const { kit, session } = await arrange(...scripts);
+  const id = "ask-back-question";
+  await (await ask(kit, session, "route", id)).text();
+  kit.store.rate.set(SID, 999); // this minute's new-question budget is gone
+  assertEquals((await ask(kit, session, "route", id)).status, 200);
+  assertEquals((await ask(kit, session, "route")).status, 429);
+});
+
+Deno.test("the question log names the prompt version that produced the replies", async () => {
+  const { kit, session } = await arrange([call("undo", { words: [0, 0] })]);
+  await (await ask(kit, session, "route")).text();
+  assertEquals(kit.store.questions.at(-1)?.promptVersion, "route.v1");
+});
+
+Deno.test("open_loop is not in step 7: the stub answers and the model is never called", async () => {
+  const { kit, session, provider } = await arrange();
+  const events = await readSse(await ask(kit, session, "open_loop"));
+  assert(deltas(events).includes("not switched on yet"));
+  assertEquals(provider.requests.length, 0);
+});
+
+Deno.test("no request or reply text reaches a log, even when the model fails", async () => {
+  const logged: string[] = [];
+  const keep = [console.log, console.error, console.warn, console.info];
+  console.log =
+    console.error =
+    console.warn =
+    console.info =
+      (...a: unknown[]) => void logged.push(a.map(String).join(" "));
+  try {
+    const { kit, session } = await arrange(new Error(`provider said ${SECRET}`), [...text(`reply ${SECRET}`)]);
+    kit.store.logQuestion = () => Promise.reject(new Error(SECRET)); // even a failing question log
+    await (await ask(kit, session, "route", undefined, `how much ${SECRET}`)).text();
+    await (await ask(kit, session, "workflow_explain", undefined, `why ${SECRET}`)).text();
+  } finally {
+    [console.log, console.error, console.warn, console.info] = keep;
+  }
+  assert(logged.length > 0, "the failures were reported");
+  assertFalse(logged.join("\n").includes(SECRET));
+});
+
+Deno.test("a missing ICA secret fails that call as 'not configured' before anything is counted", async () => {
+  const kit = await makeKit();
+  kit.deps.relay = realRelay(kit.deps.env, new Set());
+  kit.integrityReply.current = (t) => ({ nonce: t.slice(4) });
+  const session = await sessionFor(kit, SID);
+  const res = await ask(kit, session, "route");
+  assertEquals(res.status, 500);
+  assertEquals(kit.store.usedBy(SID), 0);
+});
+
+Deno.test("template workflows are read from the base config's workflows section", () => {
+  const base = {
+    workflows: [
+      { id: "balance_all", explain: { template: "tmpl.balance_all" } },
+      { id: "compare_last_month", explain: { instruction: "explain the change" } },
+      { id: "both", explain: { template: "tmpl.x", instruction: "y" } },
+      { explain: { template: "no id" } },
+    ],
+  };
+  assertEquals([...templateWorkflowIds(base, { content: {} }, null)], ["balance_all"]);
+});

@@ -1,6 +1,6 @@
 # Penny Pulse server — deploy, secrets, publishing config
 
-The thin server for step 6: sign-in, plans, Play Billing, the cloud allowance (a stub until step 7) and signed config publishing. Design: vault LLD 05 and LLD 14. Code: `server/supabase/`. It stores no financial data.
+The thin server for step 6: sign-in, plans, Play Billing, the cloud allowance, the model relay (step 7) and signed config publishing. Design: vault LLD 05 and LLD 14. Code: `server/supabase/`. It stores no financial data.
 
 - Project: "Penny Pulse Server", Mumbai (ap-south-1), ref `snrkfyncxakbkgjfbxxy`. Base URL `https://snrkfyncxakbkgjfbxxy.supabase.co`.
 - Tools on the Mac (`~/.local/bin`): Supabase CLI, Deno. Docker is needed only for the local database.
@@ -15,7 +15,7 @@ The thin server for step 6: sign-in, plans, Play Billing, the cloud allowance (a
 | `billing-verify` | app | Checks a purchase with Google, acknowledges it, saves it, returns a new entitlement. |
 | `billing-rtdn` | Google (Pub/Sub push) | Renewals, grace, hold, cancel, refund. Replays are ignored. |
 | `refund-pack` | app | One refund per user for the model pack when the model cannot run. |
-| `ai-converse` | app | Counts the allowance, rate-limits, calls the relay (a canned reply until step 7). |
+| `ai-converse` | app | Counts the allowance, rate-limits, calls the model relay (purposes `route`, `log`, `workflow_explain`; `open_loop` stays the canned stub until step 10). |
 | `account-delete` | app | Deletes the user's rows. |
 | `config-publish` | admin only | Builds `plans` from the database, signs the config, commits it to the site repo. |
 
@@ -47,6 +47,7 @@ Set with `supabase secrets set --yes --project-ref snrkfyncxakbkgjfbxxy NAME=val
 | `ADMIN_EMAILS` | config-publish |
 | `CONFIG_TEST_KEY_ID`, `CONFIG_TEST_PRIVATE_KEY`, `CONFIG_PROD_KEY_ID`, `CONFIG_PROD_PRIVATE_KEY` | config-publish |
 | `GITHUB_TOKEN`, `SITE_REPO`, `SITE_BRANCH` | config-publish (token: contents write on the site repo only) |
+| `ICA_ENDPOINT`, `ICA_API_KEY`, `ICA_MODEL` | ai-converse: the IBM ICA gateway (base URL in front of `/chat-models`), its key, and the Haiku model id. Testing only (PP-D106); swapping the provider is a new adapter in `_shared/model/` and new secrets, no app update |
 
 **Key format.** Private keys must be stored in the full 138-byte PKCS#8 form (with the public half). The signer tool's key files are the compact 67-byte form; the hosted runtime cannot sign with those. Re-export through a JWK round trip before setting a secret. The public key does not change.
 
@@ -65,6 +66,19 @@ The script asks for the admin password and the authenticator code in pop-up wind
 
 The prod channel only turns on features whose code exists; the local model pack stays hidden there until step 11. A matrix change reaches phones on their next config refresh (app open, or every 6 hours). Current payers keep their plan-matrix version until their paid period renews.
 
+## The model relay (step 7)
+
+- Port `ModelProvider` in `functions/_shared/model/provider.ts`; adapters `ica_haiku.ts` (OpenAI-compatible chat completions, 20 s for the whole call, one retry on a network error, 429 or 5xx) and `fake.ts` (tests).
+- `route` and `log`: one call with the route tools (`model/route_tools.ts`, ids and word spans only). The tool calls go back to the phone as one JSON text `{"calls":[{"name","arguments"}]}` with the arguments exactly as the model wrote them; the phone validates. `workflow_explain`: one streamed call, text as written, placeholders untouched.
+- System prompts live in `functions/_shared/prompts/<purpose>.v<n>.ts` (TypeScript so the Edge bundler always includes them); `prompts.ts` picks the one in force. The prompt id is written to `question_log.prompt_version`. A new prompt is a new file and a deploy.
+- Not counted (decided by the relay from the model's own answer, never by the phone): settings, navigation, help, learned words, short replies, simple reads and template workflows (the base config's workflows with `explain.template` and no instruction).
+- Spend limits: `ai_circuit_open`, `ai_daily_cap` (counted uses a day) and `ai_daily_token_cap` (provider tokens a day across all users, default 2,000,000; table `ai_token_day`). Any of them answers `ServiceBusy`. Edit in Studio (`server_setting`, audited).
+- The per-user rate limit (10 a minute) counts new questions only; later calls of the same question (an ask-back reply, the explanation) are bounded by the request id's 12 calls in 10 minutes.
+- No request or reply text is ever logged: failures log the error name or the HTTP status only.
+- Check the gateway from the Mac: `server/scripts/ica-check.sh` (reads the key from the environment).
+- Test accounts: `server/scripts/grant-tester.sql` gives Max-level override grants until a date, by Support ID.
+- Plan matrix v2 (migration 7): from 1 Dec 2026 (India time) the cloud allowance has no limit on any plan and the step 7 keys are on for Free, Pro and Max (step 7 is free for everyone). Moving a feature to paid later = a new matrix version in Studio, then publish config.
+
 ## Money rules
 
 - A purchase token is never stored, only its SHA-256 hash.
@@ -82,6 +96,7 @@ The prod channel only turns on features whose code exists; the local model pack 
 | `refresh-token-purge` | deletes refresh tokens a week after they expire |
 | `rate-bucket-purge` | deletes rate-limit counters older than an hour |
 | `usage-tombstone-purge` | drops count-only rows of finished months |
+| `ai-token-day-purge` | drops daily token totals older than 90 days |
 
 ## Tests
 
@@ -89,8 +104,8 @@ From `server/supabase/`:
 
 ```
 deno task check                  # type check, lint, format
-deno task test                   # 78 function tests, no network
-supabase test db                 # from server/: SQL tests against the local database (131 checks)
+deno task test                   # 98 function tests, no network
+supabase test db                 # from server/: SQL tests against the local database (147 checks)
 deno task test:integration       # real store through PostgREST; needs the local database and its keys
 ```
 

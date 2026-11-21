@@ -57,7 +57,11 @@ Deno.test({
         rephrased: false,
         language: "en",
         appVersion: "0",
+        promptVersion: "route.v1",
       });
+      await store.addTokens(1234);
+      const state = await store.aiState(sid, req);
+      assertEquals(state.tokensToday >= 1234, true);
 
       await store.deleteAccount(sid);
       assertEquals(await store.entitlementInputs(sid), null);

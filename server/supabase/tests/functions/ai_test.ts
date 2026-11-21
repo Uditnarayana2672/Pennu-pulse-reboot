@@ -93,6 +93,8 @@ Deno.test("a failed answer is not counted, and the retry can still use the allow
       yield "answer";
     })(),
     kind: () => "normal",
+    tokens: () => 0,
+    promptVersion: null,
   });
   const { kit, session } = await arrange({ relay });
   const requestId = "failing-request";
@@ -113,6 +115,8 @@ Deno.test("a simple read decided by the relay is not counted (PP-Q45)", async ()
       yield "You spent X.";
     })(),
     kind: () => "simple_read",
+    tokens: () => 0,
+    promptVersion: null,
   });
   const { kit, session } = await arrange({ relay });
   const done = await doneOf(await ask(kit, session));
@@ -247,6 +251,7 @@ Deno.test("question log: masked text, actions, workflow, replies in order, no si
     "appVersion",
     "language",
     "maskedQuestion",
+    "promptVersion",
     "rephrased",
     "replies",
     "success",

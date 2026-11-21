@@ -1,9 +1,9 @@
 // POST (session) { requestId, purpose, integrityToken, qlog, body, context } -> SSE stream.   (LLD 14 §4)
-// Steps 6 stub: everything real except the model (PP-D87).
+// Step 7 (P13 part B): the relay calls the real model (relay.ts, S7-C3).
 //
-// Order: session -> input -> per-user rate limit -> circuit breaker and daily cap -> request id
-// -> feature and allowance -> Play Integrity -> relay -> count (success only, once per requestId)
-// -> question log -> final event with usesLeft.
+// Order: session -> input -> request id state -> per-user rate limit (new questions only, R21) -> circuit breaker,
+// daily use cap and daily token cap -> feature and allowance -> Play Integrity -> relay -> tokens spent
+// -> count (success only, once per requestId) -> question log -> final event with usesLeft.
 // Request and reply bodies are never logged.
 
 import { b64url, sha256 } from "../_shared/bytes.ts";
@@ -40,14 +40,19 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   const qlog = body.qlog === true;
 
   // Cheap checks first; Google is only called for requests that could be served.
-  if (!(await d.store.rateHit(sid, d.env.rateLimitPerMinute))) {
+  const state = await d.store.aiState(sid, requestId);
+  if (state.requestState === "closed") throw new AppError("RequestIdReused", "That request id was already used.");
+  // A later call of a question already answered (an ask-back reply, the explanation after the route) is not a new
+  // request (R21); it is bounded by the request id's own 12 calls in 10 minutes.
+  if (state.requestState === "new" && !(await d.store.rateHit(sid, d.env.rateLimitPerMinute))) {
     throw new AppError("RateLimited", "Too many requests. Try again in a minute.");
   }
-  const state = await d.store.aiState(sid, requestId);
-  if (state.circuitOpen || (state.dailyCap !== null && state.dailyUsed >= state.dailyCap)) {
+  if (
+    state.circuitOpen || (state.dailyCap !== null && state.dailyUsed >= state.dailyCap) ||
+    (state.tokenCap !== null && state.tokensToday >= state.tokenCap)
+  ) {
     throw new AppError("ServiceBusy", "Cloud answers are paused. Please try again later.");
   }
-  if (state.requestState === "closed") throw new AppError("RequestIdReused", "That request id was already used.");
 
   const inputs = await d.store.entitlementInputs(sid);
   if (!inputs) throw new AppError("Unauthorized", "Sign in again.");
@@ -76,12 +81,14 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
         }
       } catch (e) {
         console.error("relay failed:", e instanceof Error ? e.name : "unknown");
-        if (qlog && LOGGED.includes(purpose)) await logQuestion(d, masked, ctx, reply ? [reply] : [], false);
+        await addTokens(d, relay.tokens());
+        if (qlog && LOGGED.includes(purpose)) await logQuestion(d, masked, ctx, reply ? [reply] : [], false, relay.promptVersion);
         controller.enqueue(sse("error", { code: "Internal" })); // not counted
         controller.close();
         return;
       }
       replies.push(reply);
+      await addTokens(d, relay.tokens());
 
       // Counted only now, after success, once per requestId (PP-D48). A plain read is never counted.
       let used = state.used;
@@ -91,7 +98,7 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
         if (r.used !== null) used = r.used;
         counted = r.counted;
       }
-      if (qlog && LOGGED.includes(purpose)) await logQuestion(d, masked, ctx, replies, true);
+      if (qlog && LOGGED.includes(purpose)) await logQuestion(d, masked, ctx, replies, true, relay.promptVersion);
 
       controller.enqueue(sse("done", {
         counted,
@@ -107,8 +114,25 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   });
 }
 
+/** Tokens feed the daily spend cap. A failure to record them never fails the answer. */
+async function addTokens(d: Deps, tokens: number): Promise<void> {
+  if (tokens <= 0) return;
+  try {
+    await d.store.addTokens(tokens);
+  } catch (e) {
+    console.error("token count failed:", e instanceof Error ? e.name : "unknown");
+  }
+}
+
 /** Anonymous question log (S6-C11): no sid, no requestId. A log failure never fails the answer. */
-async function logQuestion(d: Deps, masked: unknown, ctx: Record<string, unknown>, replies: string[], success: boolean): Promise<void> {
+async function logQuestion(
+  d: Deps,
+  masked: unknown,
+  ctx: Record<string, unknown>,
+  replies: string[],
+  success: boolean,
+  promptVersion: string | null,
+): Promise<void> {
   const question = (masked as Record<string, unknown>).question;
   if (typeof question !== "string") return;
   const text = (v: unknown, max: number): string | null => (typeof v === "string" ? v.slice(0, max) : null);
@@ -122,6 +146,7 @@ async function logQuestion(d: Deps, masked: unknown, ctx: Record<string, unknown
       rephrased: ctx.rephrased === true,
       language: text(ctx.language, 16),
       appVersion: text(ctx.appVersion, 32),
+      promptVersion,
     });
   } catch (e) {
     console.error("question log failed:", e instanceof Error ? e.name : "unknown");

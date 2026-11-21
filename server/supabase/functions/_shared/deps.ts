@@ -11,8 +11,9 @@ import { integrityVerifier, type VerifyIntegrity } from "./integrity.ts";
 import { AppError } from "./errors.ts";
 import { googlePlayClient, type PlayClient } from "./play.ts";
 import { postgrestStore } from "./postgrest.ts";
-import type { Relay } from "./relay.ts";
-import { stubRelay } from "./relay.ts";
+import { icaHaiku } from "./model/ica_haiku.ts";
+import type { ModelProvider } from "./model/provider.ts";
+import { modelRelay, type Relay } from "./relay.ts";
 import { githubSite, type SitePublisher } from "./site.ts";
 import type { Store } from "./store.ts";
 
@@ -35,6 +36,24 @@ export interface Deps {
 }
 
 let real: Deps | null = null;
+
+/**
+ * The model relay over the ICA adapter (S7-C3). [templateWorkflows] come from the base config, which only ai-converse
+ * bundles (see ai-converse/index.ts), so the other functions do not carry it. The provider is built on first use: a
+ * missing ICA secret fails that call with "Server is not configured", never another function.
+ */
+export function realRelay(env: Env, templateWorkflows: ReadonlySet<string>): Relay {
+  let provider: ModelProvider | null = null;
+  return modelRelay({
+    provider: () =>
+      provider ??= icaHaiku({
+        endpoint: required(env.icaEndpoint, "ICA_ENDPOINT"),
+        apiKey: required(env.icaApiKey, "ICA_API_KEY"),
+        model: required(env.icaModel, "ICA_MODEL"),
+      }),
+    templateWorkflows,
+  });
+}
 
 const siteOptions = (env: Env) => ({
   token: required(env.githubToken, "GITHUB_TOKEN"),
@@ -70,7 +89,7 @@ export function realDeps(): Deps {
       accessToken,
     }),
     entKey: () => (key ??= importEntKey(env.entPrivateKey)),
-    relay: stubRelay,
+    relay: realRelay(env, new Set()),
     play: googlePlayClient({ packageName: env.packageNames[0], accessToken }),
     verifyPush: (token) => {
       push ??= pubsubPushVerifier(

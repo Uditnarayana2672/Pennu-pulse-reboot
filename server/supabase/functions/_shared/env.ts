@@ -22,6 +22,10 @@
 //   GITHUB_TOKEN                    fine-grained token, contents:write on the site repo only
 //   SITE_REPO                       owner/name of the site repo that serves config/v1/<channel>.json
 //   SITE_BRANCH                     default main
+// Part P13 B (the model relay), needed only by ai-converse:
+//   ICA_ENDPOINT                    base URL in front of /chat-models (IBM ICA gateway; testing only, PP-D106)
+//   ICA_API_KEY                     the ICA key (never in the app, the repo or a log)
+//   ICA_MODEL                       the Haiku model id from GET /chat-models/models
 // Provided by Supabase itself: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY.
 
 import { AppError } from "./errors.ts";
@@ -47,6 +51,9 @@ export interface Env {
   githubToken: string | null;
   siteRepo: string | null;
   siteBranch: string;
+  icaEndpoint: string | null;
+  icaApiKey: string | null;
+  icaModel: string | null;
 }
 
 /** For the few secrets only one function needs: a clear failure, never the value. */
@@ -96,5 +103,8 @@ export function loadEnv(get: (k: string) => string | undefined = (k) => Deno.env
     githubToken: get("GITHUB_TOKEN") ?? null,
     siteRepo: get("SITE_REPO") ?? null,
     siteBranch: get("SITE_BRANCH") ?? "main",
+    icaEndpoint: get("ICA_ENDPOINT") ?? null,
+    icaApiKey: get("ICA_API_KEY") ?? null,
+    icaModel: get("ICA_MODEL") ?? null,
   };
 }

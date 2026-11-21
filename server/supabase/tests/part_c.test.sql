@@ -90,7 +90,10 @@ select fn_sign_in('s3', 1);
 select pg_temp.buy('s3', 'max_yearly', 't3', 'active', interval '300 days');
 update app_user set matrix_version = (select v1 from ver) where sid = 's3';
 select is((select array_agg((e ->> 'version')::int order by (e ->> 'version')::int) from jsonb_array_elements(fn_config_inputs() -> 'versions') e),
-          (select array_agg(id order by id) from plan_version), 'config carries current, announced and still-held versions');
+          -- every version up to the next announced one (only the NEXT future version is announced; migration 7 adds one)
+          (select array_agg(id order by id) from plan_version
+            where effective_from <= (select min(effective_from) from plan_version where effective_from > now())),
+          'config carries current, announced and still-held versions');
 select is((fn_config_inputs() ->> 'currentVersion')::int, (select v2 from ver2), 'current version');
 update server_setting set value = '{"slm_logging": true}'::jsonb where key = 'kill_switches';
 select is(fn_config_inputs() -> 'killSwitches', '{"slm_logging": true}'::jsonb, 'admin kill switches are returned');

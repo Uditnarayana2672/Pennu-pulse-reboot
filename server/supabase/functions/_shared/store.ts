@@ -19,6 +19,9 @@ export interface AiState {
   circuitOpen: boolean;
   dailyUsed: number;
   dailyCap: number | null;
+  /** Provider tokens spent today (India day), across all users. */
+  tokensToday: number;
+  tokenCap: number | null;
 }
 
 export interface CountResult {
@@ -36,6 +39,7 @@ export interface QuestionLogRow {
   rephrased: boolean;
   language: string | null;
   appVersion: string | null;
+  promptVersion: string | null;
 }
 
 export interface BillingApply {
@@ -70,6 +74,7 @@ export interface Store {
   aiState(sid: string, requestId: string): Promise<AiState>;
   countUse(sid: string, requestId: string, feature: string, purpose: string, limit: number | null): Promise<CountResult>;
   logQuestion(row: QuestionLogRow): Promise<void>;
+  addTokens(tokens: number): Promise<void>;
   deleteAccount(sid: string): Promise<void>;
 
   // part C: purchases

@@ -62,6 +62,8 @@ export class MemoryStore implements Store {
   questions: QuestionLogRow[] = [];
   circuitOpen = false;
   dailyCap: number | null = 5000;
+  tokensToday = 0;
+  tokenCap: number | null = 2_000_000;
   deleted: string[] = [];
   tombstones = new Map<string, number>();
   signIns: { sid: string; version: number }[] = [];
@@ -243,6 +245,8 @@ export class MemoryStore implements Store {
       circuitOpen: this.circuitOpen,
       dailyUsed: this.usage.size,
       dailyCap: this.dailyCap,
+      tokensToday: this.tokensToday,
+      tokenCap: this.tokenCap,
     });
   }
   countUse(sid: string, requestId: string, _feature: string, _purpose: string, limit: number | null): Promise<CountResult> {
@@ -261,6 +265,10 @@ export class MemoryStore implements Store {
   }
   logQuestion(row: QuestionLogRow): Promise<void> {
     this.questions.push(row);
+    return Promise.resolve();
+  }
+  addTokens(tokens: number): Promise<void> {
+    this.tokensToday += tokens;
     return Promise.resolve();
   }
   deleteAccount(sid: string): Promise<void> {
@@ -556,6 +564,9 @@ export async function makeKit(over: { env?: Partial<Env>; relay?: Deps["relay"] 
     githubToken: null,
     siteRepo: null,
     siteBranch: "main",
+    icaEndpoint: null,
+    icaApiKey: null,
+    icaModel: null,
     ...over.env,
   };
   const deps: Deps = {

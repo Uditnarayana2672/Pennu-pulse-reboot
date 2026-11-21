@@ -44,8 +44,10 @@ export function postgrestStore(baseUrl: string, serviceKey: string, fetchFn: typ
           rephrased: row.rephrased,
           language: row.language,
           appVersion: row.appVersion,
+          promptVersion: row.promptVersion,
         },
       }),
+    addTokens: (tokens) => rpc<void>("fn_add_tokens", { p_tokens: Math.round(tokens) }),
     deleteAccount: (sid) => rpc<void>("fn_account_delete", { p_sid: sid }),
 
     billingApply: (a) =>

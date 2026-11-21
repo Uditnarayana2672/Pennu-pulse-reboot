@@ -39,10 +39,10 @@ select is((select count(*)::int from audit_log where table_name = 'grant' and op
 insert into campaign (name, feature_key, starts_at, ends_at) values ('c', 'voice_cloud', now(), now() + interval '1 day');
 select is((select count(*)::int from audit_log where table_name = 'campaign'), 1, 'campaign insert audited');
 insert into plan_version (effective_from, notes) values ('2027-01-01T00:00:00Z', 'v2');
-select is((select count(*)::int from audit_log where table_name = 'plan_version'), 2, 'plan_version inserts audited (seed + new)');
+select is((select count(*)::int from audit_log where table_name = 'plan_version'), 3, 'plan_version inserts audited (seed v1, step 7 v2 from migration 7, new)');
 
 -- plan_version selection by effective date.
-select is(plan_version_at('2026-12-01T00:00:00Z'), (select min(id) from plan_version), 'before v2 takes effect -> v1');
+select is(plan_version_at('2026-11-25T00:00:00Z'), (select min(id) from plan_version), 'before any later version takes effect -> v1');
 -- (id looked up: identity sequences are not rolled back, so other test files can move it)
 select is(plan_version_at('2027-01-01T00:00:00Z'), (select id from plan_version where notes = 'v2'), 'on v2 effective date -> v2');
 select is(plan_version_at('2026-01-01T00:00:00Z'), null, 'before any version -> none');
