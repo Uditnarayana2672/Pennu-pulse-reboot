@@ -988,3 +988,21 @@ Design corrections and decisions for Udit (vault not edited):
 **21 Nov 2026, later: `INTEGRITY_REQUIRE_RECOGNIZED=false` is now SET on the hosted project at Udit's request, so APK, debug and emulator builds can sign in and see Plans. Before real users: run `supabase secrets unset INTEGRITY_REQUIRE_RECOGNIZED --project-ref snrkfyncxakbkgjfbxxy` (back to strict). Item 3 above is no longer true until then.**
 
 P12 next part: G2 (real purchase run; needs Play products, license tester, Pub/Sub)
+
+### P13 phase 0 (2026-11-22) — step 7 plan answered by Udit
+- Branch `Penny-Pulse-Phase-2-Step-7`, cut from `Penny-Pulse-Phase-2`; all P13 parts are built here.
+- **Direction: step 7 is free for everyone.** Every new feature has its own feature key from day one, the server still counts every use, and moving a feature to a paid plan later is a new plan-matrix version plus a config publish (no code change).
+- Plan written in chat: files per part, the 12 `route` tools (ids and word spans only), 19 new actions, 27 starting workflows, 20 vault/code conflicts.
+- Answers:
+  - (a) `DebugEntitlements` moves to a source set shared by debug and internal (`src/debugInternal`); release keeps `nonDebug`; `verifyNoDebugEntitlements` checks release, with a positive control on internal.
+  - (b) A3 yes: a plain Kotlin loop, not Koog. Part I builds I1-I4 and I6 with a fake runtime; I5 (Play AI pack) and the runtime dependency wait until a real model file exists.
+  - (c) Trace dot shows status (running `signal`, done `ok`, failed `bad`); where it ran becomes a tag ("This phone" `ok` / "Penny cloud" `hi`), as in design/ai-trace.
+  - (d) IBM ICA is OpenAI-compatible: `GET /chat-models/models`, `POST /chat-models/chat/completions` (`model`, `messages`, `stream`; reply `choices[].message`, `usage`). Key received from Udit; it goes ONLY into the Supabase secret `ICA_API_KEY` and is never written to the repo. Still needed: the base URL (`ICA_ENDPOINT`), the Haiku model id, and proof that `tools` and `stream:true` work. PP-Q49 (terms, retention, region) still open: team testers only.
+  - (e) No new dependency for parts A-H, J (HttpsURLConnection streams). Part I's runtime and Play AI Delivery come back for approval with versions.
+  - (f) Plan matrix version 2: `cloud_allowance` limit null (unlimited) for Free, Pro and Max, and every new step 7 key on for Free; takes effect 1 Dec (Free follows the version in force at the start of the month). Until then the team uses override grants (`server/scripts/grant-tester.sql`). Limits are tested with an override `cloud_allowance` limit 10 on a second account.
+  - (g) Question log ON in step 7, with a Settings switch and the switch inside the first-use cloud notice (PP-D60 default on).
+  - (h) New feature keys: `chat_logging`, `chat_setup`, `chat_settings`, `ai_trace_detail`, all on for every plan.
+  - (i) Approved: `ServerHttp.postStream` (port method), server migration 7 (token daily cap, `question_log.prompt_version`, rate limit counts new requestIds only), `Trace` JSON grows (not Room).
+- Vault notes for Udit to update later (not edited): PP-D104 superseded (anonymous sign-in not built; step 6 came first); PP-D105 replaced by DebugEntitlements in debug+internal plus admin grants; LLD 21 §18/§20 and Step 7 Build Guide A4 out of date; THEME §5 dot = status; plus the LLD 05/14 corrections from P12 G.
+
+P13 next part: A

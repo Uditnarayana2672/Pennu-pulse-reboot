@@ -1,6 +1,6 @@
 # Prompt 13 — Phase 2, step 7: the AI harness (cloud model, workflows, chat that shows its work)
 
-Branch: `Penny-Pulse-Phase-2`. Runs after P12 parts A–G1, so step 6 is built except for the real purchase run (G2, waiting on Play products and KYC). Step 7 does **not** wait for G2.
+Branch: `Penny-Pulse-Phase-2-Step-7` (cut from `Penny-Pulse-Phase-2` on 22 Nov 2026). Runs after P12 parts A–G1, so step 6 is built except for the real purchase run (G2, waiting on Play products and KYC). Step 7 does **not** wait for G2.
 
 **Design source:** the vault's `09 Design/LLD/LLD 21 AI End to End.md` (decided 21 Nov, PP-D102/PP-D103), plus LLD 04, 07, 08, 09, 11 and 18 where LLD 21 points to them. LLD 21 wins wherever they differ.
 **Layout reference for the chat trace:** `design/ai-trace/` (five screens, Lilac).
