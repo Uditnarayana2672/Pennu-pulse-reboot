@@ -1,0 +1,116 @@
+package app.pennypulse.core.ai.harness
+
+import app.pennypulse.domain.ai.AccountChoice
+import app.pennypulse.domain.ai.AmountChoice
+import app.pennypulse.domain.ai.AskBack
+import app.pennypulse.domain.ai.CategoryChoice
+import app.pennypulse.domain.ai.DateChoice
+import app.pennypulse.domain.ai.Direction
+import app.pennypulse.domain.ai.Intent
+import app.pennypulse.domain.ai.OutOfScopeKind
+import app.pennypulse.domain.ai.PreparedInput
+import app.pennypulse.domain.ai.Segment
+import app.pennypulse.domain.ai.SegmentFields
+import app.pennypulse.domain.budget.AddMode
+import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.repo.IdGenerator
+import app.pennypulse.domain.review.EntryField
+import app.pennypulse.domain.review.FieldFlag
+import app.pennypulse.domain.review.Proposal
+
+/** A review-form row built from a LOG part, with its ask-back when the money is unclear (H10). */
+data class LogRow(val proposal: Proposal.Log, val ask: AskBack?, val item: String, val candidates: List<Money>)
+
+/** What the router decided for one message, in the order the harness runs it. */
+sealed interface Task {
+    /** The reply to Penny's open ask-back (§9.2). */
+    data class AnswerAsk(val fields: SegmentFields.AnswerToAsk) : Task
+
+    /** LOG parts become rows in the review form; nothing is written until the user saves (S7-C6). */
+    data class Propose(val rows: List<LogRow>) : Task
+
+    /** A question with a workflow. [waitsForForm] when the same message also logged something (R8, PP-D42). */
+    data class Question(val fields: SegmentFields.Question, val waitsForForm: Boolean) : Task
+
+    /** A question no workflow covers: "I can't answer that yet" and three chips (S7-C4). */
+    data object CantAnswerYet : Task
+
+    /** Setup, edit, delete, undo, settings, navigation, help, learned words, transfers: parts F and G. */
+    data class Later(val task: ChatTask) : Task
+
+    data class Template(val kind: TemplateKind) : Task
+
+    data class Refuse(val kind: OutOfScopeKind) : Task
+}
+
+/**
+ * LLD 21 §6: intent to task. Logs come first so a question in the same message can wait for the form (R8); a greeting next to anything
+ * else is dropped (FC-169); a part that could not be understood gets one "I didn't get that" at the end. Amounts come only from the
+ * preparer's candidates (S7-C6).
+ */
+class Router(private val ids: IdGenerator) {
+    fun route(
+        checked: Checked,
+        input: PreparedInput,
+    ): List<Task> {
+        val segments = checked.segments
+        val answers = segments.mapNotNull { (it.fields as? SegmentFields.AnswerToAsk)?.let(Task::AnswerAsk) }
+        val logs = segments.filter { it.intent == Intent.LOG && (it.fields as SegmentFields.Log).direction != Direction.TRANSFER }
+        val rows = logs.map { row(it, it.fields as SegmentFields.Log, input) }
+        val others = mutableListOf<Task>()
+        for (s in segments) {
+            val task = when (s.intent) {
+                Intent.LOG -> if (s in logs) null else Task.Later(ChatTask(s.intent, s.fields, s.words, input))
+                Intent.QUESTION -> {
+                    val q = s.fields as SegmentFields.Question
+                    if (q.workflowId == null) Task.CantAnswerYet else Task.Question(q, waitsForForm = rows.isNotEmpty())
+                }
+                Intent.OUT_OF_SCOPE -> Task.Refuse((s.fields as SegmentFields.OutOfScope).kind)
+                Intent.NOT_A_LOG -> Task.Template(TemplateKind.NOT_A_LOG)
+                Intent.SETUP, Intent.EDIT, Intent.DELETE, Intent.UNDO, Intent.SETTING, Intent.NAVIGATE, Intent.HELP, Intent.LEARNED ->
+                    Task.Later(ChatTask(s.intent, s.fields, s.words, input))
+                Intent.ANSWER_TO_ASK, Intent.CHITCHAT, Intent.UNCLEAR -> null
+            }
+            if (task != null && task !in others) others += task
+        }
+        val tasks = answers + listOfNotNull(rows.takeIf { it.isNotEmpty() }?.let(Task::Propose)) + others
+        val unclear = segments.any { it.intent == Intent.UNCLEAR } || segments.isEmpty()
+        return when {
+            unclear -> tasks + Task.Template(TemplateKind.UNCLEAR)
+            tasks.isEmpty() -> listOf(Task.Template(TemplateKind.CHITCHAT))
+            else -> tasks
+        }
+    }
+
+    private fun row(
+        s: Segment,
+        f: SegmentFields.Log,
+        input: PreparedInput,
+    ): LogRow {
+        fun text(r: IntRange) = r.joinToString(" ") { input.words[it].text }
+        val amount = (f.amount as? AmountChoice.Candidate)?.let { c -> input.amounts.first { it.id == c.id }.value }
+        val (categoryId, newName) = when (val c = f.category) {
+            is CategoryChoice.Existing -> c.id to null
+            is CategoryChoice.New -> null to text(c.words).replaceFirstChar { it.uppercase() }
+            CategoryChoice.NoneFits -> null to null
+        }
+        val said = (f.account as? AccountChoice.Existing)?.id
+        val account = said ?: input.accounts.firstOrNull { it.isDefault }?.id
+        val date = (f.date as? DateChoice.Candidate)?.let { c -> input.dates.first { it.id == c.id }.value } ?: input.today
+        val note = f.noteWords.joinToString(" ") { input.words[it].text }.ifBlank { null }
+        val proposal = Proposal.Log(
+            id = ids.newId(),
+            mode = if (f.direction == Direction.INCOME) AddMode.INCOME else AddMode.EXPENSE,
+            amount = amount,
+            categoryId = categoryId,
+            accountId = account,
+            date = date,
+            note = note,
+            newCategoryName = newName,
+            words = text(s.words),
+            flags = if (said == null && account != null) mapOf(EntryField.ACCOUNT to FieldFlag.GUESSED) else emptyMap(),
+        )
+        val candidates = input.amounts.filter { a -> a.words.first in s.words || a.words.last in s.words }.map { it.value }.distinct()
+        return LogRow(proposal, s.ask, s.ask?.let { text(it.slotWords) } ?: text(s.words), candidates)
+    }
+}

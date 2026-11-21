@@ -32,6 +32,7 @@ dependencies {
     implementation(project(":core:ui"))
     implementation(project(":core:auth"))
     implementation(project(":core:aicloud"))
+    implementation(project(":core:ai"))
     implementation(project(":core:config"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

@@ -63,6 +63,24 @@ class ServerClientAndStoreTest {
         assertEquals(ServerError.NETWORK, failed.error.code)
     }
 
+    @Test fun aStreamHandsOverEveryLineAndAnExpiredSessionIsRefreshedFirst() = runTest {
+        val http =
+            FakeHttp(errorReply(401, "Unauthorized"), authReply(session = "session-2", refresh = "refresh-2"), HttpReply(200, "event: delta\ndata: {}\n"))
+        val lines = mutableListOf<String>()
+        val result = ServerClient(CONFIG, http, auth(http)).postStream("ai-converse", buildJsonObject { put("a", 1) }) { lines += it }
+        assertIs<ServerResult.Ok<*>>(result)
+        assertEquals(listOf("event: delta", "data: {}", ""), lines)
+        assertEquals(listOf("session-1", null, "session-2"), http.sent.map { it.bearer })
+    }
+
+    @Test fun aStreamThatIsRefusedReturnsTheEnvelopeAndNoLines() = runTest {
+        val http = FakeHttp(errorReply(503, "ServiceBusy"))
+        val lines = mutableListOf<String>()
+        val failed = assertIs<ServerResult.Failed>(ServerClient(CONFIG, http, auth(http)).postStream("ai-converse", buildJsonObject { }) { lines += it })
+        assertEquals("ServiceBusy", failed.error.code)
+        assertTrue(lines.isEmpty())
+    }
+
     @Test fun theServersErrorEnvelopeKeepsItsDetails() = runTest {
         val http = FakeHttp(errorReply(429, "QuotaExhausted", """"resetsOn":"2026-12-01","used":10,"limit":10"""))
         val failed = assertIs<ServerResult.Failed>(ServerClient(CONFIG, http, auth(http)).post("ai-converse"))

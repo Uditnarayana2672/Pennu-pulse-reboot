@@ -63,7 +63,8 @@ data class DateCandidate(val id: String, val value: LocalDate, val words: IntRan
 
 data class TimeCandidate(val id: String, val value: LocalTime, val words: IntRange)
 
-data class CategoryOption(val id: String, val name: String, val income: Boolean)
+/** [archived] categories are offered only so the validator can say "restore or pick another" (LLD 21 §5.5). */
+data class CategoryOption(val id: String, val name: String, val income: Boolean, val archived: Boolean = false)
 
 /** [name] never leaves the phone: the cloud sees a placeholder (LLD 09). */
 data class AccountOption(val id: String, val name: String, val isDefault: Boolean)

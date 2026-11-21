@@ -4,8 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.actions.review.SavedBatch
-import app.pennypulse.core.aicloud.AskOutcome
-import app.pennypulse.core.aicloud.CloudAsker
+import app.pennypulse.core.ai.harness.Harness
+import app.pennypulse.core.ai.harness.HarnessEvent
+import app.pennypulse.core.ai.harness.Stop
+import app.pennypulse.core.ai.harness.TraceRecorder
+import app.pennypulse.core.ai.harness.UserMessage
 import app.pennypulse.core.auth.AuthSession
 import app.pennypulse.core.auth.SignInResult
 import app.pennypulse.core.config.AllowanceInfo
@@ -20,9 +23,6 @@ import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.chat.ChatRole
 import app.pennypulse.domain.chat.ChatStore
 import app.pennypulse.domain.chat.Trace
-import app.pennypulse.domain.gate.FeatureGate
-import app.pennypulse.domain.gate.FeatureKeys
-import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.Money
@@ -37,13 +37,17 @@ import app.pennypulse.formats.VisualSpec
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 
 /** What the thread draws, top to bottom (LLD 11 §1). Keys are stable for the LazyColumn. */
@@ -93,9 +97,10 @@ sealed interface ChatEffect {
 }
 
 /**
- * Ask Penny (LLD 11, PP-D68–PP-D70), step 5: the thread, its storage and the composer. Penny's live answers arrive with the agent
- * harness in step 7; until then a sent message is kept on the phone and a system note says so. Proposed entries show as the same
- * review form as voice and save through the review service (LLD 07).
+ * Ask Penny (LLD 11, PP-D68–PP-D70). A sent message is kept on the phone and goes through the AI harness (LLD 21, P13 part E): the
+ * harness checks the gate, shapes the message through the privacy floor, has it understood and routed. Logged entries show as the same
+ * review form as voice and save only when the person taps Save (LLD 07); ask-backs, template replies and refusals show as Penny's
+ * answers with the trace of what really ran. The live trace, chips and gate UI are part H.
  */
 @HiltViewModel
 class ChatViewModel @Inject constructor(
@@ -104,8 +109,7 @@ class ChatViewModel @Inject constructor(
     looks: ChatPreferences,
     categories: CategoryReader,
     accounts: AccountReader,
-    private val gate: FeatureGate,
-    private val asker: CloudAsker,
+    private val harness: Harness,
     private val auth: AuthSession,
     private val allowance: AllowanceSource,
 ) : ViewModel() {
@@ -120,6 +124,10 @@ class ChatViewModel @Inject constructor(
     private val saved = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val effects = Channel<ChatEffect>(Channel.BUFFERED)
     val effectFlow = effects.receiveAsFlow()
+
+    /** The last message handed to the harness, asked again after a sign-in it needed. */
+    private var lastAsked: String? = null
+    private var waitJob: Job? = null
 
     private data class Lookups(val categories: List<Category>, val accounts: List<AccountWithBalance>, val all: List<AccountWithBalance>)
 
@@ -208,10 +216,8 @@ class ChatViewModel @Inject constructor(
     }
 
     /**
-     * Send (or a suggestion chip). The message is always kept on the phone. A cloud question goes through the gate first: switched off,
-     * not in the plan, or this month's allowance used up each get a note and the plans entry instead (LLD 05 §7). Otherwise it goes to the
-     * STUB relay (step 6): the person's words are not sent until the privacy layer of step 7 exists, so the stub only counts it and
-     * answers with a canned line. Logging on the phone is never blocked by any of this.
+     * Send (or a suggestion chip). The message is always kept on the phone, then handed to the harness, which applies the gate (not in
+     * the plan, allowance used up, switched off) before anything leaves the phone (LLD 05 §7, LLD 21 §7.3).
      */
     fun send(text: String = input.value) {
         val message = text.trim()
@@ -219,32 +225,72 @@ class ChatViewModel @Inject constructor(
         input.value = ""
         viewModelScope.launch {
             chat.append(ChatRole.USER, message)
-            when (gate.canUse(FeatureKeys.OPEN_LOOP)) {
-                GateDecision.Allowed -> askCloud()
-                GateDecision.Locked -> chat.append(ChatRole.NOTE, LOCKED)
-                is GateDecision.LimitReached -> chat.append(ChatRole.NOTE, ALLOWANCE)
-                GateDecision.Hidden, GateDecision.Unsupported -> chat.append(ChatRole.NOTE, NOT_YET)
-            }
+            ask(message)
             allowanceTick.value++
         }
     }
 
-    private suspend fun askCloud() {
-        val note = when (val outcome = asker.ask()) {
-            is AskOutcome.Answered -> outcome.text.ifBlank { NOT_YET }
-            AskOutcome.NeedsSignIn -> {
+    private suspend fun ask(message: String) {
+        lastAsked = message
+        show(harness.handle(UserMessage(message)))
+    }
+
+    /**
+     * Writes one harness run into the thread: a form for new rows, Penny's lines for ask-backs and replies, a note when it stopped.
+     * The trace of what ran goes with the first of them. Part H replaces this with the live trace.
+     */
+    private suspend fun show(run: Flow<HarnessEvent>) {
+        val events = run.toList()
+        val trace = TraceRecorder.fold(events)
+        var traced = false
+        fun traceOnce(): Trace? = if (traced) null else trace.also { traced = true }
+        for (e in events) {
+            when (e) {
+                is HarnessEvent.Proposed -> e.batchIds.filter { !e.joined || it != e.batchIds.first() }.forEach {
+                    chat.append(ChatRole.ASSISTANT, "", traceOnce(), proposalBatchId = it)
+                }
+                is HarnessEvent.Asked -> chat.append(ChatRole.ASSISTANT, e.card.text ?: e.card.chips.joinToString(" · ") { it.label }, traceOnce())
+                is HarnessEvent.Replied -> chat.append(ChatRole.ASSISTANT, e.text, traceOnce())
+                is HarnessEvent.Waiting -> waitForForm()
+                is HarnessEvent.Stopped -> stopped(e.stop)
+                else -> Unit
+            }
+        }
+    }
+
+    private suspend fun stopped(stop: Stop) {
+        val note = when (stop) {
+            Stop.NeedsSignIn -> {
                 signInRequested.value = true
                 return
             }
-            is AskOutcome.QuotaExhausted -> ALLOWANCE
-            AskOutcome.Locked -> LOCKED
-            AskOutcome.RateLimited -> RATE_LIMITED
-            AskOutcome.Busy -> BUSY
-            AskOutcome.DeviceNotVerified -> DEVICE
-            AskOutcome.Offline -> OFFLINE
-            is AskOutcome.Failed -> FAILED
+            Stop.Locked -> LOCKED
+            is Stop.LimitReached -> ALLOWANCE
+            Stop.RateLimited -> RATE_LIMITED
+            Stop.Busy -> BUSY
+            Stop.DeviceNotVerified -> DEVICE
+            Stop.Offline -> OFFLINE
+            Stop.PrivacyBlocked -> PRIVACY
+            Stop.AppLocked -> APP_LOCKED
+            is Stop.Failed -> FAILED
         }
         chat.append(ChatRole.NOTE, note)
+    }
+
+    /** R8: a question waits for the form; after two minutes it is answered anyway. */
+    private fun waitForForm() {
+        waitJob?.cancel()
+        waitJob = viewModelScope.launch {
+            delay(WAIT_MS)
+            show(harness.waitingDue())
+        }
+    }
+
+    private fun formClosed(
+        batchId: String,
+        savedRowIds: List<String>,
+    ) {
+        viewModelScope.launch { show(harness.formClosed(batchId, savedRowIds)) }
     }
 
     /** The host opened Google's sheet because a question needed sign-in; a good sign-in asks again, anything else says so. */
@@ -252,7 +298,7 @@ class ChatViewModel @Inject constructor(
         signInRequested.value = false
         viewModelScope.launch {
             when (result) {
-                is SignInResult.Done -> askCloud()
+                is SignInResult.Done -> lastAsked?.let { ask(it) }
                 SignInResult.Cancelled -> chat.append(ChatRole.NOTE, SIGNIN_NEEDED)
                 else -> chat.append(ChatRole.NOTE, SIGNIN_FAILED)
             }
@@ -327,7 +373,10 @@ class ChatViewModel @Inject constructor(
     }
 
     fun discard(batchId: String) {
-        viewModelScope.launch { proposals.discard(batchId) }
+        viewModelScope.launch {
+            proposals.discard(batchId)
+            formClosed(batchId, emptyList())
+        }
     }
 
     fun save(batchId: String) {
@@ -349,6 +398,7 @@ class ChatViewModel @Inject constructor(
                 if (result is PennyResult.Ok) {
                     saved.value += batchId to result.value.count
                     effects.send(ChatEffect.Saved(result.value))
+                    formClosed(batchId, b.logs.map { it.id })
                 }
             }
             busy.value = false
@@ -377,5 +427,10 @@ class ChatViewModel @Inject constructor(
         const val FAILED = "failed"
         const val SIGNIN_NEEDED = "signin_needed"
         const val SIGNIN_FAILED = "signin_failed"
+        const val PRIVACY = "privacy"
+        const val APP_LOCKED = "app_locked"
+
+        /** R8 (LLD 21 §19): a question waiting for the form is answered after two minutes. */
+        private const val WAIT_MS = 120_000L
     }
 }

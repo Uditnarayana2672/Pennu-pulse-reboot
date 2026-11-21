@@ -18,13 +18,17 @@ class ServerClient(private val config: ServerConfig, private val http: ServerHtt
         return result
     }
 
-    /** For a function that answers with text rather than one JSON object (the cloud answer stream). Same refresh-and-retry. */
-    suspend fun postText(function: String, body: JsonObject = JsonObject(emptyMap())): ServerResult<String> {
+    /**
+     * For the cloud answer stream (P13 part E): each line of a successful reply goes to [onLine] as it arrives. Same refresh-and-retry
+     * as [post]; a 401 carries no lines, so the retry never repeats a line. A network failure mid-stream is [ServerError.NETWORK]
+     * after the lines already delivered.
+     */
+    suspend fun postStream(function: String, body: JsonObject, onLine: suspend (String) -> Unit): ServerResult<Unit> {
         var token = auth.accessToken() ?: return ServerResult.Failed(signedOutOrOffline())
-        var result = sendText(function, body, token)
+        var result = sendStream(function, body, token, onLine)
         if (result is ServerResult.Failed && result.error.status == HTTP_UNAUTHORIZED) {
             token = auth.accessToken(forceRefresh = true) ?: return ServerResult.Failed(signedOutOrOffline())
-            result = sendText(function, body, token)
+            result = sendStream(function, body, token, onLine)
         }
         return result
     }
@@ -35,8 +39,16 @@ class ServerClient(private val config: ServerConfig, private val http: ServerHtt
         ServerResult.Failed(ServerError(ServerError.NETWORK, 0))
     }
 
-    private suspend fun sendText(function: String, body: JsonObject, token: String): ServerResult<String> = try {
-        http.post(config.url(function), body.toString(), token).toTextResult()
+    private suspend fun sendStream(function: String, body: JsonObject, token: String, onLine: suspend (String) -> Unit): ServerResult<Unit> = try {
+        val reply = http.postStream(config.url(function), body.toString(), token, onLine)
+        if (reply.status in ServerHttp.HTTP_OK_RANGE) {
+            ServerResult.Ok(Unit)
+        } else {
+            when (val failed = reply.toResult()) {
+                is ServerResult.Failed -> failed
+                is ServerResult.Ok -> ServerResult.Failed(ServerError(ServerError.BAD_REPLY, reply.status))
+            }
+        }
     } catch (_: IOException) {
         ServerResult.Failed(ServerError(ServerError.NETWORK, 0))
     }

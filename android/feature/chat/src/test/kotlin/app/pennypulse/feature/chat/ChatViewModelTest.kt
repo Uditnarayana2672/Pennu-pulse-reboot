@@ -1,6 +1,7 @@
 package app.pennypulse.feature.chat
 
 import android.content.Context
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.PolicyEngine
@@ -9,8 +10,16 @@ import app.pennypulse.core.actions.records.DeleteTransactionAction
 import app.pennypulse.core.actions.records.LogTransactionAction
 import app.pennypulse.core.actions.review.ProposalIntake
 import app.pennypulse.core.actions.review.ProposalService
-import app.pennypulse.core.aicloud.AskOutcome
-import app.pennypulse.core.aicloud.CloudAsker
+import app.pennypulse.core.ai.harness.CloudCall
+import app.pennypulse.core.ai.harness.ContextSnapshot
+import app.pennypulse.core.ai.harness.Harness
+import app.pennypulse.core.ai.harness.HarnessContext
+import app.pennypulse.core.ai.harness.ReviewDesk
+import app.pennypulse.core.ai.harness.Router
+import app.pennypulse.core.ai.harness.Stop
+import app.pennypulse.core.ai.harness.UnderstanderFactory
+import app.pennypulse.core.ai.harness.UnderstandingValidator
+import app.pennypulse.core.ai.harness.WorkflowCatalog
 import app.pennypulse.core.auth.AuthSession
 import app.pennypulse.core.auth.AuthState
 import app.pennypulse.core.auth.SignInResult
@@ -29,17 +38,32 @@ import app.pennypulse.core.data.review.RoomReviewFacts
 import app.pennypulse.core.data.review.RoomReviewMarks
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.chat.ChatDatabase
+import app.pennypulse.domain.ai.AmountChoice
+import app.pennypulse.domain.ai.CategoryChoice
+import app.pennypulse.domain.ai.CategoryOption
+import app.pennypulse.domain.ai.Direction
+import app.pennypulse.domain.ai.Intent
+import app.pennypulse.domain.ai.Language
+import app.pennypulse.domain.ai.OutOfScopeKind
+import app.pennypulse.domain.ai.PreparedInput
+import app.pennypulse.domain.ai.Segment
+import app.pennypulse.domain.ai.SegmentFields
+import app.pennypulse.domain.ai.Understander
+import app.pennypulse.domain.ai.Understanding
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.chat.ChatBackground
 import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.chat.ChatRole
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.GateDecision
+import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.onboarding.OnboardingDraft
 import app.pennypulse.domain.onboarding.OnboardingPlanner
 import app.pennypulse.domain.onboarding.OnboardingRules
 import app.pennypulse.domain.repo.IdGenerator
+import app.pennypulse.domain.result.PennyError
+import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalOrigin
 import app.pennypulse.domain.review.ProposalValidator
@@ -50,11 +74,14 @@ import java.time.ZoneId
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -66,7 +93,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** Ask Penny's step 5 behaviour against the real chat store, review service and Room. */
+/** Ask Penny against the real chat store, review service and Room, with the harness of P13 part E and a scripted model. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class ChatViewModelTest {
@@ -112,20 +139,32 @@ class ChatViewModelTest {
     }
 
     @After fun close() {
+        // Cancel the view models' work and wait for it, so nothing still runs on Main while the test resets it.
+        runBlocking { models.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
         Dispatchers.resetMain()
         db.close()
         chatDb.close()
     }
 
-    /** What the gate says about cloud questions, and what the stub relay answers; each test sets what it needs. */
-    private var decision: GateDecision = GateDecision.Hidden
+    private val models = mutableListOf<ChatViewModel>()
+
+    /** What the gate says, and what the scripted model does; each test sets what it needs. */
+    private var decision: GateDecision = GateDecision.Allowed
     private var allowance: AllowanceInfo? = null
-    private var reply: AskOutcome = AskOutcome.Answered("A canned reply.", 9, 10, LocalDate.parse("2026-12-01"), true)
-    private var asks = 0
-    private val asker = object : CloudAsker {
-        override suspend fun ask(): AskOutcome {
-            asks++
-            return reply
+    private var stop: Stop? = null
+    private var understand: (PreparedInput) -> List<Segment> = { emptyList() }
+    private var calls = 0
+    private val model = UnderstanderFactory { call: CloudCall ->
+        Understander { input ->
+            calls++
+            val s = stop
+            if (s != null) {
+                call.sink.stopped(s)
+                PennyResult.Err(PennyError.Unavailable(retryable = true))
+            } else {
+                call.sink.shaped("""{"body":{}}""", "masked", emptySet(), 0, 1)
+                PennyResult.Ok(Understanding(understand(input), "fake"))
+            }
         }
     }
     private val auth = object : AuthSession {
@@ -138,21 +177,58 @@ class ChatViewModelTest {
         override suspend fun accessToken(forceRefresh: Boolean): String? = null
     }
 
-    private fun model() = ChatViewModel(
-        store, service, look, RoomCategoryRepository(db, clock, ids), AccountRepository(db, clock, ids),
-        FeatureGate { decision }, asker, auth, AllowanceSource { allowance },
-    )
+    private suspend fun foodId() = db.categoryDao().allLive().first { it.templateKey == "food" }.id
+
+    private fun model(): ChatViewModel {
+        val gate = FeatureGate { decision }
+        val categories = RoomCategoryRepository(db, clock, ids)
+        val context = HarnessContext {
+            val cats = categories.observe(CategoryKind.EXPENSE).first().map { CategoryOption(it.category.id, it.category.name, income = false) }
+            ContextSnapshot(Language.EN, LocalDate.now(clock), categories = cats)
+        }
+        val harness =
+            Harness(context, model, UnderstandingValidator(WorkflowCatalog.NONE, gate), Router(ids), ReviewDesk(intake, service), gate, clock, { "req" })
+        return ChatViewModel(store, service, look, categories, AccountRepository(db, clock, ids), harness, auth, AllowanceSource { allowance }).also {
+            models +=
+                it
+        }
+    }
 
     private suspend fun ChatViewModel.await(what: (ChatUiState) -> Boolean) = withTimeout(10_000) { state.first(what) }
 
-    @Test fun aSentMessageStaysOnThePhoneWithANoteThatAnswersComeLater() = runBlocking<Unit> {
+    private suspend fun ChatViewModel.thread(count: Int) = await { it.items.size >= count }.items
+
+    @Test fun aTypedLogLandsInTheFormAndNothingIsSavedUntilSave() = runBlocking<Unit> {
+        val food = foodId()
+        understand =
+            { p ->
+                listOf(Segment(0..1, Intent.LOG, SegmentFields.Log(Direction.EXPENSE, AmountChoice.Candidate(p.amounts[0].id), CategoryChoice.Existing(food))))
+            }
         val vm = model()
-        vm.setInput("  how much on food?  ")
+        vm.setInput("  lunch 300  ")
         vm.send()
-        val s = vm.await { it.items.size == 2 }
-        assertEquals("how much on food?", assertIs<ChatItem.User>(s.items[0]).text)
-        assertEquals(ChatViewModel.NOT_YET, assertIs<ChatItem.Note>(s.items[1]).text)
+        val s = vm.await { st -> st.items.any { it is ChatItem.Form } }
+        assertEquals("lunch 300", assertIs<ChatItem.User>(s.items[0]).text)
+        val answer = assertIs<ChatItem.Answer>(s.items[1])
+        assertNotNull(answer.trace, "the form's message carries the trace")
+        val form = s.items.filterIsInstance<ChatItem.Form>().single()
+        assertEquals(1, form.saveCount)
+        val rowId = service.observe(form.batchId).first()!!.proposals.single().id
+        assertEquals(null, db.txnDao().get(rowId), "nothing is written before Save (S7-C6)")
         assertEquals("", s.input)
+
+        vm.save(form.batchId)
+        vm.await { st -> st.items.filterIsInstance<ChatItem.Form>().singleOrNull()?.savedCount == 1 }
+        assertEquals(30_000L, db.txnDao().get(rowId)!!.amountMinor)
+    }
+
+    @Test fun aRefusalIsPennysAnswerWithItsTrace() = runBlocking<Unit> {
+        understand = { p -> listOf(Segment(0..p.words.lastIndex, Intent.OUT_OF_SCOPE, SegmentFields.OutOfScope(OutOfScopeKind.MOVE_MONEY))) }
+        val vm = model()
+        vm.send("send 500 to Ravi")
+        val answer = assertIs<ChatItem.Answer>(vm.thread(2)[1])
+        assertEquals("I can't move money. Want me to log it once you've paid?", answer.text)
+        assertEquals(listOf("prepare", "privacy", "understand", "check", "route"), answer.trace?.steps?.map { it.name })
     }
 
     @Test fun aBlankMessageIsNotSentAndNewChatClearsTheThread() = runBlocking<Unit> {
@@ -165,8 +241,11 @@ class ChatViewModelTest {
     }
 
     @Test fun proposedEntriesUnderAnAnswerSaveThroughTheReviewService() = runBlocking<Unit> {
-        val food = db.categoryDao().allLive().first { it.templateKey == "food" }.id
-        val batch = intake.propose(ProposalOrigin.NL_TEXT, null, listOf(Proposal.Log("e1", AddMode.EXPENSE, Money(9_900), food, null, null, "tea"))).single()
+        val batch = intake.propose(
+            ProposalOrigin.NL_TEXT,
+            null,
+            listOf(Proposal.Log("e1", AddMode.EXPENSE, Money(9_900), foodId(), null, null, "tea")),
+        ).single()
         store.append(ChatRole.ASSISTANT, "Here is what I understood.", proposalBatchId = batch)
         val vm = model()
         val form = vm.await { s -> s.items.any { it is ChatItem.Form } }.items.filterIsInstance<ChatItem.Form>().single()
@@ -184,66 +263,44 @@ class ChatViewModelTest {
         assertEquals(ChatBackground.SOLID, vm.await { it.background == ChatBackground.SOLID }.background)
     }
 
-    // ------------------------------------------------------------------ cloud questions (step 6, stub relay)
-    private suspend fun ChatViewModel.thread(count: Int) = await { it.items.size >= count }.items
-
-    @Test fun anAllowedQuestionGoesToTheStubRelayAndTheCannedReplyIsShown() = runBlocking<Unit> {
-        decision = GateDecision.Allowed
-        val vm = model()
-        vm.send("how much on food?")
-        val items = vm.thread(2)
-        assertEquals("how much on food?", assertIs<ChatItem.User>(items[0]).text)
-        assertEquals("A canned reply.", assertIs<ChatItem.Note>(items[1]).text)
-        assertEquals(1, asks)
-    }
-
-    @Test fun aQuestionThePlanDoesNotIncludeIsKeptButNeverSentAndPointsToThePlans() = runBlocking<Unit> {
-        decision = GateDecision.Locked
-        val vm = model()
-        vm.send("why is my budget tight?")
-        assertEquals(ChatViewModel.LOCKED, assertIs<ChatItem.Note>(vm.thread(2)[1]).text)
-        assertEquals(0, asks)
-    }
-
-    @Test fun whenTheAllowanceIsUsedUpTheQuestionIsKeptAndNotSent() = runBlocking<Unit> {
-        decision = GateDecision.LimitReached(10, 10, LocalDate.parse("2026-12-01"))
-        val vm = model()
-        vm.send("one more?")
-        assertEquals(ChatViewModel.ALLOWANCE, assertIs<ChatItem.Note>(vm.thread(2)[1]).text)
-        assertEquals(0, asks)
-    }
-
-    @Test fun anUnsupportedOrSwitchedOffFeatureKeepsTheOldNoteAndSendsNothing() = runBlocking<Unit> {
-        for (d in listOf(GateDecision.Hidden, GateDecision.Unsupported)) {
+    // ------------------------------------------------------------------ gates and cloud stops
+    @Test fun aMessageThePlanDoesNotIncludeIsKeptButNeverSent() = runBlocking<Unit> {
+        for (d in listOf(GateDecision.Locked, GateDecision.Hidden, GateDecision.Unsupported)) {
             decision = d
             val vm = model()
             vm.newChat()
             vm.await { it.items.isEmpty() }
-            vm.send("hello")
-            assertEquals(ChatViewModel.NOT_YET, assertIs<ChatItem.Note>(vm.thread(2)[1]).text)
+            vm.send("why is my budget tight?")
+            assertEquals(ChatViewModel.LOCKED, assertIs<ChatItem.Note>(vm.thread(2)[1]).text, d.toString())
         }
-        assertEquals(0, asks)
+        assertEquals(0, calls)
     }
 
-    @Test fun aQuestionThatNeedsSignInOpensTheSheetThenAsksAgainAfterAGoodSignIn() = runBlocking<Unit> {
-        decision = GateDecision.Allowed
-        reply = AskOutcome.NeedsSignIn
+    @Test fun whenTheAllowanceIsUsedUpTheMessageIsKeptAndNotSent() = runBlocking<Unit> {
+        decision = GateDecision.LimitReached(10, 10, LocalDate.parse("2026-12-01"))
+        val vm = model()
+        vm.send("one more?")
+        assertEquals(ChatViewModel.ALLOWANCE, assertIs<ChatItem.Note>(vm.thread(2)[1]).text)
+        assertEquals(0, calls)
+    }
+
+    @Test fun aMessageThatNeedsSignInOpensTheSheetThenAsksAgainAfterAGoodSignIn() = runBlocking<Unit> {
+        stop = Stop.NeedsSignIn
         val vm = model()
         vm.send("how much left?")
         vm.await { it.signInRequested }
         assertEquals(1, vm.state.value.items.size, "the message waits; nothing was answered yet")
 
-        reply = AskOutcome.Answered("A canned reply.", 9, 10, LocalDate.parse("2026-12-01"), true)
+        stop = null
         vm.signInDone(SignInResult.Done(AuthState.SignedIn("a".repeat(64), null)))
         val s = vm.await { it.items.size == 2 }
-        assertEquals("A canned reply.", assertIs<ChatItem.Note>(s.items[1]).text)
+        assertEquals("I didn't get that. Try 'auto 250' or ask a question.", assertIs<ChatItem.Answer>(s.items[1]).text)
         assertEquals(false, s.signInRequested)
-        assertEquals(2, asks)
+        assertEquals(2, calls)
     }
 
     @Test fun closingTheSignInSheetOrFailingSaysSoAndAsksNothing() = runBlocking<Unit> {
-        decision = GateDecision.Allowed
-        reply = AskOutcome.NeedsSignIn
+        stop = Stop.NeedsSignIn
         val vm = model()
         vm.send("q1")
         vm.await { it.signInRequested }
@@ -251,27 +308,27 @@ class ChatViewModelTest {
         assertEquals(ChatViewModel.SIGNIN_NEEDED, assertIs<ChatItem.Note>(vm.thread(2)[1]).text)
         vm.signInDone(SignInResult.Network)
         assertEquals(ChatViewModel.SIGNIN_FAILED, assertIs<ChatItem.Note>(vm.thread(3)[2]).text)
-        assertEquals(1, asks)
+        assertEquals(1, calls)
     }
 
-    @Test fun eachRefusalFromTheRelayIsItsOwnNote() = runBlocking<Unit> {
-        decision = GateDecision.Allowed
+    @Test fun eachCloudStopIsItsOwnNote() = runBlocking<Unit> {
         val cases = listOf(
-            AskOutcome.QuotaExhausted(10, 10, LocalDate.parse("2026-12-01")) to ChatViewModel.ALLOWANCE,
-            AskOutcome.Locked to ChatViewModel.LOCKED,
-            AskOutcome.RateLimited to ChatViewModel.RATE_LIMITED,
-            AskOutcome.Busy to ChatViewModel.BUSY,
-            AskOutcome.DeviceNotVerified to ChatViewModel.DEVICE,
-            AskOutcome.Offline to ChatViewModel.OFFLINE,
-            AskOutcome.Failed("Internal") to ChatViewModel.FAILED,
+            Stop.LimitReached(10, 10, LocalDate.parse("2026-12-01")) to ChatViewModel.ALLOWANCE,
+            Stop.Locked to ChatViewModel.LOCKED,
+            Stop.RateLimited to ChatViewModel.RATE_LIMITED,
+            Stop.Busy to ChatViewModel.BUSY,
+            Stop.DeviceNotVerified to ChatViewModel.DEVICE,
+            Stop.Offline to ChatViewModel.OFFLINE,
+            Stop.PrivacyBlocked to ChatViewModel.PRIVACY,
+            Stop.Failed("Internal") to ChatViewModel.FAILED,
         )
-        for ((outcome, note) in cases) {
-            reply = outcome
+        for ((s, note) in cases) {
+            stop = s
             val vm = model()
             vm.newChat()
             vm.await { it.items.isEmpty() }
             vm.send("q")
-            assertEquals(note, assertIs<ChatItem.Note>(vm.thread(2)[1]).text, outcome.toString())
+            assertEquals(note, assertIs<ChatItem.Note>(vm.thread(2)[1]).text, s.toString())
         }
     }
 

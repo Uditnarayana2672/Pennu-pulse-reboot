@@ -1,0 +1,357 @@
+package app.pennypulse.core.ai.harness
+
+import app.pennypulse.core.ai.harness.ConversationState.RowAsk
+import app.pennypulse.core.ai.harness.ConversationState.WaitingQuestion
+import app.pennypulse.core.ai.prepare.PrepareRequest
+import app.pennypulse.core.ai.prepare.Preparer
+import app.pennypulse.core.ai.privacy.KeptItem
+import app.pennypulse.domain.ai.Intent
+import app.pennypulse.domain.ai.PendingAsk
+import app.pennypulse.domain.ai.PreparedInput
+import app.pennypulse.domain.ai.SegmentFields
+import app.pennypulse.domain.ai.Understanding
+import app.pennypulse.domain.gate.FeatureGate
+import app.pennypulse.domain.gate.FeatureKeys
+import app.pennypulse.domain.gate.GateDecision
+import app.pennypulse.domain.result.PennyError
+import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.review.BatchStatus
+import app.pennypulse.domain.review.Proposal
+import java.time.Clock
+import kotlinx.coroutines.channels.ProducerScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * The harness loop for one chat (LLD 21 §2, §6; P13 part E): prepare (code) → understand (one model, behind [UnderstanderFactory]) →
+ * check ([UnderstandingValidator]) → route ([Router]) → propose, ask back, answer or hand on. Every step is a [HarnessEvent] emitted
+ * when it really happens. Messages run one at a time. Nothing is written here: rows wait in the review form until the user saves.
+ */
+class Harness(
+    private val context: HarnessContext,
+    private val understanders: UnderstanderFactory,
+    private val validator: UnderstandingValidator,
+    private val router: Router,
+    private val desk: ProposalDesk,
+    private val gate: FeatureGate,
+    private val clock: Clock,
+    private val newRequestId: () -> String,
+    private val questions: QuestionAnswerer = QuestionAnswerer.NOT_YET,
+    private val tasks: ChatTasks = ChatTasks.NOT_YET,
+) {
+    val state = ConversationState(clock)
+    private val mutex = Mutex()
+
+    fun handle(message: UserMessage): Flow<HarnessEvent> = run { message(message) }
+
+    /** The form [batchId] was saved ([savedRowIds]) or discarded (empty): a question waiting for it is answered now (R8). */
+    fun formClosed(
+        batchId: String,
+        savedRowIds: List<String>,
+    ): Flow<HarnessEvent> =
+        run {
+            if (state.openBatchId == batchId) state.openBatchId = null
+            if (savedRowIds.isNotEmpty()) state.lastSaved = savedRowIds
+            if (state.openAsk?.batchId == batchId) state.openAsk = null
+            state.queuedAsks = state.queuedAsks.filter { it.batchId != batchId }
+            if (state.waiting?.batchId == batchId) answerWaiting()
+        }
+
+    /** Two minutes passed with the form still open (R8): the waiting question is answered anyway, with a note. */
+    fun waitingDue(): Flow<HarnessEvent> = run { answerWaiting() }
+
+    private fun run(block: suspend Run.() -> Unit): Flow<HarnessEvent> =
+        channelFlow {
+            mutex.withLock {
+                val r = Run(this)
+                r.block()
+                r.done()
+            }
+        }
+
+    private inner class Run(private val out: ProducerScope<HarnessEvent>) {
+        private val start = clock.millis()
+        private var lastStep = 0
+
+        suspend fun emit(e: HarnessEvent) = out.send(e)
+
+        suspend fun begin(
+            name: StepName,
+            where: Where,
+            tool: String,
+        ): Step {
+            val step = Step(++lastStep, clock.millis())
+            emit(HarnessEvent.StepStarted(step.id, name, where, tool))
+            return step
+        }
+
+        suspend fun Step.finish(result: String) = emit(HarnessEvent.StepFinished(id, result, clock.millis() - at))
+
+        suspend fun Step.fail(reason: String) = emit(HarnessEvent.StepFailed(id, reason, clock.millis() - at))
+
+        suspend fun done() = emit(HarnessEvent.Done(clock.millis() - start, lastStep))
+
+        suspend fun message(m: UserMessage) {
+            state.touch()
+            if (state.askExpired()) parkAsks()
+            if (state.waiting != null) answerWaiting()
+            if (m.locked) return emit(HarnessEvent.Stopped(Stop.AppLocked))
+            when (val g = gate.canUse(FeatureKeys.CLOUD_ALLOWANCE)) {
+                GateDecision.Allowed -> Unit
+                is GateDecision.LimitReached -> return emit(HarnessEvent.Stopped(Stop.LimitReached(g.used, g.limit, g.resetsOn)))
+                GateDecision.Locked, GateDecision.Hidden, GateDecision.Unsupported -> return emit(HarnessEvent.Stopped(Stop.Locked))
+            }
+            val ctx = context.snapshot()
+            val open = state.openAsk
+            val prepare = begin(StepName.PREPARE, Where.PHONE, "Preparer.prepare")
+            val input = Preparer.prepare(
+                PrepareRequest(
+                    text = m.text,
+                    language = ctx.language,
+                    today = ctx.today,
+                    categories = ctx.categories,
+                    accounts = ctx.accounts,
+                    learned = ctx.learned,
+                    recentEntries = ctx.recentEntries,
+                    workflows = ctx.workflows,
+                    pendingAsk = open?.let { PendingAsk(it.template, it.rowId, emptyList(), it.asked) },
+                ),
+            )
+            prepare.finish("${input.words.size} words · ${input.amounts.size} amounts · ${input.dates.size} dates")
+
+            // An ask-back reply belongs to the same question: same request id, so it is never counted again (PP-D48, R4).
+            val requestId = open?.requestId ?: newRequestId()
+            val u = understand(input, requestId, ctx) ?: return
+
+            val check = begin(StepName.CHECK, Where.PHONE, "UnderstandingValidator.check")
+            val checked = validator.check(u, input)
+            check.finish("${checked.segments.size} parts · ${checked.flags.size} fixed · ${checked.dropped} dropped")
+            checked.segments.mapNotNull { (it.fields as? SegmentFields.Question)?.reasoning }.forEach { emit(HarnessEvent.Reasoning(it)) }
+
+            val route = begin(StepName.ROUTE, Where.PHONE, "Router.route")
+            val plan = router.route(checked, input)
+            route.finish(plan.joinToString(" · ") { it.label() })
+
+            // §9.2: a new log joins the batch and the ask stays open; anything else parks it.
+            if (open != null && plan.any { it !is Task.AnswerAsk && it !is Task.Propose }) parkAsks()
+            for (task in plan) perform(task, input, requestId)
+        }
+
+        private suspend fun understand(
+            input: PreparedInput,
+            requestId: String,
+            ctx: ContextSnapshot,
+        ): Understanding? {
+            var cloudStep: Step? = null
+            var stop: Stop? = null
+            val sink = object : CloudSink {
+                override suspend fun shaped(
+                    payload: String,
+                    maskedText: String,
+                    kept: Set<KeptItem>,
+                    startMs: Long,
+                    endMs: Long,
+                ) {
+                    val id = ++lastStep
+                    emit(HarnessEvent.StepStarted(id, StepName.PRIVACY, Where.PHONE, "PrivacyFloor.shapeOutbound"))
+                    emit(HarnessEvent.StepFinished(id, "${kept.size} kinds kept on this phone", endMs - startMs))
+                    emit(HarnessEvent.Sent(payload))
+                    emit(HarnessEvent.Kept(kept))
+                    state.addTurn(maskedText)
+                    cloudStep = begin(StepName.UNDERSTAND, Where.CLOUD, "ai-converse route")
+                }
+
+                override suspend fun blocked(
+                    leaks: List<String>,
+                    startMs: Long,
+                    endMs: Long,
+                ) {
+                    val id = ++lastStep
+                    emit(HarnessEvent.StepStarted(id, StepName.PRIVACY, Where.PHONE, "OutboundLint.leaks"))
+                    emit(HarnessEvent.StepFailed(id, "not sent: ${leaks.joinToString()}", endMs - startMs))
+                    stop = Stop.PrivacyBlocked
+                }
+
+                override suspend fun stopped(s: Stop) {
+                    stop = s
+                }
+            }
+            val before = clock.millis()
+            val result = understanders.forQuestion(CloudCall(requestId, state.turns, ctx.identity, ctx.accountNames, sink)).understand(input)
+            val step = cloudStep
+            return when (result) {
+                is PennyResult.Ok -> {
+                    val u = result.value
+                    val summary = u.segments.joinToString(" · ") { it.intent.stored }.ifEmpty { "nothing" }
+                    if (step != null) {
+                        step.finish(summary)
+                    } else {
+                        // An adapter that never left the phone (the local model, part I; a fake in tests).
+                        val id = ++lastStep
+                        emit(HarnessEvent.StepStarted(id, StepName.UNDERSTAND, Where.PHONE, u.modelId))
+                        emit(HarnessEvent.StepFinished(id, summary, clock.millis() - before))
+                    }
+                    u
+                }
+                is PennyResult.Err -> {
+                    val s = stop ?: Stop.Failed(errorCode(result.error))
+                    step?.fail(s.toString())
+                    emit(HarnessEvent.Stopped(s))
+                    null
+                }
+            }
+        }
+
+        private suspend fun perform(
+            task: Task,
+            input: PreparedInput,
+            requestId: String,
+        ) {
+            when (task) {
+                is Task.AnswerAsk -> answerAsk(task.fields, input)
+                is Task.Propose -> propose(task.rows, input, requestId)
+                is Task.Question -> {
+                    val q = QuestionTask(task.fields, input, requestId, 0)
+                    val batchId = state.openBatchId
+                    if (task.waitsForForm && batchId != null) {
+                        state.waiting = WaitingQuestion(q, batchId, state.now())
+                        emit(HarnessEvent.Waiting(batchId))
+                    } else {
+                        answer(q)
+                    }
+                }
+                Task.CantAnswerYet -> {
+                    val chips = HarnessTexts.suggestions(input.language).map { Chip(it, ChipAction.Say(it)) }
+                    emit(HarnessEvent.Replied(HarnessTexts.template(input.language, TemplateKind.CANT_ANSWER_YET), chips))
+                }
+                is Task.Later -> {
+                    val key = keyFor(task.task.intent)
+                    if (key != null && gate.canUse(key) != GateDecision.Allowed) return emit(HarnessEvent.Stopped(Stop.Locked))
+                    tasks.run(task.task, ::emit)
+                }
+                is Task.Template -> emit(HarnessEvent.Replied(HarnessTexts.template(input.language, task.kind)))
+                is Task.Refuse -> {
+                    val chips = HarnessTexts.refuseChips(input.language, task.kind).map { Chip(it, ChipAction.Say(it)) }
+                    emit(HarnessEvent.Replied(HarnessTexts.refuse(input.language, task.kind), chips))
+                }
+            }
+        }
+
+        private suspend fun propose(
+            rows: List<LogRow>,
+            input: PreparedInput,
+            requestId: String,
+        ) {
+            if (gate.canUse(FeatureKeys.CHAT_LOGGING) != GateDecision.Allowed) return emit(HarnessEvent.Stopped(Stop.Locked))
+            val step = begin(StepName.PROPOSE, Where.PHONE, "ProposalIntake.propose")
+            val into = state.openBatchId
+            val ids = desk.propose(input.text, rows.map { it.proposal }, into)
+            if (ids.isEmpty()) return step.fail("no rows")
+            state.openBatchId = ids.last()
+            emit(HarnessEvent.Proposed(ids, rows.size, joined = into != null && into in ids))
+            step.finish("${rows.size} rows in the form · nothing saved yet")
+
+            val batches = ids.mapNotNull { desk.batch(it) }
+            state.queuedAsks = state.queuedAsks + rows.mapNotNull { row ->
+                val ask = row.ask ?: return@mapNotNull null
+                val batchId = batches.firstOrNull { b -> b.proposals.any { it.id == row.proposal.id } }?.id ?: return@mapNotNull null
+                RowAsk(batchId, row.proposal.id, ask.template, row.item, row.candidates, requestId, input.language)
+            }
+            if (state.openAsk == null) askNext()
+        }
+
+        /** One open ask at a time (§9.2); the next row's ask starts when this one ends. */
+        private suspend fun askNext() {
+            val next = state.queuedAsks.firstOrNull() ?: return
+            state.queuedAsks = state.queuedAsks.drop(1)
+            val step = begin(StepName.ASK, Where.PHONE, "AskBack.card")
+            emit(HarnessEvent.Asked(AskBack.card(next)))
+            state.openAsk = next.copy(asked = 1, at = state.now())
+            step.finish(next.template.name)
+        }
+
+        private suspend fun answerAsk(
+            f: SegmentFields.AnswerToAsk,
+            input: PreparedInput,
+        ) {
+            val open = state.openAsk ?: return
+            val amount = f.amountId?.let { id -> input.amounts.firstOrNull { it.id == id }?.value }
+            when (val outcome = AskBack.resolve(f.reply, amount, open)) {
+                is AskBack.Outcome.Filled -> {
+                    val row = desk.batch(open.batchId)?.proposals?.firstOrNull { it.id == open.rowId } as? Proposal.Log
+                    // Not a hand edit: an ask-back answer is a one-off fact, never learned (§13).
+                    if (row != null) desk.update(open.batchId, row.copy(amount = outcome.amount))
+                    state.openAsk = null
+                    askNext()
+                }
+                AskBack.Outcome.NotPaid -> {
+                    desk.remove(open.batchId, open.rowId)
+                    state.openAsk = null
+                    emit(HarnessEvent.Replied(HarnessTexts.notPaid(open.language, open.item)))
+                    askNext()
+                }
+                AskBack.Outcome.AskAgain -> {
+                    val step = begin(StepName.ASK, Where.PHONE, "AskBack.card")
+                    emit(HarnessEvent.Asked(AskBack.card(open)))
+                    state.openAsk = open.copy(asked = open.asked + 1, at = state.now())
+                    step.finish("${open.template.name} · chips")
+                }
+                AskBack.Outcome.Parked -> {
+                    state.openAsk = null
+                    askNext()
+                }
+            }
+        }
+
+        /** The open ask ends without an answer: its row and any queued rows stay grey in the form, with no more questions (§9.2). */
+        private fun parkAsks() {
+            state.openAsk = null
+            state.queuedAsks = emptyList()
+        }
+
+        suspend fun answerWaiting() {
+            val w = state.waiting ?: return
+            state.waiting = null
+            val rows = desk.batch(w.batchId)?.takeIf { it.status == BatchStatus.OPEN }?.proposals?.size ?: 0
+            if (rows > 0) emit(HarnessEvent.Replied(HarnessTexts.waiting(w.task.input.language, rows)))
+            answer(w.task.copy(waitingRows = rows))
+        }
+
+        private suspend fun answer(q: QuestionTask) {
+            q.question.workflowId?.let { state.lastWorkflow = ConversationState.LastWorkflow(it, emptyMap()) }
+            val step = begin(StepName.ANSWER, Where.PHONE, q.question.workflowId ?: "none")
+            questions.answer(q, ::emit)
+            step.finish(if (q.waitingRows > 0) "answered · ${q.waitingRows} rows not saved yet" else "answered")
+        }
+    }
+
+    private class Step(val id: Int, val at: Long)
+
+    private fun keyFor(intent: Intent): String? =
+        when (intent) {
+            Intent.SETUP -> FeatureKeys.CHAT_SETUP
+            Intent.SETTING -> FeatureKeys.CHAT_SETTINGS
+            Intent.LOG, Intent.EDIT, Intent.DELETE, Intent.UNDO -> FeatureKeys.CHAT_LOGGING
+            else -> null
+        }
+
+    private fun Task.label(): String =
+        when (this) {
+            is Task.AnswerAsk -> "answer to ask"
+            is Task.Propose -> "${rows.size} to the form"
+            is Task.Question -> if (waitsForForm) "question after the form" else "question"
+            Task.CantAnswerYet -> "no workflow"
+            is Task.Later -> task.intent.stored
+            is Task.Template -> kind.name.lowercase()
+            is Task.Refuse -> "out of scope"
+        }
+
+    private fun errorCode(e: PennyError): String =
+        when (e) {
+            is PennyError.Unexpected -> e.code
+            is PennyError.NotAllowed -> e.reason
+            else -> e.messageKey
+        }
+}

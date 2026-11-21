@@ -330,6 +330,19 @@ class ProposalServiceTest {
         assertEquals(listOf(15, 5), ids.map { store.get(it)!!.proposals.size })
     }
 
+    @Test fun newChatRowsJoinTheOpenBatchUpToFifteenAndTheRestStartANewOne() = runTest {
+        val first = intake.propose(ProposalOrigin.NL_TEXT, null, (1..12).map { row("r$it", 1_000L * it) }).single()
+        val ids = intake.append(first, ProposalOrigin.NL_TEXT, null, (13..17).map { row("r$it", 1_000L * it) })
+        assertEquals(first, ids.first())
+        assertEquals(listOf(15, 2), ids.map { store.get(it)!!.proposals.size })
+    }
+
+    @Test fun rowsForABatchThatIsNoLongerOpenStartANewOne() = runTest {
+        val ids = intake.append("gone", ProposalOrigin.NL_TEXT, null, listOf(row("a", 45_000)))
+        assertEquals(1, ids.size)
+        assertTrue(ids.single() != "gone")
+    }
+
     @Test fun aManualSaveStillSkipsReview() = runTest {
         val draft = TransactionDraft("m", AddMode.EXPENSE, Money(100), categoryId = "food")
         executor.execute(LogTransactionAction.NAME, draft, ActionContext.MANUAL)

@@ -18,8 +18,8 @@ data class Identity(
 /** One of the user's accounts: its name, aliases ("HDFC wala") and last four digits become `{ACCOUNT_n}`. */
 data class AccountName(val id: String, val name: String, val aliases: List<String> = emptyList(), val last4: String? = null)
 
-/** What the "Kept on this phone" chips name (THEME §5). */
-enum class KeptItem { YOUR_NAME, CONTACT_DETAILS, SALARY_AND_INCOME, BALANCES, ACCOUNT_NAMES, NOTES, HOLDINGS_AND_NET_WORTH }
+/** What the "Kept on this phone" chips name (THEME §5). [OTHER_TRANSACTIONS]: the entries a request did not need (added by part E). */
+enum class KeptItem { YOUR_NAME, CONTACT_DETAILS, SALARY_AND_INCOME, BALANCES, ACCOUNT_NAMES, NOTES, HOLDINGS_AND_NET_WORTH, OTHER_TRANSACTIONS }
 
 /** The value of one action output field. */
 sealed interface FieldValue {
@@ -40,10 +40,10 @@ data class ShapedField(val key: String, val value: String)
 
 /** Removes identity from free text. Replacements carry no digits, so they can never be mistaken for a number. */
 object IdentityScrubber {
-    private val EMAIL_OR_UPI = Regex("""[\w.+-]+@[\w-]+(?:\.[\w-]+)*""")
-    private val PHONE = Regex("""(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)""")
-    private val LONG_DIGITS = Regex("""\d[\d\s-]{7,}\d""")
-    private const val MIN_DIGITS = 9
+    internal val EMAIL_OR_UPI = Regex("""[\w.+-]+@[\w-]+(?:\.[\w-]+)*""")
+    internal val PHONE = Regex("""(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)""")
+    internal val LONG_DIGITS = Regex("""\d[\d\s-]{7,}\d""")
+    internal const val MIN_DIGITS = 9
 
     data class Result(val text: String, val kept: Set<KeptItem>)
 
@@ -93,11 +93,16 @@ object AccountMasker {
             if (regex.containsMatchIn(out)) out = regex.replace(out, Regex.escapeReplacement(tokenFor(account, table)))
         }
         for (account in accounts) {
-            val last4 = account.last4?.takeIf { it.length == LAST4 && it.all(Char::isDigit) } ?: continue
-            val regex = Regex("""(?i)(?:x+|\*+|ending\s+|a/c\s*|ac\s+)$last4(?!\d)""")
+            val regex = last4Regex(account) ?: continue
             if (regex.containsMatchIn(out)) out = regex.replace(out, Regex.escapeReplacement(tokenFor(account, table)))
         }
         return out
+    }
+
+    /** "xx1234", "ending 1234", "a/c 1234": the account's last four digits after a cue; null when it has none. */
+    internal fun last4Regex(account: AccountName): Regex? {
+        val last4 = account.last4?.takeIf { it.length == LAST4 && it.all(Char::isDigit) } ?: return null
+        return Regex("""(?i)(?:x+|\*+|ending\s+|a/c\s*|ac\s+)$last4(?!\d)""")
     }
 
     fun tokenFor(
@@ -124,14 +129,23 @@ object CoreMasker {
         var out = text
         for (word in incomeWords) {
             for (m in wordRegex(word).findAll(out).toList().asReversed()) {
-                val after = Numbers.find(out).firstOrNull { it.range.first > m.range.last && wordsBetween(out, m.range.last, it.range.first) <= WORDS_AFTER }
-                val before = Numbers.find(out).lastOrNull { it.range.last < m.range.first && wordsBetween(out, it.range.last, m.range.first) <= WORDS_BEFORE }
-                val hit = after ?: before ?: continue
+                val hit = incomeAmountNear(out, m.range) ?: continue
                 val token = table.put(PlaceholderType.INCOME, Held.Text(hit.text)).token
                 out = out.replaceRange(hit.range, token)
             }
         }
         return out
+    }
+
+    /** The amount an income word at [wordRange] points to (FC-61): the nearest one within 4 words after, else 2 before. */
+    internal fun incomeAmountNear(
+        text: String,
+        wordRange: IntRange,
+    ): Numbers.Found? {
+        val numbers = Numbers.find(text)
+        val after = numbers.firstOrNull { it.range.first > wordRange.last && wordsBetween(text, wordRange.last, it.range.first) <= WORDS_AFTER }
+        val before = numbers.lastOrNull { it.range.last < wordRange.first && wordsBetween(text, it.range.last, wordRange.first) <= WORDS_BEFORE }
+        return after ?: before
     }
 
     /** CORE fields become placeholders; NOTE and IDENTITY fields are dropped (a question never sends notes, LLD 04 §3). */

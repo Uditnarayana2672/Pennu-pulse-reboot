@@ -22,6 +22,7 @@ kotlin {
 
 dependencies {
     api(project(":core:domain"))
+    api(project(":core:ai"))
     implementation(project(":core:auth"))
     implementation(project(":core:entitlements"))
     implementation(libs.kotlinx.serialization.json)

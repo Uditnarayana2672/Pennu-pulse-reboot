@@ -1,6 +1,7 @@
 package app.pennypulse.di
 
 import app.pennypulse.BuildConfig
+import app.pennypulse.core.aicloud.AppVersion
 import app.pennypulse.core.auth.ServerConfig
 import dagger.Module
 import dagger.Provides
@@ -14,4 +15,8 @@ import javax.inject.Singleton
 object ServerModule {
     @Provides @Singleton
     fun serverConfig(): ServerConfig = ServerConfig(BuildConfig.SERVER_URL, BuildConfig.GOOGLE_WEB_CLIENT_ID)
+
+    /** Sent in the cloud request context, for the question log (PP-D91). */
+    @Provides
+    fun appVersion(): AppVersion = AppVersion(BuildConfig.VERSION_NAME)
 }

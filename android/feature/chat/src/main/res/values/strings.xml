@@ -15,6 +15,8 @@
     <string name="chat_note_failed">Something went wrong. Please try again.</string>
     <string name="chat_note_signin_needed">Sign in with Google to ask cloud questions.</string>
     <string name="chat_note_signin_failed">Couldn\'t sign in. Please try again.</string>
+    <string name="chat_note_privacy">Something in that message has to stay on your phone, so nothing was sent.</string>
+    <string name="chat_note_app_locked">Unlock the app to chat with Penny.</string>
     <string name="chat_see_plans">See plans</string>
     <string name="chat_allowance_reached">Used %1$d of %2$d this month · resets %3$s</string>
     <string name="chat_allowance_locked">Cloud questions are part of a paid plan</string>

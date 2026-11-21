@@ -40,6 +40,24 @@ class ProposalIntake(private val store: ProposalStore, private val validator: Pr
         }
     }
 
+    /**
+     * R9 (LLD 21 §19): new rows join the open batch [batchId] while it has room (at most [ProposalValidator.MAX_ROWS] rows); the rest,
+     * or all of them when that batch is no longer open, go into new batches. Returns the batch ids that received rows.
+     */
+    suspend fun append(
+        batchId: String?,
+        origin: ProposalOrigin,
+        transcript: String?,
+        proposals: List<Proposal>,
+    ): List<String> {
+        if (proposals.isEmpty()) return emptyList()
+        val open = batchId?.let { store.get(it) }?.takeIf { it.status == BatchStatus.OPEN } ?: return propose(origin, transcript, proposals)
+        val room = (ProposalValidator.MAX_ROWS - open.proposals.size).coerceAtLeast(0)
+        val now = proposals.take(room)
+        if (now.isNotEmpty()) store.replaceProposals(open.id, validator.validate(open.proposals + now))
+        return listOfNotNull(open.id.takeIf { now.isNotEmpty() }) + propose(origin, transcript, proposals.drop(room))
+    }
+
     /** Only `log_transaction` can be proposed so far; the rows carry any action name for later steps (FC-51). */
     override suspend fun propose(
         name: ActionName,

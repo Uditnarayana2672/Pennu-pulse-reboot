@@ -398,6 +398,8 @@ private fun noteText(code: String): String = when (code) {
     ChatViewModel.FAILED -> stringResource(R.string.chat_note_failed)
     ChatViewModel.SIGNIN_NEEDED -> stringResource(R.string.chat_note_signin_needed)
     ChatViewModel.SIGNIN_FAILED -> stringResource(R.string.chat_note_signin_failed)
+    ChatViewModel.PRIVACY -> stringResource(R.string.chat_note_privacy)
+    ChatViewModel.APP_LOCKED -> stringResource(R.string.chat_note_app_locked)
     else -> code
 }
 
