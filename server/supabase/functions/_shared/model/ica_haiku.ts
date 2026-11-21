@@ -56,11 +56,15 @@ function requestBody(model: string, req: ModelRequest): Record<string, unknown> 
     stream: req.stream,
   };
   if (req.stream) body.stream_options = { include_usage: true };
+  // Checked against the gateway on 22 Nov 2026: with extended thinking on, Haiku spent the whole token budget thinking
+  // and returned no tool call. The relay needs choices and short text, not long reasoning: thinking is off.
+  body.thinking = { type: "disabled" };
   if (req.tools?.length) {
     body.tools = req.tools.map((t) => ({
       type: "function",
       function: { name: t.name, description: t.description, parameters: t.parameters },
     }));
+    body.tool_choice = "required"; // every message becomes at least one call; reply_short covers "nothing to do"
   }
   return body;
 }

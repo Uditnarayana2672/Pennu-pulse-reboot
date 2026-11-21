@@ -70,6 +70,8 @@ Deno.test("a whole reply: tool calls with their raw arguments, then usage; the r
   assertEquals(body.messages[1].role, "user");
   assertEquals(body.tools[0], { type: "function", function: { name: "undo", description: "Undo", parameters: { type: "object" } } });
   assertEquals([body.stream, body.max_tokens], [false, 100]);
+  assertEquals(body.thinking, { type: "disabled" });
+  assertEquals(body.tool_choice, "required");
 });
 
 Deno.test("a streamed reply: text as it comes, tool calls joined by index across frames, usage at the end", async () => {
