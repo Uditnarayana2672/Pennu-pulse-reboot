@@ -1,0 +1,928 @@
+{
+ "v": 1,
+ "language": "hinglish",
+ "cases": [
+  {
+   "text": "auto pe dedh sau lage",
+   "today": "2026-11-22",
+   "amounts": [
+    15000
+   ]
+  },
+  {
+   "text": "khana dedh sau",
+   "today": "2026-11-22",
+   "amounts": [
+    15000
+   ]
+  },
+  {
+   "text": "dedh sau ka petrol bharwaya",
+   "today": "2026-11-22",
+   "amounts": [
+    15000
+   ]
+  },
+  {
+   "text": "khana dhai sau",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ]
+  },
+  {
+   "text": "dhai sau ka petrol bharwaya",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ]
+  },
+  {
+   "text": "sabzi wale ko dhai sau diye",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ]
+  },
+  {
+   "text": "dhai hazaar ka petrol bharwaya",
+   "today": "2026-11-22",
+   "amounts": [
+    250000
+   ]
+  },
+  {
+   "text": "sabzi wale ko dhai hazaar diye",
+   "today": "2026-11-22",
+   "amounts": [
+    250000
+   ]
+  },
+  {
+   "text": "kiraana dhai hazaar",
+   "today": "2026-11-22",
+   "amounts": [
+    250000
+   ]
+  },
+  {
+   "text": "sabzi wale ko saade teen hazaar diye",
+   "today": "2026-11-22",
+   "amounts": [
+    350000
+   ]
+  },
+  {
+   "text": "kiraana saade teen hazaar",
+   "today": "2026-11-22",
+   "amounts": [
+    350000
+   ]
+  },
+  {
+   "text": "bijli ka bill saade teen hazaar",
+   "today": "2026-11-22",
+   "amounts": [
+    350000
+   ]
+  },
+  {
+   "text": "kiraana sawa do lakh",
+   "today": "2026-11-22",
+   "amounts": [
+    22500000
+   ]
+  },
+  {
+   "text": "bijli ka bill sawa do lakh",
+   "today": "2026-11-22",
+   "amounts": [
+    22500000
+   ]
+  },
+  {
+   "text": "auto pe sawa do lakh lage",
+   "today": "2026-11-22",
+   "amounts": [
+    22500000
+   ]
+  },
+  {
+   "text": "bijli ka bill paune do lakh",
+   "today": "2026-11-22",
+   "amounts": [
+    17500000
+   ]
+  },
+  {
+   "text": "auto pe paune do lakh lage",
+   "today": "2026-11-22",
+   "amounts": [
+    17500000
+   ]
+  },
+  {
+   "text": "khana paune do lakh",
+   "today": "2026-11-22",
+   "amounts": [
+    17500000
+   ]
+  },
+  {
+   "text": "auto pe do hazaar lage",
+   "today": "2026-11-22",
+   "amounts": [
+    200000
+   ]
+  },
+  {
+   "text": "khana do hazaar",
+   "today": "2026-11-22",
+   "amounts": [
+    200000
+   ]
+  },
+  {
+   "text": "do hazaar ka petrol bharwaya",
+   "today": "2026-11-22",
+   "amounts": [
+    200000
+   ]
+  },
+  {
+   "text": "khana pachas",
+   "today": "2026-11-22",
+   "amounts": [
+    5000
+   ]
+  },
+  {
+   "text": "pachas ka petrol bharwaya",
+   "today": "2026-11-22",
+   "amounts": [
+    5000
+   ]
+  },
+  {
+   "text": "sabzi wale ko pachas diye",
+   "today": "2026-11-22",
+   "amounts": [
+    5000
+   ]
+  },
+  {
+   "text": "pachas hazaar ka petrol bharwaya",
+   "today": "2026-11-22",
+   "amounts": [
+    5000000
+   ]
+  },
+  {
+   "text": "sabzi wale ko pachas hazaar diye",
+   "today": "2026-11-22",
+   "amounts": [
+    5000000
+   ]
+  },
+  {
+   "text": "kiraana pachas hazaar",
+   "today": "2026-11-22",
+   "amounts": [
+    5000000
+   ]
+  },
+  {
+   "text": "sabzi wale ko teen sau diye",
+   "today": "2026-11-22",
+   "amounts": [
+    30000
+   ]
+  },
+  {
+   "text": "kiraana teen sau",
+   "today": "2026-11-22",
+   "amounts": [
+    30000
+   ]
+  },
+  {
+   "text": "bijli ka bill teen sau",
+   "today": "2026-11-22",
+   "amounts": [
+    30000
+   ]
+  },
+  {
+   "text": "kiraana do sau pachas",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ]
+  },
+  {
+   "text": "bijli ka bill do sau pachas",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ]
+  },
+  {
+   "text": "auto pe do sau pachas lage",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ]
+  },
+  {
+   "text": "bijli ka bill paanch sau",
+   "today": "2026-11-22",
+   "amounts": [
+    50000
+   ]
+  },
+  {
+   "text": "auto pe paanch sau lage",
+   "today": "2026-11-22",
+   "amounts": [
+    50000
+   ]
+  },
+  {
+   "text": "khana paanch sau",
+   "today": "2026-11-22",
+   "amounts": [
+    50000
+   ]
+  },
+  {
+   "text": "auto pe chalis lage",
+   "today": "2026-11-22",
+   "amounts": [
+    4000
+   ]
+  },
+  {
+   "text": "khana chalis",
+   "today": "2026-11-22",
+   "amounts": [
+    4000
+   ]
+  },
+  {
+   "text": "chalis ka petrol bharwaya",
+   "today": "2026-11-22",
+   "amounts": [
+    4000
+   ]
+  },
+  {
+   "text": "khana assi",
+   "today": "2026-11-22",
+   "amounts": [
+    8000
+   ]
+  },
+  {
+   "text": "assi ka petrol bharwaya",
+   "today": "2026-11-22",
+   "amounts": [
+    8000
+   ]
+  },
+  {
+   "text": "sabzi wale ko assi diye",
+   "today": "2026-11-22",
+   "amounts": [
+    8000
+   ]
+  },
+  {
+   "text": "barah sau ka petrol bharwaya",
+   "today": "2026-11-22",
+   "amounts": [
+    120000
+   ]
+  },
+  {
+   "text": "sabzi wale ko barah sau diye",
+   "today": "2026-11-22",
+   "amounts": [
+    120000
+   ]
+  },
+  {
+   "text": "kiraana barah sau",
+   "today": "2026-11-22",
+   "amounts": [
+    120000
+   ]
+  },
+  {
+   "text": "sabzi wale ko 1.5k diye",
+   "today": "2026-11-22",
+   "amounts": [
+    150000
+   ]
+  },
+  {
+   "text": "kiraana 1.5k",
+   "today": "2026-11-22",
+   "amounts": [
+    150000
+   ]
+  },
+  {
+   "text": "bijli ka bill 1.5k",
+   "today": "2026-11-22",
+   "amounts": [
+    150000
+   ]
+  },
+  {
+   "text": "kiraana 2 hazaar",
+   "today": "2026-11-22",
+   "amounts": [
+    200000
+   ]
+  },
+  {
+   "text": "bijli ka bill 2 hazaar",
+   "today": "2026-11-22",
+   "amounts": [
+    200000
+   ]
+  },
+  {
+   "text": "auto pe 2 hazaar lage",
+   "today": "2026-11-22",
+   "amounts": [
+    200000
+   ]
+  },
+  {
+   "text": "bijli ka bill ₹250",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ],
+   "strong": [
+    25000
+   ]
+  },
+  {
+   "text": "auto pe ₹250 lage",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ],
+   "strong": [
+    25000
+   ]
+  },
+  {
+   "text": "khana ₹250",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ],
+   "strong": [
+    25000
+   ]
+  },
+  {
+   "text": "auto pe 250/- lage",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ],
+   "strong": [
+    25000
+   ]
+  },
+  {
+   "text": "khana 250/-",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ],
+   "strong": [
+    25000
+   ]
+  },
+  {
+   "text": "250/- ka petrol bharwaya",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ],
+   "strong": [
+    25000
+   ]
+  },
+  {
+   "text": "khana saade paanch sau",
+   "today": "2026-11-22",
+   "amounts": [
+    55000
+   ]
+  },
+  {
+   "text": "saade paanch sau ka petrol bharwaya",
+   "today": "2026-11-22",
+   "amounts": [
+    55000
+   ]
+  },
+  {
+   "text": "sabzi wale ko saade paanch sau diye",
+   "today": "2026-11-22",
+   "amounts": [
+    55000
+   ]
+  },
+  {
+   "text": "1,200 ka petrol bharwaya",
+   "today": "2026-11-22",
+   "amounts": [
+    120000
+   ]
+  },
+  {
+   "text": "sabzi wale ko 1,200 diye",
+   "today": "2026-11-22",
+   "amounts": [
+    120000
+   ]
+  },
+  {
+   "text": "kiraana 1,200",
+   "today": "2026-11-22",
+   "amounts": [
+    120000
+   ]
+  },
+  {
+   "text": "sabzi wale ko pandrah sau diye",
+   "today": "2026-11-22",
+   "amounts": [
+    150000
+   ]
+  },
+  {
+   "text": "kiraana pandrah sau",
+   "today": "2026-11-22",
+   "amounts": [
+    150000
+   ]
+  },
+  {
+   "text": "bijli ka bill pandrah sau",
+   "today": "2026-11-22",
+   "amounts": [
+    150000
+   ]
+  },
+  {
+   "text": "chai dedh sau aur samosa dhai sau",
+   "today": "2026-11-22",
+   "amounts": [
+    15000,
+    25000
+   ]
+  },
+  {
+   "text": "sabzi dhai sau, doodh dhai hazaar",
+   "today": "2026-11-22",
+   "amounts": [
+    25000,
+    250000
+   ]
+  },
+  {
+   "text": "chai dhai hazaar aur samosa saade teen hazaar",
+   "today": "2026-11-22",
+   "amounts": [
+    250000,
+    350000
+   ]
+  },
+  {
+   "text": "sabzi saade teen hazaar, doodh sawa do lakh",
+   "today": "2026-11-22",
+   "amounts": [
+    350000,
+    22500000
+   ]
+  },
+  {
+   "text": "chai sawa do lakh aur samosa paune do lakh",
+   "today": "2026-11-22",
+   "amounts": [
+    22500000,
+    17500000
+   ]
+  },
+  {
+   "text": "sabzi paune do lakh, doodh do hazaar",
+   "today": "2026-11-22",
+   "amounts": [
+    17500000,
+    200000
+   ]
+  },
+  {
+   "text": "chai do hazaar aur samosa pachas",
+   "today": "2026-11-22",
+   "amounts": [
+    200000,
+    5000
+   ]
+  },
+  {
+   "text": "sabzi pachas, doodh pachas hazaar",
+   "today": "2026-11-22",
+   "amounts": [
+    5000,
+    5000000
+   ]
+  },
+  {
+   "text": "chai pachas hazaar aur samosa teen sau",
+   "today": "2026-11-22",
+   "amounts": [
+    5000000,
+    30000
+   ]
+  },
+  {
+   "text": "sabzi teen sau, doodh do sau pachas",
+   "today": "2026-11-22",
+   "amounts": [
+    30000,
+    25000
+   ]
+  },
+  {
+   "text": "chai do sau pachas aur samosa paanch sau",
+   "today": "2026-11-22",
+   "amounts": [
+    25000,
+    50000
+   ]
+  },
+  {
+   "text": "sabzi paanch sau, doodh chalis",
+   "today": "2026-11-22",
+   "amounts": [
+    50000,
+    4000
+   ]
+  },
+  {
+   "text": "chai chalis aur samosa assi",
+   "today": "2026-11-22",
+   "amounts": [
+    4000,
+    8000
+   ]
+  },
+  {
+   "text": "sabzi assi, doodh barah sau",
+   "today": "2026-11-22",
+   "amounts": [
+    8000,
+    120000
+   ]
+  },
+  {
+   "text": "chai barah sau aur samosa 1.5k",
+   "today": "2026-11-22",
+   "amounts": [
+    120000,
+    150000
+   ]
+  },
+  {
+   "text": "sabzi 1.5k, doodh 2 hazaar",
+   "today": "2026-11-22",
+   "amounts": [
+    150000,
+    200000
+   ]
+  },
+  {
+   "text": "chai 2 hazaar aur samosa ₹250",
+   "today": "2026-11-22",
+   "amounts": [
+    200000,
+    25000
+   ],
+   "strong": [
+    25000
+   ]
+  },
+  {
+   "text": "sabzi ₹250, doodh 250/-",
+   "today": "2026-11-22",
+   "amounts": [
+    25000,
+    25000
+   ],
+   "strong": [
+    25000,
+    25000
+   ]
+  },
+  {
+   "text": "chai 250/- aur samosa saade paanch sau",
+   "today": "2026-11-22",
+   "amounts": [
+    25000,
+    55000
+   ],
+   "strong": [
+    25000
+   ]
+  },
+  {
+   "text": "sabzi saade paanch sau, doodh 1,200",
+   "today": "2026-11-22",
+   "amounts": [
+    55000,
+    120000
+   ]
+  },
+  {
+   "text": "chai 1,200 aur samosa pandrah sau",
+   "today": "2026-11-22",
+   "amounts": [
+    120000,
+    150000
+   ]
+  },
+  {
+   "text": "sabzi pandrah sau, doodh dedh sau",
+   "today": "2026-11-22",
+   "amounts": [
+    150000,
+    15000
+   ]
+  },
+  {
+   "text": "3 chai 15 wala",
+   "today": "2026-11-22",
+   "amounts": [
+    300,
+    1500
+   ],
+   "computed": [
+    4500
+   ],
+   "note": "FC-128"
+  },
+  {
+   "text": "auto wale ne 250 maange, 220 diye",
+   "today": "2026-11-22",
+   "amounts": [
+    25000,
+    22000
+   ],
+   "note": "FC-140: both are candidates"
+  },
+  {
+   "text": "dost ke saath 500 ka khana",
+   "today": "2026-11-22",
+   "amounts": [
+    50000
+   ],
+   "note": "'saath' (with) is not 60"
+  },
+  {
+   "text": "auto ko 50 de do",
+   "today": "2026-11-22",
+   "amounts": [
+    5000
+   ],
+   "note": "'do' (give) is not 2"
+  },
+  {
+   "text": "saath hazaar ki EMI",
+   "today": "2026-11-22",
+   "amounts": [
+    6000000
+   ],
+   "note": "'saath' before a multiplier is 60"
+  },
+  {
+   "text": "kal auto pe 250 lage",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ],
+   "dates": [
+    "2026-11-21"
+   ],
+   "note": "FC-143: past verb, kal = yesterday"
+  },
+  {
+   "text": "kal rent 15000 dena hai",
+   "today": "2026-11-22",
+   "amounts": [
+    1500000
+   ],
+   "dates": [
+    "2026-11-23"
+   ],
+   "note": "FC-143: future verb, kal = tomorrow"
+  },
+  {
+   "text": "kal 500",
+   "today": "2026-11-22",
+   "amounts": [
+    50000
+   ],
+   "dates": [
+    "2026-11-21",
+    "2026-11-23"
+   ],
+   "note": "FC-143: no verb, both"
+  },
+  {
+   "text": "aaj khana 300",
+   "today": "2026-11-22",
+   "amounts": [
+    30000
+   ],
+   "dates": [
+    "2026-11-22"
+   ]
+  },
+  {
+   "text": "parso petrol 1000 bharwaya tha",
+   "today": "2026-11-22",
+   "amounts": [
+    100000
+   ],
+   "dates": [
+    "2026-11-20"
+   ]
+  },
+  {
+   "text": "parso bill 800 bharna hai",
+   "today": "2026-11-22",
+   "amounts": [
+    80000
+   ],
+   "dates": [
+    "2026-11-24"
+   ]
+  },
+  {
+   "text": "somvaar ko 200 ka recharge kiya",
+   "today": "2026-11-22",
+   "amounts": [
+    20000
+   ],
+   "dates": [
+    "2026-11-16"
+   ]
+  },
+  {
+   "text": "pichle shukravaar movie 600",
+   "today": "2026-11-22",
+   "amounts": [
+    60000
+   ],
+   "dates": [
+    "2026-11-20"
+   ]
+  },
+  {
+   "text": "agle mangalvaar 2000 dene hai",
+   "today": "2026-11-22",
+   "amounts": [
+    200000
+   ],
+   "dates": [
+    "2026-11-24"
+   ]
+  },
+  {
+   "text": "raat 9 baje yaad dilana",
+   "today": "2026-11-22",
+   "amounts": [],
+   "times": [
+    "21:00"
+   ]
+  },
+  {
+   "text": "subah 8 baje reminder",
+   "today": "2026-11-22",
+   "amounts": [],
+   "times": [
+    "08:00"
+   ]
+  },
+  {
+   "text": "shaam 6 baje",
+   "today": "2026-11-22",
+   "amounts": [],
+   "times": [
+    "18:00"
+   ]
+  },
+  {
+   "text": "1000 kharch kiye: auto 200, lunch 300, baaki shopping",
+   "today": "2026-11-22",
+   "amounts": [
+    100000,
+    20000,
+    30000
+   ],
+   "computed": [
+    50000
+   ],
+   "note": "FC-136"
+  },
+  {
+   "text": "salary aaya 45k",
+   "today": "2026-11-22",
+   "amounts": [
+    4500000
+   ]
+  },
+  {
+   "text": "ATM se 2000 nikale",
+   "today": "2026-11-22",
+   "amounts": [
+    200000
+   ]
+  },
+  {
+   "text": "ek chai 20",
+   "today": "2026-11-22",
+   "amounts": [
+    100,
+    2000
+   ],
+   "note": "'ek' is a count"
+  },
+  {
+   "text": "rs 150 ka sandwich",
+   "today": "2026-11-22",
+   "amounts": [
+    15000
+   ],
+   "strong": [
+    15000
+   ]
+  },
+  {
+   "text": "150 rupaye ka sandwich",
+   "today": "2026-11-22",
+   "amounts": [
+    15000
+   ],
+   "strong": [
+    15000
+   ]
+  },
+  {
+   "text": "gpay se 99 bheje",
+   "today": "2026-11-22",
+   "amounts": [
+    9900
+   ]
+  },
+  {
+   "text": "food budget kitna bacha",
+   "today": "2026-11-22",
+   "amounts": [],
+   "note": "a question, no amount"
+  },
+  {
+   "text": "is mahine food pe kitna gaya",
+   "today": "2026-11-22",
+   "amounts": []
+  },
+  {
+   "text": "2 samose 15 wale",
+   "today": "2026-11-22",
+   "amounts": [
+    200,
+    1500
+   ],
+   "computed": [
+    3000
+   ]
+  },
+  {
+   "text": "dus hazaar ka phone",
+   "today": "2026-11-22",
+   "amounts": [
+    1000000
+   ],
+   "note": "'dus' before a multiplier"
+  }
+ ]
+}

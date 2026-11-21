@@ -1,0 +1,943 @@
+{
+ "v": 1,
+ "language": "en",
+ "cases": [
+  {
+   "text": "auto 250",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ]
+  },
+  {
+   "text": "250 for lunch",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ]
+  },
+  {
+   "text": "paid 250 for petrol",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ]
+  },
+  {
+   "text": "1,250 for lunch",
+   "today": "2026-11-22",
+   "amounts": [
+    125000
+   ]
+  },
+  {
+   "text": "paid 1,250 for petrol",
+   "today": "2026-11-22",
+   "amounts": [
+    125000
+   ]
+  },
+  {
+   "text": "spent 1,250 on groceries",
+   "today": "2026-11-22",
+   "amounts": [
+    125000
+   ]
+  },
+  {
+   "text": "paid ₹480 for petrol",
+   "today": "2026-11-22",
+   "amounts": [
+    48000
+   ],
+   "strong": [
+    48000
+   ]
+  },
+  {
+   "text": "spent ₹480 on groceries",
+   "today": "2026-11-22",
+   "amounts": [
+    48000
+   ],
+   "strong": [
+    48000
+   ]
+  },
+  {
+   "text": "movie tickets ₹480",
+   "today": "2026-11-22",
+   "amounts": [
+    48000
+   ],
+   "strong": [
+    48000
+   ]
+  },
+  {
+   "text": "spent rs 90 on groceries",
+   "today": "2026-11-22",
+   "amounts": [
+    9000
+   ],
+   "strong": [
+    9000
+   ]
+  },
+  {
+   "text": "movie tickets rs 90",
+   "today": "2026-11-22",
+   "amounts": [
+    9000
+   ],
+   "strong": [
+    9000
+   ]
+  },
+  {
+   "text": "electricity bill rs 90",
+   "today": "2026-11-22",
+   "amounts": [
+    9000
+   ],
+   "strong": [
+    9000
+   ]
+  },
+  {
+   "text": "movie tickets 1.5k",
+   "today": "2026-11-22",
+   "amounts": [
+    150000
+   ]
+  },
+  {
+   "text": "electricity bill 1.5k",
+   "today": "2026-11-22",
+   "amounts": [
+    150000
+   ]
+  },
+  {
+   "text": "auto 1.5k",
+   "today": "2026-11-22",
+   "amounts": [
+    150000
+   ]
+  },
+  {
+   "text": "electricity bill 2k",
+   "today": "2026-11-22",
+   "amounts": [
+    200000
+   ]
+  },
+  {
+   "text": "auto 2k",
+   "today": "2026-11-22",
+   "amounts": [
+    200000
+   ]
+  },
+  {
+   "text": "2k for lunch",
+   "today": "2026-11-22",
+   "amounts": [
+    200000
+   ]
+  },
+  {
+   "text": "auto 12,500",
+   "today": "2026-11-22",
+   "amounts": [
+    1250000
+   ]
+  },
+  {
+   "text": "12,500 for lunch",
+   "today": "2026-11-22",
+   "amounts": [
+    1250000
+   ]
+  },
+  {
+   "text": "paid 12,500 for petrol",
+   "today": "2026-11-22",
+   "amounts": [
+    1250000
+   ]
+  },
+  {
+   "text": "one hundred for lunch",
+   "today": "2026-11-22",
+   "amounts": [
+    10000
+   ]
+  },
+  {
+   "text": "paid one hundred for petrol",
+   "today": "2026-11-22",
+   "amounts": [
+    10000
+   ]
+  },
+  {
+   "text": "spent one hundred on groceries",
+   "today": "2026-11-22",
+   "amounts": [
+    10000
+   ]
+  },
+  {
+   "text": "paid two fifty for petrol",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ]
+  },
+  {
+   "text": "spent two fifty on groceries",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ]
+  },
+  {
+   "text": "movie tickets two fifty",
+   "today": "2026-11-22",
+   "amounts": [
+    25000
+   ]
+  },
+  {
+   "text": "spent five hundred on groceries",
+   "today": "2026-11-22",
+   "amounts": [
+    50000
+   ]
+  },
+  {
+   "text": "movie tickets five hundred",
+   "today": "2026-11-22",
+   "amounts": [
+    50000
+   ]
+  },
+  {
+   "text": "electricity bill five hundred",
+   "today": "2026-11-22",
+   "amounts": [
+    50000
+   ]
+  },
+  {
+   "text": "movie tickets twenty five",
+   "today": "2026-11-22",
+   "amounts": [
+    2500
+   ]
+  },
+  {
+   "text": "electricity bill twenty five",
+   "today": "2026-11-22",
+   "amounts": [
+    2500
+   ]
+  },
+  {
+   "text": "auto twenty five",
+   "today": "2026-11-22",
+   "amounts": [
+    2500
+   ]
+  },
+  {
+   "text": "electricity bill three thousand",
+   "today": "2026-11-22",
+   "amounts": [
+    300000
+   ]
+  },
+  {
+   "text": "auto three thousand",
+   "today": "2026-11-22",
+   "amounts": [
+    300000
+   ]
+  },
+  {
+   "text": "three thousand for lunch",
+   "today": "2026-11-22",
+   "amounts": [
+    300000
+   ]
+  },
+  {
+   "text": "auto two lakh",
+   "today": "2026-11-22",
+   "amounts": [
+    20000000
+   ]
+  },
+  {
+   "text": "two lakh for lunch",
+   "today": "2026-11-22",
+   "amounts": [
+    20000000
+   ]
+  },
+  {
+   "text": "paid two lakh for petrol",
+   "today": "2026-11-22",
+   "amounts": [
+    20000000
+   ]
+  },
+  {
+   "text": "1.2 lakh for lunch",
+   "today": "2026-11-22",
+   "amounts": [
+    12000000
+   ]
+  },
+  {
+   "text": "paid 1.2 lakh for petrol",
+   "today": "2026-11-22",
+   "amounts": [
+    12000000
+   ]
+  },
+  {
+   "text": "spent 1.2 lakh on groceries",
+   "today": "2026-11-22",
+   "amounts": [
+    12000000
+   ]
+  },
+  {
+   "text": "paid one hundred and fifty for petrol",
+   "today": "2026-11-22",
+   "amounts": [
+    15000
+   ]
+  },
+  {
+   "text": "spent one hundred and fifty on groceries",
+   "today": "2026-11-22",
+   "amounts": [
+    15000
+   ]
+  },
+  {
+   "text": "movie tickets one hundred and fifty",
+   "today": "2026-11-22",
+   "amounts": [
+    15000
+   ]
+  },
+  {
+   "text": "spent 45000 on groceries",
+   "today": "2026-11-22",
+   "amounts": [
+    4500000
+   ]
+  },
+  {
+   "text": "movie tickets 45000",
+   "today": "2026-11-22",
+   "amounts": [
+    4500000
+   ]
+  },
+  {
+   "text": "electricity bill 45000",
+   "today": "2026-11-22",
+   "amounts": [
+    4500000
+   ]
+  },
+  {
+   "text": "movie tickets 99.50",
+   "today": "2026-11-22",
+   "amounts": [
+    9950
+   ]
+  },
+  {
+   "text": "electricity bill 99.50",
+   "today": "2026-11-22",
+   "amounts": [
+    9950
+   ]
+  },
+  {
+   "text": "auto 99.50",
+   "today": "2026-11-22",
+   "amounts": [
+    9950
+   ]
+  },
+  {
+   "text": "electricity bill 350/-",
+   "today": "2026-11-22",
+   "amounts": [
+    35000
+   ],
+   "strong": [
+    35000
+   ]
+  },
+  {
+   "text": "auto 350/-",
+   "today": "2026-11-22",
+   "amounts": [
+    35000
+   ],
+   "strong": [
+    35000
+   ]
+  },
+  {
+   "text": "350/- for lunch",
+   "today": "2026-11-22",
+   "amounts": [
+    35000
+   ],
+   "strong": [
+    35000
+   ]
+  },
+  {
+   "text": "auto Rs.120",
+   "today": "2026-11-22",
+   "amounts": [
+    12000
+   ],
+   "strong": [
+    12000
+   ]
+  },
+  {
+   "text": "Rs.120 for lunch",
+   "today": "2026-11-22",
+   "amounts": [
+    12000
+   ],
+   "strong": [
+    12000
+   ]
+  },
+  {
+   "text": "paid Rs.120 for petrol",
+   "today": "2026-11-22",
+   "amounts": [
+    12000
+   ],
+   "strong": [
+    12000
+   ]
+  },
+  {
+   "text": "1,23,456 for lunch",
+   "today": "2026-11-22",
+   "amounts": [
+    12345600
+   ]
+  },
+  {
+   "text": "paid 1,23,456 for petrol",
+   "today": "2026-11-22",
+   "amounts": [
+    12345600
+   ]
+  },
+  {
+   "text": "spent 1,23,456 on groceries",
+   "today": "2026-11-22",
+   "amounts": [
+    12345600
+   ]
+  },
+  {
+   "text": "dinner 250 and auto 1,250",
+   "today": "2026-11-22",
+   "amounts": [
+    25000,
+    125000
+   ]
+  },
+  {
+   "text": "groceries 1,250, milk ₹480",
+   "today": "2026-11-22",
+   "amounts": [
+    125000,
+    48000
+   ],
+   "strong": [
+    48000
+   ]
+  },
+  {
+   "text": "dinner ₹480 and auto rs 90",
+   "today": "2026-11-22",
+   "amounts": [
+    48000,
+    9000
+   ],
+   "strong": [
+    48000,
+    9000
+   ]
+  },
+  {
+   "text": "groceries rs 90, milk 1.5k",
+   "today": "2026-11-22",
+   "amounts": [
+    9000,
+    150000
+   ],
+   "strong": [
+    9000
+   ]
+  },
+  {
+   "text": "dinner 1.5k and auto 2k",
+   "today": "2026-11-22",
+   "amounts": [
+    150000,
+    200000
+   ]
+  },
+  {
+   "text": "groceries 2k, milk 12,500",
+   "today": "2026-11-22",
+   "amounts": [
+    200000,
+    1250000
+   ]
+  },
+  {
+   "text": "dinner 12,500 and auto one hundred",
+   "today": "2026-11-22",
+   "amounts": [
+    1250000,
+    10000
+   ]
+  },
+  {
+   "text": "groceries one hundred, milk two fifty",
+   "today": "2026-11-22",
+   "amounts": [
+    10000,
+    25000
+   ]
+  },
+  {
+   "text": "dinner two fifty and auto five hundred",
+   "today": "2026-11-22",
+   "amounts": [
+    25000,
+    50000
+   ]
+  },
+  {
+   "text": "groceries five hundred, milk twenty five",
+   "today": "2026-11-22",
+   "amounts": [
+    50000,
+    2500
+   ]
+  },
+  {
+   "text": "dinner twenty five and auto three thousand",
+   "today": "2026-11-22",
+   "amounts": [
+    2500,
+    300000
+   ]
+  },
+  {
+   "text": "groceries three thousand, milk two lakh",
+   "today": "2026-11-22",
+   "amounts": [
+    300000,
+    20000000
+   ]
+  },
+  {
+   "text": "dinner two lakh and auto 1.2 lakh",
+   "today": "2026-11-22",
+   "amounts": [
+    20000000,
+    12000000
+   ]
+  },
+  {
+   "text": "groceries 1.2 lakh, milk one hundred and fifty",
+   "today": "2026-11-22",
+   "amounts": [
+    12000000,
+    15000
+   ]
+  },
+  {
+   "text": "dinner one hundred and fifty and auto 45000",
+   "today": "2026-11-22",
+   "amounts": [
+    15000,
+    4500000
+   ]
+  },
+  {
+   "text": "groceries 45000, milk 99.50",
+   "today": "2026-11-22",
+   "amounts": [
+    4500000,
+    9950
+   ]
+  },
+  {
+   "text": "dinner 99.50 and auto 350/-",
+   "today": "2026-11-22",
+   "amounts": [
+    9950,
+    35000
+   ],
+   "strong": [
+    35000
+   ]
+  },
+  {
+   "text": "groceries 350/-, milk Rs.120",
+   "today": "2026-11-22",
+   "amounts": [
+    35000,
+    12000
+   ],
+   "strong": [
+    35000,
+    12000
+   ]
+  },
+  {
+   "text": "dinner Rs.120 and auto 1,23,456",
+   "today": "2026-11-22",
+   "amounts": [
+    12000,
+    12345600
+   ],
+   "strong": [
+    12000
+   ]
+  },
+  {
+   "text": "groceries 1,23,456, milk 250",
+   "today": "2026-11-22",
+   "amounts": [
+    12345600,
+    25000
+   ]
+  },
+  {
+   "text": "5 eggs 40 rupees",
+   "today": "2026-11-22",
+   "amounts": [
+    500,
+    4000
+   ],
+   "strong": [
+    4000
+   ],
+   "note": "FC-127: a count next to money"
+  },
+  {
+   "text": "2 coffee 150 each",
+   "today": "2026-11-22",
+   "amounts": [
+    200,
+    15000
+   ],
+   "computed": [
+    30000
+   ],
+   "note": "FC-128"
+  },
+  {
+   "text": "2x150 for coffee",
+   "today": "2026-11-22",
+   "amounts": [
+    200,
+    15000
+   ],
+   "computed": [
+    30000
+   ],
+   "note": "FC-128 written as a product"
+  },
+  {
+   "text": "3 x 40 chai",
+   "today": "2026-11-22",
+   "amounts": [
+    300,
+    4000
+   ],
+   "computed": [
+    12000
+   ]
+  },
+  {
+   "text": "spent 1000 today: auto 200, lunch 300, rest shopping",
+   "today": "2026-11-22",
+   "amounts": [
+    100000,
+    20000,
+    30000
+   ],
+   "computed": [
+    50000
+   ],
+   "dates": [
+    "2026-11-22"
+   ],
+   "note": "FC-136"
+  },
+  {
+   "text": "auto 250 no sorry 200",
+   "today": "2026-11-22",
+   "amounts": [
+    25000,
+    20000
+   ],
+   "note": "FC-133: the model picks the later one"
+  },
+  {
+   "text": "bus 21A 15",
+   "today": "2026-11-22",
+   "amounts": [
+    1500
+   ],
+   "note": "FC-134: a bus number is not money"
+  },
+  {
+   "text": "2 kg sabzi 80",
+   "today": "2026-11-22",
+   "amounts": [
+    200,
+    8000
+   ],
+   "note": "FC-134"
+  },
+  {
+   "text": "flat 302 rent 15000",
+   "today": "2026-11-22",
+   "amounts": [
+    30200,
+    1500000
+   ],
+   "note": "FC-134"
+  },
+  {
+   "text": "dinner 600 + 60 tip",
+   "today": "2026-11-22",
+   "amounts": [
+    60000,
+    6000
+   ],
+   "note": "FC-137"
+  },
+  {
+   "text": "paid 500, got 100 back",
+   "today": "2026-11-22",
+   "amounts": [
+    50000,
+    10000
+   ],
+   "note": "FC-132"
+  },
+  {
+   "text": "lunch 300 yesterday",
+   "today": "2026-11-22",
+   "amounts": [
+    30000
+   ],
+   "dates": [
+    "2026-11-21"
+   ]
+  },
+  {
+   "text": "will pay rent 15000 tomorrow",
+   "today": "2026-11-22",
+   "amounts": [
+    1500000
+   ],
+   "dates": [
+    "2026-11-23"
+   ]
+  },
+  {
+   "text": "bought shoes 2,499 today",
+   "today": "2026-11-22",
+   "amounts": [
+    249900
+   ],
+   "dates": [
+    "2026-11-22"
+   ]
+  },
+  {
+   "text": "petrol 450 on monday",
+   "today": "2026-11-22",
+   "amounts": [
+    45000
+   ],
+   "dates": [
+    "2026-11-16"
+   ],
+   "note": "a weekday in the past"
+  },
+  {
+   "text": "paid 300 last friday",
+   "today": "2026-11-22",
+   "amounts": [
+    30000
+   ],
+   "dates": [
+    "2026-11-20"
+   ]
+  },
+  {
+   "text": "rent due next monday 15000",
+   "today": "2026-11-22",
+   "amounts": [
+    1500000
+   ],
+   "dates": [
+    "2026-11-23"
+   ]
+  },
+  {
+   "text": "day before yesterday dinner 900",
+   "today": "2026-11-22",
+   "amounts": [
+    90000
+   ],
+   "dates": [
+    "2026-11-20"
+   ]
+  },
+  {
+   "text": "remind me at 9 pm",
+   "today": "2026-11-22",
+   "amounts": [],
+   "times": [
+    "21:00"
+   ],
+   "note": "a time is not an amount"
+  },
+  {
+   "text": "set reminder 8:30am",
+   "today": "2026-11-22",
+   "amounts": [],
+   "times": [
+    "08:30"
+   ]
+  },
+  {
+   "text": "quiet hours from 10 pm",
+   "today": "2026-11-22",
+   "amounts": [],
+   "times": [
+    "22:00"
+   ]
+  },
+  {
+   "text": "how much did I spend on food this week",
+   "today": "2026-11-22",
+   "amounts": [],
+   "note": "no amount at all"
+  },
+  {
+   "text": "what's my balance",
+   "today": "2026-11-22",
+   "amounts": []
+  },
+  {
+   "text": "phone bill 2.5",
+   "today": "2026-11-22",
+   "amounts": [
+    250
+   ],
+   "note": "FC-129: the model decides 2.5 is ₹2,500"
+  },
+  {
+   "text": "one coffee 120",
+   "today": "2026-11-22",
+   "amounts": [
+    100,
+    12000
+   ],
+   "note": "one is a count"
+  },
+  {
+   "text": "₹ 750 for books",
+   "today": "2026-11-22",
+   "amounts": [
+    75000
+   ],
+   "strong": [
+    75000
+   ]
+  },
+  {
+   "text": "paid rs. 300",
+   "today": "2026-11-22",
+   "amounts": [
+    30000
+   ],
+   "strong": [
+    30000
+   ]
+  },
+  {
+   "text": "netflix 649 rupees",
+   "today": "2026-11-22",
+   "amounts": [
+    64900
+   ],
+   "strong": [
+    64900
+   ]
+  },
+  {
+   "text": "gave ravi 500",
+   "today": "2026-11-22",
+   "amounts": [
+    50000
+   ],
+   "note": "FC-146"
+  },
+  {
+   "text": "salary credited 45,000",
+   "today": "2026-11-22",
+   "amounts": [
+    4500000
+   ]
+  },
+  {
+   "text": "zomato 450",
+   "today": "2026-11-22",
+   "amounts": [
+    45000
+   ],
+   "note": "FC-152"
+  },
+  {
+   "text": "🍕 450",
+   "today": "2026-11-22",
+   "amounts": [
+    45000
+   ],
+   "note": "FC-168"
+  }
+ ]
+}

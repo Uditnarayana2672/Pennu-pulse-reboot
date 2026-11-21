@@ -50,8 +50,11 @@ data class PreparedInput(
 /** A word of the message and its character span in [PreparedInput.text] (end exclusive). */
 data class Word(val text: String, val start: Int, val end: Int)
 
-/** An amount code found ([words] it came from) or computed ([computed]: 2×150, a remainder). */
-data class AmountCandidate(val id: String, val value: Money, val words: IntRange, val computed: Boolean = false)
+/**
+ * An amount code found ([words] it came from) or computed ([computed]: 2×150, a remainder). [strong] when ₹, rs or rupees is written
+ * next to it, so "5 eggs 40 rupees" tells the 40 from the count (FC-127).
+ */
+data class AmountCandidate(val id: String, val value: Money, val words: IntRange, val computed: Boolean = false, val strong: Boolean = false)
 
 enum class Tense { PAST, FUTURE, UNKNOWN }
 
