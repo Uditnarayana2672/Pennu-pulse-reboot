@@ -6,7 +6,7 @@ import java.math.RoundingMode
 
 /**
  * Every number the model was given (LLD 21 §11.2, FC-52): the numbers in the shaped request it saw, plus any amounts the caller adds
- * (step results). An amount counts in rupees, exact and rounded to the rupee, so "₹612" grounds "₹612.40".
+ * (step results). An amount counts in rupees, exact and rounded to the rupee, so "₹1,234" grounds "₹1,234.40".
  */
 class GroundedNumbers private constructor(val values: Set<BigDecimal>) {
     fun contains(value: BigDecimal): Boolean = value.stripTrailingZeros() in values
