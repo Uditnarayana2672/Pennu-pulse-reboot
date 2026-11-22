@@ -107,7 +107,7 @@ class ProposalValidatorTest {
         assertNull(validator().validateLogs(listOf(typed)).single().flags[EntryField.AMOUNT])
     }
 
-    @Test fun aSimilarRecentEntryMarksAPossibleDuplicate() = runTest {
+    @Test fun fc166_aSimilarRecentEntryMarksAPossibleDuplicate() = runTest {
         facts.duplicates = setOf(500)
         assertTrue(validator().validateLogs(listOf(entry())).single().possibleDuplicate)
     }

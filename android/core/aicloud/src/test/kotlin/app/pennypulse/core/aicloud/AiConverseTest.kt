@@ -46,7 +46,7 @@ class AiConverseTest {
         assertEquals(listOf(IntegrityBinding.of("req-1:route")), kit.bindings)
     }
 
-    @Test fun anAndroidCutRetriesWithTheSameRequestIdSoItCountsOnce() = runTest {
+    @Test fun fc184_anAndroidCutRetriesWithTheSameRequestIdSoItCountsOnce() = runTest {
         val http = Scripted(IOException("cut"), kit.answer("x"))
         assertIs<ConverseResult.Answered>(call(kit.converse(http)))
         assertTrue(http.bodies.all { """"requestId":"req-1"""" in it }, "the SAME id both times")

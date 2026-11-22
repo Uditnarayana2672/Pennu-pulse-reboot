@@ -325,7 +325,7 @@ class ProposalServiceTest {
         assertTrue(ledger.saved.isEmpty())
     }
 
-    @Test fun aBigBatchIsSplitIntoBatchesOfFifteen() = runTest {
+    @Test fun fc161_aBigBatchIsSplitIntoBatchesOfFifteen() = runTest {
         val ids = intake.propose(ProposalOrigin.VOICE, null, (1..20).map { row("r$it", 1_000L * it) })
         assertEquals(listOf(15, 5), ids.map { store.get(it)!!.proposals.size })
     }

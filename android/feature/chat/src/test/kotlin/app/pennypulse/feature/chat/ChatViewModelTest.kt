@@ -583,7 +583,7 @@ class ChatViewModelTest {
         assertEquals(2, calls)
     }
 
-    @Test fun aWorkflowAnswerAsksDidIGetThatRightAndNoLeavesANote() = runBlocking<Unit> {
+    @Test fun fc172_aWorkflowAnswerAsksDidIGetThatRightAndNoLeavesANote() = runBlocking<Unit> {
         questions = app.pennypulse.core.ai.harness.QuestionAnswerer { _, trace ->
             trace.begin(app.pennypulse.core.ai.harness.StepName.RUN, app.pennypulse.core.ai.harness.Where.PHONE, "streak_status()").finish("12 days")
             trace.emit(app.pennypulse.core.ai.harness.HarnessEvent.Replied("You've logged 12 days in a row."))

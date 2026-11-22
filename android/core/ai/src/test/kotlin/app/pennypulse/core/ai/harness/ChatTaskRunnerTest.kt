@@ -147,7 +147,7 @@ class ChatTaskRunnerTest {
     }
 
     // ------------------------------------------------------------------ class 2: confirm card
-    @Test fun incomeAndSalaryDateNeverApplyFromChatTheyBecomeAConfirmCardInTheForm() = runTest {
+    @Test fun fc189_incomeAndSalaryDateNeverApplyFromChatTheyBecomeAConfirmCardInTheForm() = runTest {
         val income = run(SegmentFields.Setting("monthly_income", "a1"), Intent.SETTING, "my salary is 60000 now")
         val date = run(SegmentFields.Setting("salary_date", "5"), Intent.SETTING, "salary date is 5")
         assertTrue(settings.applied.isEmpty(), "chat never writes a confirm-class setting itself: ${settings.applied}")
@@ -201,7 +201,7 @@ class ChatTaskRunnerTest {
         }
     }
 
-    @Test fun deleteAllDataDeleteAccountSignOutPlansAndRestoreOnlyOpenAScreen() = runTest {
+    @Test fun fc188_deleteAllDataDeleteAccountSignOutPlansAndRestoreOnlyOpenAScreen() = runTest {
         for (screen in listOf("delete_data", "account", "plans", "backup", "settings")) {
             val t = run(SegmentFields.Navigate(screen), Intent.NAVIGATE, "open $screen")
             assertEquals(HarnessEvent.OpenScreen(screen), t.events.filterIsInstance<HarnessEvent.OpenScreen>().single())
@@ -216,7 +216,7 @@ class ChatTaskRunnerTest {
     }
 
     // ------------------------------------------------------------------ help
-    @Test fun everyHelpTopicHasACardInEveryLanguageAndItsScreenButtonOpensARealScreen() = runTest {
+    @Test fun fc191_everyHelpTopicHasACardInEveryLanguageAndItsScreenButtonOpensARealScreen() = runTest {
         for (topic in RouteCatalog.helpTopics) {
             for (language in Language.entries) {
                 val t = run(SegmentFields.Help(topic), Intent.HELP, "how do i $topic", language)
@@ -268,7 +268,7 @@ class ChatTaskRunnerTest {
         assertTrue(desk.proposed.isEmpty())
     }
 
-    @Test fun aSearchTargetNeedsExactlyOneHit() = runTest {
+    @Test fun fc165_aSearchTargetNeedsExactlyOneHit() = runTest {
         entries.found = emptyList()
         assertTrue(
             run(
@@ -292,7 +292,7 @@ class ChatTaskRunnerTest {
     }
 
     // ------------------------------------------------------------------ AI-U07: delete never runs from chat
-    @Test fun aDeleteOnlyRaisesTheConfirmDialogAndDeletesNothing() = runTest {
+    @Test fun fc170_aDeleteOnlyRaisesTheConfirmDialogAndDeletesNothing() = runTest {
         val t = run(SegmentFields.Delete(DeleteKind.ENTRY, EntryTarget.Recent("e1")), Intent.DELETE, "delete the dinner")
         assertEquals(HarnessEvent.ConfirmDelete("e1", entries.saved.getValue("e1")), t.events.filterIsInstance<HarnessEvent.ConfirmDelete>().single())
         assertTrue(entries.deleted.isEmpty(), "chat never deletes by itself: the dialog's yes does")

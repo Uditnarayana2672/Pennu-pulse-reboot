@@ -109,7 +109,7 @@ Deno.test("a failed answer is not counted, and the retry can still use the allow
   assertEquals(kit.store.usedBy(SID), 1);
 });
 
-Deno.test("a simple read decided by the relay is not counted (PP-Q45)", async () => {
+Deno.test("FC-178: a simple read decided by the relay is not counted (PP-Q45)", async () => {
   const relay: Relay = () => ({
     chunks: (async function* () {
       yield "You spent X.";

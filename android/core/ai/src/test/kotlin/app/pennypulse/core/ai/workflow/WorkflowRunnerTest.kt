@@ -480,7 +480,7 @@ class WorkflowRunnerTest {
         assertEquals(listOf<Any?>(SpendingQuery("jul", null), SpendingQuery("jul", null)), inputs.getValue("get_spending"))
     }
 
-    @Test fun aMonthWithNothingInItAnswersWithATemplateAndNoCloud() = runTest {
+    @Test fun fc177_aMonthWithNothingInItAnswersWithATemplateAndNoCloud() = runTest {
         val r = run(task("savings_trend"))
         assertEquals(listOf("this", "last", "last_2"), r.steps.map { it.third.substringAfter("period=").substringBefore(")") })
         assertTrue(r.replies.single().text.isNotBlank())
@@ -559,7 +559,7 @@ class WorkflowRunnerTest {
         assertTrue("not over yet" in files.single { it.id == "savings_trend" }.explain.instruction.orEmpty())
     }
 
-    @Test fun withoutTheCloudAnExplanationWorkflowShowsTheNumbersAndOneLine() = runTest {
+    @Test fun fc179_withoutTheCloudAnExplanationWorkflowShowsTheNumbersAndOneLine() = runTest {
         val reply = run(task("compare_last_month")).replies.single()
         assertEquals(
             "So far this month you've spent ₹9,000; last month it was ₹12,000. ${texts.template(Language.EN, TemplateKind.EXPLAIN_UNAVAILABLE)}",

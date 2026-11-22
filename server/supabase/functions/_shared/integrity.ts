@@ -57,7 +57,11 @@ export function integrityVerifier(opts: IntegrityOptions): VerifyIntegrity {
     const got = d.nonce ?? d.requestHash ?? "";
     if (canonical(got) !== canonical(expectedBinding)) {
       // The binding is a hash, not a secret; its length and first characters show how the two differ.
-      console.error(`integrity binding differs: got len=${got.length} head=${got.slice(0, 6)}, want len=${expectedBinding.length} head=${expectedBinding.slice(0, 6)}`);
+      console.error(
+        `integrity binding differs: got len=${got.length} head=${got.slice(0, 6)}, want len=${expectedBinding.length} head=${
+          expectedBinding.slice(0, 6)
+        }`,
+      );
       throw fail("binding");
     }
     const stamp = Number(d.timestampMillis);

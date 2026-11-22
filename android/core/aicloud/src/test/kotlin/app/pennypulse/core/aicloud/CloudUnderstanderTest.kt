@@ -110,7 +110,7 @@ class CloudUnderstanderTest {
         assertTrue(KeptItem.ACCOUNT_NAMES in sink.kept.single() && KeptItem.BALANCES in sink.kept.single())
     }
 
-    @Test fun salaryAccountsNamesAndContactsNeverLeaveInAnyLanguage() = runTest {
+    @Test fun fc139_salaryAccountsNamesAndContactsNeverLeaveInAnyLanguage() = runTest {
         val messages = mapOf(
             Language.EN to "salary 73133 came, lunch 300 on HDFC, tell Canaryname at me@example.com",
             Language.HINGLISH to "salary 73133 aaya, HDFC se lunch 300, Canaryname ko 9876543210 pe batao",

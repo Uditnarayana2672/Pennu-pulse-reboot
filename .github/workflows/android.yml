@@ -27,6 +27,12 @@ jobs:
         run: tools/check_tokens.sh
       - name: Lint (ktlint + detekt)
         run: ./gradlew ktlintCheck detekt
+      # P13 part J3: the privacy floor's golden and property tests (C3) and the cloud adapters' canary checks, as their own step
+      # so a privacy failure is named in the run. They run again inside `./gradlew test` below.
+      - name: Privacy suite (C3, LLD 09)
+        run: >-
+          ./gradlew :core:ai:test --tests 'app.pennypulse.core.ai.privacy.*'
+          :core:aicloud:testDebugUnitTest --tests '*CloudUnderstanderTest' --tests '*CloudExplainerTest'
       - name: Unit tests (domain golden tests, Room port tests, migration harness)
         run: ./gradlew test
       - name: Screenshot tests (Roborazzi, compared against the committed goldens)

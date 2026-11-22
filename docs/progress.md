@@ -1143,5 +1143,54 @@ Scope as Phase 0 answer (b): I1-I4 and I6 with a stand-in runtime; I5 (Play AI p
 - **Checks (Mac):** `./gradlew ktlintCheck detekt test verifyRoborazziDebug assembleDebug assembleInternal assembleRelease` green; `tools/check_tokens.sh`, `scripts/check-no-sample-data.sh` green.
 - **For Udit (part K):** on a debug or internal build, with a plan or grant that includes `slm_logging` (debug: plan switch PACK/PRO/MAX), load `docs/formats/rule-model-sample.txt` from the phone; Internal testing should say "Ready · rules-0.1 · 20/20 amounts"; then "auto 250, dinner 300" in Ask Penny should show the understand step tagged "This phone" with tool "local model · rules-0.1". On an x86 emulator an internal build reports Unsupported (expected); use a debug build there.
 
-P13 next part: J (edge cases and quality gates)
+### P13 part J (2026-11-22) — edge cases and quality gates (branch `Penny-Pulse-Phase-2-Step-7-Fixes`)
+No new dependency, no Room change, no port change, nothing deployed, nothing sent off the phone or to ICA.
+- **J1 failure cases FC-127..FC-192** (LLD 21 §19, 66 rows). Every test that proves one is named `fcNNN_...` (`grep -rn "fun fc1" android`; server: `FC-178` in `ai_test.ts`). New: `EdgeCasesTest` in `:core:ai` (26 tests). Existing tests that already proved a row were renamed with the prefix; nothing else in them changed.
 
+  | FC | Test |
+  |---|---|
+  | 127 128 129 130 131 133 134 135 136 137 140 141 142 143 144 145 146 147 151 152 156 167 168 186 187 192 | `EdgeCasesTest.fcNNN_*` |
+  | 139 | `CloudUnderstanderTest.fc139_salaryAccountsNamesAndContactsNeverLeaveInAnyLanguage` |
+  | 150 154 158 159 164 173 174 | `UnderstandingValidatorTest.fcNNN_*` |
+  | 161 | `ProposalServiceTest.fc161_aBigBatchIsSplitIntoBatchesOfFifteen` |
+  | 163 169 171 175 180 181 185 | `HarnessTest.fcNNN_*` |
+  | 165 170 188 189 191 | `ChatTaskRunnerTest.fcNNN_*` |
+  | 166 | `ProposalValidatorTest.fc166_aSimilarRecentEntryMarksAPossibleDuplicate` |
+  | 172 | `ChatViewModelTest.fc172_aWorkflowAnswerAsksDidIGetThatRightAndNoLeavesANote` |
+  | 177 179 | `WorkflowRunnerTest.fcNNN_*` |
+  | 178 | server `ai_test.ts` "FC-178: a simple read decided by the relay is not counted" |
+  | 183 | `LocalModelTest.fc183_lowMemoryOrTheBackgroundUnloadsAtOnceAndTheNextUseLoadsAgain` |
+  | 184 | `AiConverseTest.fc184_anAndroidCutRetriesWithTheSameRequestIdSoItCountsOnce` |
+
+  **Covered only in part** (the test proves what step 7 does; the rest of the row is later work): FC-130 a range ("300-400") gives no candidate, so it is never guessed and Penny asks; "300 ya 400" gives both. FC-137 the tip is its own row (no 660 candidate is computed). FC-158 an unknown account falls back to the default, marked as a guess; the "No ICICI account · Add it?" row is not built. FC-179 the allowance is checked before the message, so the log and the question both wait; an explanation the cloud cannot give falls back to the numbers. FC-181 a locked app stops everything (no local-only widget path yet). FC-184 the one retry of a cut call reuses the request id; resuming after the app was killed is not built.
+  **Not covered by step 7 (12):**
+  - FC-132 net amounts (training plan open item 4; both numbers are offered, no net candidate).
+  - FC-138 foreign currency (a part D limit).
+  - FC-148, FC-149 transfers by chat (`Proposal.Log` has no destination account; a transfer part says "I can't do that from chat yet").
+  - FC-153 "Did you mean Petrol?" on a new-category row in the form (the category screen's near-duplicate check exists; the flag on the chat row does not).
+  - FC-155 group-first narrowing for long category lists (local model).
+  - FC-157 learned word → account.
+  - FC-160 learned cut decisions (training).
+  - FC-162 trimming long messages for local models.
+  - FC-176 answers that need assets (no assets yet).
+  - FC-182 skipping the local model when the phone is hot or in battery saver.
+  - FC-190 the "other dark theme" line on the undo toast (the model's value id is applied as is).
+- **J2 route check**:
+  - **Messages.** `server/scripts/route-check/messages.json` holds 100 handwritten messages: 40 en, 35 hinglish, 25 hi. They cover logs, ask-backs, questions over 10 workflows, settings, navigation, delete, refusals and greetings, plus the FC-127..FC-147 cases. Each message lists its intents in order, the amount for each log part (null means Penny should ask) and its workflow.
+  - **Bodies.** `RouteCheckBodiesTest` (`:core:aicloud`) turns each message into the exact route body the phone sends. It uses the real preparer and privacy floor on an invented phone (12 categories, three accounts, the test config's workflow shortlist). It also checks the set itself: every expected amount must be one the preparer offers, and all 100 pass.
+  - **Script.** `server/scripts/route-check.mjs` (run with deno) sends each body through the server's own `route` relay, prompt `route.v1` and the ICA adapter. It scores intent, amount and workflow accuracy, overall and per language, into `server/scripts/route-check/last-run.md`.
+  - **Why not the hosted URL.** ai-converse needs a signed-in session and a Play Integrity token bound to each request, which a script cannot get. The relay is the same code the hosted function runs.
+  - **Dry run.** `--dry-run` uses a fake model that answers as expected and prints 100% on all three scores, so the script and its scoring work.
+  - **[Udit] The real run has not been done.** It needs the ICA secrets, which are not on this Mac, and it sends the 100 invented messages to IBM ICA. Run it (instructions in the script's header), then paste the table here.
+
+  Route check results: _not run yet_.
+- **J3 CI**: `.github/workflows/android.yml` has a named step "Privacy suite (C3, LLD 09)" before the unit tests. It runs the privacy golden and property tests (`:core:ai` `privacy.*`) and the cloud adapters' canary tests (`CloudUnderstanderTest`, `CloudExplainerTest`), which also still run in `./gradlew test`. CI has no server job (deno or `supabase test db`); adding one needs a new third-party action (`denoland/setup-deno`), so it waits for Udit's approval.
+- **J4 plan-switch proof (S7-C14)**:
+  - **Phone.** `PlanSwitchProofTest` (`:core:config`) signs the real `config/source/test.json` matrix, then signs it again with only `features.workflows` changed to `["pro","max"]`. After the refresh the same `ConfigFeatureGate` object, with no restart, says Locked for Free. A Pro token that grants the key gets Allowed, and Free is Allowed again when the config moves the key back. Downstream, `WorkflowRunnerTest.aLockedWorkflowStopsAndRunsNothing` and `ChatViewModelTest.aLockedFeatureNoteNamesTheFeature` show the lock.
+  - **Server.** `tests/part_p13j.test.sql` (6 tests) edits only the `plan_feature` rows. Free's next `fn_entitlement_inputs` has no `workflows`, Pro keeps it, `fn_config_inputs` lists Pro and Max only, and nothing else moved.
+- **Fixed on the way:**
+  - `part_p13b.test.sql` assumed the local database had spent no tokens today, so it failed on a reused stack (1,234 tokens from earlier runs). It now measures from the day's starting count.
+  - `functions/_shared/integrity.ts` was not `deno fmt` clean as committed, which made `deno task check` fail. It is now formatted (layout only).
+- **Checks (Mac):** `./gradlew ktlintCheck detekt test verifyRoborazziDebug assembleDebug assembleInternal assembleRelease` green (the first run found ktlint layout in the two new test files, fixed with `ktlintFormat`); `deno task check`, `deno task test` (101 passed, 3 ignored as before), `supabase test db` (7 files, 153 tests), `tools/check_tokens.sh`, `scripts/check-no-sample-data.sh` all green. The new FC tests were written against the real code; three first drafts that assumed behaviour the code does not have (a range split into two candidates, the ask item being one word, a reused reply) were corrected to what the code does, and those gaps are listed above.
+
+P13 next part: K [Udit] (phone test matrix; also the J2 route check with the ICA key)

@@ -87,18 +87,18 @@ class UnderstandingValidatorTest {
         assertEquals(FlagReason.UNKNOWN_ID, c.flags.single().reason)
     }
 
-    @Test fun anArchivedCategoryIsFlaggedForRestoreOrPick() {
+    @Test fun fc154_anArchivedCategoryIsFlaggedForRestoreOrPick() {
         val c = check("petrol 300", logSeg(0..1, category = CategoryChoice.Existing(Fixture.old.id)))
         assertEquals(CategoryChoice.NoneFits, c.log().category)
         assertEquals(FlagReason.ARCHIVED, c.flags.single().reason)
     }
 
-    @Test fun anIncomeCategoryOnAnExpenseIsRefused() {
+    @Test fun fc159_anIncomeCategoryOnAnExpenseIsRefused() {
         val c = check("lunch 300", logSeg(0..1, category = CategoryChoice.Existing(Fixture.salary.id)))
         assertEquals(FlagReason.WRONG_DIRECTION, c.flags.single().reason)
     }
 
-    @Test fun anUnknownAccountFallsBackToNotSaid() {
+    @Test fun fc158_anUnknownAccountFallsBackToNotSaid() {
         val c = check("lunch 300", logSeg(0..1, account = AccountChoice.Existing("acc-icici")))
         assertEquals(AccountChoice.NotSaid, c.log().account)
     }
@@ -118,7 +118,7 @@ class UnderstandingValidatorTest {
         assertEquals(listOf(0), c.log().noteWords)
     }
 
-    @Test fun aTransferToTheSameAccountIsRefused() {
+    @Test fun fc150_aTransferToTheSameAccountIsRefused() {
         val same = AccountChoice.Existing(Fixture.hdfc.id)
         val c = check("moved 5000", logSeg(0..1, direction = Direction.TRANSFER, account = same, toAccount = same))
         assertEquals(AccountChoice.NotSaid, c.log().toAccount)
@@ -156,7 +156,7 @@ class UnderstandingValidatorTest {
         assertEquals(1, c.dropped)
     }
 
-    @Test fun aWorkflowThisAppCannotRunOrTheGateLocksBecomesNoneFits() {
+    @Test fun fc173_aWorkflowThisAppCannotRunOrTheGateLocksBecomesNoneFits() {
         fun q(id: String) = check("how much", Segment(0..1, Intent.QUESTION, SegmentFields.Question(id))).segments[0].fields as SegmentFields.Question
         assertEquals("spend_in_period", q("spend_in_period").workflowId)
         assertNull(q("needs_new_action").workflowId)
@@ -164,14 +164,14 @@ class UnderstandingValidatorTest {
         assertNull(q("made_up").workflowId)
     }
 
-    @Test fun aReasonLineWithAnInventedNumberIsNotShown() {
+    @Test fun fc174_aReasonLineWithAnInventedNumberIsNotShown() {
         val f = SegmentFields.Question("spend_in_period", mapOf("words" to SlotValue.Words(8..9)), reasoning = "you spent 4500 on food")
         val q = check("how much on food", Segment(0..3, Intent.QUESTION, f)).segments[0].fields as SegmentFields.Question
         assertNull(q.reasoning)
         assertTrue(q.slots.isEmpty(), "slot words outside the message are dropped")
     }
 
-    @Test fun anEditOfAnEntryThatIsNotOfferedAsksWhichOne() {
+    @Test fun fc164_anEditOfAnEntryThatIsNotOfferedAsksWhichOne() {
         val ok = check("last one 300", Segment(0..2, Intent.EDIT, SegmentFields.Edit(EntryTarget.Recent("e1"), EditField.AMOUNT, "a1")))
         assertNull(ok.segments[0].ask)
         val unknown = check("last one 300", Segment(0..2, Intent.EDIT, SegmentFields.Edit(EntryTarget.Recent("e9"), EditField.AMOUNT, "a1")))

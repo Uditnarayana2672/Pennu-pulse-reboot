@@ -223,7 +223,7 @@ class HarnessTest {
         assertEquals(desk.rows()[1].id, harness.state.openAsk?.rowId)
     }
 
-    @Test fun anUnrelatedQuestionWhileAskingParksTheAsk() = runTest {
+    @Test fun fc163_anUnrelatedQuestionWhileAskingParksTheAsk() = runTest {
         askedAboutTheAuto()
         reply { p -> listOf(Segment(0..p.words.lastIndex, Intent.QUESTION, SegmentFields.Question(null))) }
         send("how much on food this month")
@@ -252,7 +252,7 @@ class HarnessTest {
 
     private fun PreparedInput.lastWord() = words.lastIndex
 
-    @Test fun aiU03_theQuestionWaitsUntilTheFormIsSaved() = runTest {
+    @Test fun fc171_aiU03_theQuestionWaitsUntilTheFormIsSaved() = runTest {
         val events = lunchAndAQuestion()
         assertEquals(HarnessEvent.Waiting("b1"), events.filterIsInstance<HarnessEvent.Waiting>().single())
         assertTrue(answers.asked.isEmpty(), "no answer before Save or Discard")
@@ -289,14 +289,14 @@ class HarnessTest {
         assertTrue(answers.asked.isEmpty())
     }
 
-    @Test fun investmentAdviceGetsTheTemplateRefusalWithNoModelAnswer() = runTest {
+    @Test fun fc175_investmentAdviceGetsTheTemplateRefusalWithNoModelAnswer() = runTest {
         reply { p -> listOf(Segment(0..p.lastWord(), Intent.OUT_OF_SCOPE, SegmentFields.OutOfScope(OutOfScopeKind.ADVICE))) }
         val replied = send("which mutual fund should I buy").filterIsInstance<HarnessEvent.Replied>().single()
         assertTrue(replied.text.startsWith("I can't recommend investments."))
         assertEquals(listOf("How much did I save?"), replied.chips.map { it.label })
     }
 
-    @Test fun aGreetingNextToALogIsDropped() = runTest {
+    @Test fun fc169_aGreetingNextToALogIsDropped() = runTest {
         reply { p ->
             listOf(Segment(0..1, Intent.CHITCHAT, SegmentFields.None), log(p, "auto", "250", AmountChoice.Candidate(p.amountAt("250"))))
         }
@@ -312,7 +312,7 @@ class HarnessTest {
         assertTrue(desk.proposed.isEmpty())
     }
 
-    @Test fun r15_aLockedAppNeverCallsTheModel() = runTest {
+    @Test fun fc181_r15_aLockedAppNeverCallsTheModel() = runTest {
         val events = harness.handle(UserMessage("auto 250", locked = true)).toList()
         assertEquals(HarnessEvent.Stopped(Stop.AppLocked), events.filterIsInstance<HarnessEvent.Stopped>().single())
         assertTrue(model.calls.isEmpty())
@@ -334,7 +334,7 @@ class HarnessTest {
         assertTrue(desk.proposed.isEmpty())
     }
 
-    @Test fun aCloudFailureStopsWithItsReasonAndFailsTheStep() = runTest {
+    @Test fun fc185_aCloudFailureStopsWithItsReasonAndFailsTheStep() = runTest {
         model.onCall = {
             it.sink.shaped("{}", "m", emptySet(), 0, 1)
             it.sink.stopped(Stop.Offline)
@@ -420,7 +420,7 @@ class HarnessTest {
     }
 
     // ------------------------------------------------------------------ P13 part H: gates 5 and 6, the live trace, chips
-    @Test fun gate5_aMessageWithNoSignInStopsBeforeAnythingIsPreparedOrSent() = runTest {
+    @Test fun fc180_gate5_aMessageWithNoSignInStopsBeforeAnythingIsPreparedOrSent() = runTest {
         readiness = CloudReadiness.NEEDS_SIGN_IN
         val events = send("auto 250")
         assertEquals(listOf(HarnessEvent.Stopped(Stop.NeedsSignIn), HarnessEvent.Done(0, 0)), events)

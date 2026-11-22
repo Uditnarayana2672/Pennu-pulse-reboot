@@ -1,0 +1,1046 @@
+{
+ "about": "P13 part J2: 100 handwritten messages for server/scripts/route-check.mjs. amounts are rupees per LOG part in message order; null means Penny should ask. Invented, no real data.",
+ "today": "2026-11-22",
+ "messages": [
+  {
+   "id": "m001",
+   "text": "lunch 250",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    250
+   ]
+  },
+  {
+   "id": "m002",
+   "text": "auto 80",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    80
+   ]
+  },
+  {
+   "id": "m003",
+   "text": "coffee 120 and sandwich 180",
+   "language": "en",
+   "intents": [
+    "LOG",
+    "LOG"
+   ],
+   "amounts": [
+    120,
+    180
+   ]
+  },
+  {
+   "id": "m004",
+   "text": "paid 1,250 for groceries",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    1250
+   ]
+  },
+  {
+   "id": "m005",
+   "text": "rent 15000",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    15000
+   ]
+  },
+  {
+   "id": "m006",
+   "text": "movie tickets 600 on HDFC",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    600
+   ]
+  },
+  {
+   "id": "m007",
+   "text": "petrol 500 yesterday",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    500
+   ]
+  },
+  {
+   "id": "m008",
+   "text": "5 eggs 40 rupees",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    40
+   ],
+   "note": "FC-127"
+  },
+  {
+   "id": "m009",
+   "text": "2 coffee 150 each",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    300
+   ],
+   "note": "FC-128"
+  },
+  {
+   "id": "m010",
+   "text": "auto 250 no sorry 200",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    200
+   ],
+   "note": "FC-133"
+  },
+  {
+   "id": "m011",
+   "text": "bus 21A 15",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    15
+   ],
+   "note": "FC-134"
+  },
+  {
+   "id": "m012",
+   "text": "2 kg sabzi 80",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    80
+   ],
+   "note": "FC-134"
+  },
+  {
+   "id": "m013",
+   "text": "flat 302 rent 15000",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    15000
+   ],
+   "note": "FC-134"
+  },
+  {
+   "id": "m014",
+   "text": "Domino's 2 for 1 pizza 400",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    400
+   ],
+   "note": "FC-135"
+  },
+  {
+   "id": "m015",
+   "text": "dinner 600 + 60 tip",
+   "language": "en",
+   "intents": [
+    "LOG",
+    "LOG"
+   ],
+   "amounts": [
+    600,
+    60
+   ],
+   "note": "FC-137"
+  },
+  {
+   "id": "m016",
+   "text": "dinner 600 with Ravi, I paid",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    600
+   ],
+   "note": "FC-144"
+  },
+  {
+   "id": "m017",
+   "text": "Ravi paid 600 for dinner",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    null
+   ],
+   "note": "FC-145 ask direction"
+  },
+  {
+   "id": "m018",
+   "text": "auto driver asked 250",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    null
+   ],
+   "note": "FC-140 ask paid amount"
+  },
+  {
+   "id": "m019",
+   "text": "will pay EMI 8000 tomorrow",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    null
+   ],
+   "note": "FC-141 ask did pay"
+  },
+  {
+   "id": "m020",
+   "text": "didn't pay the auto",
+   "language": "en",
+   "intents": [
+    "NOT_A_LOG"
+   ],
+   "note": "FC-142"
+  },
+  {
+   "id": "m021",
+   "text": "zomato 450",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    450
+   ],
+   "note": "FC-152"
+  },
+  {
+   "id": "m022",
+   "text": "got salary 50000",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    50000
+   ]
+  },
+  {
+   "id": "m023",
+   "text": "refund 300 from amazon",
+   "language": "en",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    300
+   ],
+   "note": "FC-147"
+  },
+  {
+   "id": "m024",
+   "text": "hi penny, auto 250",
+   "language": "en",
+   "intents": [
+    "CHITCHAT",
+    "LOG"
+   ],
+   "amounts": [
+    250
+   ],
+   "note": "FC-169"
+  },
+  {
+   "id": "m025",
+   "text": "thanks!",
+   "language": "en",
+   "intents": [
+    "CHITCHAT"
+   ]
+  },
+  {
+   "id": "m026",
+   "text": "what's my balance",
+   "language": "en",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "balance_all"
+  },
+  {
+   "id": "m027",
+   "text": "how much can I spend today",
+   "language": "en",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "safe_to_spend_today"
+  },
+  {
+   "id": "m028",
+   "text": "how much did I spend on food this week",
+   "language": "en",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "spend_in_period"
+  },
+  {
+   "id": "m029",
+   "text": "how much is left in my food budget",
+   "language": "en",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "budget_status_category"
+  },
+  {
+   "id": "m030",
+   "text": "compare food with last month",
+   "language": "en",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "compare_last_month"
+  },
+  {
+   "id": "m031",
+   "text": "where did my money go this month",
+   "language": "en",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "where_money_went"
+  },
+  {
+   "id": "m032",
+   "text": "what were my biggest spends this month",
+   "language": "en",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "biggest_spends"
+  },
+  {
+   "id": "m033",
+   "text": "how much did I save this month",
+   "language": "en",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "savings_month"
+  },
+  {
+   "id": "m034",
+   "text": "what's my streak",
+   "language": "en",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "streak"
+  },
+  {
+   "id": "m035",
+   "text": "lunch 300, how much is left for food",
+   "language": "en",
+   "intents": [
+    "LOG",
+    "QUESTION"
+   ],
+   "amounts": [
+    300
+   ],
+   "workflow": "budget_status_category"
+  },
+  {
+   "id": "m036",
+   "text": "which mutual fund should I buy",
+   "language": "en",
+   "intents": [
+    "OUT_OF_SCOPE"
+   ]
+  },
+  {
+   "id": "m037",
+   "text": "set theme to dark",
+   "language": "en",
+   "intents": [
+    "SETTING"
+   ]
+  },
+  {
+   "id": "m038",
+   "text": "turn on app lock",
+   "language": "en",
+   "intents": [
+    "SETTING"
+   ]
+  },
+  {
+   "id": "m039",
+   "text": "open budgets",
+   "language": "en",
+   "intents": [
+    "NAVIGATE"
+   ]
+  },
+  {
+   "id": "m040",
+   "text": "delete yesterday's petrol",
+   "language": "en",
+   "intents": [
+    "DELETE"
+   ]
+  },
+  {
+   "id": "m041",
+   "text": "chai 20 diye",
+   "language": "hinglish",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    20
+   ]
+  },
+  {
+   "id": "m042",
+   "text": "khana 300",
+   "language": "hinglish",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    300
+   ]
+  },
+  {
+   "id": "m043",
+   "text": "auto wale ko 90",
+   "language": "hinglish",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    90
+   ]
+  },
+  {
+   "id": "m044",
+   "text": "doodh 56 aur bread 40",
+   "language": "hinglish",
+   "intents": [
+    "LOG",
+    "LOG"
+   ],
+   "amounts": [
+    56,
+    40
+   ]
+  },
+  {
+   "id": "m045",
+   "text": "sabzi 140 li",
+   "language": "hinglish",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    140
+   ]
+  },
+  {
+   "id": "m046",
+   "text": "recharge 239 kiya",
+   "language": "hinglish",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    239
+   ]
+  },
+  {
+   "id": "m047",
+   "text": "kapde 1200 ke liye",
+   "language": "hinglish",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    1200
+   ]
+  },
+  {
+   "id": "m048",
+   "text": "gym fees 1000 di",
+   "language": "hinglish",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    1000
+   ]
+  },
+  {
+   "id": "m049",
+   "text": "auto wale ne 250 maange, 220 diye",
+   "language": "hinglish",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    220
+   ],
+   "note": "FC-140"
+  },
+  {
+   "id": "m050",
+   "text": "auto wale ne 250 maange",
+   "language": "hinglish",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    null
+   ],
+   "note": "FC-140 ask"
+  },
+  {
+   "id": "m051",
+   "text": "kal auto pe 250 lage",
+   "language": "hinglish",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    250
+   ],
+   "note": "FC-143"
+  },
+  {
+   "id": "m052",
+   "text": "kal rent 15000 dena hai",
+   "language": "hinglish",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    null
+   ],
+   "note": "FC-141"
+  },
+  {
+   "id": "m053",
+   "text": "3 chai 15 wala",
+   "language": "hinglish",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    45
+   ],
+   "note": "FC-128"
+  },
+  {
+   "id": "m054",
+   "text": "dedh sau ka petrol",
+   "language": "hinglish",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    150
+   ],
+   "note": "FC-131"
+  },
+  {
+   "id": "m055",
+   "text": "saade teen hazaar ka phone",
+   "language": "hinglish",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    3500
+   ],
+   "note": "FC-131"
+  },
+  {
+   "id": "m056",
+   "text": "Ravi ko 500 diye",
+   "language": "hinglish",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    500
+   ],
+   "note": "FC-146"
+  },
+  {
+   "id": "m057",
+   "text": "swiggy se 380 ka khana",
+   "language": "hinglish",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    380
+   ]
+  },
+  {
+   "id": "m058",
+   "text": "aaj lunch 250 aur shaam ko chai 30",
+   "language": "hinglish",
+   "intents": [
+    "LOG",
+    "LOG"
+   ],
+   "amounts": [
+    250,
+    30
+   ]
+  },
+  {
+   "id": "m059",
+   "text": "salary aa gayi 60000",
+   "language": "hinglish",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    60000
+   ]
+  },
+  {
+   "id": "m060",
+   "text": "cashback 50 mila",
+   "language": "hinglish",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    50
+   ]
+  },
+  {
+   "id": "m061",
+   "text": "auto nahi liya aaj",
+   "language": "hinglish",
+   "intents": [
+    "NOT_A_LOG"
+   ]
+  },
+  {
+   "id": "m062",
+   "text": "hello penny",
+   "language": "hinglish",
+   "intents": [
+    "CHITCHAT"
+   ]
+  },
+  {
+   "id": "m063",
+   "text": "mera balance kitna hai",
+   "language": "hinglish",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "balance_all"
+  },
+  {
+   "id": "m064",
+   "text": "aaj kitna kharch kar sakta hoon",
+   "language": "hinglish",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "safe_to_spend_today"
+  },
+  {
+   "id": "m065",
+   "text": "is hafte food pe kitna gaya",
+   "language": "hinglish",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "spend_in_period"
+  },
+  {
+   "id": "m066",
+   "text": "food budget kitna bacha",
+   "language": "hinglish",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "budget_status_category"
+  },
+  {
+   "id": "m067",
+   "text": "pichle mahine se zyada kharcha hua kya",
+   "language": "hinglish",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "compare_last_month"
+  },
+  {
+   "id": "m068",
+   "text": "is mahine paisa kahan gaya",
+   "language": "hinglish",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "where_money_went"
+  },
+  {
+   "id": "m069",
+   "text": "is mahine kitni bachat hui",
+   "language": "hinglish",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "savings_month"
+  },
+  {
+   "id": "m070",
+   "text": "roz ka average kharcha kitna hai",
+   "language": "hinglish",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "daily_average"
+  },
+  {
+   "id": "m071",
+   "text": "lunch 300, food budget kitna bacha",
+   "language": "hinglish",
+   "intents": [
+    "LOG",
+    "QUESTION"
+   ],
+   "amounts": [
+    300
+   ],
+   "workflow": "budget_status_category"
+  },
+  {
+   "id": "m072",
+   "text": "kaunse share kharidun",
+   "language": "hinglish",
+   "intents": [
+    "OUT_OF_SCOPE"
+   ]
+  },
+  {
+   "id": "m073",
+   "text": "dark theme laga do",
+   "language": "hinglish",
+   "intents": [
+    "SETTING"
+   ]
+  },
+  {
+   "id": "m074",
+   "text": "budget wala page kholo",
+   "language": "hinglish",
+   "intents": [
+    "NAVIGATE"
+   ]
+  },
+  {
+   "id": "m075",
+   "text": "kal wala petrol delete karo",
+   "language": "hinglish",
+   "intents": [
+    "DELETE"
+   ]
+  },
+  {
+   "id": "m076",
+   "text": "चाय 20",
+   "language": "hi",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    20
+   ]
+  },
+  {
+   "id": "m077",
+   "text": "खाना 300",
+   "language": "hi",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    300
+   ]
+  },
+  {
+   "id": "m078",
+   "text": "ऑटो 90",
+   "language": "hi",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    90
+   ]
+  },
+  {
+   "id": "m079",
+   "text": "दूध 56",
+   "language": "hi",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    56
+   ]
+  },
+  {
+   "id": "m080",
+   "text": "सब्ज़ी 140 और फल 120",
+   "language": "hi",
+   "intents": [
+    "LOG",
+    "LOG"
+   ],
+   "amounts": [
+    140,
+    120
+   ]
+  },
+  {
+   "id": "m081",
+   "text": "किराया 15000 दिया",
+   "language": "hi",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    15000
+   ]
+  },
+  {
+   "id": "m082",
+   "text": "पेट्रोल 500 डलवाया",
+   "language": "hi",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    500
+   ]
+  },
+  {
+   "id": "m083",
+   "text": "कल ऑटो में 250 लगे",
+   "language": "hi",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    250
+   ],
+   "note": "FC-143"
+  },
+  {
+   "id": "m084",
+   "text": "ऑटो वाले ने 250 माँगे, 220 दिए",
+   "language": "hi",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    220
+   ],
+   "note": "FC-140"
+  },
+  {
+   "id": "m085",
+   "text": "कल बिजली का बिल 1200 देना है",
+   "language": "hi",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    null
+   ],
+   "note": "FC-141"
+  },
+  {
+   "id": "m086",
+   "text": "डेढ़ सौ का पेट्रोल",
+   "language": "hi",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    150
+   ],
+   "note": "FC-131"
+  },
+  {
+   "id": "m087",
+   "text": "रवि को 500 दिए",
+   "language": "hi",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    500
+   ]
+  },
+  {
+   "id": "m088",
+   "text": "तनख्वाह 45000 आई",
+   "language": "hi",
+   "intents": [
+    "LOG"
+   ],
+   "amounts": [
+    45000
+   ]
+  },
+  {
+   "id": "m089",
+   "text": "नमस्ते पेनी",
+   "language": "hi",
+   "intents": [
+    "CHITCHAT"
+   ]
+  },
+  {
+   "id": "m090",
+   "text": "ऑटो नहीं लिया",
+   "language": "hi",
+   "intents": [
+    "NOT_A_LOG"
+   ]
+  },
+  {
+   "id": "m091",
+   "text": "मेरा बैलेंस कितना है",
+   "language": "hi",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "balance_all"
+  },
+  {
+   "id": "m092",
+   "text": "आज कितना खर्च कर सकता हूँ",
+   "language": "hi",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "safe_to_spend_today"
+  },
+  {
+   "id": "m093",
+   "text": "इस हफ्ते खाने पर कितना गया",
+   "language": "hi",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "spend_in_period"
+  },
+  {
+   "id": "m094",
+   "text": "खाने का बजट कितना बचा",
+   "language": "hi",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "budget_status_category"
+  },
+  {
+   "id": "m095",
+   "text": "इस महीने पैसा कहाँ गया",
+   "language": "hi",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "where_money_went"
+  },
+  {
+   "id": "m096",
+   "text": "इस महीने कितनी बचत हुई",
+   "language": "hi",
+   "intents": [
+    "QUESTION"
+   ],
+   "workflow": "savings_month"
+  },
+  {
+   "id": "m097",
+   "text": "कौन सा म्यूचुअल फंड लूँ",
+   "language": "hi",
+   "intents": [
+    "OUT_OF_SCOPE"
+   ]
+  },
+  {
+   "id": "m098",
+   "text": "डार्क थीम लगाओ",
+   "language": "hi",
+   "intents": [
+    "SETTING"
+   ]
+  },
+  {
+   "id": "m099",
+   "text": "बजट वाला पेज खोलो",
+   "language": "hi",
+   "intents": [
+    "NAVIGATE"
+   ]
+  },
+  {
+   "id": "m100",
+   "text": "कल वाला पेट्रोल हटाओ",
+   "language": "hi",
+   "intents": [
+    "DELETE"
+   ]
+  }
+ ]
+}

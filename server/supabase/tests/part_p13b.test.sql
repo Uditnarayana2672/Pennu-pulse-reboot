@@ -8,15 +8,17 @@ select plan(16);
 select fn_log_question('{"maskedQuestion":"q-p13","success":true,"promptVersion":"route.v1"}'::jsonb);
 select is((select prompt_version from question_log where masked_question = 'q-p13'), 'route.v1', 'question log stores the prompt version');
 
--- tokens add up per India day
+-- tokens add up per India day (measured from what the local database already holds today, so a reused stack still passes)
+create temp table tokens_before as
+  select coalesce((select tokens from ai_token_day where day = (now() at time zone 'Asia/Kolkata')::date), 0)::bigint as n;
 select fn_add_tokens(700);
 select fn_add_tokens(50);
 select fn_add_tokens(-5);
-select is((select tokens from ai_token_day where day = (now() at time zone 'Asia/Kolkata')::date), 750::bigint,
+select is((select tokens from ai_token_day where day = (now() at time zone 'Asia/Kolkata')::date), 750 + (select n from tokens_before),
   'tokens add up per day; a negative count adds nothing');
 
 insert into app_user (sid, sid_version, plan) values ('sid-p13b', 1, 'free');
-select is((fn_ai_state('sid-p13b', 'req-p13b') ->> 'tokensToday')::bigint, 750::bigint, 'fn_ai_state reports tokens spent today');
+select is((fn_ai_state('sid-p13b', 'req-p13b') ->> 'tokensToday')::bigint, 750 + (select n from tokens_before), 'fn_ai_state reports tokens spent today');
 select is((fn_ai_state('sid-p13b', 'req-p13b') ->> 'tokenCap')::bigint, 2000000::bigint, 'the default daily token cap is 2,000,000');
 update server_setting set value = 'null'::jsonb where key = 'ai_daily_token_cap';
 select ok((fn_ai_state('sid-p13b', 'req-p13b') -> 'tokenCap') = 'null'::jsonb, 'a null cap means no cap');
