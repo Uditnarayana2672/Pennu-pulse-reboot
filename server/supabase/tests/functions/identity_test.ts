@@ -121,6 +121,20 @@ Deno.test("auth-exchange: Play Integrity failures are refused and create nothing
   assertEquals((await guarded(() => authExchange(post(body), kit.deps))).status, 200);
 });
 
+/** Google may return the nonce padded or in the standard alphabet; the same bytes must be accepted, a different hash never. */
+Deno.test("Play Integrity: the binding compares as bytes, not as spelling", async () => {
+  const kit = await makeKit();
+  const body = await signInBody(kit);
+  const binding = await bindingOf(body.idToken);
+  const spellings = [binding + "=", binding.replace(/-/g, "+").replace(/_/g, "/") + "="];
+  for (const s of spellings) {
+    kit.integrityReply.current = () => ({ nonce: s });
+    assertEquals((await guarded(() => authExchange(post(body), kit.deps))).status, 200, s);
+  }
+  kit.integrityReply.current = () => ({ nonce: (binding[0] === "A" ? "B" : "A") + binding.slice(1) + "=" });
+  assertEquals((await (await guarded(() => authExchange(post(body), kit.deps))).json()).error?.code, "IntegrityFailed");
+});
+
 Deno.test("Play Integrity: an unrecognised app is allowed only when the test project says so", async () => {
   const kit = await makeKit({ env: { requireRecognized: false } });
   const body = await signInBody(kit);

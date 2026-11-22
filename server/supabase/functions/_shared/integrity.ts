@@ -12,6 +12,9 @@ import type { AccessTokenProvider } from "./google_auth.ts";
 const SCOPE = "https://www.googleapis.com/auth/playintegrity";
 const MAX_AGE_MS = 5 * 60_000;
 
+/** Google may hand a nonce back padded or in the standard alphabet; the same bytes must compare equal. */
+const canonical = (s: string): string => s.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
 export type VerifyIntegrity = (integrityToken: string, expectedBinding: string) => Promise<void>;
 
 interface Verdict {
@@ -51,7 +54,12 @@ export function integrityVerifier(opts: IntegrityOptions): VerifyIntegrity {
 
     const d = v.requestDetails;
     if (!d?.requestPackageName || !opts.packageNames.includes(d.requestPackageName)) throw fail("package");
-    if ((d.nonce ?? d.requestHash) !== expectedBinding) throw fail("binding");
+    const got = d.nonce ?? d.requestHash ?? "";
+    if (canonical(got) !== canonical(expectedBinding)) {
+      // The binding is a hash, not a secret; its length and first characters show how the two differ.
+      console.error(`integrity binding differs: got len=${got.length} head=${got.slice(0, 6)}, want len=${expectedBinding.length} head=${expectedBinding.slice(0, 6)}`);
+      throw fail("binding");
+    }
     const stamp = Number(d.timestampMillis);
     if (!Number.isFinite(stamp) || Math.abs(now().getTime() - stamp) > MAX_AGE_MS) throw fail("too old");
 
