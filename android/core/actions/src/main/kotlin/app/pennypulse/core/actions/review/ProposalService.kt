@@ -7,6 +7,7 @@ import app.pennypulse.core.actions.categories.CreateCategoryAction
 import app.pennypulse.core.actions.categories.CreateCategoryInput
 import app.pennypulse.core.actions.records.DeleteTransactionAction
 import app.pennypulse.core.actions.records.LogTransactionAction
+import app.pennypulse.core.actions.settings.ChatSettings
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.TransactionDraft
 import app.pennypulse.domain.model.CategoryKind
@@ -46,6 +47,8 @@ class ProposalService(
     private val marks: ReviewMarks,
     private val learned: LearnedPreferences,
     private val icons: IconCatalogRepository,
+    /** Saves the confirm-card rows of settings by chat (P13 part G); without it such a row cannot be saved. */
+    private val settings: ChatSettings? = null,
 ) {
     /** Open batches, oldest first: what the voice result form, the chat thread and (later) the SMS inbox show. */
     fun observeOpen(): Flow<List<ProposalBatch>> = store.observeOpen()
@@ -112,10 +115,13 @@ class ProposalService(
             store.replaceProposals(batchId, checked)
             return PennyResult.Err(PennyError.Validation(mapOf(FIELD to CHANGED)))
         }
-        if (readyRows.any { it !is Proposal.Log }) return PennyResult.Err(PennyError.NotAllowed(KIND_NOT_SAVABLE))
         val ready = readyRows.filterIsInstance<Proposal.Log>()
+        val changes = readyRows.filterIsInstance<Proposal.SettingChange>()
+        if (readyRows.size != ready.size + changes.size || (changes.isNotEmpty() && settings == null)) {
+            return PennyResult.Err(PennyError.NotAllowed(KIND_NOT_SAVABLE))
+        }
         val ctxFor = { id: String -> ActionContext(ProposalIntake.channelOf(batch.origin), locked = false, confirmedBy = Confirmation.Proposal(id)) }
-        val saved = atomic.run { saveRows(ready, ctxFor) }
+        val saved = atomic.run { saveRows(ready, ctxFor).let { if (it is PennyResult.Err) it else saveSettings(changes) } }
         if (saved is PennyResult.Err) {
             store.replaceProposals(batchId, checked)
             return saved
@@ -123,7 +129,7 @@ class ProposalService(
         store.replaceProposals(batchId, checked)
         store.close(batchId, BatchStatus.CONFIRMED)
         learn(ready)
-        return PennyResult.Ok(SavedBatch(batchId, ready.size, Money(ready.sumOf { it.amount!!.minor })))
+        return PennyResult.Ok(SavedBatch(batchId, ready.size + changes.size, Money(ready.sumOf { it.amount!!.minor })))
     }
 
     /** Undo within the toast's 5 seconds (LLD 07 §4): the whole batch is soft-deleted in one transaction. */
@@ -169,6 +175,17 @@ class ProposalService(
             val result = executor.execute(LogTransactionAction.NAME, draft, ctxFor(row.id))
             if (result is PennyResult.Err) return result
             reasonFor(row)?.let { marks.mark(row.id, it) }
+        }
+        return PennyResult.Ok(Unit)
+    }
+
+    /** Each confirm-card setting runs through its action with the card as the confirmation; the first refusal stops the batch. */
+    private suspend fun saveSettings(rows: List<Proposal.SettingChange>): PennyResult<Unit> {
+        val chatSettings = settings ?: return PennyResult.Ok(Unit)
+        for (row in rows) {
+            val write = chatSettings.write(row.key, row.value) ?: return PennyResult.Err(PennyError.Validation(mapOf(FIELD to SETTING_UNKNOWN)))
+            val saved = chatSettings.save(write, row.id)
+            if (saved is PennyResult.Err) return saved
         }
         return PennyResult.Ok(Unit)
     }
@@ -223,6 +240,7 @@ class ProposalService(
         const val KIND_CHANGED = "review_kind_changed"
         const val KIND_NOT_SAVABLE = "review_kind_not_savable"
         const val NEW_CATEGORY_REFUSED = "review_new_category_refused"
+        const val SETTING_UNKNOWN = "review_setting_unknown"
         private const val DEFAULT_ICON = "tabler:dots"
         private const val MIN_WORD = 3
 

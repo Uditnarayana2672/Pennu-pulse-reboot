@@ -106,4 +106,45 @@ class Texts(private val library: TemplateTexts = TemplateTexts.NONE) {
         language: Language,
         n: Int,
     ): String = line("note.waiting", language, mapOf("n" to n.toString())) ?: HarnessTexts.waiting(language, n)
+
+    /** "Theme set to Lilac." */
+    fun settingApplied(
+        language: Language,
+        key: String,
+        value: String,
+    ): String {
+        val slots = mapOf("label" to ChatTexts.label(language, key), "value" to ChatTexts.value(language, key, value))
+        return line("setting.applied", language, slots) ?: requireNotNull(TemplateFill.fill(ChatTexts.applied(language), slots))
+    }
+
+    fun settingConfirm(language: Language): String = line("setting.confirm", language) ?: ChatTexts.confirm(language)
+
+    fun settingCantChange(language: Language): String = line("setting.cant_change", language) ?: ChatTexts.cantChange(language)
+
+    fun undoLabel(language: Language): String = line("chip.undo", language) ?: ChatTexts.undo(language)
+
+    fun undone(language: Language): String = line("setting.undone", language) ?: ChatTexts.undone(language)
+
+    /** "I've opened Settings → App lock for you." */
+    fun opened(
+        language: Language,
+        screen: String,
+    ): String {
+        val slots = mapOf("screen" to ChatTexts.screen(language, screen))
+        return line("screen.opened", language, slots) ?: requireNotNull(TemplateFill.fill(ChatTexts.opened(language), slots))
+    }
+
+    fun openLabel(
+        language: Language,
+        screen: String,
+    ): String {
+        val slots = mapOf("screen" to ChatTexts.screen(language, screen))
+        return line("chip.open", language, slots) ?: requireNotNull(TemplateFill.fill(ChatTexts.open(language), slots))
+    }
+
+    /** The help card for [topic]; null for a topic the app has no help for. */
+    fun help(
+        language: Language,
+        topic: String,
+    ): String? = line("help.$topic", language) ?: ChatTexts.help(language, topic)
 }

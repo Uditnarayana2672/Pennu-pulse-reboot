@@ -4,9 +4,13 @@ import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.ReviewSink
 import app.pennypulse.core.actions.review.ProposalIntake
 import app.pennypulse.core.actions.review.ProposalService
+import app.pennypulse.core.actions.settings.ChatSettings
+import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.gate.allows
+import app.pennypulse.domain.port.ProfileReader
+import app.pennypulse.domain.port.ThemePreference
 import app.pennypulse.domain.repo.IconCatalogRepository
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.review.AtomicWrites
@@ -62,5 +66,17 @@ object ReviewModule {
         marks: ReviewMarks,
         learned: LearnedPreferences,
         icons: IconCatalogRepository,
-    ): ProposalService = ProposalService(store, validator, executor, atomic, marks, learned, icons)
+        settings: ChatSettings,
+    ): ProposalService = ProposalService(store, validator, executor, atomic, marks, learned, icons, settings)
+
+    /** Settings by chat (P13 part G): applied at once with Undo, or saved from a confirm card. */
+    @Provides @Singleton
+    fun chatSettings(
+        executor: ActionExecutor,
+        themes: ThemePreference,
+        afterLog: AfterLogPreferences,
+        chat: ChatPreferences,
+        profile: ProfileReader,
+        ids: IdGenerator,
+    ): ChatSettings = ChatSettings(executor, themes, afterLog, chat, profile, ids::newId)
 }

@@ -238,7 +238,7 @@ class Harness(
                 is Task.Later -> {
                     val key = keyFor(task.task.intent)
                     if (key != null && gate.canUse(key) != GateDecision.Allowed) return emit(HarnessEvent.Stopped(Stop.Locked))
-                    tasks.run(task.task, this)
+                    tasks.run(task.task, this, state)
                 }
                 is Task.Template -> emit(HarnessEvent.Replied(texts.template(input.language, task.kind)))
                 is Task.Refuse -> {

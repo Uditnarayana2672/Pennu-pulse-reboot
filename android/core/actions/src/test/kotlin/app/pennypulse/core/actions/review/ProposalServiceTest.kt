@@ -372,4 +372,63 @@ class ProposalServiceTest {
         probing.confirm(batch(row("a", 45_000)))
         assertEquals(listOf<Confirmation?>(Confirmation.Proposal("a")), confirmations)
     }
+
+    /** P13 part G: a confirm card of settings by chat is saved by Save, through the action, with the card as the confirmation. */
+    @Test fun aSavedConfirmCardRunsItsSettingActionWithTheCardAsConfirmation() = runTest {
+        val seen = mutableListOf<Triple<String, Any?, Confirmation?>>()
+        fun probe(name: String) = object : app.pennypulse.core.actions.Action<Any, Unit> {
+            override val spec = app.pennypulse.core.actions.ActionSpec(
+                app.pennypulse.core.actions.ActionName(name),
+                app.pennypulse.core.actions.ActionKind.WRITE,
+                app.pennypulse.core.actions.FeatureKey.SCREENS_ALL,
+                lockSafe = false,
+                outputFields = emptyList(),
+            )
+
+            override suspend fun run(input: Any, ctx: ActionContext): PennyResult<Unit> {
+                seen += Triple(name, input, ctx.confirmedBy)
+                return PennyResult.Ok(Unit)
+            }
+        }
+        val settingsExecutor =
+            ActionExecutor(SetActionCatalog(setOf(probe("set_preference"), probe("change_salary_date"))), PolicyEngine { GateDecision.Allowed }, intake)
+        val unused = object : app.pennypulse.domain.port.ThemePreference {
+            override val theme = MutableStateFlow(app.pennypulse.domain.theme.ThemeId.MIDNIGHT)
+
+            override suspend fun set(theme: app.pennypulse.domain.theme.ThemeId) = Unit
+        }
+        val afterLog = object : app.pennypulse.domain.rules.AfterLogPreferences {
+            override val prefs = MutableStateFlow(app.pennypulse.domain.rules.AfterLogPrefs())
+
+            override suspend fun set(prefs: app.pennypulse.domain.rules.AfterLogPrefs) = Unit
+        }
+        val look = object : app.pennypulse.domain.chat.ChatPreferences {
+            override val background = MutableStateFlow(app.pennypulse.domain.chat.ChatBackground.TRANSLUCENT)
+
+            override suspend fun set(background: app.pennypulse.domain.chat.ChatBackground) = Unit
+        }
+        val profile = object : app.pennypulse.domain.port.ProfileReader {
+            override val profile = MutableStateFlow<app.pennypulse.domain.settings.Profile?>(null)
+        }
+        val chatSettings = app.pennypulse.core.actions.settings.ChatSettings(settingsExecutor, unused, afterLog, look, profile) { "x" }
+        val withSettings = ProposalService(store, validator, executor, Atomic(), marks, learned, icons, chatSettings)
+
+        val id = intake.propose(
+            ProposalOrigin.NL_TEXT,
+            null,
+            listOf(Proposal.SettingChange("card-1", "monthly_income", "6000000"), Proposal.SettingChange("card-2", "salary_date", "5")),
+        ).single()
+        val saved = assertIs<PennyResult.Ok<SavedBatch>>(withSettings.confirm(id)).value
+        assertEquals(2, saved.count)
+        assertEquals(
+            listOf("set_preference" to Confirmation.Proposal("card-1"), "change_salary_date" to Confirmation.Proposal("card-2")),
+            seen.map { it.first to it.third },
+        )
+        assertEquals(BatchStatus.CONFIRMED, store.get(id)?.status)
+
+        // Without the settings engine a card cannot be saved at all, and nothing else in the batch is saved either.
+        val id2 = intake.propose(ProposalOrigin.NL_TEXT, null, listOf(row("b", 1_000), Proposal.SettingChange("card-3", "monthly_income", "5000000"))).single()
+        assertEquals(PennyResult.Err(PennyError.NotAllowed(ProposalService.KIND_NOT_SAVABLE)), service.confirm(id2))
+        assertTrue(ledger.saved.isEmpty())
+    }
 }

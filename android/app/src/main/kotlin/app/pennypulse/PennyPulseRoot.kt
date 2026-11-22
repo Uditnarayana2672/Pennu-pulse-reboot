@@ -179,10 +179,19 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
                 )
             }
             if (chatOpen && route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) {
-                ChatHost(chat, onClose = { chatOpen = false }, onSeePlans = {
-                    chatOpen = false
-                    nav.navigate(Routes.plans("pro"))
-                })
+                ChatHost(
+                    chat,
+                    onClose = { chatOpen = false },
+                    onSeePlans = {
+                        chatOpen = false
+                        nav.navigate(Routes.plans("pro"))
+                    },
+                    onOpenScreen = { screen, _, _ ->
+                        // Chat only opens the screen (H9); what happens there is the person's own tap.
+                        chatOpen = false
+                        if (screen == "add") logger.openAdd() else routeForChat(screen)?.let { nav.navigate(it) { launchSingleTop = true } }
+                    },
+                )
             }
             if (route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) {
                 ReviewHost(review) { e -> logger.openFilled(e.mode, e.amount, e.categoryId, e.accountId, e.date, e.note) }
@@ -474,3 +483,18 @@ private fun NavItem(tab: Tab, selected: Boolean, modifier: Modifier, onNavigate:
         BasicText(stringResource(tab.label), style = PennyTheme.type.s95.colored(tint))
     }
 }
+
+/** The screen a chat message asked to open (P13 part G). Sections of Settings open Settings itself; chat never goes deeper. */
+internal fun routeForChat(screenId: String): String? =
+    when (screenId) {
+        "home" -> Routes.HOME
+        "records", "review" -> Routes.RECORDS
+        "budget" -> Routes.BUDGET
+        "analysis" -> Routes.ANALYSIS
+        "categories" -> Routes.CATEGORIES
+        "accounts" -> Routes.ACCOUNTS
+        "app_lock" -> Routes.LOCK_SETTINGS
+        "plans" -> Routes.plans()
+        "settings", "backup", "export", "account", "delete_data", "learned" -> Routes.SETTINGS
+        else -> null
+    }

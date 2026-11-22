@@ -4,11 +4,15 @@ import app.pennypulse.core.actions.ActionCatalog
 import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.review.ProposalIntake
 import app.pennypulse.core.actions.review.ProposalService
+import app.pennypulse.core.actions.settings.ChatSettings
+import app.pennypulse.core.ai.harness.ChatSettingsDesk
+import app.pennypulse.core.ai.harness.ChatTaskRunner
 import app.pennypulse.core.ai.harness.ContentTemplates
 import app.pennypulse.core.ai.harness.Harness
 import app.pennypulse.core.ai.harness.HarnessContext
 import app.pennypulse.core.ai.harness.ReviewDesk
 import app.pennypulse.core.ai.harness.Router
+import app.pennypulse.core.ai.harness.SettingsDesk
 import app.pennypulse.core.ai.harness.Texts
 import app.pennypulse.core.ai.harness.UnderstanderFactory
 import app.pennypulse.core.ai.harness.UnderstandingValidator
@@ -100,17 +104,25 @@ object AiCloudModule {
         workflows: WorkflowLibrary,
         runner: WorkflowRunner,
         texts: Texts,
-    ): Harness =
-        Harness(
+        settings: SettingsDesk,
+    ): Harness {
+        val desk = ReviewDesk(intake, service)
+        return Harness(
             context = context,
             understanders = understanders,
             validator = UnderstandingValidator(workflows, gate),
             router = Router(ids),
-            desk = ReviewDesk(intake, service),
+            desk = desk,
             gate = gate,
             clock = clock,
             newRequestId = ::newRequestId,
             questions = runner,
+            tasks = ChatTaskRunner(settings, desk, ids, texts),
             texts = texts,
         )
+    }
+
+    /** Settings by chat that apply at once with Undo (P13 part G). */
+    @Provides @Singleton
+    fun settingsDesk(settings: ChatSettings): SettingsDesk = ChatSettingsDesk(settings)
 }

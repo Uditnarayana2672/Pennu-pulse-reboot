@@ -62,6 +62,12 @@ sealed interface ChipAction {
 
     /** Sends [text] as the next message (suggestion chips). */
     data class Say(val text: String) : ChipAction
+
+    /** Puts a setting that was applied at once back as it was (LLD 21 §7.4). */
+    data class UndoSetting(val undoId: String) : ChipAction
+
+    /** Opens a screen (help cards, "Open Export"). */
+    data class Open(val screenId: String) : ChipAction
 }
 
 data class Chip(val label: String, val action: ChipAction)
@@ -93,6 +99,9 @@ sealed interface HarnessEvent {
     data class Proposed(val batchIds: List<String>, val rows: Int, val joined: Boolean) : HarnessEvent
 
     data class Asked(val card: AskCard) : HarnessEvent
+
+    /** The chat opens a screen for the person: navigation, and every account-level action (H9). Nothing runs from chat. */
+    data class OpenScreen(val screenId: String, val periodId: String? = null, val categoryId: String? = null) : HarnessEvent
 
     data class Replied(val text: String, val chips: List<Chip> = emptyList(), val visuals: List<String> = emptyList()) : HarnessEvent
 

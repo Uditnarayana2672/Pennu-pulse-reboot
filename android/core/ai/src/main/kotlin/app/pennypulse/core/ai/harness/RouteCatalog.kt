@@ -30,6 +30,8 @@ object RouteCatalog {
     val screens: List<String> = listOf(
         "home", "records", "budget", "analysis", "add", "categories", "accounts", "settings", "app_lock", "backup", "export", "plans",
         "learned", "review",
+        // H9: account-level and irreversible actions. Chat opens these screens and does nothing else.
+        "account", "delete_data",
     )
 
     val periods: List<String> = listOf("this", "last")

@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.actions.review.SavedBatch
+import app.pennypulse.core.ai.harness.ChipAction
 import app.pennypulse.core.ai.harness.Harness
 import app.pennypulse.core.ai.harness.HarnessEvent
+import app.pennypulse.core.ai.harness.SettingsDesk
 import app.pennypulse.core.ai.harness.Stop
 import app.pennypulse.core.ai.harness.TraceRecorder
 import app.pennypulse.core.ai.harness.UserMessage
@@ -94,6 +96,12 @@ data class ChatUiState(
 
 sealed interface ChatEffect {
     data class Saved(val batch: SavedBatch) : ChatEffect
+
+    /** A setting was applied at once (P13 part G): the toast says what changed and offers [undoLabel]. */
+    data class SettingApplied(val text: String, val undoLabel: String, val undoId: String) : ChatEffect
+
+    /** Chat opens a screen for the person (navigation, and every account-level action: H9). */
+    data class OpenScreen(val screenId: String, val periodId: String?, val categoryId: String?) : ChatEffect
 }
 
 /**
@@ -112,6 +120,7 @@ class ChatViewModel @Inject constructor(
     private val harness: Harness,
     private val auth: AuthSession,
     private val allowance: AllowanceSource,
+    private val settings: SettingsDesk,
 ) : ViewModel() {
     private val input = MutableStateFlow("")
     private val openTraces = MutableStateFlow<Set<String>>(emptySet())
@@ -250,7 +259,13 @@ class ChatViewModel @Inject constructor(
                     chat.append(ChatRole.ASSISTANT, "", traceOnce(), proposalBatchId = it)
                 }
                 is HarnessEvent.Asked -> chat.append(ChatRole.ASSISTANT, e.card.text ?: e.card.chips.joinToString(" · ") { it.label }, traceOnce())
-                is HarnessEvent.Replied -> chat.append(ChatRole.ASSISTANT, e.text, traceOnce(), visuals = e.visuals)
+                is HarnessEvent.Replied -> {
+                    chat.append(ChatRole.ASSISTANT, e.text, traceOnce(), visuals = e.visuals)
+                    // Part H draws chips; until then the one that matters is the Undo of a setting applied at once.
+                    e.chips.firstNotNullOfOrNull { c -> (c.action as? ChipAction.UndoSetting)?.let { c.label to it.undoId } }
+                        ?.let { (label, id) -> effects.send(ChatEffect.SettingApplied(e.text, label, id)) }
+                }
+                is HarnessEvent.OpenScreen -> effects.send(ChatEffect.OpenScreen(e.screenId, e.periodId, e.categoryId))
                 is HarnessEvent.Waiting -> waitForForm()
                 is HarnessEvent.Stopped -> stopped(e.stop)
                 else -> Unit
@@ -403,6 +418,11 @@ class ChatViewModel @Inject constructor(
             }
             busy.value = false
         }
+    }
+
+    /** The Undo of a setting that chat applied at once: puts it back as it was. */
+    fun undoSetting(undoId: String) {
+        viewModelScope.launch { settings.undo(undoId) }
     }
 
     fun undo(batchId: String) {

@@ -17,6 +17,7 @@ fun ChatHost(
     viewModel: ChatViewModel,
     onClose: () -> Unit,
     onSeePlans: () -> Unit = {},
+    onOpenScreen: (screenId: String, periodId: String?, categoryId: String?) -> Unit = { _, _, _ -> },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val toast = LocalToast.current
@@ -40,6 +41,14 @@ fun ChatHost(
                         toast.show(res.getString(R.string.chat_undone))
                     },
                 )
+                is ChatEffect.SettingApplied -> toast.show(
+                    e.text,
+                    action = ToastAction(e.undoLabel) {
+                        viewModel.undoSetting(e.undoId)
+                        toast.show(res.getString(R.string.chat_setting_undone))
+                    },
+                )
+                is ChatEffect.OpenScreen -> onOpenScreen(e.screenId, e.periodId, e.categoryId)
             }
         }
     }

@@ -6,6 +6,7 @@
     <string name="chat_route_phone">On this phone</string>
     <string name="chat_welcome_title">Ask Penny about your money</string>
     <string name="chat_welcome_body">Penny, your AI CFO, is on the way. For now your messages stay on this phone; answers arrive in a coming update.</string>
+    <string name="chat_setting_undone">Put back as it was.</string>
     <string name="chat_note_locked">Cloud questions are part of a paid plan. See plans to turn them on.</string>
     <string name="chat_note_allowance">You\'ve used this month\'s questions. They come back next month, or see plans for more.</string>
     <string name="chat_note_rate_limited">That\'s a lot of questions at once. Try again in a minute.</string>

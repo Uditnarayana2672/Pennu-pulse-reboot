@@ -10,13 +10,16 @@ import app.pennypulse.core.actions.records.DeleteTransactionAction
 import app.pennypulse.core.actions.records.LogTransactionAction
 import app.pennypulse.core.actions.review.ProposalIntake
 import app.pennypulse.core.actions.review.ProposalService
+import app.pennypulse.core.ai.harness.ChatTaskRunner
 import app.pennypulse.core.ai.harness.CloudCall
 import app.pennypulse.core.ai.harness.ContextSnapshot
 import app.pennypulse.core.ai.harness.Harness
 import app.pennypulse.core.ai.harness.HarnessContext
 import app.pennypulse.core.ai.harness.ReviewDesk
 import app.pennypulse.core.ai.harness.Router
+import app.pennypulse.core.ai.harness.SettingsDesk
 import app.pennypulse.core.ai.harness.Stop
+import app.pennypulse.core.ai.harness.Texts
 import app.pennypulse.core.ai.harness.UnderstanderFactory
 import app.pennypulse.core.ai.harness.UnderstandingValidator
 import app.pennypulse.core.ai.harness.WorkflowCatalog
@@ -79,9 +82,11 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -167,6 +172,19 @@ class ChatViewModelTest {
             }
         }
     }
+    private val settingsDesk = object : SettingsDesk {
+        val applied = mutableListOf<Pair<String, String>>()
+        val undone = mutableListOf<String>()
+
+        override suspend fun apply(key: String, value: String): PennyResult<String> {
+            applied += key to value
+            return PennyResult.Ok("undo-1")
+        }
+
+        override suspend fun undo(undoId: String): PennyResult<Unit> = PennyResult.Ok(Unit).also { undone += undoId }
+
+        override suspend fun canWrite(key: String, value: String) = true
+    }
     private val auth = object : AuthSession {
         override val state = MutableStateFlow<AuthState>(AuthState.SignedOut)
 
@@ -186,9 +204,26 @@ class ChatViewModelTest {
             val cats = categories.observe(CategoryKind.EXPENSE).first().map { CategoryOption(it.category.id, it.category.name, income = false) }
             ContextSnapshot(Language.EN, LocalDate.now(clock), categories = cats)
         }
+        val desk = ReviewDesk(intake, service)
         val harness =
-            Harness(context, model, UnderstandingValidator(WorkflowCatalog.NONE, gate), Router(ids), ReviewDesk(intake, service), gate, clock, { "req" })
-        return ChatViewModel(store, service, look, categories, AccountRepository(db, clock, ids), harness, auth, AllowanceSource { allowance }).also {
+            Harness(
+                context,
+                model,
+                UnderstandingValidator(WorkflowCatalog.NONE, gate),
+                Router(ids),
+                desk,
+                gate,
+                clock,
+                { "req" },
+                tasks = ChatTaskRunner(settingsDesk, desk, ids, Texts()),
+            )
+        return ChatViewModel(
+            store, service, look, categories, AccountRepository(db, clock, ids), harness, auth,
+            AllowanceSource {
+                allowance
+            },
+            settingsDesk,
+        ).also {
             models +=
                 it
         }
@@ -341,5 +376,38 @@ class ChatViewModelTest {
         allowance = AllowanceInfo.Reached(10, 10, LocalDate.parse("2026-12-01"))
         vm.send("again")
         assertEquals(allowance, vm.await { it.items.size >= 3 }.allowance)
+    }
+
+    /** P13 part G: a setting that only restyles the app is applied at once, the toast offers Undo, and Undo puts it back. */
+    @Test fun aSettingAppliedByChatShowsAnUndoToastAndUndoPutsItBack() = runBlocking<Unit> {
+        understand = { listOf(Segment(0..3, Intent.SETTING, SegmentFields.Setting("theme", "lilac"))) }
+        val vm = model()
+        val effects = mutableListOf<ChatEffect>()
+        val collector = launch { vm.effectFlow.collect { effects += it } }
+        vm.send("switch to lilac theme please")
+        val thread = vm.thread(2)
+        assertEquals("Theme set to Lilac.", (thread.last() as ChatItem.Answer).text)
+        withTimeout(10_000) { while (effects.isEmpty()) delay(10) }
+        val toast = effects.single() as ChatEffect.SettingApplied
+        assertEquals("Undo", toast.undoLabel)
+        vm.undoSetting(toast.undoId)
+        withTimeout(10_000) { while (settingsDesk.undone.isEmpty()) delay(10) }
+        assertEquals(listOf("undo-1"), settingsDesk.undone)
+        collector.cancel()
+    }
+
+    /** P13 part G, H9: asking for an account-level screen only opens it; nothing is applied and no form appears. */
+    @Test fun anAccountLevelRequestOnlyOpensItsScreen() = runBlocking<Unit> {
+        understand = { listOf(Segment(0..3, Intent.NAVIGATE, SegmentFields.Navigate("delete_data"))) }
+        val vm = model()
+        val effects = mutableListOf<ChatEffect>()
+        val collector = launch { vm.effectFlow.collect { effects += it } }
+        vm.send("delete all my data now")
+        val thread = vm.thread(2)
+        assertTrue(thread.none { it is ChatItem.Form })
+        withTimeout(10_000) { while (effects.isEmpty()) delay(10) }
+        assertEquals(ChatEffect.OpenScreen("delete_data", null, null), effects.single())
+        assertTrue(settingsDesk.applied.isEmpty())
+        collector.cancel()
     }
 }

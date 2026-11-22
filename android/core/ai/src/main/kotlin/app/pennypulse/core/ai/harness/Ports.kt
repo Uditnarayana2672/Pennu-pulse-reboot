@@ -13,6 +13,7 @@ import app.pennypulse.domain.ai.LearnedHint
 import app.pennypulse.domain.ai.PreparedInput
 import app.pennypulse.domain.ai.SegmentFields
 import app.pennypulse.domain.ai.Understander
+import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalBatch
 import java.time.LocalDate
@@ -174,9 +175,27 @@ fun interface ChatTasks {
     suspend fun run(
         task: ChatTask,
         trace: RunTrace,
+        state: ConversationState,
     )
 
     companion object {
-        val NOT_YET = ChatTasks { task, trace -> trace.emit(HarnessEvent.Replied(HarnessTexts.template(task.input.language, TemplateKind.NOT_YET))) }
+        val NOT_YET = ChatTasks { task, trace, _ -> trace.emit(HarnessEvent.Replied(HarnessTexts.template(task.input.language, TemplateKind.NOT_YET))) }
     }
+}
+
+/** Port: settings that apply at once with Undo (LLD 21 §7.4). Over the action layer, so the gate and the action's own rules apply. */
+interface SettingsDesk {
+    /** Applies [key] = [value] (a value id, a time `HH:mm`) and returns the id that puts it back; an error when it can't be done. */
+    suspend fun apply(
+        key: String,
+        value: String,
+    ): PennyResult<String>
+
+    suspend fun undo(undoId: String): PennyResult<Unit>
+
+    /** Whether [key] = [value] is something the app can do (checked before a confirm card is offered). */
+    suspend fun canWrite(
+        key: String,
+        value: String,
+    ): Boolean
 }
