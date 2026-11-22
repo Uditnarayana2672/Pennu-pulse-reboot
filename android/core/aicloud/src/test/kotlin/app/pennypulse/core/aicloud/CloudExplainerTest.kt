@@ -116,6 +116,41 @@ class CloudExplainerTest {
         assertEquals(Explained.Text("You saved 22% of income. ${texts.template(Language.EN, TemplateKind.NO_ADVICE)}"), out)
     }
 
+    /** Review fix: only a few phrasings were caught ("consider buying gold" got through). Sentences that tell the person to act on a product go. */
+    @Test fun recommendationsInManyPhrasingsAndLanguagesAreRemoved() {
+        val advice = listOf(
+            "Consider buying gold with the money you saved.",
+            "You should put more into your SIP every month.",
+            "It is a good time to invest in a mutual fund.",
+            "Switch to a fixed deposit for better returns.",
+            "I recommend an index fund for this.",
+            "It would be better to buy shares of a bank.",
+            "Aapko gold kharidna chahiye.",
+            "Mutual fund mein invest karo.",
+            "आपको सोना खरीदना चाहिए।",
+            "एफडी में निवेश करें।",
+            "Go for insurance with the leftover amount.",
+        )
+        for (line in advice) {
+            val (kept, removed) = CloudExplainer.withoutAdvice(listOf("Food is up.", line))
+            assertEquals(listOf("Food is up."), kept, line)
+            assertTrue(removed, line)
+        }
+    }
+
+    /** The other side: describing the person's own numbers is what Penny is for, and must not be cut. */
+    @Test fun plainDescriptionsOfTheUsersOwnNumbersAreKept() {
+        val fine = listOf(
+            "You saved 22% of your income this month.",
+            "You bought gold for 5,000 rupees on 3 Jul.",
+            "Food is 12% over its limit, mostly from two big entries.",
+            "Your biggest entry was rent, 5,000 rupees.",
+            "Is mahine aapne khane pe zyada kharch kiya.",
+            "इस महीने खाने पर ज़्यादा खर्च हुआ।",
+        )
+        for (line in fine) assertEquals(listOf(line) to false, CloudExplainer.withoutAdvice(listOf(line)), line)
+    }
+
     @Test fun aLongAnswerIsCutAtTheFourthSentence() = runTest {
         val (out, _) = explain("One. Two. Three. Four. Five.")
         assertEquals(Explained.Text("One. Two. Three. Four."), out)

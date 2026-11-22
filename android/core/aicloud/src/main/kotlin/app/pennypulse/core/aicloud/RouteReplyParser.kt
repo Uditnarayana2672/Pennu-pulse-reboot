@@ -31,7 +31,7 @@ import kotlinx.serialization.json.jsonObject
 
 /**
  * Turns the relay's route reply `{"calls":[{"name","arguments"}]}` (server relay.ts; arguments are the model's raw JSON text) into one
- * [Understanding] (LLD 21 Â§5.4, S7-C7). One call is one segment. A call that does not parse, names an unknown tool, has a wrong type or
+ * [Understanding] (LLD 21 §5.4, S7-C7). One call is one segment. A call that does not parse, names an unknown tool, has a wrong type or
  * a missing required field becomes UNCLEAR for its words, never a guess. A broken call with no words of its own covers the whole
  * message when it is the only call, and is dropped otherwise. Account placeholders (`ACCOUNT_1`) are mapped back to the phone's ids.
  * Whether ids are real is the validator's job, not this one's.
@@ -51,11 +51,10 @@ object RouteReplyParser {
         accountTokens: Map<String, String>,
     ): Understanding {
         val whole = if (input.words.isEmpty()) null else 0..input.words.lastIndex
+        // Anything but {"calls":[{...}, ...]} is no usable reply: never an exception (the reply is model output).
         val calls = try {
-            (Json.parseToJsonElement(reply).jsonObject["calls"] as JsonArray).map { it.jsonObject }
+            (Json.parseToJsonElement(reply).jsonObject["calls"] as? JsonArray)?.map { it.jsonObject }
         } catch (_: IllegalArgumentException) {
-            null
-        } catch (_: ClassCastException) {
             null
         }
         if (calls == null) return Understanding(listOfNotNull(whole?.let(::unclear)), MODEL_ID)

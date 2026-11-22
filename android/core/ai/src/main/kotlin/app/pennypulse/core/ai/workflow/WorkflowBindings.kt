@@ -243,6 +243,9 @@ object WorkflowBindings {
                 o.money("left_today", "left_today", Money(maxOf(0L, r.leftToday.minor)), PlaceholderType.SPENDABLE)
                 o.money("spent_today", "spent_today", r.spentToday)
                 o.money("ahead", "ahead", r.ahead.abs(), PlaceholderType.SPENDABLE)
+                // The verdict is public and computed by the action. The cloud only ever sees today's figures as placeholders, so without
+                // this it could not say whether the amount fits, and would have to guess (review fix: can_i_spend).
+                r.band?.let { o.text("band", "band", if (it == SpendBand.WITHIN_TODAY) "within" else "over") }
                 o.series("stat", "left_today", listOf("left_today" to r.leftToday.minor))
                 o.variant = when {
                     r.band == SpendBand.WITHIN_TODAY -> "within"
@@ -294,7 +297,9 @@ object WorkflowBindings {
                 binding<CategoryTrend>(input = { a -> TrendQuery(a.category(), a.int("months", TrendQuery.DEFAULT_MONTHS)) }) { r, o ->
                     if (r.points.all { it.second.isZero }) o.empty = EmptyReason.NO_DATA
                     r.category?.let { o.text("category", "category", it) }
-                    r.points.lastOrNull()?.let { o.money("latest", "points", it.second) }
+                    // The trend compares complete periods only; this period is shown as "so far" (see CategoryTrend).
+                    r.lastComplete?.let { o.money("last_month", "last_complete", it) }
+                    r.thisSoFar?.let { o.money("this_so_far", "points", it) }
                     o.money("previous_average", "previous_average", r.previousAverage)
                     o.count("months", "points", r.points.size.toLong())
                     o.series("trend", "points", r.points.map { Format.month(it.first) to it.second.minor })

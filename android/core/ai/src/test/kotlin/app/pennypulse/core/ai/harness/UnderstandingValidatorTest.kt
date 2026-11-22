@@ -137,6 +137,19 @@ class UnderstandingValidatorTest {
         assertEquals(FlagReason.OVERLAP, c.flags.single().reason)
     }
 
+    /** Review fix: a part ending one word too far (an end-exclusive slip) was dropped whole; it is now cut back and flagged. */
+    @Test fun aPartThatOnlyEndsPastTheMessageIsCutBackNotDropped() {
+        val c = check("auto 250", logSeg(0..2))
+        assertEquals(listOf(0..1), c.segments.map { it.words })
+        assertEquals(AmountChoice.Candidate("a1"), c.log().amount)
+        assertEquals(0, c.dropped)
+        assertEquals(listOf(Flag(0, "segment", FlagReason.OUT_OF_RANGE)), c.flags)
+        // A part that starts outside the message is still dropped, and a negative start too.
+        val gone = check("auto 250", logSeg(2..3), logSeg(-1..0))
+        assertEquals(emptyList(), gone.segments)
+        assertEquals(2, gone.dropped)
+    }
+
     @Test fun twoPartsWithTheSameAmountKeepOnlyTheFirst() {
         val c = check("auto 250 lunch", logSeg(0..1), logSeg(2..2))
         assertEquals(1, c.segments.size)

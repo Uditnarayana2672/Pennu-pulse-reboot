@@ -192,4 +192,27 @@ class CloudUnderstanderTest {
         val lone = ok(understand("lunch 300", calls("log_entry" to "{oops")).first)
         assertEquals(listOf(0..1), lone.segments.map { it.words })
     }
+
+    /** Review fix: a reply with no `calls` array crashed the parser with a NullPointerException; model output may never throw. */
+    @Test fun noKindOfBrokenReplyEverThrowsAndEachIsOneUnclearPart() = runTest {
+        val broken = listOf(
+            "{}",
+            """{"foo":1}""",
+            """{"calls":null}""",
+            """{"calls":"x"}""",
+            """{"calls":{"a":1}}""",
+            "[]",
+            "",
+            "null",
+            """{"calls":[1]}""",
+            """{"calls":[null]}""",
+        )
+        for (reply in broken) {
+            val u = ok(understand("lunch 300", reply).first)
+            assertEquals(listOf(Intent.UNCLEAR), u.segments.map { it.intent }, "reply <$reply>")
+            assertEquals(0..1, u.segments.single().words, "reply <$reply>")
+        }
+        // An empty list of calls is a valid answer that found nothing: no segments, the router says "I didn't get that".
+        assertEquals(emptyList(), ok(understand("lunch 300", """{"calls":[]}""").first).segments)
+    }
 }

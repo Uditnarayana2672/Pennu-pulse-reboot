@@ -126,10 +126,20 @@ data class TrendQuery(val category: String? = null, val months: Int = DEFAULT_MO
 }
 
 /**
- * [points] are (period start, spent), oldest first; only periods that exist are listed. [trend] compares the latest period with the
- * average of the ones before it: UP or DOWN when it differs by more than a tenth, else SAME; null with fewer than two periods.
+ * [points] are (period start, spent), oldest first; only periods that exist are listed. The last one is the CURRENT period, still in
+ * progress ([thisSoFar]), so it is never compared with complete periods: [trend] compares the last complete period ([lastComplete])
+ * with the average of the complete periods before it ([previousAverage]), UP or DOWN when it differs by more than a tenth, else SAME;
+ * null with fewer than two complete periods. (Comparing a month that is only a few days old with whole months would call every
+ * category "down" at the start of every month.)
  */
-data class CategoryTrend(val category: String?, val points: List<Pair<LocalDate, Money>>, val previousAverage: Money, val trend: Trend?)
+data class CategoryTrend(
+    val category: String?,
+    val points: List<Pair<LocalDate, Money>>,
+    val previousAverage: Money,
+    val trend: Trend?,
+    val lastComplete: Money? = null,
+    val thisSoFar: Money? = null,
+)
 
 /** `category_trend` (READ): all PUBLIC (expense amounts and category names are). */
 class CategoryTrendAction(private val periods: PeriodNavigator, private val analysis: AnalysisReader) : Action<TrendQuery, CategoryTrend> {
@@ -138,6 +148,7 @@ class CategoryTrendAction(private val periods: PeriodNavigator, private val anal
         "category" to Sensitivity.PUBLIC,
         "points" to Sensitivity.PUBLIC,
         "previous_average" to Sensitivity.PUBLIC,
+        "last_complete" to Sensitivity.PUBLIC,
         "trend" to Sensitivity.PUBLIC,
     )
 
@@ -146,10 +157,12 @@ class CategoryTrendAction(private val periods: PeriodNavigator, private val anal
         ctx: ActionContext,
     ): PennyResult<CategoryTrend> {
         val months = input.months.coerceIn(2, TrendQuery.MAX_MONTHS)
-        val ids = mutableListOf(periods.prepareCurrent())
+        val current = periods.prepareCurrent()
+        val ids = mutableListOf(current)
         while (ids.size < months) ids += periods.previousPeriodId(ids.last()) ?: break
         var name = input.category
-        val points = ids.asReversed().mapNotNull { id ->
+        // (period id, period start, spent), oldest first.
+        val rows = ids.asReversed().mapNotNull { id ->
             val s = analysis.snapshot(id) ?: return@mapNotNull null
             val spent = if (input.category == null) {
                 s.expense
@@ -160,19 +173,21 @@ class CategoryTrendAction(private val periods: PeriodNavigator, private val anal
                 share?.let { name = it.name }
                 share?.amount ?: Money.ZERO
             }
-            s.period.startsOn to spent
+            Triple(id, s.period.startsOn, spent)
         }
-        if (points.isEmpty()) return PennyResult.Err(PennyError.NotFound)
-        val earlier = points.dropLast(1)
-        val average = if (earlier.isEmpty()) 0L else earlier.sumOf { it.second.minor } / earlier.size
-        val latest = points.last().second.minor
+        if (rows.isEmpty()) return PennyResult.Err(PennyError.NotFound)
+        val complete = rows.filter { it.first != current }
+        val earlier = complete.dropLast(1)
+        val average = if (earlier.isEmpty()) 0L else earlier.sumOf { it.third.minor } / earlier.size
+        val last = complete.lastOrNull()?.third
         val trend = when {
-            earlier.isEmpty() -> null
-            latest * TENTHS > average * (TENTHS + 1) -> Trend.UP
-            latest * TENTHS < average * (TENTHS - 1) -> Trend.DOWN
+            last == null || earlier.isEmpty() -> null
+            last.minor * TENTHS > average * (TENTHS + 1) -> Trend.UP
+            last.minor * TENTHS < average * (TENTHS - 1) -> Trend.DOWN
             else -> Trend.SAME
         }
-        return PennyResult.Ok(CategoryTrend(name, points, Money(average), trend))
+        val soFar = rows.firstOrNull { it.first == current }?.third
+        return PennyResult.Ok(CategoryTrend(name, rows.map { it.second to it.third }, Money(average), trend, last, soFar))
     }
 
     companion object {

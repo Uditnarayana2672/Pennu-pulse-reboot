@@ -35,6 +35,9 @@ enum class FlagReason {
     NOT_RUNNABLE,
     NOT_ALLOWED,
     OVERLAP,
+
+    /** The part's last word index was past the end of the message; it was cut back to the last word (a likely end-exclusive slip). */
+    OUT_OF_RANGE,
     HAS_NUMBER,
     NO_PENDING_ASK,
 }
@@ -59,14 +62,18 @@ class UnderstandingValidator(private val workflows: WorkflowCatalog, private val
     ): Checked {
         val n = input.words.size
         var dropped = 0
-        val inRange = u.segments.filter { !it.words.isEmpty() && it.words.first >= 0 && it.words.last < n }
+        // A part that starts outside the message is dropped; one that only ends past it is cut back to the last word (a model that
+        // counts the end as exclusive would otherwise lose a whole, valid part).
+        val inRange = u.segments.filter { !it.words.isEmpty() && it.words.first in 0 until n }
         dropped += u.segments.size - inRange.size
+        val clamped = inRange.filter { it.words.last >= n }.toSet()
 
         val flags = mutableListOf<Flag>()
         val out = mutableListOf<Segment>()
         val usedAmounts = mutableSetOf<String>()
-        for (s in inRange.sortedBy { it.words.first }) {
-            val kept = keep(s, out, usedAmounts, input)
+        for (original in inRange.sortedBy { it.words.first }) {
+            val s = if (original in clamped) original.copy(words = original.words.first..n - 1) else original
+            val kept = keep(s, out, usedAmounts, input, original in clamped)
             if (kept == null) {
                 dropped++
             } else {
@@ -83,11 +90,13 @@ class UnderstandingValidator(private val workflows: WorkflowCatalog, private val
         out: List<Segment>,
         usedAmounts: MutableSet<String>,
         input: PreparedInput,
+        wasClamped: Boolean,
     ): Pair<Segment, List<Flag>>? {
         val start = maxOf(s.words.first, (out.lastOrNull()?.words?.last ?: -1) + 1)
         if (start > s.words.last) return null
         val local = mutableListOf<Flag>()
         val i = out.size
+        if (wasClamped) local += Flag(i, "segment", FlagReason.OUT_OF_RANGE)
         if (start != s.words.first) local += Flag(i, "segment", FlagReason.OVERLAP)
         val seg = checkSegment(s.copy(words = start..s.words.last), input, i, local)
         // Two parts pointing at the same amount: the second is dropped.

@@ -133,13 +133,12 @@ object HarnessTexts {
         Language.HI to "लॉग नहीं किया: {item} (पैसे नहीं दिए)।",
     )
 
-    /** R8: a question answered while entries still wait in the form. */
+    /** R8: a question answered while entries still wait in the form. `{n|one|many}` picks the singular for 1 (see [TemplateFill]). */
     private val WAITING: Map<Language, String> = mapOf(
-        Language.EN to "This doesn't include the {n} entries waiting to be saved.",
-        Language.HINGLISH to "Ismein save hone wali {n} entries shaamil nahi hain.",
-        Language.HI to "इसमें सेव होने वाली {n} एंट्री शामिल नहीं हैं।",
+        Language.EN to "This doesn't include {n|the entry|the # entries} waiting to be saved.",
+        Language.HINGLISH to "Ismein save hone wali {n} {n|entry shaamil nahi hai|entries shaamil nahi hain}.",
+        Language.HI to "इसमें सेव होने वाली {n} एंट्री शामिल नहीं {n|है|हैं}।",
     )
-    private const val WAITING_ONE_EN = "This doesn't include the entry waiting to be saved."
 
     fun ask(
         language: Language,
@@ -178,7 +177,7 @@ object HarnessTexts {
     fun waiting(
         language: Language,
         n: Int,
-    ): String = if (language == Language.EN && n == 1) WAITING_ONE_EN else fill(WAITING.getValue(language), mapOf("n" to n.toString()))
+    ): String = TemplateFill.fill(WAITING.getValue(language), mapOf("n" to n.toString())).orEmpty()
 
     private fun fill(
         text: String,

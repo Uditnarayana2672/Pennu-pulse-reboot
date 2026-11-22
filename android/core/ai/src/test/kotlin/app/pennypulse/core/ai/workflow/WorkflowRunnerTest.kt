@@ -246,8 +246,10 @@ class WorkflowRunnerTest {
                             today.minusMonths(1) to Money(600_000),
                             today to Money(900_000),
                         ),
-                        Money(550_000),
+                        Money(500_000),
                         Trend.UP,
+                        lastComplete = Money(600_000),
+                        thisSoFar = Money(900_000),
                     ),
                 ),
             ),
@@ -367,6 +369,70 @@ class WorkflowRunnerTest {
     }
 
     /**
+     * Review fix: the test above only proves an answer's numbers are in one flat list of figures (and numbers up to 31 and years always
+     * pass), so a template showing a figure from the wrong step would still pass. These are the exact English answers, each checked by
+     * hand against the canned action results: wallet ₹3,456 + card ₹12,345 = ₹15,801; Food 530 of 800 = 66%; 51.6% of the month rounds
+     * to 52%; two entries 450 + 500 = ₹950; the last complete month ₹6,000 against ₹5,000 before it; and so on.
+     */
+    private val goldenEnglish: Map<String, String> =
+        mapOf(
+            "balance_all" to "You have ₹15,801 across 2 accounts.",
+            "safe_to_spend_today" to "You can still spend ₹500 today.",
+            "spend_in_period" to "You spent ₹2,700 on Food.",
+            "budget_status_category" to "Food: ₹2,700 left of ₹8,000 (66% used).",
+            "budget_tight" to "2 budgets are moving too fast: Food, Travel.",
+            "budget_health" to "52% of the month has gone and your logging streak is 5 days. Here are the numbers. Penny's explanation needs Penny cloud.",
+            "where_money_went" to "Most went to Food: ₹5,300 (41% of spending).",
+            "compare_last_month" to
+                "So far this month you've spent ₹9,000; last month it was ₹12,000. Here are the numbers. Penny's explanation needs Penny cloud.",
+            "category_trend" to
+                "Food is going up: ₹6,000 last month against ₹5,000 a month before that. Here are the numbers. Penny's explanation needs Penny cloud.",
+            "overspend_why" to "Food is at 66% of its limit with 52% of the month gone. Here are the numbers. Penny's explanation needs Penny cloud.",
+            "biggest_spends" to "Your biggest expense was ₹5,000 on Rent (3 Jul).",
+            "unusual_spends" to "1 entry looks unusual; the biggest is ₹5,000 on Rent. Here are the numbers. Penny's explanation needs Penny cloud.",
+            "savings_month" to "You've saved ₹11,000 so far this month, 22% of your income.",
+            "savings_trend" to "Saved this month: ₹11,000; last month: ₹11,000. Here are the numbers. Penny's explanation needs Penny cloud.",
+            "daily_average" to "You've spent ₹37.50 a day on average over 16 days.",
+            "days_left_plan" to "16 days left. Your budgets allow ₹300 a day (₹4,800 in all).",
+            "weekday_weekend" to
+                "You spend more at weekends: ₹100 a day against ₹16.66 on weekdays. Here are the numbers. Penny's explanation needs Penny cloud.",
+            "by_account" to "Most spending went through Card: ₹6,000.",
+            "spent_on_words" to "₹950 across 2 entries matching “food”.",
+            "logging_gaps" to "2 days with nothing logged: 4 Jul, 5 Jul.",
+            "no_spend_days" to "3 no-spend days this month so far.",
+            "streak" to "5 days logged in a row. Your best is 9.",
+            "review_waiting" to "3 entries are waiting for review, 2 ready to save.",
+            "what_learned" to "Penny has learned 1 word from your edits.",
+            "month_summary" to "Most went to Food (₹5,300); 52% of the month has gone. Here are the numbers. Penny's explanation needs Penny cloud.",
+            "can_i_spend" to "That fits: you can still spend ₹500 today. Here are the numbers. Penny's explanation needs Penny cloud.",
+        )
+
+    @Test fun everyWorkflowGivesExactlyTheAnswerItsActionsDictate() = runTest {
+        assertEquals(files.map { it.id }.toSet(), goldenEnglish.keys, "one golden answer per shipped workflow")
+        val slots = mapOf("category" to SlotValue.Id(food.id), "amount" to SlotValue.Id("a1"), "words" to SlotValue.Words(5..5))
+        for (file in files) {
+            assertEquals(
+                goldenEnglish.getValue(file.id),
+                run(task(file.id, Language.EN, slots = slots, text = "can I spend 400 on food")).replies.single().text,
+                file.id,
+            )
+        }
+    }
+
+    /** Hinglish and Hindi must show the same figures as English: a swapped or missing placeholder in one language fails here. */
+    @Test fun everyLanguageShowsTheSameFiguresAsEnglish() = runTest {
+        val slots = mapOf("category" to SlotValue.Id(food.id), "amount" to SlotValue.Id("a1"), "words" to SlotValue.Words(5..5))
+        fun figures(text: String) = app.pennypulse.core.ai.privacy.Numbers.find(text).map { it.value.toPlainString() }.sorted()
+        for (file in files) {
+            val english = figures(run(task(file.id, Language.EN, slots = slots, text = "can I spend 400 on food")).replies.single().text)
+            for (lang in listOf(Language.HINGLISH, Language.HI)) {
+                val other = figures(run(task(file.id, lang, slots = slots, text = "can I spend 400 on food")).replies.single().text)
+                assertEquals(english, other, "${file.id}/$lang shows other figures than English")
+            }
+        }
+    }
+
+    /**
      * Every figure the canned actions above return or a binding sums from them (balances 3,456 + 12,345; limits left 2,700 + 0; search
      * 450 + 500), formatted as answers show them, and the whole percentages they round to.
      */
@@ -455,6 +521,42 @@ class WorkflowRunnerTest {
         assertEquals("req-1", c.task.requestId, "the explanation reuses the question's request id (PP-D48)")
         assertEquals(app.pennypulse.core.actions.Sensitivity.CORE, c.results.single { it.key == "s2.saved" }.sensitivity)
         assertEquals(app.pennypulse.core.actions.Sensitivity.PUBLIC, c.results.single { it.key == "s2.saved_pct" }.sensitivity)
+    }
+
+    /**
+     * Review fix: the verdict of can_i_spend was only used to pick a local line. Today's safe-to-spend goes to the cloud as placeholders, so
+     * without the (public) band in the results the model could not say whether the amount fits.
+     */
+    @Test fun canISpendSendsTheVerdictToTheExplanationAsAPublicResult() = runTest {
+        var call: ExplainCall? = null
+        explainer = Explainer { c, _ -> Explained.Text("ok").also { call = c } }
+        for ((text, verdict) in listOf("can I spend 400 on food" to "within", "can I spend 900 on food" to "over")) {
+            run(task("can_i_spend", slots = mapOf("category" to SlotValue.Id(food.id), "amount" to SlotValue.Id("a1")), text = text))
+            val band = assertNotNull(call).results.single { it.key == "s1.band" }
+            assertEquals(app.pennypulse.core.actions.Sensitivity.PUBLIC, band.sensitivity)
+            assertEquals(app.pennypulse.core.ai.privacy.FieldValue.Text(verdict), band.value, text)
+            // The figures it is measured against stay private.
+            assertTrue(
+                call!!.results.filter { it.key in setOf("s1.today", "s1.left_today", "s1.ahead") }.all {
+                    it.sensitivity ==
+                        app.pennypulse.core.actions.Sensitivity.CORE
+                },
+            )
+        }
+    }
+
+    /** Review fix: the trend must not compare an unfinished month with finished ones (see CategoryTrend). */
+    @Test fun theTrendExplanationGetsLastMonthAndThisMonthSoFarAndNeverTheUnfinishedMonthAsAComparison() = runTest {
+        var call: ExplainCall? = null
+        explainer = Explainer { c, _ -> Explained.Text("ok").also { call = c } }
+        run(task("category_trend", slots = mapOf("category" to SlotValue.Id(food.id))))
+        val keys = assertNotNull(call).results.associate { it.key to it.value }
+        assertEquals(app.pennypulse.core.ai.privacy.FieldValue.Amount(Money(600_000)), keys["s1.last_month"])
+        assertEquals(app.pennypulse.core.ai.privacy.FieldValue.Amount(Money(900_000)), keys["s1.this_so_far"])
+        assertTrue("s1.latest" !in keys, "the old 'latest' (an unfinished month) is gone")
+        val instruction = files.single { it.id == "category_trend" }.explain.instruction.orEmpty()
+        assertTrue("so far" in instruction && "not complete" in instruction, "the instruction tells the model the last point is unfinished")
+        assertTrue("not over yet" in files.single { it.id == "savings_trend" }.explain.instruction.orEmpty())
     }
 
     @Test fun withoutTheCloudAnExplanationWorkflowShowsTheNumbersAndOneLine() = runTest {

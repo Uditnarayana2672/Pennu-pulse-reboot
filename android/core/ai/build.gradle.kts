@@ -20,3 +20,13 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }
+
+// The tests read the signed-config sources and the bundled content library at run time. Without declaring them, Gradle (and its build
+// cache) would call the tests up to date after a change to a template or a workflow and serve an old green result (P13 review fix).
+tasks.withType<Test>().configureEach {
+    inputs.files(
+        file("../../../config/source/test.json"),
+        file("../../../config/source/prod.json"),
+        file("../../app/src/main/assets/content/bundled.json"),
+    ).withPropertyName("contentFiles").withPathSensitivity(PathSensitivity.NONE)
+}

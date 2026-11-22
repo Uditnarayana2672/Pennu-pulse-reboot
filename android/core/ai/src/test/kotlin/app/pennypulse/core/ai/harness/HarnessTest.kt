@@ -17,6 +17,7 @@ import app.pennypulse.domain.ai.Understanding
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.gate.GateDecision
+import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import java.time.Duration
 import java.time.LocalDate
@@ -116,6 +117,23 @@ class HarnessTest {
         assertEquals("""{"body":"x"}""", trace.sent)
         assertEquals(listOf("BALANCES"), trace.kept)
         assertEquals(listOf("masked"), harness.state.turns)
+    }
+
+    /** Review fix: the masked text joined the history before the call, so a failed call that was asked again left the turn twice. */
+    @Test fun aFailedCallLeavesNoTurnInTheHistoryAndTheRetryAddsItOnce() = runTest {
+        val shaped: suspend (CloudCall) -> Unit = { it.sink.shaped("""{"body":"x"}""", "masked auto 250", emptySet(), 0, 1) }
+        model.onCall = {
+            shaped(it)
+            it.sink.stopped(Stop.Offline)
+        }
+        model.next = { PennyResult.Err(PennyError.Unavailable(retryable = true)) }
+        send("auto 250")
+        assertEquals(emptyList(), harness.state.turns, "nothing was answered, so nothing is remembered")
+
+        model.onCall = shaped
+        reply { p -> listOf(log(p, "auto", "250", AmountChoice.Candidate("a1"))) }
+        send("auto 250")
+        assertEquals(listOf("masked auto 250"), harness.state.turns)
     }
 
     // ------------------------------------------------------------------ AI-U02 and R1, R4, R21

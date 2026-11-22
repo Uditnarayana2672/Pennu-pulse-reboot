@@ -44,7 +44,7 @@ class UrlConnectionServerHttp : ServerHttp {
 
     override suspend fun postStream(url: String, body: String, bearer: String?, onLine: suspend (String) -> Unit): HttpReply =
         withContext(Dispatchers.IO) {
-            val connection = open(url, body, bearer)
+            val connection = open(url, body, bearer, STREAM_READ_TIMEOUT_MS)
             try {
                 val status = connection.responseCode
                 if (status !in ServerHttp.HTTP_OK_RANGE) return@withContext HttpReply(status, readWhole(connection.errorStream ?: connection.inputStream))
@@ -63,12 +63,12 @@ class UrlConnectionServerHttp : ServerHttp {
             }
         }
 
-    private fun open(url: String, body: String, bearer: String?): HttpsURLConnection {
+    private fun open(url: String, body: String, bearer: String?, readTimeoutMs: Int = TIMEOUT_MS): HttpsURLConnection {
         if (!url.startsWith("https://")) throw IOException("server_not_https")
         val connection = URL(url).openConnection() as HttpsURLConnection
         connection.requestMethod = "POST"
         connection.connectTimeout = TIMEOUT_MS
-        connection.readTimeout = TIMEOUT_MS
+        connection.readTimeout = readTimeoutMs
         connection.instanceFollowRedirects = false
         connection.doOutput = true
         connection.setRequestProperty("content-type", "application/json; charset=utf-8")
@@ -82,6 +82,12 @@ class UrlConnectionServerHttp : ServerHttp {
 
     private companion object {
         const val TIMEOUT_MS = 20_000
+
+        /**
+         * The cloud answer stream sends nothing until the model has answered, and the server gives the model 20 s in all (its retry
+         * included). The phone must wait longer than that, or a slow answer times out here a moment before the server delivers it.
+         */
+        const val STREAM_READ_TIMEOUT_MS = 30_000
         const val MAX_BYTES = 1024 * 1024
     }
 }

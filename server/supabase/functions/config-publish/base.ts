@@ -402,7 +402,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.balance_all",
             ],
           },
-          "body": "You have {total} across {count} accounts.",
+          "body": "You have {total} across {count} {count|account|accounts}.",
         },
         {
           "id": "t-tmpl.balance_all-hinglish",
@@ -413,7 +413,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.balance_all",
             ],
           },
-          "body": "Aapke {count} accounts mein kul {total} hai.",
+          "body": "Aapke {count} {count|account|accounts} mein kul {total} hai.",
         },
         {
           "id": "t-tmpl.balance_all-hi",
@@ -424,7 +424,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.balance_all",
             ],
           },
-          "body": "आपके {count} खातों में कुल {total} है।",
+          "body": "आपके {count} {count|खाते|खातों} में कुल {total} है।",
         },
         {
           "id": "t-tmpl.safe_to_spend_today-en",
@@ -633,7 +633,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.budget_status_category.all",
             ],
           },
-          "body": "{total_left} left across {count} budgets; {over_count} over the limit.",
+          "body": "{total_left} left across {count} {count|budget|budgets}; {over_count} over the limit.",
         },
         {
           "id": "t-tmpl.budget_status_category.all-hinglish",
@@ -644,7 +644,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.budget_status_category.all",
             ],
           },
-          "body": "{count} budgets mein kul {total_left} bacha hai; {over_count} limit se upar.",
+          "body": "{count} {count|budget|budgets} mein kul {total_left} bacha hai; {over_count} limit se upar.",
         },
         {
           "id": "t-tmpl.budget_status_category.all-hi",
@@ -666,7 +666,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.budget_tight",
             ],
           },
-          "body": "{count} budgets are moving too fast: {names}.",
+          "body": "{count} {count|budget is|budgets are} moving too fast: {names}.",
         },
         {
           "id": "t-tmpl.budget_tight-hinglish",
@@ -677,7 +677,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.budget_tight",
             ],
           },
-          "body": "{count} budget bahut tezi se kharch ho rahe hain: {names}.",
+          "body": "{count} {count|budget bahut tezi se kharch ho raha hai|budget bahut tezi se kharch ho rahe hain}: {names}.",
         },
         {
           "id": "t-tmpl.budget_tight-hi",
@@ -688,7 +688,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.budget_tight",
             ],
           },
-          "body": "{count} बजट बहुत तेज़ी से खर्च हो रहे हैं: {names}।",
+          "body": "{count} बजट बहुत तेज़ी से खर्च {count|हो रहा है|हो रहे हैं}: {names}।",
         },
         {
           "id": "t-tmpl.budget_tight.none-en",
@@ -732,7 +732,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.budget_health",
             ],
           },
-          "body": "{elapsed} of the month has gone and your logging streak is {current} days.",
+          "body": "{elapsed} of the month has gone and your logging streak is {current} {current|day|days}.",
         },
         {
           "id": "t-tmpl.budget_health-hinglish",
@@ -831,7 +831,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.category_trend",
             ],
           },
-          "body": "{category}: {latest} this month against {previous_average} a month before.",
+          "body": "{category}: {last_month} last month against {previous_average} a month before that.",
         },
         {
           "id": "t-tmpl.category_trend-hinglish",
@@ -842,7 +842,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.category_trend",
             ],
           },
-          "body": "{category}: is mahine {latest}, pehle mahine ka average {previous_average}.",
+          "body": "{category}: pichle mahine {last_month}, usse pehle ka average {previous_average}.",
         },
         {
           "id": "t-tmpl.category_trend-hi",
@@ -853,7 +853,40 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.category_trend",
             ],
           },
-          "body": "{category}: इस महीने {latest}, पहले हर महीने औसतन {previous_average}।",
+          "body": "{category}: पिछले महीने {last_month}, उससे पहले औसतन {previous_average}।",
+        },
+        {
+          "id": "t-tmpl.category_trend.first-en",
+          "type": "template",
+          "lang": "en",
+          "tags": {
+            "situation": [
+              "tmpl.category_trend.first",
+            ],
+          },
+          "body": "{category}: {this_so_far} so far this month. There is not enough history yet to show a trend.",
+        },
+        {
+          "id": "t-tmpl.category_trend.first-hinglish",
+          "type": "template",
+          "lang": "hinglish",
+          "tags": {
+            "situation": [
+              "tmpl.category_trend.first",
+            ],
+          },
+          "body": "{category}: is mahine ab tak {this_so_far}. Trend dikhane ke liye abhi itna history nahi hai.",
+        },
+        {
+          "id": "t-tmpl.category_trend.first-hi",
+          "type": "template",
+          "lang": "hi",
+          "tags": {
+            "situation": [
+              "tmpl.category_trend.first",
+            ],
+          },
+          "body": "{category}: इस महीने अब तक {this_so_far}। रुझान दिखाने के लिए अभी इतना इतिहास नहीं है।",
         },
         {
           "id": "t-tmpl.category_trend.up-en",
@@ -864,7 +897,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.category_trend.up",
             ],
           },
-          "body": "{category} is going up: {latest} this month against {previous_average} a month before.",
+          "body": "{category} is going up: {last_month} last month against {previous_average} a month before that.",
         },
         {
           "id": "t-tmpl.category_trend.up-hinglish",
@@ -875,7 +908,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.category_trend.up",
             ],
           },
-          "body": "{category} badh raha hai: is mahine {latest}, pehle average {previous_average}.",
+          "body": "{category} badh raha hai: pichle mahine {last_month}, usse pehle ka average {previous_average}.",
         },
         {
           "id": "t-tmpl.category_trend.up-hi",
@@ -886,7 +919,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.category_trend.up",
             ],
           },
-          "body": "{category} बढ़ रहा है: इस महीने {latest}, पहले औसतन {previous_average}।",
+          "body": "{category} बढ़ रहा है: पिछले महीने {last_month}, उससे पहले औसतन {previous_average}।",
         },
         {
           "id": "t-tmpl.category_trend.down-en",
@@ -897,7 +930,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.category_trend.down",
             ],
           },
-          "body": "{category} is coming down: {latest} this month against {previous_average} a month before.",
+          "body": "{category} is coming down: {last_month} last month against {previous_average} a month before that.",
         },
         {
           "id": "t-tmpl.category_trend.down-hinglish",
@@ -908,7 +941,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.category_trend.down",
             ],
           },
-          "body": "{category} kam ho raha hai: is mahine {latest}, pehle average {previous_average}.",
+          "body": "{category} kam ho raha hai: pichle mahine {last_month}, usse pehle ka average {previous_average}.",
         },
         {
           "id": "t-tmpl.category_trend.down-hi",
@@ -919,7 +952,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.category_trend.down",
             ],
           },
-          "body": "{category} कम हो रहा है: इस महीने {latest}, पहले औसतन {previous_average}।",
+          "body": "{category} कम हो रहा है: पिछले महीने {last_month}, उससे पहले औसतन {previous_average}।",
         },
         {
           "id": "t-tmpl.overspend_why-en",
@@ -996,7 +1029,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.unusual_spends",
             ],
           },
-          "body": "{count} entries look unusual; the biggest is {top_amount} on {top_category}.",
+          "body": "{count} {count|entry looks|entries look} unusual; the biggest is {top_amount} on {top_category}.",
         },
         {
           "id": "t-tmpl.unusual_spends-hinglish",
@@ -1007,7 +1040,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.unusual_spends",
             ],
           },
-          "body": "{count} entries alag lag rahi hain; sabse badi {top_category} pe {top_amount}.",
+          "body": "{count} {count|entry alag lag rahi hai|entries alag lag rahi hain}; sabse badi {top_category} pe {top_amount}.",
         },
         {
           "id": "t-tmpl.unusual_spends-hi",
@@ -1018,7 +1051,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.unusual_spends",
             ],
           },
-          "body": "{count} एंट्री असामान्य लग रही हैं; सबसे बड़ी {top_category} पर {top_amount}।",
+          "body": "{count} एंट्री असामान्य {count|लग रही है|लग रही हैं}; सबसे बड़ी {top_category} पर {top_amount}।",
         },
         {
           "id": "t-tmpl.unusual_spends.none-en",
@@ -1194,7 +1227,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.daily_average",
             ],
           },
-          "body": "You've spent {average_per_day} a day on average over {days_passed} days.",
+          "body": "You've spent {average_per_day} a day on average over {days_passed} {days_passed|day|days}.",
         },
         {
           "id": "t-tmpl.daily_average-hinglish",
@@ -1227,7 +1260,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.days_left_plan",
             ],
           },
-          "body": "{left} days left. Your budgets allow {per_day_left} a day ({budget_left} in all).",
+          "body": "{left} {left|day|days} left. Your budgets allow {per_day_left} a day ({budget_left} in all).",
         },
         {
           "id": "t-tmpl.days_left_plan-hinglish",
@@ -1238,7 +1271,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.days_left_plan",
             ],
           },
-          "body": "{left} din bache hain. Budget ke hisaab se roz {per_day_left} (kul {budget_left}).",
+          "body": "{left} din {left|bacha hai|bache hain}. Budget ke hisaab se roz {per_day_left} (kul {budget_left}).",
         },
         {
           "id": "t-tmpl.days_left_plan-hi",
@@ -1249,7 +1282,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.days_left_plan",
             ],
           },
-          "body": "{left} दिन बचे हैं। बजट के हिसाब से रोज़ {per_day_left} (कुल {budget_left})।",
+          "body": "{left} दिन {left|बचा है|बचे हैं}। बजट के हिसाब से रोज़ {per_day_left} (कुल {budget_left})।",
         },
         {
           "id": "t-tmpl.days_left_plan.no_budget-en",
@@ -1260,7 +1293,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.days_left_plan.no_budget",
             ],
           },
-          "body": "{left} days left in this period. Set limits to see a daily amount.",
+          "body": "{left} {left|day|days} left in this period. Set limits to see a daily amount.",
         },
         {
           "id": "t-tmpl.days_left_plan.no_budget-hinglish",
@@ -1271,7 +1304,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.days_left_plan.no_budget",
             ],
           },
-          "body": "Is period mein {left} din bache hain. Roz ka amount dekhne ke liye limit set karein.",
+          "body": "Is period mein {left} din {left|bacha hai|bache hain}. Roz ka amount dekhne ke liye limit set karein.",
         },
         {
           "id": "t-tmpl.days_left_plan.no_budget-hi",
@@ -1282,7 +1315,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.days_left_plan.no_budget",
             ],
           },
-          "body": "इस अवधि में {left} दिन बचे हैं। रोज़ की रकम देखने के लिए सीमा सेट करें।",
+          "body": "इस अवधि में {left} दिन {left|बचा है|बचे हैं}। रोज़ की रकम देखने के लिए सीमा सेट करें।",
         },
         {
           "id": "t-tmpl.weekday_weekend.weekend_more-en",
@@ -1458,7 +1491,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.spent_on_words",
             ],
           },
-          "body": "{total} across {count} entries matching “{words}”.",
+          "body": "{total} across {count} {count|entry|entries} matching “{words}”.",
         },
         {
           "id": "t-tmpl.spent_on_words-hinglish",
@@ -1469,7 +1502,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.spent_on_words",
             ],
           },
-          "body": "“{words}” wali {count} entries mein kul {total}.",
+          "body": "“{words}” wali {count} {count|entry|entries} mein kul {total}.",
         },
         {
           "id": "t-tmpl.spent_on_words-hi",
@@ -1524,7 +1557,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.logging_gaps",
             ],
           },
-          "body": "{count} days with nothing logged: {days}.",
+          "body": "{count} {count|day|days} with nothing logged: {days}.",
         },
         {
           "id": "t-tmpl.logging_gaps-hinglish",
@@ -1590,7 +1623,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.no_spend_days",
             ],
           },
-          "body": "{count} no-spend days this month so far.",
+          "body": "{count} no-spend {count|day|days} this month so far.",
         },
         {
           "id": "t-tmpl.no_spend_days-hinglish",
@@ -1656,7 +1689,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.streak",
             ],
           },
-          "body": "{current} days logged in a row. Your best is {longest}.",
+          "body": "{current} {current|day|days} logged in a row. Your best is {longest}.",
         },
         {
           "id": "t-tmpl.streak-hinglish",
@@ -1788,7 +1821,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.what_learned",
             ],
           },
-          "body": "Penny has learned {count} words from your edits.",
+          "body": "Penny has learned {count} {count|word|words} from your edits.",
         },
         {
           "id": "t-tmpl.what_learned-hinglish",
@@ -1799,7 +1832,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.what_learned",
             ],
           },
-          "body": "Penny ne aapke badlaavon se {count} shabd seekhe hain.",
+          "body": "Penny ne aapke badlaavon se {count} shabd {count|seekha hai|seekhe hain}.",
         },
         {
           "id": "t-tmpl.what_learned-hi",
@@ -1810,7 +1843,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.what_learned",
             ],
           },
-          "body": "Penny ने आपके बदलावों से {count} शब्द सीखे हैं।",
+          "body": "Penny ने आपके बदलावों से {count} शब्द {count|सीखा है|सीखे हैं}।",
         },
         {
           "id": "t-tmpl.what_learned.none-en",
@@ -3769,7 +3802,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "note.waiting",
             ],
           },
-          "body": "This doesn't include the {n} entries waiting to be saved.",
+          "body": "This doesn't include {n|the entry|the # entries} waiting to be saved.",
         },
         {
           "id": "t-note.waiting-hinglish",
@@ -3780,7 +3813,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "note.waiting",
             ],
           },
-          "body": "Ismein save hone wali {n} entries shaamil nahi hain.",
+          "body": "Ismein save hone wali {n} {n|entry shaamil nahi hai|entries shaamil nahi hain}.",
         },
         {
           "id": "t-note.waiting-hi",
@@ -3791,18 +3824,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "note.waiting",
             ],
           },
-          "body": "इसमें सेव होने वाली {n} एंट्री शामिल नहीं हैं।",
-        },
-        {
-          "id": "t-note.waiting_one-en",
-          "type": "template",
-          "lang": "en",
-          "tags": {
-            "situation": [
-              "note.waiting_one",
-            ],
-          },
-          "body": "This doesn't include the entry waiting to be saved.",
+          "body": "इसमें सेव होने वाली {n} एंट्री शामिल नहीं {n|है|हैं}।",
         },
       ],
     },
@@ -4151,7 +4173,8 @@ export const BASE: Record<Channel, BaseConfig> = {
           },
         ],
         "explain": {
-          "instruction": "Describe how spending on this category has moved over these months, using the points and the trend given.",
+          "instruction":
+            'Describe how spending on this category has moved over these months, using the trend given. The trend compares the last complete month with the months before it. The final point is this month so far and is not complete: mention it as "so far", never as a rise or a fall.',
           "template": "tmpl.category_trend",
         },
         "visual": {
@@ -4377,7 +4400,7 @@ export const BASE: Record<Channel, BaseConfig> = {
         ],
         "explain": {
           "instruction":
-            "Compare saving over the last three months using the share of income saved in each (the amounts are private placeholders: never compare them).",
+            "Compare saving over the last three months using the share of income saved in each (the amounts are private placeholders: never compare them). This month is not over yet, so say so if it looks lower; do not predict.",
           "template": "tmpl.savings_trend",
         },
         "visual": {
@@ -5213,7 +5236,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.balance_all",
             ],
           },
-          "body": "You have {total} across {count} accounts.",
+          "body": "You have {total} across {count} {count|account|accounts}.",
         },
         {
           "id": "t-tmpl.balance_all-hinglish",
@@ -5224,7 +5247,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.balance_all",
             ],
           },
-          "body": "Aapke {count} accounts mein kul {total} hai.",
+          "body": "Aapke {count} {count|account|accounts} mein kul {total} hai.",
         },
         {
           "id": "t-tmpl.balance_all-hi",
@@ -5235,7 +5258,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.balance_all",
             ],
           },
-          "body": "आपके {count} खातों में कुल {total} है।",
+          "body": "आपके {count} {count|खाते|खातों} में कुल {total} है।",
         },
         {
           "id": "t-tmpl.safe_to_spend_today-en",
@@ -5444,7 +5467,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.budget_status_category.all",
             ],
           },
-          "body": "{total_left} left across {count} budgets; {over_count} over the limit.",
+          "body": "{total_left} left across {count} {count|budget|budgets}; {over_count} over the limit.",
         },
         {
           "id": "t-tmpl.budget_status_category.all-hinglish",
@@ -5455,7 +5478,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.budget_status_category.all",
             ],
           },
-          "body": "{count} budgets mein kul {total_left} bacha hai; {over_count} limit se upar.",
+          "body": "{count} {count|budget|budgets} mein kul {total_left} bacha hai; {over_count} limit se upar.",
         },
         {
           "id": "t-tmpl.budget_status_category.all-hi",
@@ -5477,7 +5500,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.budget_tight",
             ],
           },
-          "body": "{count} budgets are moving too fast: {names}.",
+          "body": "{count} {count|budget is|budgets are} moving too fast: {names}.",
         },
         {
           "id": "t-tmpl.budget_tight-hinglish",
@@ -5488,7 +5511,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.budget_tight",
             ],
           },
-          "body": "{count} budget bahut tezi se kharch ho rahe hain: {names}.",
+          "body": "{count} {count|budget bahut tezi se kharch ho raha hai|budget bahut tezi se kharch ho rahe hain}: {names}.",
         },
         {
           "id": "t-tmpl.budget_tight-hi",
@@ -5499,7 +5522,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.budget_tight",
             ],
           },
-          "body": "{count} बजट बहुत तेज़ी से खर्च हो रहे हैं: {names}।",
+          "body": "{count} बजट बहुत तेज़ी से खर्च {count|हो रहा है|हो रहे हैं}: {names}।",
         },
         {
           "id": "t-tmpl.budget_tight.none-en",
@@ -5543,7 +5566,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.budget_health",
             ],
           },
-          "body": "{elapsed} of the month has gone and your logging streak is {current} days.",
+          "body": "{elapsed} of the month has gone and your logging streak is {current} {current|day|days}.",
         },
         {
           "id": "t-tmpl.budget_health-hinglish",
@@ -5642,7 +5665,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.category_trend",
             ],
           },
-          "body": "{category}: {latest} this month against {previous_average} a month before.",
+          "body": "{category}: {last_month} last month against {previous_average} a month before that.",
         },
         {
           "id": "t-tmpl.category_trend-hinglish",
@@ -5653,7 +5676,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.category_trend",
             ],
           },
-          "body": "{category}: is mahine {latest}, pehle mahine ka average {previous_average}.",
+          "body": "{category}: pichle mahine {last_month}, usse pehle ka average {previous_average}.",
         },
         {
           "id": "t-tmpl.category_trend-hi",
@@ -5664,7 +5687,40 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.category_trend",
             ],
           },
-          "body": "{category}: इस महीने {latest}, पहले हर महीने औसतन {previous_average}।",
+          "body": "{category}: पिछले महीने {last_month}, उससे पहले औसतन {previous_average}।",
+        },
+        {
+          "id": "t-tmpl.category_trend.first-en",
+          "type": "template",
+          "lang": "en",
+          "tags": {
+            "situation": [
+              "tmpl.category_trend.first",
+            ],
+          },
+          "body": "{category}: {this_so_far} so far this month. There is not enough history yet to show a trend.",
+        },
+        {
+          "id": "t-tmpl.category_trend.first-hinglish",
+          "type": "template",
+          "lang": "hinglish",
+          "tags": {
+            "situation": [
+              "tmpl.category_trend.first",
+            ],
+          },
+          "body": "{category}: is mahine ab tak {this_so_far}. Trend dikhane ke liye abhi itna history nahi hai.",
+        },
+        {
+          "id": "t-tmpl.category_trend.first-hi",
+          "type": "template",
+          "lang": "hi",
+          "tags": {
+            "situation": [
+              "tmpl.category_trend.first",
+            ],
+          },
+          "body": "{category}: इस महीने अब तक {this_so_far}। रुझान दिखाने के लिए अभी इतना इतिहास नहीं है।",
         },
         {
           "id": "t-tmpl.category_trend.up-en",
@@ -5675,7 +5731,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.category_trend.up",
             ],
           },
-          "body": "{category} is going up: {latest} this month against {previous_average} a month before.",
+          "body": "{category} is going up: {last_month} last month against {previous_average} a month before that.",
         },
         {
           "id": "t-tmpl.category_trend.up-hinglish",
@@ -5686,7 +5742,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.category_trend.up",
             ],
           },
-          "body": "{category} badh raha hai: is mahine {latest}, pehle average {previous_average}.",
+          "body": "{category} badh raha hai: pichle mahine {last_month}, usse pehle ka average {previous_average}.",
         },
         {
           "id": "t-tmpl.category_trend.up-hi",
@@ -5697,7 +5753,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.category_trend.up",
             ],
           },
-          "body": "{category} बढ़ रहा है: इस महीने {latest}, पहले औसतन {previous_average}।",
+          "body": "{category} बढ़ रहा है: पिछले महीने {last_month}, उससे पहले औसतन {previous_average}।",
         },
         {
           "id": "t-tmpl.category_trend.down-en",
@@ -5708,7 +5764,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.category_trend.down",
             ],
           },
-          "body": "{category} is coming down: {latest} this month against {previous_average} a month before.",
+          "body": "{category} is coming down: {last_month} last month against {previous_average} a month before that.",
         },
         {
           "id": "t-tmpl.category_trend.down-hinglish",
@@ -5719,7 +5775,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.category_trend.down",
             ],
           },
-          "body": "{category} kam ho raha hai: is mahine {latest}, pehle average {previous_average}.",
+          "body": "{category} kam ho raha hai: pichle mahine {last_month}, usse pehle ka average {previous_average}.",
         },
         {
           "id": "t-tmpl.category_trend.down-hi",
@@ -5730,7 +5786,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.category_trend.down",
             ],
           },
-          "body": "{category} कम हो रहा है: इस महीने {latest}, पहले औसतन {previous_average}।",
+          "body": "{category} कम हो रहा है: पिछले महीने {last_month}, उससे पहले औसतन {previous_average}।",
         },
         {
           "id": "t-tmpl.overspend_why-en",
@@ -5807,7 +5863,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.unusual_spends",
             ],
           },
-          "body": "{count} entries look unusual; the biggest is {top_amount} on {top_category}.",
+          "body": "{count} {count|entry looks|entries look} unusual; the biggest is {top_amount} on {top_category}.",
         },
         {
           "id": "t-tmpl.unusual_spends-hinglish",
@@ -5818,7 +5874,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.unusual_spends",
             ],
           },
-          "body": "{count} entries alag lag rahi hain; sabse badi {top_category} pe {top_amount}.",
+          "body": "{count} {count|entry alag lag rahi hai|entries alag lag rahi hain}; sabse badi {top_category} pe {top_amount}.",
         },
         {
           "id": "t-tmpl.unusual_spends-hi",
@@ -5829,7 +5885,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.unusual_spends",
             ],
           },
-          "body": "{count} एंट्री असामान्य लग रही हैं; सबसे बड़ी {top_category} पर {top_amount}।",
+          "body": "{count} एंट्री असामान्य {count|लग रही है|लग रही हैं}; सबसे बड़ी {top_category} पर {top_amount}।",
         },
         {
           "id": "t-tmpl.unusual_spends.none-en",
@@ -6005,7 +6061,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.daily_average",
             ],
           },
-          "body": "You've spent {average_per_day} a day on average over {days_passed} days.",
+          "body": "You've spent {average_per_day} a day on average over {days_passed} {days_passed|day|days}.",
         },
         {
           "id": "t-tmpl.daily_average-hinglish",
@@ -6038,7 +6094,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.days_left_plan",
             ],
           },
-          "body": "{left} days left. Your budgets allow {per_day_left} a day ({budget_left} in all).",
+          "body": "{left} {left|day|days} left. Your budgets allow {per_day_left} a day ({budget_left} in all).",
         },
         {
           "id": "t-tmpl.days_left_plan-hinglish",
@@ -6049,7 +6105,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.days_left_plan",
             ],
           },
-          "body": "{left} din bache hain. Budget ke hisaab se roz {per_day_left} (kul {budget_left}).",
+          "body": "{left} din {left|bacha hai|bache hain}. Budget ke hisaab se roz {per_day_left} (kul {budget_left}).",
         },
         {
           "id": "t-tmpl.days_left_plan-hi",
@@ -6060,7 +6116,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.days_left_plan",
             ],
           },
-          "body": "{left} दिन बचे हैं। बजट के हिसाब से रोज़ {per_day_left} (कुल {budget_left})।",
+          "body": "{left} दिन {left|बचा है|बचे हैं}। बजट के हिसाब से रोज़ {per_day_left} (कुल {budget_left})।",
         },
         {
           "id": "t-tmpl.days_left_plan.no_budget-en",
@@ -6071,7 +6127,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.days_left_plan.no_budget",
             ],
           },
-          "body": "{left} days left in this period. Set limits to see a daily amount.",
+          "body": "{left} {left|day|days} left in this period. Set limits to see a daily amount.",
         },
         {
           "id": "t-tmpl.days_left_plan.no_budget-hinglish",
@@ -6082,7 +6138,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.days_left_plan.no_budget",
             ],
           },
-          "body": "Is period mein {left} din bache hain. Roz ka amount dekhne ke liye limit set karein.",
+          "body": "Is period mein {left} din {left|bacha hai|bache hain}. Roz ka amount dekhne ke liye limit set karein.",
         },
         {
           "id": "t-tmpl.days_left_plan.no_budget-hi",
@@ -6093,7 +6149,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.days_left_plan.no_budget",
             ],
           },
-          "body": "इस अवधि में {left} दिन बचे हैं। रोज़ की रकम देखने के लिए सीमा सेट करें।",
+          "body": "इस अवधि में {left} दिन {left|बचा है|बचे हैं}। रोज़ की रकम देखने के लिए सीमा सेट करें।",
         },
         {
           "id": "t-tmpl.weekday_weekend.weekend_more-en",
@@ -6269,7 +6325,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.spent_on_words",
             ],
           },
-          "body": "{total} across {count} entries matching “{words}”.",
+          "body": "{total} across {count} {count|entry|entries} matching “{words}”.",
         },
         {
           "id": "t-tmpl.spent_on_words-hinglish",
@@ -6280,7 +6336,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.spent_on_words",
             ],
           },
-          "body": "“{words}” wali {count} entries mein kul {total}.",
+          "body": "“{words}” wali {count} {count|entry|entries} mein kul {total}.",
         },
         {
           "id": "t-tmpl.spent_on_words-hi",
@@ -6335,7 +6391,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.logging_gaps",
             ],
           },
-          "body": "{count} days with nothing logged: {days}.",
+          "body": "{count} {count|day|days} with nothing logged: {days}.",
         },
         {
           "id": "t-tmpl.logging_gaps-hinglish",
@@ -6401,7 +6457,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.no_spend_days",
             ],
           },
-          "body": "{count} no-spend days this month so far.",
+          "body": "{count} no-spend {count|day|days} this month so far.",
         },
         {
           "id": "t-tmpl.no_spend_days-hinglish",
@@ -6467,7 +6523,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.streak",
             ],
           },
-          "body": "{current} days logged in a row. Your best is {longest}.",
+          "body": "{current} {current|day|days} logged in a row. Your best is {longest}.",
         },
         {
           "id": "t-tmpl.streak-hinglish",
@@ -6599,7 +6655,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.what_learned",
             ],
           },
-          "body": "Penny has learned {count} words from your edits.",
+          "body": "Penny has learned {count} {count|word|words} from your edits.",
         },
         {
           "id": "t-tmpl.what_learned-hinglish",
@@ -6610,7 +6666,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.what_learned",
             ],
           },
-          "body": "Penny ne aapke badlaavon se {count} shabd seekhe hain.",
+          "body": "Penny ne aapke badlaavon se {count} shabd {count|seekha hai|seekhe hain}.",
         },
         {
           "id": "t-tmpl.what_learned-hi",
@@ -6621,7 +6677,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "tmpl.what_learned",
             ],
           },
-          "body": "Penny ने आपके बदलावों से {count} शब्द सीखे हैं।",
+          "body": "Penny ने आपके बदलावों से {count} शब्द {count|सीखा है|सीखे हैं}।",
         },
         {
           "id": "t-tmpl.what_learned.none-en",
@@ -8580,7 +8636,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "note.waiting",
             ],
           },
-          "body": "This doesn't include the {n} entries waiting to be saved.",
+          "body": "This doesn't include {n|the entry|the # entries} waiting to be saved.",
         },
         {
           "id": "t-note.waiting-hinglish",
@@ -8591,7 +8647,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "note.waiting",
             ],
           },
-          "body": "Ismein save hone wali {n} entries shaamil nahi hain.",
+          "body": "Ismein save hone wali {n} {n|entry shaamil nahi hai|entries shaamil nahi hain}.",
         },
         {
           "id": "t-note.waiting-hi",
@@ -8602,18 +8658,7 @@ export const BASE: Record<Channel, BaseConfig> = {
               "note.waiting",
             ],
           },
-          "body": "इसमें सेव होने वाली {n} एंट्री शामिल नहीं हैं।",
-        },
-        {
-          "id": "t-note.waiting_one-en",
-          "type": "template",
-          "lang": "en",
-          "tags": {
-            "situation": [
-              "note.waiting_one",
-            ],
-          },
-          "body": "This doesn't include the entry waiting to be saved.",
+          "body": "इसमें सेव होने वाली {n} एंट्री शामिल नहीं {n|है|हैं}।",
         },
       ],
     },

@@ -112,9 +112,25 @@ class CloudExplainer(private val converse: AiConverse, private val appVersion: A
         const val MAX_SENTENCES = 4
 
         private val SENTENCE_END = Regex("""(?<=[.!?।])\s+""")
+
+        /** Products a person could be told to buy: funds, shares, deposits, crypto, gold, property, insurance (English, Hinglish, Hindi). */
         private val PRODUCT =
-            Regex("""\b(fund|funds|stock|stocks|share|shares|sip|etf|bond|bonds|crypto|gold|nifty|sensex)\b|फंड|शेयर|स्टॉक""", RegexOption.IGNORE_CASE)
-        private val RECOMMEND = Regex("""\b(buy|invest in|should invest|recommend|kharid|kharido|lelo|le lo)\b|खरीद|निवेश करें""", RegexOption.IGNORE_CASE)
+            Regex(
+                """\b(fund|funds|stock|stocks|share|shares|sip|etf|bond|bonds|crypto|bitcoin|gold|nifty|sensex|ppf|nps|fd|fds|""" +
+                    """fixed deposit|fixed deposits|real estate|property|insurance|policy|policies|mutual fund|mutual funds)\b|""" +
+                    """फंड|शेयर|स्टॉक|सोना|सोने|बीमा|पॉलिसी|एफडी|क्रिप्टो""",
+                RegexOption.IGNORE_CASE,
+            )
+
+        /** Telling someone to act: buy, invest in, consider, should, better to, go for ... Past tense ("you bought") only reports, so it is not here. */
+        private val RECOMMEND =
+            Regex(
+                """\b(buy|buying|invest in|investing in|invest more|put money|park|consider|considering|recommend|recommended|suggest|""" +
+                    """should|better to|good time to|go for|switch to|opt for|worth buying|worth investing|""" +
+                    """kharid|kharido|kharidna|kharidein|lelo|le lo|lena chahiye|invest karo|invest karein|karna chahiye|chahiye)\b|""" +
+                    """खरीद|निवेश करें|निवेश करो|लेना चाहिए|करना चाहिए|चाहिए""",
+                RegexOption.IGNORE_CASE,
+            )
 
         fun sentences(text: String): List<String> = text.trim().split(SENTENCE_END).map { it.trim() }.filter { it.isNotEmpty() }
 

@@ -30,6 +30,9 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
 
+    // The starting workflows' read actions run against the real repositories here (P13 review fix: seeded-database tests).
+    testImplementation(project(":core:actions"))
+    testImplementation(project(":core:rules")) // StatsUpdater: the mistake check's history, which unusual_entries reads
     testImplementation(libs.kotlin.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)

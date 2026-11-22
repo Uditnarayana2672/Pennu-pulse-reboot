@@ -149,6 +149,10 @@ class Harness(
         ): Understanding? {
             var cloudStep: Step? = null
             var stop: Stop? = null
+
+            // The masked text joins the history only once the model has answered it: a call that failed and is asked again must not
+            // leave the same turn in the history twice.
+            var shapedText: String? = null
             val sink = object : CloudSink {
                 override suspend fun shaped(
                     payload: String,
@@ -162,7 +166,7 @@ class Harness(
                     emit(HarnessEvent.StepFinished(id, "${kept.size} kinds kept on this phone", endMs - startMs))
                     emit(HarnessEvent.Sent(payload))
                     emit(HarnessEvent.Kept(kept))
-                    state.addTurn(maskedText)
+                    shapedText = maskedText
                     cloudStep = begin(StepName.UNDERSTAND, Where.CLOUD, "ai-converse route")
                 }
 
@@ -187,6 +191,7 @@ class Harness(
             return when (result) {
                 is PennyResult.Ok -> {
                     val u = result.value
+                    shapedText?.let(state::addTurn)
                     val summary = u.segments.joinToString(" · ") { it.intent.stored }.ifEmpty { "nothing" }
                     if (step != null) {
                         step.finish(summary)

@@ -153,17 +153,46 @@ class WorkflowReadsTest {
         assertEquals(LocalDate.parse("2026-07-11"), r.busiestDay)
     }
 
-    @Test fun categoryTrendListsOldestFirstAndComparesWithTheAverageBefore() = runTest {
+    @Test fun categoryTrendListsOldestFirstAndComparesCompleteMonthsOnly() = runTest {
         val r = assertIs<PennyResult.Ok<*>>(
             CategoryTrendAction(periods, analysis).run(TrendQuery("Food", 3), ctx),
         ).value as app.pennypulse.core.actions.analysis.CategoryTrend
-        assertEquals(listOf(500_000L, 600_000L, 900_000L), r.points.map { it.second.minor })
-        assertEquals(550_000L, r.previousAverage.minor)
-        assertEquals(Trend.UP, r.trend)
+        assertEquals(listOf(500_000L, 600_000L, 900_000L), r.points.map { it.second.minor }, "May, June and July so far")
+        assertEquals(900_000L, r.thisSoFar?.minor, "the month in progress is reported as so far")
+        assertEquals(600_000L, r.lastComplete?.minor)
+        assertEquals(500_000L, r.previousAverage.minor, "the average is of the complete months before June, not of the unfinished one")
+        assertEquals(Trend.UP, r.trend) // June 600 against May 500: more than a tenth up
         val one = assertIs<PennyResult.Ok<*>>(
             CategoryTrendAction(periods, analysis).run(TrendQuery("food", 12), ctx),
         ).value as app.pennypulse.core.actions.analysis.CategoryTrend
         assertEquals(4, one.points.size, "only periods that exist")
+    }
+
+    /** Review fix: early in a month, the few days so far looked like a big drop against whole months, so every category read "down". */
+    @Test fun aMonthThatJustStartedIsNeverReadAsADropAgainstWholeMonths() = runTest {
+        val steady =
+            object : AnalysisReader {
+                val views = mapOf(
+                    "apr" to snapshot(month("apr", 4), 500_000),
+                    "may" to snapshot(month("may", 5), 500_000),
+                    "jun" to snapshot(month("jun", 6), 500_000),
+                    "jul" to snapshot(july, 30_000), // three days in: ₹300 so far
+                )
+
+                override fun observe(periodId: String): Flow<AnalysisView?> = flowOf(views[periodId])
+            }
+        val r = assertIs<PennyResult.Ok<*>>(
+            CategoryTrendAction(periods, steady).run(TrendQuery("Food", 4), ctx),
+        ).value as app.pennypulse.core.actions.analysis.CategoryTrend
+        assertEquals(Trend.SAME, r.trend, "steady spending is steady, whatever day of the month it is")
+        assertEquals(30_000L, r.thisSoFar?.minor)
+        assertEquals(500_000L, r.lastComplete?.minor)
+        // With one complete month there is nothing to compare it with: no trend at all, never a guess.
+        val two = assertIs<PennyResult.Ok<*>>(
+            CategoryTrendAction(periods, steady).run(TrendQuery("Food", 2), ctx),
+        ).value as app.pennypulse.core.actions.analysis.CategoryTrend
+        assertEquals(null, two.trend)
+        assertEquals(500_000L, two.lastComplete?.minor)
     }
 
     @Test fun spendingByAccountLeavesOutAccountsWithNoSpendingBiggestFirst() = runTest {

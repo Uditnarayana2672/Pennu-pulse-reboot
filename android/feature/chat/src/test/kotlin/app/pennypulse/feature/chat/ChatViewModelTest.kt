@@ -267,9 +267,8 @@ class ChatViewModelTest {
     @Test fun aMessageThePlanDoesNotIncludeIsKeptButNeverSent() = runBlocking<Unit> {
         for (d in listOf(GateDecision.Locked, GateDecision.Hidden, GateDecision.Unsupported)) {
             decision = d
+            store.deleteAll() // see eachCloudStopIsItsOwnNote: nothing of the previous case may be read
             val vm = model()
-            vm.newChat()
-            vm.await { it.items.isEmpty() }
             vm.send("why is my budget tight?")
             assertEquals(ChatViewModel.LOCKED, assertIs<ChatItem.Note>(vm.thread(2)[1]).text, d.toString())
         }
@@ -324,9 +323,11 @@ class ChatViewModelTest {
         )
         for ((s, note) in cases) {
             stop = s
+            // Review fix (this test failed under load): `newChat()` + `await { items.isEmpty() }` returned at once, because the view
+            // model's first state is already empty, so the next case could land in the previous case's conversation. Clearing the store
+            // directly, and waiting for it, leaves nothing of an earlier case to be read.
+            store.deleteAll()
             val vm = model()
-            vm.newChat()
-            vm.await { it.items.isEmpty() }
             vm.send("q")
             assertEquals(note, assertIs<ChatItem.Note>(vm.thread(2)[1]).text, s.toString())
         }

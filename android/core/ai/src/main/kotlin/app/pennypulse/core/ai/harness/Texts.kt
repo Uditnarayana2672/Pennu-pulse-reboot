@@ -26,16 +26,25 @@ class ContentTemplates(private val content: ContentSource) : TemplateTexts {
     ): String? = content.items().firstOrNull { it.type == ContentType.TEMPLATE && it.lang == language.stored && key in it.situations }?.body
 }
 
-/** Fills `{name}` slots; null when a slot the line names has no value, so a line is never shown half-filled (content.md). */
+/**
+ * Fills a line from the content library (content.md). `{name}` is replaced by the value; `{name|one|many}` by `one` when the value is
+ * exactly 1 and by `many` otherwise ("{count} {count|account|accounts}": 1 account, 2 accounts); inside a form, `#` stands for the
+ * value ("{n|the entry|the # entries}"). Null when a slot the line names has no value, so a line is never shown half-filled.
+ */
 object TemplateFill {
     private val SLOT = Regex("""\{([a-z][a-z0-9_.]*)\}""")
+    private val PLURAL = Regex("""\{([a-z][a-z0-9_.]*)\|([^|\{\}]*)\|([^|\{\}]*)\}""")
 
     fun fill(
         text: String,
         values: Map<String, String>,
     ): String? {
-        if (SLOT.findAll(text).any { it.groupValues[1] !in values }) return null
-        return SLOT.replace(text) { values.getValue(it.groupValues[1]) }
+        if (SLOT.findAll(text).any { it.groupValues[1] !in values } || PLURAL.findAll(text).any { it.groupValues[1] !in values }) return null
+        val counted = PLURAL.replace(text) { m ->
+            val value = values.getValue(m.groupValues[1]).trim()
+            (if (value == "1") m.groupValues[2] else m.groupValues[3]).replace("#", value)
+        }
+        return SLOT.replace(counted) { values.getValue(it.groupValues[1]) }
     }
 }
 
@@ -96,7 +105,5 @@ class Texts(private val library: TemplateTexts = TemplateTexts.NONE) {
     fun waiting(
         language: Language,
         n: Int,
-    ): String =
-        (if (n == 1) line("note.waiting_one", language) else null) ?: line("note.waiting", language, mapOf("n" to n.toString()))
-            ?: HarnessTexts.waiting(language, n)
+    ): String = line("note.waiting", language, mapOf("n" to n.toString())) ?: HarnessTexts.waiting(language, n)
 }
