@@ -13,6 +13,7 @@ import app.pennypulse.domain.ai.OutOfScopeKind
 import app.pennypulse.domain.ai.PreparedInput
 import app.pennypulse.domain.ai.Segment
 import app.pennypulse.domain.ai.SegmentFields
+import app.pennypulse.domain.ai.SetupKind
 import app.pennypulse.domain.ai.Understanding
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.FeatureKeys
@@ -372,5 +373,46 @@ class HarnessTest {
         clock.advance(Duration.ofHours(7))
         send("hi again")
         assertEquals(emptyList(), model.calls.last().turns)
+    }
+
+    // ------------------------------------------------------------------ AI-U06 (part G)
+    @Test fun aiU06_setupPartsBecomeOneFormInTheRightOrderAndNothingIsMade() = runTest {
+        reply { p ->
+            listOf(
+                Segment(
+                    p.at("food")..p.at("8000"),
+                    Intent.SETUP,
+                    SegmentFields.Setup(SetupKind.SET_LIMIT, categoryId = Fixture.food.id, amountId = p.amountAt("8000")),
+                ),
+                Segment(p.at("rest")..p.at("month"), Intent.SETUP, SegmentFields.Setup(SetupKind.COPY_LAST_MONTH)),
+                Segment(p.at("add")..p.at("Gym"), Intent.SETUP, SegmentFields.Setup(SetupKind.CREATE_CATEGORY, nameWords = p.at("Gym")..p.at("Gym"))),
+            )
+        }
+        val events = send("food 8000 rest same as last month add Gym")
+        val rows = desk.batches.getValue("b1").proposals
+        assertEquals(listOf("CreateCategory", "CopyBudgets", "SetLimit"), rows.map { it::class.simpleName })
+        assertEquals(HarnessEvent.Proposed(listOf("b1"), 3, joined = false), events.filterIsInstance<HarnessEvent.Proposed>().single())
+        assertTrue(events.none { it is HarnessEvent.Replied }, "the form is the answer")
+    }
+
+    @Test fun aiU06_setupJoinsTheChatsOpenFormWithALoggedEntry() = runTest {
+        reply { p -> listOf(log(p, "auto", "250", AmountChoice.Candidate(p.amountAt("250")))) }
+        send("auto 250")
+        reply { p ->
+            listOf(Segment(p.at("add")..p.at("Gym"), Intent.SETUP, SegmentFields.Setup(SetupKind.CREATE_CATEGORY, nameWords = p.at("Gym")..p.at("Gym"))))
+        }
+        val events = send("add Gym")
+        assertEquals(1, desk.batches.size, "one form for the whole chat while it has room (R9)")
+        assertEquals(HarnessEvent.Proposed(listOf("b1"), 1, joined = true), events.filterIsInstance<HarnessEvent.Proposed>().single())
+    }
+
+    @Test fun aiU06_setupNeedsItsOwnFeatureKeyAndWritesNothingWithoutIt() = runTest {
+        gate = FeatureGate { if (it == FeatureKeys.CHAT_SETUP) GateDecision.Locked else GateDecision.Allowed }
+        reply { p ->
+            listOf(Segment(p.at("add")..p.at("Gym"), Intent.SETUP, SegmentFields.Setup(SetupKind.CREATE_CATEGORY, nameWords = p.at("Gym")..p.at("Gym"))))
+        }
+        val events = send("add Gym")
+        assertTrue(desk.batches.isEmpty())
+        assertTrue(events.contains(HarnessEvent.Stopped(Stop.Locked)))
     }
 }

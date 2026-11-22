@@ -2,6 +2,8 @@ package app.pennypulse.di
 
 import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.ReviewSink
+import app.pennypulse.core.actions.review.CategoryMaker
+import app.pennypulse.core.actions.review.ChatSetup
 import app.pennypulse.core.actions.review.ProposalIntake
 import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.actions.settings.ChatSettings
@@ -9,6 +11,7 @@ import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.gate.allows
+import app.pennypulse.domain.port.PeriodNavigator
 import app.pennypulse.domain.port.ProfileReader
 import app.pennypulse.domain.port.ThemePreference
 import app.pennypulse.domain.repo.IconCatalogRepository
@@ -67,7 +70,13 @@ object ReviewModule {
         learned: LearnedPreferences,
         icons: IconCatalogRepository,
         settings: ChatSettings,
-    ): ProposalService = ProposalService(store, validator, executor, atomic, marks, learned, icons, settings)
+        setup: ChatSetup,
+    ): ProposalService = ProposalService(store, validator, executor, atomic, marks, learned, icons, settings, setup)
+
+    /** Saves the setup rows of a confirmed chat batch (P13 part G, AI-U06). */
+    @Provides @Singleton
+    fun chatSetup(executor: ActionExecutor, periods: PeriodNavigator, icons: IconCatalogRepository): ChatSetup =
+        ChatSetup(executor, periods, CategoryMaker(executor, icons))
 
     /** Settings by chat (P13 part G): applied at once with Undo, or saved from a confirm card. */
     @Provides @Singleton

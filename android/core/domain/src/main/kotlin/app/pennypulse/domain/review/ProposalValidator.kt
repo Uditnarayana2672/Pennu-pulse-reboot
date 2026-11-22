@@ -10,13 +10,18 @@ import java.time.LocalDate
  * empty and flagged (PP-D50). Runs when a batch arrives, after every edit, and again just before saving (FC-46).
  */
 class ProposalValidator(private val facts: ReviewFacts, private val suspicious: SuspiciousAmount, private val clock: Clock) {
-    /** Checks the [Proposal.Log] rows; the other kinds pass through as they are until their writes by chat are built (P13 part G). */
+    /**
+     * Checks the [Proposal.Log] rows, the setup rows ([Proposal.CreateCategory]: "already there"; [Proposal.SetLimit]: a real expense
+     * category and an amount in range) and passes the other kinds through as they are until their writes by chat are built (P13 part G).
+     */
     suspend fun validate(proposals: List<Proposal>): List<Proposal> {
         val today = LocalDate.now(clock)
         val categories = facts.categories()
         val accounts = facts.accounts().associateBy { it.id }
         val pendingByCategory = mutableMapOf<String, Long>()
         return proposals.map { row ->
+            if (row is Proposal.CreateCategory) return@map checkNewCategory(row, categories)
+            if (row is Proposal.SetLimit) return@map checkLimit(row, categories)
             val raw = row as? Proposal.Log ?: return@map row
             var e = raw.copy(flags = raw.flags.filterValues { it == FieldFlag.GUESSED }, possibleDuplicate = false, preview = null)
             e = checkAmount(e)
@@ -40,6 +45,46 @@ class ProposalValidator(private val facts: ReviewFacts, private val suspicious: 
             e
         }
     }
+
+    /** "add Gym" when a category with that name is already there: the row is kept, marked, and skipped on Save (AI-U06). */
+    private fun checkNewCategory(
+        row: Proposal.CreateCategory,
+        categories: List<ReviewCategory>,
+    ): Proposal.CreateCategory {
+        val name = row.name.trim()
+        val there = categories.any { !it.archived && it.isIncome == row.income && it.name.equals(name, ignoreCase = true) }
+        return row.copy(name = name, alreadyExists = there)
+    }
+
+    /** A limit is for an existing expense category (income has no limit, ADR-05) and an amount in range; anything else is left empty. */
+    private fun checkLimit(
+        row: Proposal.SetLimit,
+        categories: List<ReviewCategory>,
+    ): Proposal.SetLimit {
+        var e = row.copy(flags = row.flags.filterValues { it == FieldFlag.GUESSED })
+        val id = e.categoryId
+        if (id != null &&
+            categories.none { it.id == id && !it.archived && !it.isIncome }
+        ) {
+            e = e.copy(categoryId = null).withFlag(EntryField.CATEGORY, FieldFlag.EMPTY)
+        }
+        // "gym 2k" when Gym already exists is a limit for that category, not a new one.
+        val named = e.newCategoryName?.trim()
+        if (e.categoryId == null && named != null) {
+            categories.firstOrNull { !it.archived && !it.isIncome && it.name.equals(named, ignoreCase = true) }?.let {
+                e =
+                    e.copy(categoryId = it.id, newCategoryName = null)
+            }
+        }
+        val amount = e.amount
+        if (amount == null || amount.minor !in 1..Money.MAX_ENTRY.minor) e = e.copy(amount = null).withFlag(EntryField.AMOUNT, FieldFlag.EMPTY)
+        return e
+    }
+
+    private fun Proposal.SetLimit.withFlag(
+        field: EntryField,
+        flag: FieldFlag,
+    ) = copy(flags = flags + (field to flag))
 
     private fun checkAmount(e: Proposal.Log): Proposal.Log =
         if (e.amount == null || e.amount.minor !in 1..Money.MAX_ENTRY.minor) {

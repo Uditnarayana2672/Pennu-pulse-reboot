@@ -407,6 +407,10 @@ class ChatViewModel @Inject constructor(
                         proposals.edit(batchId, entry.copy(amount = amount, note = typedNote ?: entry.note))
                     }
                 }
+                // A limit's amount typed in the form reaches its row before Save, like a logged entry's.
+                for (limit in b.proposals.filterIsInstance<Proposal.SetLimit>()) {
+                    if (limit.id in amounts.value) proposals.edit(batchId, limit.copy(amount = ReviewRows.amountOf(limit, amounts.value)))
+                }
                 val result = proposals.confirm(batchId)
                 amounts.value = amounts.value - b.proposals.map { it.id }.toSet()
                 notes.value = notes.value - b.proposals.map { it.id }.toSet()

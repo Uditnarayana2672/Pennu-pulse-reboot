@@ -11,6 +11,7 @@ import app.pennypulse.domain.ai.OutOfScopeKind
 import app.pennypulse.domain.ai.PreparedInput
 import app.pennypulse.domain.ai.Segment
 import app.pennypulse.domain.ai.SegmentFields
+import app.pennypulse.domain.ai.SetupKind
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.repo.IdGenerator
@@ -28,6 +29,9 @@ sealed interface Task {
 
     /** LOG parts become rows in the review form; nothing is written until the user saves (S7-C6). */
     data class Propose(val rows: List<LogRow>) : Task
+
+    /** SETUP parts (categories, limits, copy last month, accounts) become rows in the review form, in the order that makes the result right (AI-U06). */
+    data class Setup(val rows: List<Proposal>) : Task
 
     /** A question with a workflow. [waitsForForm] when the same message also logged something (R8, PP-D42). */
     data class Question(val fields: SegmentFields.Question, val waitsForForm: Boolean) : Task
@@ -57,6 +61,8 @@ class Router(private val ids: IdGenerator) {
         val answers = segments.mapNotNull { (it.fields as? SegmentFields.AnswerToAsk)?.let(Task::AnswerAsk) }
         val logs = segments.filter { it.intent == Intent.LOG && (it.fields as SegmentFields.Log).direction != Direction.TRANSFER }
         val rows = logs.map { row(it, it.fields as SegmentFields.Log, input) }
+        val setupParts = segments.filter { it.intent == Intent.SETUP && (it.fields as SegmentFields.Setup).kind != SetupKind.SET_INCOME_SPLIT }
+        val setupRows = setupRows(setupParts, input)
         val others = mutableListOf<Task>()
         for (s in segments) {
             val task = when (s.intent) {
@@ -67,13 +73,15 @@ class Router(private val ids: IdGenerator) {
                 }
                 Intent.OUT_OF_SCOPE -> Task.Refuse((s.fields as SegmentFields.OutOfScope).kind)
                 Intent.NOT_A_LOG -> Task.Template(TemplateKind.NOT_A_LOG)
-                Intent.SETUP, Intent.EDIT, Intent.DELETE, Intent.UNDO, Intent.SETTING, Intent.NAVIGATE, Intent.HELP, Intent.LEARNED ->
+                Intent.SETUP -> if (s in setupParts) null else Task.Later(ChatTask(s.intent, s.fields, s.words, input))
+                Intent.EDIT, Intent.DELETE, Intent.UNDO, Intent.SETTING, Intent.NAVIGATE, Intent.HELP, Intent.LEARNED ->
                     Task.Later(ChatTask(s.intent, s.fields, s.words, input))
                 Intent.ANSWER_TO_ASK, Intent.CHITCHAT, Intent.UNCLEAR -> null
             }
             if (task != null && task !in others) others += task
         }
-        val tasks = answers + listOfNotNull(rows.takeIf { it.isNotEmpty() }?.let(Task::Propose)) + others
+        val tasks =
+            answers + listOfNotNull(rows.takeIf { it.isNotEmpty() }?.let(Task::Propose), setupRows.takeIf { it.isNotEmpty() }?.let(Task::Setup)) + others
         val unclear = segments.any { it.intent == Intent.UNCLEAR } || segments.isEmpty()
         return when {
             unclear -> tasks + Task.Template(TemplateKind.UNCLEAR)
@@ -81,6 +89,43 @@ class Router(private val ids: IdGenerator) {
             else -> tasks
         }
     }
+
+    /**
+     * Setup parts as review rows, ordered so the result is right whatever order they were said in: new categories and accounts, then
+     * "same as last month", then the single limits (a limit the person named wins over the copied one). A part with no usable name or
+     * category is dropped here; the validator already emptied every id that was not real.
+     */
+    private fun setupRows(
+        parts: List<Segment>,
+        input: PreparedInput,
+    ): List<Proposal> {
+        fun text(r: IntRange) = r.joinToString(" ") { input.words[it].text }
+        fun name(r: IntRange?) = r?.let { text(it).replaceFirstChar { c -> c.uppercase() } }?.ifBlank { null }
+        fun amount(id: String?) = id?.let { a -> input.amounts.firstOrNull { it.id == a }?.value }
+        val made = mutableListOf<Proposal>()
+        val copies = mutableListOf<Proposal>()
+        val limits = mutableListOf<Proposal>()
+        for (s in parts) {
+            val f = s.fields as SegmentFields.Setup
+            val said = text(s.words)
+            when (f.kind) {
+                SetupKind.CREATE_CATEGORY -> name(f.nameWords)?.let { made += Proposal.CreateCategory(ids.newId(), it, income = false, words = said) }
+                SetupKind.CREATE_ACCOUNT -> name(f.nameWords)?.let {
+                    made +=
+                        Proposal.CreateAccount(ids.newId(), it, accountType(f.accountType), amount(f.amountId), said)
+                }
+                SetupKind.COPY_LAST_MONTH -> copies += Proposal.CopyBudgets(ids.newId(), said)
+                SetupKind.SET_LIMIT -> {
+                    val fresh = if (f.categoryId == null) name(f.nameWords) else null
+                    if (f.categoryId != null || fresh != null) limits += Proposal.SetLimit(ids.newId(), f.categoryId, amount(f.amountId), fresh, said)
+                }
+                SetupKind.SET_INCOME_SPLIT -> Unit
+            }
+        }
+        return made + copies.take(1) + limits
+    }
+
+    private fun accountType(said: String?) = said?.takeIf { it in ACCOUNT_TYPES } ?: DEFAULT_ACCOUNT_TYPE
 
     private fun row(
         s: Segment,
@@ -112,5 +157,10 @@ class Router(private val ids: IdGenerator) {
         )
         val candidates = input.amounts.filter { a -> a.words.first in s.words || a.words.last in s.words }.map { it.value }.distinct()
         return LogRow(proposal, s.ask, s.ask?.let { text(it.slotWords) } ?: text(s.words), candidates)
+    }
+
+    private companion object {
+        val ACCOUNT_TYPES = setOf("cash", "bank", "wallet")
+        const val DEFAULT_ACCOUNT_TYPE = "bank"
     }
 }

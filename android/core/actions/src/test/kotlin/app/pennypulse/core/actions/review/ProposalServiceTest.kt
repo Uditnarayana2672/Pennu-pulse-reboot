@@ -431,4 +431,88 @@ class ProposalServiceTest {
         assertEquals(PennyResult.Err(PennyError.NotAllowed(ProposalService.KIND_NOT_SAVABLE)), service.confirm(id2))
         assertTrue(ledger.saved.isEmpty())
     }
+
+    /** P13 part G, AI-U06: a confirmed setup batch runs categories, accounts, the copy and then the limits, each through its action with the row as confirmation. */
+    @Test fun aSavedSetupBatchRunsItsActionsInTheOrderThatGivesTheRightResult() = runTest {
+        val seen = mutableListOf<Pair<String, Any?>>()
+        val confirmedBy = mutableListOf<Confirmation?>()
+        fun probe(name: String, result: Any? = Unit) = object : app.pennypulse.core.actions.Action<Any, Any?> {
+            override val spec = app.pennypulse.core.actions.ActionSpec(
+                app.pennypulse.core.actions.ActionName(name),
+                app.pennypulse.core.actions.ActionKind.WRITE,
+                app.pennypulse.core.actions.FeatureKey.SCREENS_ALL,
+                lockSafe = false,
+                outputFields = emptyList(),
+            )
+
+            override suspend fun run(input: Any, ctx: ActionContext): PennyResult<Any?> {
+                seen += name to input
+                confirmedBy += ctx.confirmedBy
+                return PennyResult.Ok(result)
+            }
+        }
+        val setupExecutor = ActionExecutor(
+            SetActionCatalog(
+                setOf(
+                    CreateCategoryAction(categories),
+                    probe("create_account", "acc-new"),
+                    probe("copy_budgets_from_last_month", 3),
+                    probe("set_budget"),
+                    LogTransactionAction(ledger),
+                ),
+            ),
+            PolicyEngine { GateDecision.Allowed },
+            intake,
+        )
+        val chatSetup = ChatSetup(
+            setupExecutor,
+            object : app.pennypulse.domain.port.PeriodNavigator {
+                override suspend fun prepareCurrent() = "2026-11"
+
+                override suspend fun previousPeriodId(fromId: String): String? = null
+
+                override suspend fun nextPeriodId(fromId: String): String? = null
+            },
+            CategoryMaker(setupExecutor, icons),
+        )
+        val withSetup = ProposalService(store, validator, setupExecutor, Atomic(), marks, learned, icons, setup = chatSetup)
+
+        // Said in the "wrong" order on purpose: the limit first, the category last.
+        val id = intake.propose(
+            ProposalOrigin.NL_TEXT,
+            null,
+            listOf(
+                Proposal.SetLimit("limit-food", "food", Money(800_000)),
+                Proposal.SetLimit("limit-gym", null, Money(300_000), newCategoryName = "Gym"),
+                Proposal.CopyBudgets("copy"),
+                Proposal.CreateAccount("acc", "SBI", "bank", Money(5_000_000)),
+                Proposal.CreateCategory("cat", "Pet care", income = false),
+            ),
+        ).single()
+        val result = assertIs<PennyResult.Ok<SavedBatch>>(withSetup.confirm(id)).value
+        assertEquals(5, result.count)
+        assertEquals(listOf("Pet care", "Gym"), categories.created.map { it.name }, "the categories said are made before the one a limit names")
+        assertEquals(
+            listOf("create_account", "copy_budgets_from_last_month", "set_budget", "set_budget"),
+            seen.map { it.first },
+            "new categories and accounts, then the copy, then the limits",
+        )
+        val limits = seen.filter { it.first == "set_budget" }.map { it.second as app.pennypulse.domain.budget.LimitChange }
+        assertEquals(listOf("food" to 800_000L, "new-2" to 300_000L), limits.map { it.key.categoryId to it.limit.minor })
+        assertEquals("2026-11", limits.first().key.periodId)
+        assertEquals("2026-11", seen.first { it.first == "copy_budgets_from_last_month" }.second)
+        assertTrue(confirmedBy.all { it is Confirmation.Proposal }, "every write carries a row as its confirmation")
+        assertEquals(BatchStatus.CONFIRMED, store.get(id)?.status)
+    }
+
+    @Test fun anAlreadyThereCategoryIsSkippedAndAnIncompleteLimitKeepsTheBatchFromSavingAnythingStale() = runTest {
+        val id = intake.propose(
+            ProposalOrigin.NL_TEXT,
+            null,
+            listOf(Proposal.CreateCategory("there", "Food", income = false), Proposal.CopyBudgets("copy")),
+        ).single()
+        // Food exists, so that row is not ready; the copy is. Setup rows cannot be saved without the setup engine: refused whole.
+        assertEquals(PennyResult.Err(PennyError.NotAllowed(ProposalService.KIND_NOT_SAVABLE)), service.confirm(id))
+        assertEquals(BatchStatus.OPEN, store.get(id)?.status)
+    }
 }

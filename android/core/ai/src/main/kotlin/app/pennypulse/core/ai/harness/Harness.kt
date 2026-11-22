@@ -221,6 +221,7 @@ class Harness(
             when (task) {
                 is Task.AnswerAsk -> answerAsk(task.fields, input)
                 is Task.Propose -> propose(task.rows, input, requestId)
+                is Task.Setup -> setup(task.rows, input)
                 is Task.Question -> {
                     val q = QuestionTask(task.fields, input, requestId, 0, state.lastWorkflow, ctx.identity, ctx.accountNames, ctx.profile)
                     val batchId = state.openBatchId
@@ -269,6 +270,21 @@ class Harness(
                 RowAsk(batchId, row.proposal.id, ask.template, row.item, row.candidates, requestId, input.language)
             }
             if (state.openAsk == null) askNext()
+        }
+
+        /** Setup rows go to the same form as logged ones (AI-U06); nothing is made until the person saves it. */
+        private suspend fun setup(
+            rows: List<Proposal>,
+            input: PreparedInput,
+        ) {
+            if (gate.canUse(FeatureKeys.CHAT_SETUP) != GateDecision.Allowed) return emit(HarnessEvent.Stopped(Stop.Locked))
+            val step = begin(StepName.PROPOSE, Where.PHONE, "ProposalIntake.propose(setup)")
+            val into = state.openBatchId
+            val ids = desk.propose(input.text, rows, into)
+            if (ids.isEmpty()) return step.fail("no rows")
+            state.openBatchId = ids.last()
+            emit(HarnessEvent.Proposed(ids, rows.size, joined = into != null && into in ids))
+            step.finish("${rows.size} setup rows in the form · nothing made yet")
         }
 
         /** One open ask at a time (§9.2); the next row's ask starts when this one ends. */
@@ -347,6 +363,7 @@ class Harness(
         when (this) {
             is Task.AnswerAsk -> "answer to ask"
             is Task.Propose -> "${rows.size} to the form"
+            is Task.Setup -> "${rows.size} setup rows to the form"
             is Task.Question -> if (waitsForForm) "question after the form" else "question"
             Task.CantAnswerYet -> "no workflow"
             is Task.Later -> task.intent.stored

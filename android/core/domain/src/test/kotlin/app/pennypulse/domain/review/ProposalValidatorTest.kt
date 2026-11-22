@@ -50,10 +50,10 @@ class ProposalValidatorTest {
     private suspend fun ProposalValidator.validateLogs(rows: List<Proposal.Log>): List<Proposal.Log> = validate(rows).map { it as Proposal.Log }
 
     @Test fun rowsThatAreNotLogEntriesPassThroughUntouchedAndKeepTheirPlace() = runTest {
-        val limit = Proposal.SetLimit("l", categoryId = "gone", amount = Money(800_000))
+        val copy = Proposal.CopyBudgets("l")
         val setting = Proposal.SettingChange("s", "monthly_income", "a1")
-        val rows = validator().validate(listOf(limit, entry(), setting))
-        assertEquals(limit, rows[0])
+        val rows = validator().validate(listOf(copy, entry(), setting))
+        assertEquals(copy, rows[0])
         assertTrue(rows[1] is Proposal.Log)
         assertEquals(setting, rows[2])
     }
@@ -116,5 +116,52 @@ class ProposalValidatorTest {
         val (first, second) = validator().validateLogs(listOf(entry(amount = 500), entry(amount = 1_000)))
         assertNull(first.preview, "75 % is under the warning line")
         assertEquals(BudgetPreview("Food", 85), second.preview)
+    }
+
+    /** P13 part G, AI-U06: "add Gym" when Gym is already there is kept and marked, so Save skips it and saves the rest. */
+    @Test fun aNewCategoryThatIsAlreadyThereIsMarkedAndAnArchivedOrOtherKindOneIsNot() = runTest {
+        val rows = validator().validate(
+            listOf(
+                Proposal.CreateCategory("a", "food", income = false),
+                Proposal.CreateCategory("b", " Gym ", income = false),
+                Proposal.CreateCategory("c", "Old", income = false),
+                Proposal.CreateCategory("d", "Salary", income = false),
+            ),
+        ).map { it as Proposal.CreateCategory }
+        assertEquals(listOf(true, false, false, false), rows.map { it.alreadyExists })
+        assertEquals("Gym", rows[1].name, "the name is trimmed")
+        assertTrue(!rows[0].isComplete && rows[1].isComplete, "an existing one cannot be saved, a new one can")
+    }
+
+    @Test fun aLimitIsForARealExpenseCategoryAndAnAmountInRangeOrItIsLeftEmpty() = runTest {
+        val rows = validator().validate(
+            listOf(
+                Proposal.SetLimit("ok", "food", Money(800_000)),
+                Proposal.SetLimit("income", "salary", Money(800_000)),
+                Proposal.SetLimit("archived", "old", Money(800_000)),
+                Proposal.SetLimit("gone", "nope", Money(800_000)),
+                Proposal.SetLimit("zero", "food", Money(0)),
+                Proposal.SetLimit("huge", "food", Money(Money.MAX_ENTRY.minor + 1)),
+            ),
+        ).map { it as Proposal.SetLimit }.associateBy { it.id }
+        assertTrue(rows.getValue("ok").isComplete)
+        for (id in listOf("income", "archived", "gone")) {
+            assertNull(rows.getValue(id).categoryId, id)
+            assertEquals(FieldFlag.EMPTY, rows.getValue(id).flags[EntryField.CATEGORY], id)
+        }
+        for (id in listOf("zero", "huge")) {
+            assertNull(rows.getValue(id).amount, id)
+            assertEquals(FieldFlag.EMPTY, rows.getValue(id).flags[EntryField.AMOUNT], id)
+        }
+    }
+
+    @Test fun aLimitNamedAfterACategoryThatExistsIsALimitForThatCategoryNotANewOne() = runTest {
+        val row = validator().validate(listOf(Proposal.SetLimit("l", null, Money(500_000), newCategoryName = "food"))).single() as Proposal.SetLimit
+        assertEquals("food", row.categoryId)
+        assertNull(row.newCategoryName)
+        val fresh = validator().validate(listOf(Proposal.SetLimit("m", null, Money(500_000), newCategoryName = "Gym"))).single() as Proposal.SetLimit
+        assertNull(fresh.categoryId)
+        assertEquals("Gym", fresh.newCategoryName)
+        assertTrue(fresh.isComplete)
     }
 }

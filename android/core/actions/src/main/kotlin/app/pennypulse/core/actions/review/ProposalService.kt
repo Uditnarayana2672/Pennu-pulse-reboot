@@ -3,18 +3,13 @@ package app.pennypulse.core.actions.review
 import app.pennypulse.core.actions.ActionContext
 import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.Confirmation
-import app.pennypulse.core.actions.categories.CreateCategoryAction
-import app.pennypulse.core.actions.categories.CreateCategoryInput
 import app.pennypulse.core.actions.records.DeleteTransactionAction
 import app.pennypulse.core.actions.records.LogTransactionAction
 import app.pennypulse.core.actions.settings.ChatSettings
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.TransactionDraft
-import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.Money
-import app.pennypulse.domain.repo.CategoryOutcome
 import app.pennypulse.domain.repo.IconCatalogRepository
-import app.pennypulse.domain.repo.NewCategory
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.review.AtomicWrites
@@ -49,7 +44,11 @@ class ProposalService(
     private val icons: IconCatalogRepository,
     /** Saves the confirm-card rows of settings by chat (P13 part G); without it such a row cannot be saved. */
     private val settings: ChatSettings? = null,
+    /** Saves the setup rows of settings by chat (categories, limits, copy last month, accounts); without it such rows cannot be saved. */
+    private val setup: ChatSetup? = null,
 ) {
+    private val categoryMaker = CategoryMaker(executor, icons)
+
     /** Open batches, oldest first: what the voice result form, the chat thread and (later) the SMS inbox show. */
     fun observeOpen(): Flow<List<ProposalBatch>> = store.observeOpen()
 
@@ -117,11 +116,20 @@ class ProposalService(
         }
         val ready = readyRows.filterIsInstance<Proposal.Log>()
         val changes = readyRows.filterIsInstance<Proposal.SettingChange>()
-        if (readyRows.size != ready.size + changes.size || (changes.isNotEmpty() && settings == null)) {
-            return PennyResult.Err(PennyError.NotAllowed(KIND_NOT_SAVABLE))
+        val setupRows = readyRows.filter {
+            it is Proposal.CreateCategory ||
+                it is Proposal.SetLimit ||
+                it is Proposal.CopyBudgets ||
+                it is Proposal.CreateAccount
         }
+        if (!canSave(readyRows.size, ready.size, changes.size, setupRows.size)) return PennyResult.Err(PennyError.NotAllowed(KIND_NOT_SAVABLE))
         val ctxFor = { id: String -> ActionContext(ProposalIntake.channelOf(batch.origin), locked = false, confirmedBy = Confirmation.Proposal(id)) }
-        val saved = atomic.run { saveRows(ready, ctxFor).let { if (it is PennyResult.Err) it else saveSettings(changes) } }
+        val saved = atomic.run {
+            val setupSaved = setup?.takeIf { setupRows.isNotEmpty() }?.save(setupRows, ctxFor) ?: PennyResult.Ok(Unit)
+            if (setupSaved is PennyResult.Err) return@run setupSaved
+            val logsSaved = saveRows(ready, ctxFor)
+            if (logsSaved is PennyResult.Err) logsSaved else saveSettings(changes)
+        }
         if (saved is PennyResult.Err) {
             store.replaceProposals(batchId, checked)
             return saved
@@ -129,7 +137,7 @@ class ProposalService(
         store.replaceProposals(batchId, checked)
         store.close(batchId, BatchStatus.CONFIRMED)
         learn(ready)
-        return PennyResult.Ok(SavedBatch(batchId, ready.size + changes.size, Money(ready.sumOf { it.amount!!.minor })))
+        return PennyResult.Ok(SavedBatch(batchId, ready.size + changes.size + setupRows.size, Money(ready.sumOf { it.amount!!.minor })))
     }
 
     /** Undo within the toast's 5 seconds (LLD 07 §4): the whole batch is soft-deleted in one transaction. */
@@ -179,6 +187,14 @@ class ProposalService(
         return PennyResult.Ok(Unit)
     }
 
+    /** Every ready row is of a kind this service can save, and the engine for each kind that is present exists. */
+    private fun canSave(
+        rows: Int,
+        logs: Int,
+        changes: Int,
+        setupRows: Int,
+    ): Boolean = rows == logs + changes + setupRows && (changes == 0 || settings != null) && (setupRows == 0 || setup != null)
+
     /** Each confirm-card setting runs through its action with the card as the confirmation; the first refusal stops the batch. */
     private suspend fun saveSettings(rows: List<Proposal.SettingChange>): PennyResult<Unit> {
         val chatSettings = settings ?: return PennyResult.Ok(Unit)
@@ -194,19 +210,7 @@ class ProposalService(
         name: String,
         mode: AddMode,
         ctx: ActionContext,
-    ): PennyResult<String> {
-        val kind = if (mode == AddMode.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE
-        val icon = icons.search(name, kind).firstOrNull()?.token ?: DEFAULT_ICON
-        val input = CreateCategoryInput(NewCategory(name, icon, kind, bucket = null, flexibility = null, pinned = false), confirmWarning = true)
-        return when (val r = executor.execute(CreateCategoryAction.NAME, input, ctx)) {
-            is PennyResult.Err -> r
-            is PennyResult.Ok ->
-                when (val outcome = r.value) {
-                    is CategoryOutcome.Saved -> PennyResult.Ok(outcome.category.id)
-                    else -> PennyResult.Err(PennyError.Validation(mapOf(FIELD to NEW_CATEGORY_REFUSED)))
-                }
-        }
-    }
+    ): PennyResult<String> = categoryMaker.make(name, mode, ctx)
 
     /** A guessed category the user left as it was, or a possible duplicate, still deserves a look in Records (LLD 07 §6). */
     private fun reasonFor(row: Proposal.Log): ReviewReason? =
@@ -239,9 +243,7 @@ class ProposalService(
         const val BATCH_CLOSED = "batch_closed"
         const val KIND_CHANGED = "review_kind_changed"
         const val KIND_NOT_SAVABLE = "review_kind_not_savable"
-        const val NEW_CATEGORY_REFUSED = "review_new_category_refused"
         const val SETTING_UNKNOWN = "review_setting_unknown"
-        private const val DEFAULT_ICON = "tabler:dots"
         private const val MIN_WORD = 3
 
         /** Lower-case words of any script with no digits, at least three letters: "Rapido 120" gives "rapido". */
