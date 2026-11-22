@@ -5,7 +5,7 @@
     <string name="chat_new">New chat</string>
     <string name="chat_route_phone">On this phone</string>
     <string name="chat_welcome_title">Ask Penny about your money</string>
-    <string name="chat_welcome_body">Penny, your AI CFO, is on the way. For now your messages stay on this phone; answers arrive in a coming update.</string>
+    <string name="chat_welcome_body">Log in your own words, ask about your spending, or change a setting. Private details stay on this phone.</string>
     <string name="chat_delete_title">Delete this entry?</string>
     <string name="chat_delete_yes">Delete</string>
     <string name="chat_delete_no">Keep</string>
@@ -32,8 +32,8 @@
     </plurals>
     <string name="chat_not_yet">Penny can\'t answer yet. Answers arrive in a coming update. Your message stays on this phone.</string>
     <string name="chat_suggest_today">How much can I spend today?</string>
-    <string name="chat_suggest_week">Where did my money go this week?</string>
-    <string name="chat_suggest_budget">How\'s my food budget?</string>
+    <string name="chat_suggest_week">Where did my money go this month?</string>
+    <string name="chat_suggest_budget">Which budgets are tight?</string>
     <string name="chat_hint">Ask about your money</string>
     <string name="chat_send">Send</string>
     <string name="chat_footer">Chats stay on this phone for 2 months, then delete themselves. Not in Drive backup.</string>
@@ -45,4 +45,27 @@
     <string name="chat_saved_toast">Saved %1$d · %2$s</string>
     <string name="chat_undo">Undo</string>
     <string name="chat_undone">Removed those entries</string>
+    <string name="chat_note_allowance_numbers">Used %1$d of %2$d this month · resets %3$s. The suggestions and the + page still work.</string>
+    <string name="chat_note_locked_logging">Logging by chat is part of a paid plan. The + page always works.</string>
+    <string name="chat_note_locked_setup">Setting up by chat is part of a paid plan. You can do it in Budget and Accounts.</string>
+    <string name="chat_note_locked_settings">Changing settings by chat is part of a paid plan. Settings always works.</string>
+    <string name="chat_note_locked_answer">That answer is part of a paid plan. See plans to turn it on.</string>
+    <string name="chat_note_notice_declined">Nothing was sent. The suggestions and the + page work without Penny cloud.</string>
+    <string name="chat_note_feedback_no">Thanks. Telling Penny what it got wrong comes in a later update.</string>
+    <string name="chat_feedback_ask">Did I get that right?</string>
+    <string name="chat_feedback_yes">Yes</string>
+    <string name="chat_feedback_no">No</string>
+    <string name="chat_notice_title">Before Penny cloud answers</string>
+    <string name="chat_notice_sent_label">Sent</string>
+    <string name="chat_notice_sent">Your message with private words replaced, and numbers this phone worked out. Each answer shows exactly what was sent.</string>
+    <string name="chat_notice_kept_label">Kept on this phone</string>
+    <string name="chat_notice_kept">Your name, salary and income, balances, account names and numbers, and your other entries.</string>
+    <string name="chat_notice_log">Help Penny learn new questions</string>
+    <string name="chat_notice_log_detail">Keeps the question, with private words replaced, in an anonymous log for 90 days. Change it any time in Settings.</string>
+    <string name="chat_notice_not_now">Not now</string>
+    <string name="chat_notice_continue">Continue</string>
+    <string name="chat_signin_title">Sign in to use Penny cloud</string>
+    <string name="chat_signin_body">We keep a scrambled id, never your name or money.</string>
+    <string name="chat_signin_yes">Continue with Google</string>
+    <string name="chat_signin_no">Not now</string>
 </resources>

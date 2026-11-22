@@ -39,10 +39,11 @@ class HarnessTest {
     private var gate: FeatureGate = Fixture.allowAll
     private val workflows = WorkflowCatalog { id -> if (id == "budget_status_category") WorkflowInfo(id, FeatureKeys.READS_BASIC, runnable = true) else null }
     private var requestIds = 0
+    private var readiness = CloudReadiness.READY
 
     private val harness by lazy {
         Harness(
-            context = Fixture.context(),
+            context = HarnessContext { Fixture.context().snapshot().copy(cloud = readiness) },
             understanders = model,
             validator = UnderstandingValidator(workflows) { gate.canUse(it) },
             router = Router(Fixture.ids()),
@@ -327,7 +328,7 @@ class HarnessTest {
         gate = FeatureGate { if (it == FeatureKeys.CHAT_LOGGING) GateDecision.Locked else GateDecision.Allowed }
         reply { p -> listOf(log(p, "auto", "250", AmountChoice.Candidate("a1"))) }
         val events = send("auto 250")
-        assertEquals(HarnessEvent.Stopped(Stop.Locked), events.filterIsInstance<HarnessEvent.Stopped>().single())
+        assertEquals(HarnessEvent.Stopped(Stop.Locked(FeatureKeys.CHAT_LOGGING)), events.filterIsInstance<HarnessEvent.Stopped>().single())
         assertTrue(desk.proposed.isEmpty())
     }
 
@@ -413,6 +414,92 @@ class HarnessTest {
         }
         val events = send("add Gym")
         assertTrue(desk.batches.isEmpty())
-        assertTrue(events.contains(HarnessEvent.Stopped(Stop.Locked)))
+        assertTrue(events.contains(HarnessEvent.Stopped(Stop.Locked(FeatureKeys.CHAT_SETUP))))
+    }
+
+    // ------------------------------------------------------------------ P13 part H: gates 5 and 6, the live trace, chips
+    @Test fun gate5_aMessageWithNoSignInStopsBeforeAnythingIsPreparedOrSent() = runTest {
+        readiness = CloudReadiness.NEEDS_SIGN_IN
+        val events = send("auto 250")
+        assertEquals(listOf(HarnessEvent.Stopped(Stop.NeedsSignIn), HarnessEvent.Done(0, 0)), events)
+        assertTrue(model.calls.isEmpty(), "the model is never asked")
+        assertNull(TraceRecorder.fold(events), "no step ran, so there is no trace to show")
+    }
+
+    @Test fun gate6_theFirstMessageWaitsForTheCloudNoticeAndNothingIsSent() = runTest {
+        readiness = CloudReadiness.NEEDS_NOTICE
+        val events = send("auto 250")
+        assertEquals(HarnessEvent.Stopped(Stop.NeedsCloudNotice), events.filterIsInstance<HarnessEvent.Stopped>().single())
+        assertTrue(events.none { it is HarnessEvent.StepStarted || it is HarnessEvent.Sent })
+        assertTrue(model.calls.isEmpty())
+
+        readiness = CloudReadiness.READY
+        reply { p -> listOf(log(p, "auto", "250", AmountChoice.Candidate("a1"))) }
+        send("auto 250")
+        assertEquals(1, model.calls.size, "asked again once the notice is accepted")
+    }
+
+    @Test fun theRouteReplyIsTheCloudStepsWhatCameBack() = runTest {
+        model.onCall = {
+            it.sink.shaped("""{"body":"x"}""", "m", setOf(app.pennypulse.core.ai.privacy.KeptItem.BALANCES), 0, 1)
+            it.sink.replied("""{"calls":[{"name":"log"}]}""")
+        }
+        reply { p -> listOf(log(p, "auto", "250", AmountChoice.Candidate("a1"))) }
+        val trace = TraceRecorder.fold(send("auto 250"))!!
+        val cloud = trace.steps.single { it.place == app.pennypulse.domain.chat.StepPlace.CLOUD }
+        assertEquals("""{"body":"x"}""", cloud.cloud?.sent)
+        assertEquals(listOf("BALANCES"), cloud.cloud?.kept)
+        assertEquals("""{"calls":[{"name":"log"}]}""", cloud.cloud?.reply)
+        assertEquals(1, trace.cloudCalls)
+    }
+
+    /** design/ai-trace screen 5: a cut connection is a failed cloud step and then a retry step under the same request id. */
+    @Test fun aRetriedCloudCallIsAFailedStepThenARetryStepThatSentTheSameThing() = runTest {
+        model.onCall = {
+            it.sink.shaped("""{"body":"x"}""", "m", emptySet(), 0, 1)
+            clock.advance(Duration.ofSeconds(10))
+            it.sink.retried("no_answer")
+            clock.advance(Duration.ofMillis(1_200))
+        }
+        reply { p -> listOf(log(p, "auto", "250", AmountChoice.Candidate("a1"))) }
+        val events = send("auto 250")
+        assertEquals(1, model.calls.size, "one question, one request id")
+        val trace = TraceRecorder.fold(events)!!
+        val clouds = trace.steps.filter { it.place == app.pennypulse.domain.chat.StepPlace.CLOUD }
+        assertEquals(
+            listOf(app.pennypulse.domain.chat.StepStatus.FAILED, app.pennypulse.domain.chat.StepStatus.DONE),
+            clouds.map { it.status },
+        )
+        assertEquals(listOf(false, true), clouds.map { it.retry })
+        assertEquals(listOf(10_000L, 1_200L), clouds.map { it.ms }, "real measured times, not made up")
+        assertEquals("no_answer", clouds[0].result)
+        assertEquals("""{"body":"x"}""", clouds[1].cloud?.sent, "the retry sent the same payload")
+        assertEquals(2, trace.cloudCalls)
+    }
+
+    @Test fun aSuggestionChipRunsItsWorkflowOnThePhoneWithNoModelEvenWithTheAllowanceUsedUp() = runTest {
+        gate = FeatureGate { if (it == FeatureKeys.CLOUD_ALLOWANCE) GateDecision.LimitReached(10, 10, LocalDate.parse("2026-12-01")) else GateDecision.Allowed }
+        val events = harness.chip(ChipAction.RunWorkflow("safe_to_spend_today"), "How much can I spend today?").toList()
+        assertTrue(model.calls.isEmpty(), "no understanding step, nothing leaves the phone")
+        assertEquals("safe_to_spend_today", answers.asked.single().question.workflowId)
+        assertEquals(listOf("answer to safe_to_spend_today"), events.replies())
+        assertTrue(events.none { it is HarnessEvent.Stopped })
+        assertEquals(listOf("route"), TraceRecorder.fold(events)!!.steps.map { it.name })
+    }
+
+    @Test fun anAskBackChipFillsTheRowWithNoModelCall() = runTest {
+        askedAboutTheAuto()
+        val before = model.calls.size
+        harness.chip(ChipAction.Paid(app.pennypulse.domain.money.Money(25_000)), "₹250").toList()
+        assertEquals(before, model.calls.size, "a chip answer needs no understanding")
+        assertEquals(listOf(20_000L, 25_000L), desk.rows().map { it.amount?.minor })
+        assertNull(harness.state.openAsk)
+    }
+
+    @Test fun didNotPayChipRemovesTheRowAndSaysSo() = runTest {
+        askedAboutTheAuto()
+        val events = harness.chip(ChipAction.NotPaid, "Didn't pay").toList()
+        assertEquals(listOf(20_000L), desk.rows().map { it.amount?.minor })
+        assertEquals(1, events.replies().size)
     }
 }

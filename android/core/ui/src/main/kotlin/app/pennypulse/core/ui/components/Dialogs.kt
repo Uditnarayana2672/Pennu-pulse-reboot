@@ -337,6 +337,30 @@ fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: M
 
 private const val CHIP_TRACKING = 0.05f
 
+/**
+ * A chip that does something when tapped (`design/ai-trace` `.btnchip`): follow-ups and ask-back amounts under Penny's answer, "Yes"
+ * and "No". 11.5sp `ink` on `surface`, hairline border, radius 9, 32dp tall with a 48dp touch target. [accent] colours the label.
+ */
+@Composable
+fun ActionChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, accent: Boolean = false) {
+    val c = PennyTheme.colors
+    val shape = RoundedCornerShape(PennyTheme.radii.r9)
+    Box(modifier.height(32.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.height(32.dp).background(c.surface, shape).pennyBorder(c.hairline, shape).padding(horizontal = PennyTheme.spacing.s10)
+                .clearAndSetSemantics {},
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText(text, style = PennyTheme.type.s115.colored(if (accent) c.accent else c.ink), softWrap = false)
+        }
+        Box(
+            Modifier.matchParentSize().atLeastTouchSize().clickable(role = Role.Button, onClick = onClick).semantics {
+                this.text = AnnotatedString(text)
+            },
+        )
+    }
+}
+
 /** Grows a node to at least 48x48dp around its own centre while reporting its original size, so nothing around it moves. */
 private fun Modifier.atLeastTouchSize(): Modifier =
     layout { measurable, constraints ->

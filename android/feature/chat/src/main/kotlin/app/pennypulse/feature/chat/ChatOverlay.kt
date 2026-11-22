@@ -1,7 +1,9 @@
 package app.pennypulse.feature.chat
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -9,6 +11,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,7 +35,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -42,15 +47,23 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.pennypulse.core.ai.harness.Chip
 import app.pennypulse.core.config.AllowanceInfo
+import app.pennypulse.core.ui.components.ActionChip
 import app.pennypulse.core.ui.components.AllowanceLine
+import app.pennypulse.core.ui.components.ButtonSize
+import app.pennypulse.core.ui.components.ButtonStyle
 import app.pennypulse.core.ui.components.CfoFigure
 import app.pennypulse.core.ui.components.ChoiceChip
 import app.pennypulse.core.ui.components.ChoicePicker
 import app.pennypulse.core.ui.components.LockBadge
+import app.pennypulse.core.ui.components.PennyButton
+import app.pennypulse.core.ui.components.PennyCard
+import app.pennypulse.core.ui.components.PennySwitch
 import app.pennypulse.core.ui.components.PickChoice
 import app.pennypulse.core.ui.components.ReviewForm
 import app.pennypulse.core.ui.components.ReviewFormActions
@@ -58,6 +71,7 @@ import app.pennypulse.core.ui.components.RouteChip
 import app.pennypulse.core.ui.components.RowDivider
 import app.pennypulse.core.ui.components.TracePanel
 import app.pennypulse.core.ui.components.VisualCard
+import app.pennypulse.core.ui.components.reduceMotion
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
@@ -66,10 +80,12 @@ import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.domain.chat.ChatBackground
+import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.MoneyFormatter
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 data class ChatActions(
     val onClose: () -> Unit = {},
@@ -87,6 +103,13 @@ data class ChatActions(
     val onPick: (String?) -> Unit = {},
     val onClosePicker: () -> Unit = {},
     val onSeePlans: () -> Unit = {},
+    val onToggleStep: (String, Int) -> Unit = { _, _ -> },
+    val onChip: (Chip) -> Unit = {},
+    val onSuggest: (Suggestion) -> Unit = {},
+    val onFeedback: (String, Boolean) -> Unit = { _, _ -> },
+    val onNoticeLog: (Boolean) -> Unit = {},
+    val onNoticeAccept: () -> Unit = {},
+    val onNoticeDecline: () -> Unit = {},
 )
 
 /**
@@ -178,9 +201,18 @@ private fun Thread(
         items(state.items, key = { it.key }) { item ->
             when (item) {
                 is ChatItem.User -> UserBubble(item.text)
-                is ChatItem.Answer -> Answer(item, item.key in state.openTraces, actions)
+                is ChatItem.Answer -> Answer(item, item.key in state.openTraces, steps(state, item.key), actions)
                 is ChatItem.Note -> SystemNote(noteText(item.text))
                 is ChatItem.Form -> Form(item, state.busy, actions)
+                is ChatItem.Live -> TracePanel(
+                    item.trace,
+                    expanded = true,
+                    onToggle = {},
+                    openSteps = steps(state, ChatItem.LIVE),
+                    onToggleStep = { actions.onToggleStep(ChatItem.LIVE, it) },
+                )
+                is ChatItem.Thinking -> ThinkingLine(item.lines)
+                is ChatItem.Notice -> CloudNotice(item.questionLog, actions)
             }
         }
     }
@@ -223,17 +255,120 @@ private fun UserBubble(text: String) {
     }
 }
 
-/** The trace, then the answer as plain text (13.5sp, 1.55), then its charts (LLD 11 §1). */
+/** The steps of the trace [key] that are open, by index. */
+private fun steps(
+    state: ChatUiState,
+    key: String,
+): Set<Int> = state.openSteps.mapNotNull { s -> s.substringAfterLast('#').toIntOrNull()?.takeIf { s.substringBeforeLast('#') == key } }.toSet()
+
+/**
+ * The trace, then the answer as plain text (13.5sp, 1.55), its charts (LLD 11 §1), the latest answer's chips and, under a workflow
+ * answer, "Did I get that right? Yes · No" (`design/ai-trace` screen 4).
+ */
 @Composable
 private fun Answer(
     item: ChatItem.Answer,
     traceOpen: Boolean,
+    openSteps: Set<Int>,
     actions: ChatActions,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10)) {
-        item.trace?.let { TracePanel(it, traceOpen, { actions.onToggleTrace(item.key) }) }
+        item.trace?.let {
+            TracePanel(it, traceOpen, { actions.onToggleTrace(item.key) }, openSteps = openSteps, onToggleStep = { i -> actions.onToggleStep(item.key, i) })
+        }
         if (item.text.isNotBlank()) BasicText(item.text, style = PennyTheme.type.s135.leading(1.55f))
         item.visuals.forEach { VisualCard(it) }
+        if (item.chips.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
+                item.chips.forEach { chip -> ActionChip(chip.label, onClick = { actions.onChip(chip) }) }
+            }
+        }
+        if (item.askFeedback) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
+                BasicText(stringResource(R.string.chat_feedback_ask), style = PennyTheme.type.s105.colored(PennyTheme.colors.muted))
+                ActionChip(stringResource(R.string.chat_feedback_yes), onClick = { actions.onFeedback(item.key, true) })
+                ActionChip(stringResource(R.string.chat_feedback_no), onClick = { actions.onFeedback(item.key, false) })
+            }
+        }
+    }
+}
+
+/**
+ * The thinking line (THEME.md §6, `design/ai-trace` `.quote`): a quote in the heading family, italic, centred, changing every 4 s with
+ * a 250 ms fade (150 ms with Reduce motion), never repeating while the list lasts. It only shows for waits over a second.
+ */
+@Composable
+private fun ThinkingLine(lines: List<String>) {
+    val reduce = reduceMotion()
+    var index by remember { mutableIntStateOf(0) }
+    LaunchedEffect(lines) {
+        while (lines.size > 1) {
+            delay(THINK_ROTATE_MS)
+            index = (index + 1) % lines.size
+        }
+    }
+    Crossfade(lines[index % lines.size], animationSpec = tween(if (reduce) FADE_REDUCED_MS else FADE_MS), label = "thinking") { line ->
+        BasicText(
+            line,
+            style = PennyTheme.type.s14.copy(fontFamily = PennyTheme.type.headingFamily, fontStyle = FontStyle.Italic, textAlign = TextAlign.Center)
+                .colored(PennyTheme.colors.muted).leading(1.45f),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = PennyTheme.spacing.s20),
+        )
+    }
+}
+
+private const val THINK_ROTATE_MS = 4_000L
+private const val FADE_MS = 250
+private const val FADE_REDUCED_MS = 150
+
+/**
+ * Gate 6 (LLD 21 §7.3, PP-D60): the one-time card before the first message leaves this phone. What is sent, what stays, and the
+ * question-log switch (on by default). Continue asks the waiting message; Not now sends nothing.
+ */
+@Composable
+private fun CloudNotice(
+    questionLog: Boolean,
+    actions: ChatActions,
+) {
+    val c = PennyTheme.colors
+    PennyCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(PennyTheme.spacing.s14), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10)) {
+            BasicText(stringResource(R.string.chat_notice_title), style = PennyTheme.type.s16.medium().heading(PennyTheme.type.headingFamily))
+            NoticeLine(stringResource(R.string.chat_notice_sent_label), stringResource(R.string.chat_notice_sent))
+            NoticeLine(stringResource(R.string.chat_notice_kept_label), stringResource(R.string.chat_notice_kept))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    BasicText(stringResource(R.string.chat_notice_log), style = PennyTheme.type.s125.colored(c.ink))
+                    BasicText(
+                        stringResource(R.string.chat_notice_log_detail),
+                        style = PennyTheme.type.s11.colored(c.muted).leading(1.45f),
+                        modifier = Modifier.padding(top = PennyTheme.spacing.s2),
+                    )
+                }
+                PennySwitch(questionLog, actions.onNoticeLog, contentDescription = stringResource(R.string.chat_notice_log))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
+                PennyButton(
+                    stringResource(R.string.chat_notice_not_now),
+                    actions.onNoticeDecline,
+                    Modifier.weight(1f),
+                    style = ButtonStyle.Quiet,
+                    size = ButtonSize.Compact,
+                )
+                PennyButton(stringResource(R.string.chat_notice_continue), actions.onNoticeAccept, Modifier.weight(1f), size = ButtonSize.Compact)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoticeLine(
+    label: String,
+    text: String,
+) {
+    Column {
+        BasicText(label, style = PennyTheme.type.s105.medium().colored(PennyTheme.colors.muted))
+        BasicText(text, style = PennyTheme.type.s125.colored(PennyTheme.colors.ink).leading(1.45f), modifier = Modifier.padding(top = PennyTheme.spacing.s2))
     }
 }
 
@@ -298,13 +433,17 @@ private fun ComposerBody(
     ) {
         state.allowance?.let { AllowanceRow(it, actions) }
         if (!state.typing) {
-            val chips =
-                listOf(stringResource(R.string.chat_suggest_today), stringResource(R.string.chat_suggest_week), stringResource(R.string.chat_suggest_budget))
+            // Each suggestion runs its template workflow on the phone: free, offline, and still there when the allowance is used up.
+            val chips = listOf(
+                Suggestion(stringResource(R.string.chat_suggest_today), ChatViewModel.SUGGEST_TODAY),
+                Suggestion(stringResource(R.string.chat_suggest_week), ChatViewModel.SUGGEST_MONTH),
+                Suggestion(stringResource(R.string.chat_suggest_budget), ChatViewModel.SUGGEST_BUDGETS),
+            )
             Row(
                 Modifier.horizontalScroll(rememberScrollState()).padding(bottom = PennyTheme.spacing.s8),
                 horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
             ) {
-                chips.forEach { ChoiceChip(it, selected = false, onClick = { actions.onSend(it) }) }
+                chips.forEach { ChoiceChip(it.label, selected = false, onClick = { actions.onSuggest(it) }) }
             }
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
@@ -385,12 +524,42 @@ private fun Picker(
     }
 }
 
-/** The text of a system note: its own words for the codes the view model uses, otherwise the stub relay's reply as it came. */
+/**
+ * The text of a system note: its own words for the codes the view model stores (`code|arg|...` carries the allowance's numbers and
+ * the locked feature's key), otherwise the text as it came.
+ */
 @Composable
-private fun noteText(code: String): String = when (code) {
+private fun noteText(stored: String): String {
+    val parts = stored.split('|')
+    val code = parts.first()
+    return when {
+        code == ChatViewModel.ALLOWANCE && parts.size == 4 -> {
+            val reset = runCatching {
+                java.time.LocalDate.parse(parts[3]).format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
+            }.getOrDefault(parts[3])
+            stringResource(R.string.chat_note_allowance_numbers, parts[1].toIntOrNull() ?: 0, parts[2].toIntOrNull() ?: 0, reset)
+        }
+        code == ChatViewModel.LOCKED && parts.size == 2 -> lockedText(parts[1])
+        else -> codeText(stored)
+    }
+}
+
+/** Which feature a lock stopped (P13 part H): the note names it, and says what still works. */
+@Composable
+private fun lockedText(key: String): String = when (key) {
+    FeatureKeys.CHAT_LOGGING -> stringResource(R.string.chat_note_locked_logging)
+    FeatureKeys.CHAT_SETUP -> stringResource(R.string.chat_note_locked_setup)
+    FeatureKeys.CHAT_SETTINGS -> stringResource(R.string.chat_note_locked_settings)
+    else -> stringResource(R.string.chat_note_locked_answer)
+}
+
+@Composable
+private fun codeText(code: String): String = when (code) {
     ChatViewModel.NOT_YET -> stringResource(R.string.chat_not_yet)
     ChatViewModel.LOCKED -> stringResource(R.string.chat_note_locked)
     ChatViewModel.ALLOWANCE -> stringResource(R.string.chat_note_allowance)
+    ChatViewModel.NOTICE_DECLINED -> stringResource(R.string.chat_note_notice_declined)
+    ChatViewModel.FEEDBACK_NO -> stringResource(R.string.chat_note_feedback_no)
     ChatViewModel.RATE_LIMITED -> stringResource(R.string.chat_note_rate_limited)
     ChatViewModel.BUSY -> stringResource(R.string.chat_note_busy)
     ChatViewModel.DEVICE -> stringResource(R.string.chat_note_device)

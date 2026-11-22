@@ -6,7 +6,10 @@ import app.pennypulse.core.data.SeqIds
 import app.pennypulse.core.database.chat.ChatDatabase
 import app.pennypulse.domain.chat.ChatRetention
 import app.pennypulse.domain.chat.ChatRole
+import app.pennypulse.domain.chat.CloudDetail
+import app.pennypulse.domain.chat.DataRow
 import app.pennypulse.domain.chat.StepPlace
+import app.pennypulse.domain.chat.StepStatus
 import app.pennypulse.domain.chat.Trace
 import app.pennypulse.domain.chat.TraceStep
 import java.time.Clock
@@ -55,6 +58,45 @@ class ChatStoreTest {
         assertEquals(trace, thread.last().trace)
         assertEquals(listOf("""{"kind":"STAT"}"""), thread.last().visuals)
         assertEquals("b1", thread.last().proposalBatchId)
+    }
+
+    /** P13 part H: every step's status, time, data, cloud detail, reasoning and retry mark survive the store. */
+    @Test fun theWholeTraceDetailComesBackAsItWasStored() = runBlocking {
+        val sent = """{"q":"{RESULT_1}"}"""
+        val trace = Trace(
+            listOf(
+                TraceStep("run", StepPlace.PHONE, "budget_status(period=this)", "2 values", StepStatus.DONE, 38, data = listOf(DataRow("left", "₹700"))),
+                TraceStep(
+                    "understand",
+                    StepPlace.CLOUD,
+                    "ai-converse route",
+                    "no_answer",
+                    StepStatus.FAILED,
+                    10_000,
+                    cloud = CloudDetail(sent, listOf("BALANCES")),
+                ),
+                TraceStep(
+                    "understand", StepPlace.CLOUD, "ai-converse route", "question", StepStatus.DONE, 1_200,
+                    cloud = CloudDetail(sent, listOf("BALANCES"), """{"calls":[]}""", listOf(DataRow("RESULT_1", "₹612")), 9, emptyList()),
+                    reasoning = listOf("Look at Food first."),
+                    retry = true,
+                ),
+            ),
+            11_400,
+            sent,
+            listOf("BALANCES"),
+        )
+        store.append(ChatRole.ASSISTANT, "", trace = trace)
+        assertEquals(trace, store.observeCurrent().first().single().trace)
+    }
+
+    /** A trace stored before part H (no status, time or detail) reads back as finished steps with nothing more to open. */
+    @Test fun aTraceStoredBeforePartHStillReads() {
+        val step = """{"name":"prepare","place":"PHONE","tool":"Preparer.prepare","result":"4 words"}"""
+        val old = """{"duration_ms":1800,"sent":null,"kept":["Balances"],"steps":[$step]}"""
+        val t = TraceJson.decode(old)
+        assertEquals(TraceStep("prepare", StepPlace.PHONE, "Preparer.prepare", "4 words", StepStatus.DONE, null), t.steps.single())
+        assertEquals(1_800, t.durationMs)
     }
 
     @Test fun sixHoursIdleOrNewChatStartsAFreshConversation() = runBlocking {

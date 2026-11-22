@@ -26,6 +26,7 @@ import app.pennypulse.core.auth.IntegrityTokenSource
 import app.pennypulse.core.auth.ServerClient
 import app.pennypulse.core.config.ConfigRepository
 import app.pennypulse.core.entitlements.UsageTracker
+import app.pennypulse.domain.ai.CloudConsent
 import app.pennypulse.domain.content.ContentSource
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.port.AccountReader
@@ -53,13 +54,23 @@ internal fun newRequestId(): String = UUID.randomUUID().toString().replace("-", 
 @InstallIn(SingletonComponent::class)
 object AiCloudModule {
     @Provides @Singleton
-    fun converse(auth: AuthSession, client: ServerClient, integrity: IntegrityTokenSource, usage: UsageTracker, clock: Clock): AiConverse =
-        AiConverse(auth, client, integrity, usage, clock, ::newRequestId)
+    fun converse(
+        auth: AuthSession,
+        client: ServerClient,
+        integrity: IntegrityTokenSource,
+        usage: UsageTracker,
+        clock: Clock,
+        consent: CloudConsent,
+    ): AiConverse =
+        AiConverse(auth, client, integrity, usage, clock, ::newRequestId, consent)
 
     @Provides @Singleton
     fun understanders(converse: AiConverse, clock: Clock, version: AppVersion): UnderstanderFactory = CloudUnderstanderFactory(converse, clock, version)
 
-    @Provides @Singleton
+    // A Hilt provider: each parameter is one store the context reads; grouping them would only add a wrapper type.
+    @Suppress("LongParameterList")
+    @Provides
+    @Singleton
     fun context(
         categories: CategoryReader,
         accounts: AccountReader,
@@ -72,7 +83,8 @@ object AiCloudModule {
         workflows: WorkflowLibrary,
         home: HomeReader,
         afterLog: AfterLogPreferences,
-    ): HarnessContext = PhoneContext(categories, accounts, learned, profile, auth, periods, records, clock, workflows, home, afterLog)
+        consent: CloudConsent,
+    ): HarnessContext = PhoneContext(categories, accounts, learned, profile, auth, periods, records, clock, workflows, home, afterLog, consent)
 
     /** The workflows from the signed config this app can run (P13 part F). */
     @Provides @Singleton

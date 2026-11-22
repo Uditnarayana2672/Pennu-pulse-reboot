@@ -117,6 +117,7 @@
     <string name="settings_could_not_save">Could not save</string>
     <string name="penny_ai">Penny AI</string>
     <string name="chat_background">Chat background</string>
+    <string name="question_log">Help Penny learn new questions</string>
     <string name="chat_background_sub">See-through shows the page you were on, blurred, behind Ask Penny. Solid uses the theme\'s own background.</string>
     <string name="chat_background_see_through">See-through</string>
     <string name="chat_background_solid">Solid</string>

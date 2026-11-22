@@ -30,6 +30,9 @@ sealed interface Preference {
     /** Settings → Penny AI → Chat background (step 5). Stored on the phone with the theme, not in the backup. */
     data class ChatLook(val background: app.pennypulse.domain.chat.ChatBackground) : Preference
 
+    /** Settings → Penny AI → question log (PP-D60, P13 part H). On this phone, not in the backup; sent as `qlog` with each cloud call. */
+    data class QuestionLog(val on: Boolean) : Preference
+
     data class DisplayName(val value: String?) : ProfilePreference
 
     data class MonthlyIncome(val minor: Long?) : ProfilePreference

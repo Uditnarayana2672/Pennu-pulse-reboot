@@ -1,5 +1,6 @@
 package app.pennypulse.core.ai.privacy
 
+import app.pennypulse.domain.chat.DataRow
 import app.pennypulse.domain.money.MoneyFormatter
 
 // LLD 09 §2, inbound: the reply arrives in chunks with placeholders in it. A placeholder split across two chunks is held back until
@@ -29,6 +30,12 @@ object Unmasker {
         }
         return Filled(out, unknown.distinct())
     }
+
+    /** Each placeholder in [text] that [table] holds, once, with the value the phone fills in (the trace's "Then, on this phone"). */
+    fun swaps(
+        text: String,
+        table: TokenTable,
+    ): List<DataRow> = placeholders(text).distinct().filter { table.valueOf(it) != null }.map { DataRow(it, fill("{$it}", table).text) }
 
     /** The placeholders in a text, in order. */
     fun placeholders(text: String): List<String> =

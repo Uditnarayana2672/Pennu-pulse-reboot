@@ -67,6 +67,16 @@ class Harness(
     /** Two minutes passed with the form still open (R8): the waiting question is answered anyway, with a note. */
     fun waitingDue(): Flow<HarnessEvent> = run { answerWaiting() }
 
+    /**
+     * A chip the person tapped that the harness answers itself, with no model (P13 part H): an ask-back's "Paid ₹250" or "Didn't
+     * pay" (§9.2, same question, so nothing is counted), or a composer suggestion that runs its workflow on the phone (free, works
+     * offline and with the allowance used up, LLD 21 §8.15-§8.16). Other chips are the chat's own (send, undo, open a screen).
+     */
+    fun chip(
+        action: ChipAction,
+        label: String,
+    ): Flow<HarnessEvent> = run { tapped(action, label) }
+
     private fun run(block: suspend Run.() -> Unit): Flow<HarnessEvent> =
         channelFlow {
             mutex.withLock {
@@ -108,9 +118,15 @@ class Harness(
             when (val g = gate.canUse(FeatureKeys.CLOUD_ALLOWANCE)) {
                 GateDecision.Allowed -> Unit
                 is GateDecision.LimitReached -> return emit(HarnessEvent.Stopped(Stop.LimitReached(g.used, g.limit, g.resetsOn)))
-                GateDecision.Locked, GateDecision.Hidden, GateDecision.Unsupported -> return emit(HarnessEvent.Stopped(Stop.Locked))
+                GateDecision.Locked, GateDecision.Hidden, GateDecision.Unsupported -> return emit(HarnessEvent.Stopped(Stop.Locked()))
             }
             val ctx = context.snapshot()
+            // Gates 5 and 6 come before anything is prepared or shaped, so a stop here has nothing in its trace that did not happen.
+            when (ctx.cloud) {
+                CloudReadiness.NEEDS_SIGN_IN -> return emit(HarnessEvent.Stopped(Stop.NeedsSignIn))
+                CloudReadiness.NEEDS_NOTICE -> return emit(HarnessEvent.Stopped(Stop.NeedsCloudNotice))
+                CloudReadiness.READY -> Unit
+            }
             val open = state.openAsk
             val prepare = begin(StepName.PREPARE, Where.PHONE, "Preparer.prepare")
             val input = Preparer.prepare(
@@ -188,6 +204,14 @@ class Harness(
                 override suspend fun stopped(s: Stop) {
                     stop = s
                 }
+
+                override suspend fun replied(text: String) = emit(HarnessEvent.CloudReply(text))
+
+                override suspend fun retried(reason: String) {
+                    cloudStep?.fail(reason)
+                    emit(HarnessEvent.Retrying)
+                    cloudStep = begin(StepName.UNDERSTAND, Where.CLOUD, "ai-converse route")
+                }
             }
             val before = clock.millis()
             val result = understanders.forQuestion(CloudCall(requestId, state.turns, ctx.identity, ctx.accountNames, sink)).understand(input)
@@ -242,7 +266,7 @@ class Harness(
                 }
                 is Task.Later -> {
                     val key = keyFor(task.task.intent)
-                    if (key != null && gate.canUse(key) != GateDecision.Allowed) return emit(HarnessEvent.Stopped(Stop.Locked))
+                    if (key != null && gate.canUse(key) != GateDecision.Allowed) return emit(HarnessEvent.Stopped(Stop.Locked(key)))
                     tasks.run(task.task, this, state)
                 }
                 is Task.Template -> emit(HarnessEvent.Replied(texts.template(input.language, task.kind)))
@@ -258,7 +282,7 @@ class Harness(
             input: PreparedInput,
             requestId: String,
         ) {
-            if (gate.canUse(FeatureKeys.CHAT_LOGGING) != GateDecision.Allowed) return emit(HarnessEvent.Stopped(Stop.Locked))
+            if (gate.canUse(FeatureKeys.CHAT_LOGGING) != GateDecision.Allowed) return emit(HarnessEvent.Stopped(Stop.Locked(FeatureKeys.CHAT_LOGGING)))
             val step = begin(StepName.PROPOSE, Where.PHONE, "ProposalIntake.propose")
             val into = state.openBatchId
             val ids = desk.propose(input.text, rows.map { it.proposal }, into)
@@ -281,7 +305,7 @@ class Harness(
             rows: List<Proposal>,
             input: PreparedInput,
         ) {
-            if (gate.canUse(FeatureKeys.CHAT_SETUP) != GateDecision.Allowed) return emit(HarnessEvent.Stopped(Stop.Locked))
+            if (gate.canUse(FeatureKeys.CHAT_SETUP) != GateDecision.Allowed) return emit(HarnessEvent.Stopped(Stop.Locked(FeatureKeys.CHAT_SETUP)))
             val step = begin(StepName.PROPOSE, Where.PHONE, "ProposalIntake.propose(setup)")
             val into = state.openBatchId
             val ids = desk.propose(input.text, rows, into)
@@ -307,7 +331,14 @@ class Harness(
         ) {
             val open = state.openAsk ?: return
             val amount = f.amountId?.let { id -> input.amounts.firstOrNull { it.id == id }?.value }
-            when (val outcome = AskBack.resolve(f.reply, amount, open)) {
+            settle(AskBack.resolve(f.reply, amount, open), open)
+        }
+
+        private suspend fun settle(
+            outcome: AskBack.Outcome,
+            open: RowAsk,
+        ) {
+            when (outcome) {
                 is AskBack.Outcome.Filled -> {
                     val row = desk.batch(open.batchId)?.proposals?.firstOrNull { it.id == open.rowId } as? Proposal.Log
                     // Not a hand edit: an ask-back answer is a one-off fact, never learned (§13).
@@ -332,6 +363,44 @@ class Harness(
                     askNext()
                 }
             }
+        }
+
+        suspend fun tapped(
+            action: ChipAction,
+            label: String,
+        ) {
+            when (action) {
+                is ChipAction.Paid -> state.openAsk?.let { settle(AskBack.Outcome.Filled(action.amount), it) }
+                ChipAction.NotPaid -> state.openAsk?.let { settle(AskBack.Outcome.NotPaid, it) }
+                is ChipAction.RunWorkflow -> runWorkflow(action.workflowId, label)
+                else -> Unit
+            }
+        }
+
+        /** A suggestion chip: its workflow runs on the phone with no understanding step, so nothing leaves the phone unless it explains. */
+        private suspend fun runWorkflow(
+            workflowId: String,
+            label: String,
+        ) {
+            state.touch()
+            val ctx = context.snapshot()
+            val route = begin(StepName.ROUTE, Where.PHONE, "chip → $workflowId")
+            val input = Preparer.prepare(
+                PrepareRequest(text = label, language = ctx.language, today = ctx.today, categories = ctx.categories, accounts = ctx.accounts),
+            )
+            route.finish(workflowId)
+            answer(
+                QuestionTask(
+                    SegmentFields.Question(workflowId),
+                    input,
+                    newRequestId(),
+                    0,
+                    state.lastWorkflow,
+                    ctx.identity,
+                    ctx.accountNames,
+                    ctx.profile,
+                ),
+            )
         }
 
         /** The open ask ends without an answer: its row and any queued rows stay grey in the form, with no more questions (§9.2). */

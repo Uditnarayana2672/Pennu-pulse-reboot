@@ -579,7 +579,7 @@ class WorkflowRunnerTest {
     @Test fun aLockedWorkflowStopsAndRunsNothing() = runTest {
         gate = FeatureGate { if (it == "workflows") GateDecision.Locked else GateDecision.Allowed }
         val r = run(task("streak"))
-        assertEquals(listOf<HarnessEvent>(HarnessEvent.Stopped(Stop.Locked)), r.events)
+        assertEquals(listOf<HarnessEvent>(HarnessEvent.Stopped(Stop.Locked("workflows"))), r.events)
         assertTrue(inputs.isEmpty())
     }
 

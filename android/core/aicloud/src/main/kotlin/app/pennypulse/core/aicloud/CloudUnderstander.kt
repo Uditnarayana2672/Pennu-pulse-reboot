@@ -35,8 +35,11 @@ class CloudUnderstander(
             return PennyResult.Err(errorFor(Stop.PrivacyBlocked))
         }
         call.sink.shaped(built.payload, built.shaped.text, built.kept, start, end)
-        return when (val r = converse.call(call.requestId, purpose, built.body, built.context)) {
-            is ConverseResult.Answered -> PennyResult.Ok(RouteReplyParser.parse(r.text, input, built.shaped.accountTokens))
+        return when (val r = converse.call(call.requestId, purpose, built.body, built.context, onRetry = call.sink::retried)) {
+            is ConverseResult.Answered -> {
+                call.sink.replied(r.text)
+                PennyResult.Ok(RouteReplyParser.parse(r.text, input, built.shaped.accountTokens))
+            }
             is ConverseResult.Stopped -> {
                 call.sink.stopped(r.stop)
                 PennyResult.Err(errorFor(r.stop))
@@ -52,7 +55,8 @@ class CloudUnderstander(
         fun errorFor(stop: Stop): PennyError =
             when (stop) {
                 Stop.NeedsSignIn -> PennyError.NotAllowed("sign_in")
-                Stop.Locked -> PennyError.NotAllowed("feature_locked")
+                is Stop.Locked -> PennyError.NotAllowed("feature_locked")
+                Stop.NeedsCloudNotice -> PennyError.NotAllowed("cloud_notice")
                 Stop.DeviceNotVerified -> PennyError.NotAllowed("integrity")
                 Stop.PrivacyBlocked -> PennyError.NotAllowed("privacy_blocked")
                 Stop.AppLocked -> PennyError.Locked

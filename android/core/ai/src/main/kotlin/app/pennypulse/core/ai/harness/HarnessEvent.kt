@@ -1,6 +1,8 @@
 package app.pennypulse.core.ai.harness
 
 import app.pennypulse.core.ai.privacy.KeptItem
+import app.pennypulse.domain.chat.DataRow
+import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.review.EntryValues
 import java.time.LocalDate
@@ -30,8 +32,11 @@ enum class StepName(val key: String) {
 sealed interface Stop {
     data object NeedsSignIn : Stop
 
-    /** Not in the plan, or switched off. */
-    data object Locked : Stop
+    /** Not in the plan, or switched off. [key] names the feature, so the chat says which one (P13 part H). */
+    data class Locked(val key: String = FeatureKeys.CLOUD_ALLOWANCE) : Stop
+
+    /** Gate 6 (LLD 21 §7.3): the first message that would leave this phone waits for the one-time cloud notice. Nothing was sent. */
+    data object NeedsCloudNotice : Stop
 
     data class LimitReached(val used: Int, val limit: Int, val resetsOn: LocalDate) : Stop
 
@@ -69,6 +74,9 @@ sealed interface ChipAction {
 
     /** Opens a screen (help cards, "Open Export"). */
     data class Open(val screenId: String) : ChipAction
+
+    /** Runs a workflow on the phone with no model (the composer's suggestion chips): free, works offline and with the allowance used. */
+    data class RunWorkflow(val workflowId: String) : ChipAction
 }
 
 data class Chip(val label: String, val action: ChipAction)
@@ -83,6 +91,9 @@ data class AskCard(val batchId: String, val rowId: String, val text: String?, va
 sealed interface HarnessEvent {
     data class StepStarted(val stepId: Int, val name: StepName, val where: Where, val tool: String) : HarnessEvent
 
+    /** The cloud call that just failed is sent once more under the same request id (so it can't be counted twice): the next step is it. */
+    data object Retrying : HarnessEvent
+
     data class StepFinished(val stepId: Int, val result: String, val elapsedMs: Long) : HarnessEvent
 
     data class StepFailed(val stepId: Int, val reason: String, val elapsedMs: Long) : HarnessEvent
@@ -92,6 +103,18 @@ sealed interface HarnessEvent {
 
     /** What stayed on the phone ("Kept on this phone" chips). */
     data class Kept(val items: Set<KeptItem>) : HarnessEvent
+
+    /** What the running phone step read, as the app formatted it (its "What came back"). Emitted before the step finishes. */
+    data class StepData(val rows: List<DataRow>) : HarnessEvent
+
+    /** What the last cloud call returned, before any placeholder was swapped: the route's tool calls, or the explanation as written. */
+    data class CloudReply(val text: String) : HarnessEvent
+
+    /** Placeholders filled in on the phone, each with its value (the cloud never saw the values). */
+    data class Swapped(val rows: List<DataRow>) : HarnessEvent
+
+    /** The number guard on a cloud answer (LLD 21 §11.2): [checked] numbers, of which [invented] were not given to the model. */
+    data class Guarded(val checked: Int, val invented: List<String>) : HarnessEvent
 
     /** A reason line the model returned as a field; never written by the app. */
     data class Reasoning(val text: String) : HarnessEvent

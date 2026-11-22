@@ -64,6 +64,7 @@ fun SettingsRoute(
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val afterLog by viewModel.afterLog.collectAsStateWithLifecycle()
     val chatBackground by viewModel.chatBackground.collectAsStateWithLifecycle()
+    val questionLog by viewModel.questionLog.collectAsStateWithLifecycle()
     val learned by viewModel.learnedRows.collectAsStateWithLifecycle()
     val toast = LocalToast.current
     val context = LocalContext.current
@@ -92,7 +93,16 @@ fun SettingsRoute(
             p, onBack, onCategories, onAccounts, onReplay, onAppLock, busy, error, viewModel::update, viewModel::salaryDay,
             viewModel::export, viewModel::delete, viewModel::counts, theme = theme, onTheme = viewModel::setTheme, onReplayTour = onReplayTour,
             afterLog = afterLog, onAfterLog = viewModel::setAfterLog,
-            penny = PennyAi(chatBackground, viewModel::setChatBackground, learned, viewModel::forget, viewModel::forgetAll, viewModel::deleteChats),
+            penny = PennyAi(
+                background = chatBackground,
+                onBackground = viewModel::setChatBackground,
+                learned = learned,
+                onForget = viewModel::forget,
+                onForgetAll = viewModel::forgetAll,
+                onDeleteChats = viewModel::deleteChats,
+                questionLog = questionLog,
+                onQuestionLog = viewModel::setQuestionLog,
+            ),
             devTools = devTools,
             accountContent = { AccountPanel(onPlans = onPlans) },
             onReminder = viewModel::setReminder, backupContent = {
@@ -110,6 +120,8 @@ data class PennyAi(
     val onForget: (String) -> Unit = {},
     val onForgetAll: () -> Unit = {},
     val onDeleteChats: () -> Unit = {},
+    val questionLog: Boolean = true,
+    val onQuestionLog: (Boolean) -> Unit = {},
 )
 
 // Profile sections and mutually exclusive sheets form one declarative screen; repositories own mutations.
@@ -236,7 +248,7 @@ fun SettingsScreen(
                     SettingsRow(stringResource(R.string.after_log_quotes), quoteModeLabel(afterLog.quotes)) { sheet = "quotes" }
                     SettingsSwitchRow(stringResource(R.string.after_log_insights), afterLog.insights) { onAfterLog(afterLog.copy(insights = it)) }
                 }
-                PennyAiSection(penny.background, penny.learned.size) { sheet = it }
+                PennyAiSection(penny.background, penny.learned.size, penny.questionLog, penny.onQuestionLog) { sheet = it }
                 devTools?.let { DevToolsSection(it) }
                 backupContent()
                 FieldLabel(stringResource(R.string.your_data), Modifier.padding(top = PennyTheme.spacing.s20))

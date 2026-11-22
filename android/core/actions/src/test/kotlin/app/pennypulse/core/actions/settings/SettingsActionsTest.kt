@@ -89,9 +89,22 @@ class SettingsActionsTest {
             }
         }
 
+    private val consent =
+        object : app.pennypulse.domain.ai.CloudConsent {
+            override val noticeSeen = MutableStateFlow(true)
+            override val questionLog = MutableStateFlow(true)
+
+            override suspend fun accept(questionLog: Boolean) = Unit
+
+            override suspend fun setQuestionLog(on: Boolean) {
+                calls += "qlog $on"
+                questionLog.value = on
+            }
+        }
+
     private val all =
         listOf(
-            SetPreferenceAction(profile, themes, ReminderScheduler { scheduled += it }, afterLog, chat),
+            SetPreferenceAction(profile, themes, ReminderScheduler { scheduled += it }, afterLog, chat, consent),
             ChangeSalaryDateAction(salary),
             ExportDataAction(exporter),
             DeleteAllDataAction(eraser),
@@ -131,6 +144,14 @@ class SettingsActionsTest {
         runTest {
             assertEquals(PennyResult.Ok(Unit), executor.run<Unit>(SetPreferenceAction.NAME, Preference.ChatLook(ChatBackground.SOLID)))
             assertEquals(listOf("chat SOLID"), calls)
+        }
+
+    /** P13 part H: Settings → Penny AI → question log, on this phone, through `set_preference` like the other phone settings. */
+    @Test fun theQuestionLogSwitchGoesToThePhone() =
+        runTest {
+            assertEquals(PennyResult.Ok(Unit), executor.run<Unit>(SetPreferenceAction.NAME, Preference.QuestionLog(false)))
+            assertEquals(listOf("qlog false"), calls)
+            assertEquals(false, consent.questionLog.value)
         }
 
     @Test fun aSavedReminderArmsTheNotificationAndARefusedOneDoesNot() =

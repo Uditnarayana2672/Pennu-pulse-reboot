@@ -82,13 +82,22 @@ class CloudExplainer(private val converse: AiConverse, private val appVersion: A
         trace.emit(HarnessEvent.Sent(payload))
         trace.emit(HarnessEvent.Kept(kept))
 
-        val cloud = trace.begin(StepName.ANSWER, Where.CLOUD, "ai-converse workflow_explain")
-        val reply = when (val r = converse.call(task.requestId, PURPOSE, body, context)) {
+        var cloud = trace.begin(StepName.ANSWER, Where.CLOUD, TOOL)
+        val result = converse.call(task.requestId, PURPOSE, body, context) { reason ->
+            // A cut connection: this attempt failed and the same request is sent once more, so it can't be counted twice.
+            cloud.fail(reason)
+            trace.emit(HarnessEvent.Retrying)
+            cloud = trace.begin(StepName.ANSWER, Where.CLOUD, TOOL)
+        }
+        val reply = when (result) {
             is ConverseResult.Stopped -> {
-                cloud.fail(r.stop.toString())
-                return Explained.NotShown("cloud", r.stop)
+                cloud.fail(result.stop.toString())
+                return Explained.NotShown("cloud", result.stop)
             }
-            is ConverseResult.Answered -> r.text.also { cloud.finish("${sentences(it).size} sentences") }
+            is ConverseResult.Answered -> result.text.also {
+                trace.emit(HarnessEvent.CloudReply(it))
+                cloud.finish("${sentences(it).size} sentences")
+            }
         }
 
         val guard = trace.begin(StepName.GUARD, Where.PHONE, "NumberGuard.check")
@@ -101,6 +110,7 @@ class CloudExplainer(private val converse: AiConverse, private val appVersion: A
         // The card's two numbers were given to the model too, so "your 45-day streak" is not an invented number.
         val given = shaped.grounded + GroundedNumbers.of(counts = listOf(task.profile.streakDays.toLong(), task.profile.monthsUsing.toLong()))
         val report = NumberGuard.check(masked, given)
+        trace.emit(HarnessEvent.Guarded(report.checked.size, report.invented))
         if (!report.passed) {
             guard.fail("${report.checked.size} numbers checked, invented: ${report.invented.joinToString()}")
             return Explained.NotShown("number_guard")
@@ -110,6 +120,7 @@ class CloudExplainer(private val converse: AiConverse, private val appVersion: A
             guard.fail("unknown placeholders: ${filled.unknown.joinToString()}")
             return Explained.NotShown("placeholder")
         }
+        trace.emit(HarnessEvent.Swapped(Unmasker.swaps(masked, shaped.table)))
         guard.finish("${report.checked.size} numbers checked, 0 invented")
         val text = if (removedAdvice) "${filled.text} ${texts.template(lang, TemplateKind.NO_ADVICE)}" else filled.text
         return Explained.Text(text.trim())
@@ -117,6 +128,7 @@ class CloudExplainer(private val converse: AiConverse, private val appVersion: A
 
     companion object {
         const val PURPOSE = "workflow_explain"
+        private const val TOOL = "ai-converse workflow_explain"
         const val MAX_SENTENCES = 4
 
         private val SENTENCE_END = Regex("""(?<=[.!?।])\s+""")

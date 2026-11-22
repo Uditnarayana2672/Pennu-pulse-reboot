@@ -13,6 +13,7 @@ import app.pennypulse.core.actions.settings.ExportDataAction
 import app.pennypulse.core.actions.settings.SetPreferenceAction
 import app.pennypulse.core.backup.BackupCoordinator
 import app.pennypulse.core.backup.BackupPreferences
+import app.pennypulse.domain.ai.CloudConsent
 import app.pennypulse.domain.chat.ChatBackground
 import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.chat.ChatStore
@@ -49,6 +50,7 @@ class SettingsViewModel @Inject constructor(
     themes: ThemePreference,
     afterLogPrefs: AfterLogPreferences,
     chatLook: ChatPreferences,
+    consent: CloudConsent,
     private val learned: LearnedPreferences,
     private val chats: ChatStore,
     categories: CategoryReader,
@@ -76,6 +78,13 @@ class SettingsViewModel @Inject constructor(
 
     fun setChatBackground(background: ChatBackground) {
         viewModelScope.launch { actions.run<Unit>(SetPreferenceAction.NAME, Preference.ChatLook(background)) }
+    }
+
+    /** Settings → Penny AI → question log (PP-D60, on by default), written through `set_preference`. */
+    val questionLog = consent.questionLog.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    fun setQuestionLog(on: Boolean) {
+        viewModelScope.launch { actions.run<Unit>(SetPreferenceAction.NAME, Preference.QuestionLog(on)) }
     }
 
     /** Settings → Penny AI → Things Penny has learned (LLD 07 §5): each word with what it points to, removable. */

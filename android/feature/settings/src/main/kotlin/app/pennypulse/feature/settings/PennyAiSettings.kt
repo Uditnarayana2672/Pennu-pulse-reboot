@@ -49,10 +49,13 @@ data class SettingsDevTools(
 internal fun PennyAiSection(
     background: ChatBackground,
     learnedCount: Int,
+    questionLog: Boolean,
+    onQuestionLog: (Boolean) -> Unit,
     onSheet: (String) -> Unit,
 ) {
     SettingsSection(stringResource(R.string.penny_ai)) {
         SettingsRow(stringResource(R.string.chat_background), backgroundLabel(background)) { onSheet(SHEET_CHAT_BACKGROUND) }
+        SettingsSwitchRow(stringResource(R.string.question_log), questionLog, onQuestionLog)
         SettingsRow(
             stringResource(R.string.learned),
             if (learnedCount == 0) stringResource(R.string.learned_none) else pluralStringResource(R.plurals.learned_count, learnedCount, learnedCount),

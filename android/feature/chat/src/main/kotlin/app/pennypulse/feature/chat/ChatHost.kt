@@ -52,14 +52,25 @@ fun ChatHost(
                 ChatEffect.Deleted -> toast.show(res.getString(R.string.chat_deleted))
                 is ChatEffect.SettingApplied -> toast.show(
                     e.text,
-                    action = ToastAction(e.undoLabel) {
-                        viewModel.undoSetting(e.undoId)
-                        toast.show(res.getString(R.string.chat_setting_undone))
-                    },
+                    action = ToastAction(e.undoLabel) { viewModel.undoSetting(e.undoId) },
                 )
                 is ChatEffect.OpenScreen -> onOpenScreen(e.screenId, e.periodId, e.categoryId)
+                ChatEffect.SettingUndone -> toast.show(res.getString(R.string.chat_setting_undone))
             }
         }
+    }
+    // Gate 5 (LLD 21 §7.3): one sheet that says why, before Google's own.
+    if (state.signInAsk) {
+        PennyConfirmDialog(
+            glyph = "brand-google",
+            title = stringResource(R.string.chat_signin_title),
+            summary = stringResource(R.string.chat_signin_body),
+            no = stringResource(R.string.chat_signin_no),
+            yes = stringResource(R.string.chat_signin_yes),
+            onNo = viewModel::notNowSignIn,
+            onYes = viewModel::continueSignIn,
+            danger = false,
+        )
     }
     state.deleteAsk?.let { ask ->
         PennyConfirmDialog(
@@ -90,6 +101,13 @@ fun ChatHost(
             onPick = viewModel::pick,
             onClosePicker = viewModel::closePicker,
             onSeePlans = onSeePlans,
+            onToggleStep = viewModel::toggleStep,
+            onChip = viewModel::tapChip,
+            onSuggest = viewModel::suggest,
+            onFeedback = viewModel::feedback,
+            onNoticeLog = viewModel::setNoticeQuestionLog,
+            onNoticeAccept = viewModel::acceptNotice,
+            onNoticeDecline = viewModel::declineNotice,
         ),
     )
 }

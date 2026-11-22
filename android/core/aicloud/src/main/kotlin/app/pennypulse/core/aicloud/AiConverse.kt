@@ -11,9 +11,11 @@ import app.pennypulse.core.auth.ServerError
 import app.pennypulse.core.auth.ServerResult
 import app.pennypulse.core.entitlements.USAGE_ZONE
 import app.pennypulse.core.entitlements.UsageTracker
+import app.pennypulse.domain.ai.CloudConsent
 import java.time.Clock
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -37,8 +39,8 @@ sealed interface ConverseResult {
 /**
  * One call of the `ai-converse` function (LLD 14 §4, docs/server.md): `route`, `log` or `workflow_explain`, with the shaped body the
  * privacy floor produced. One request id per question (PP-D48): a cut connection is tried once more with the SAME id, so the server
- * counts it once; a 409 (that id was already closed) starts the question again under one new id. The question log stays off
- * (`qlog` false) until part H builds its Settings switch and first-use notice (P13 part E answer 5).
+ * counts it once; a 409 (that id was already closed) starts the question again under one new id. `qlog` follows the person's
+ * question-log switch (PP-D60, default on; the first-use notice and Settings, P13 part H).
  */
 class AiConverse(
     private val auth: AuthSession,
@@ -47,6 +49,7 @@ class AiConverse(
     private val usage: UsageTracker,
     private val clock: Clock,
     private val newRequestId: () -> String,
+    private val consent: CloudConsent? = null,
 ) {
     private sealed interface Attempt {
         data class Done(val result: ConverseResult) : Attempt
@@ -56,13 +59,17 @@ class AiConverse(
         data object Reused : Attempt
     }
 
-    /** [onDelta] sees text as it streams (explanations, part F); a retried attempt streams again from the start. */
+    /**
+     * [onDelta] sees text as it streams (explanations, part F); a retried attempt streams again from the start. [onRetry] is told
+     * before the one retry of a cut connection, so the trace can show the failed attempt and the retry (same request id).
+     */
     suspend fun call(
         requestId: String,
         purpose: String,
         body: JsonObject,
         context: JsonObject,
         onDelta: suspend (String) -> Unit = {},
+        onRetry: suspend (String) -> Unit = {},
     ): ConverseResult {
         if (auth.state.value !is AuthState.SignedIn) return ConverseResult.Stopped(Stop.NeedsSignIn)
         var id = requestId
@@ -71,7 +78,7 @@ class AiConverse(
         while (true) {
             when (val a = attempt(id, purpose, body, context, onDelta)) {
                 is Attempt.Done -> return a.result
-                Attempt.Network -> if (++networkTries >= ATTEMPTS) return ConverseResult.Stopped(Stop.Offline)
+                Attempt.Network -> if (++networkTries >= ATTEMPTS) return ConverseResult.Stopped(Stop.Offline) else onRetry(NO_ANSWER)
                 Attempt.Reused -> {
                     if (renewed) return ConverseResult.Stopped(Stop.Failed(REUSED))
                     renewed = true
@@ -92,11 +99,12 @@ class AiConverse(
             is IntegrityResult.Ok -> t.token
             is IntegrityResult.Unavailable -> return Attempt.Done(ConverseResult.Stopped(Stop.DeviceNotVerified))
         }
+        val qlog = consent?.questionLog?.first() ?: false
         val request = buildJsonObject {
             put("requestId", requestId)
             put("purpose", purpose)
             put("integrityToken", token)
-            put("qlog", false)
+            put("qlog", qlog)
             put("body", body)
             put("context", context)
         }
@@ -164,7 +172,7 @@ class AiConverse(
                 usage.exhausted(used, limit, resetsOn)
                 Stop.LimitReached(used, limit, resetsOn)
             }
-            "FeatureLocked" -> Stop.Locked
+            "FeatureLocked" -> Stop.Locked()
             "RateLimited" -> Stop.RateLimited
             "ServiceBusy" -> Stop.Busy
             "IntegrityFailed" -> Stop.DeviceNotVerified
@@ -184,5 +192,8 @@ class AiConverse(
         const val BAD_STREAM = "bad_stream"
         const val NO_DONE = "no_done"
         const val REUSED = "request_id_reused"
+
+        /** A cut connection: the trace's failed attempt before the retry. */
+        const val NO_ANSWER = "no_answer"
     }
 }

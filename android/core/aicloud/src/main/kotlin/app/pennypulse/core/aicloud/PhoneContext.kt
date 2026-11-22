@@ -1,5 +1,6 @@
 package app.pennypulse.core.aicloud
 
+import app.pennypulse.core.ai.harness.CloudReadiness
 import app.pennypulse.core.ai.harness.ContextSnapshot
 import app.pennypulse.core.ai.harness.HarnessContext
 import app.pennypulse.core.ai.harness.ProfileCard
@@ -9,6 +10,7 @@ import app.pennypulse.core.auth.AuthSession
 import app.pennypulse.core.auth.AuthState
 import app.pennypulse.domain.ai.AccountOption
 import app.pennypulse.domain.ai.CategoryOption
+import app.pennypulse.domain.ai.CloudConsent
 import app.pennypulse.domain.ai.EntryOption
 import app.pennypulse.domain.ai.Language
 import app.pennypulse.domain.ai.LearnedHint
@@ -45,6 +47,7 @@ class PhoneContext(
     private val workflows: WorkflowLibrary,
     private val home: HomeReader,
     private val afterLog: AfterLogPreferences,
+    private val consent: CloudConsent? = null,
 ) : HarnessContext {
     override suspend fun snapshot(): ContextSnapshot {
         val cats = (categories.observe(CategoryKind.EXPENSE).first() + categories.observe(CategoryKind.INCOME).first()).map { it.category }
@@ -68,6 +71,11 @@ class PhoneContext(
                 supportId = signedIn?.supportId,
             ),
             profile = profileCard(stored?.createdAt),
+            cloud = when {
+                signedIn == null -> CloudReadiness.NEEDS_SIGN_IN
+                consent != null && !consent.noticeSeen.first() -> CloudReadiness.NEEDS_NOTICE
+                else -> CloudReadiness.READY
+            },
         )
     }
 

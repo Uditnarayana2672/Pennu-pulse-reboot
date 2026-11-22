@@ -53,6 +53,7 @@ import app.pennypulse.core.actions.settings.DeleteAllDataAction
 import app.pennypulse.core.actions.settings.ExportDataAction
 import app.pennypulse.core.actions.settings.SetPreferenceAction
 import app.pennypulse.core.config.ConfigFeatureGate
+import app.pennypulse.domain.ai.CloudConsent
 import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.port.AccountReader
@@ -179,7 +180,8 @@ abstract class ActionsModule {
             reminders: ReminderScheduler,
             afterLog: AfterLogPreferences,
             chat: ChatPreferences,
-        ): Action<*, *> = SetPreferenceAction(profile, themes, reminders, afterLog, chat)
+            consent: CloudConsent,
+        ): Action<*, *> = SetPreferenceAction(profile, themes, reminders, afterLog, chat, consent)
 
         @Provides @IntoSet
         fun changeSalaryDate(salary: SalaryDateChanger): Action<*, *> = ChangeSalaryDateAction(salary)

@@ -5,22 +5,63 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 
-// Step 5 (LLD 11 §1-§2): the Ask Penny thread and where it is kept. Live answers arrive in step 7.
+// Step 5 (LLD 11 §1-§2): the Ask Penny thread and where it is kept. The trace grew in step 7 (P13 part H).
 
 enum class ChatRole { USER, ASSISTANT, NOTE }
 
-/** Where a trace step ran: on this phone (`ok`) or in Penny cloud (`hi`), THEME.md §5. */
+/** Where a trace step ran: on this phone (tag `ok`) or in Penny cloud (tag `hi`), THEME.md §5. */
 enum class StepPlace { PHONE, CLOUD }
 
-/** One line of the transparency trace: friendly name, where it ran, the tool in mono, and a one-line result. */
-data class TraceStep(val name: String, val place: StepPlace, val tool: String, val result: String? = null)
+/** A step's status, shown by its dot and rail (P13 Phase 0 answer c): running `signal`, done `ok`, failed `bad`. */
+enum class StepStatus { RUNNING, DONE, FAILED }
+
+/** One line of "What came back" in a step's detail: a result's name and its value as the app formatted it. */
+data class DataRow(val label: String, val value: String)
 
 /**
- * The trace between a question and its answer (PP-D68). [sent] is the exact text that left the phone, placeholders included
+ * What a cloud step's detail shows (S7-C11): [sent] exactly as it left the phone, placeholders included; [kept] the kinds of data that
+ * stayed (KeptItem names); [reply] what came back, before the phone swapped placeholders; [swaps] each placeholder and the value filled
+ * in on the phone; the number guard's count of [checked] numbers and the [invented] ones (null when no guard ran).
+ */
+data class CloudDetail(
+    val sent: String,
+    val kept: List<String> = emptyList(),
+    val reply: String? = null,
+    val swaps: List<DataRow> = emptyList(),
+    val checked: Int? = null,
+    val invented: List<String> = emptyList(),
+)
+
+/**
+ * One line of the transparency trace: the step's key ([name], turned into words by the screen), where it ran, the tool in mono, its
+ * one-line result, its status and real time in [ms] (null while running). [data] is what a phone step read; [cloud] what a cloud step
+ * sent and got; [reasoning] only lines the model returned as a field (never written by the app); [retry] marks a second attempt under
+ * the same request id.
+ */
+data class TraceStep(
+    val name: String,
+    val place: StepPlace,
+    val tool: String,
+    val result: String? = null,
+    val status: StepStatus = StepStatus.DONE,
+    val ms: Long? = null,
+    val data: List<DataRow> = emptyList(),
+    val cloud: CloudDetail? = null,
+    val reasoning: List<String> = emptyList(),
+    val retry: Boolean = false,
+)
+
+/**
+ * The trace between a question and its answer (PP-D68). [sent] is the last text that left the phone, placeholders included
  * (`{food_pct}`, `ACCOUNT_1`); null means nothing left the phone. [kept] names what stayed on the phone.
  */
 data class Trace(val steps: List<TraceStep>, val durationMs: Long, val sent: String? = null, val kept: List<String> = emptyList()) {
     val leftPhone: Boolean get() = sent != null || steps.any { it.place == StepPlace.CLOUD }
+
+    /** Cloud calls that really happened: cloud steps that finished or failed, a retry counted as its own call. */
+    val cloudCalls: Int get() = steps.count { it.place == StepPlace.CLOUD && it.status != StepStatus.RUNNING }
+
+    val running: Boolean get() = steps.any { it.status == StepStatus.RUNNING }
 }
 
 /**

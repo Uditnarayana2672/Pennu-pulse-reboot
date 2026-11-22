@@ -58,9 +58,14 @@ data class ContextSnapshot(
     val workflows: List<WorkflowCard> = emptyList(),
     val identity: Identity = Identity(),
     val profile: ProfileCard = ProfileCard(),
+    /** Gates 5 and 6 (LLD 21 §7.3): whether a message may leave the phone now, or first needs sign-in or the one-time cloud notice. */
+    val cloud: CloudReadiness = CloudReadiness.READY,
 ) {
     val accountNames: List<AccountName> get() = accounts.map { AccountName(it.id, it.name, accountAliases[it.id].orEmpty()) }
 }
+
+/** Gates 5 and 6, in that order: signed in, then the one-time cloud notice seen (P13 part H). */
+enum class CloudReadiness { READY, NEEDS_SIGN_IN, NEEDS_NOTICE }
 
 /** Port: reads the [ContextSnapshot] from the phone's stores (wired in :core:aicloud). */
 fun interface HarnessContext {
@@ -86,6 +91,12 @@ interface CloudSink {
     )
 
     suspend fun stopped(stop: Stop)
+
+    /** The model answered; [text] is its reply exactly as it came, before the phone read it (the cloud step's "What came back"). */
+    suspend fun replied(text: String) {}
+
+    /** The call was cut ([reason]) and is tried once more under the same request id, so it cannot be counted twice. */
+    suspend fun retried(reason: String) {}
 }
 
 /** One question's cloud context: one [requestId] for the question and every ask-back reply to it (PP-D48, R4). */

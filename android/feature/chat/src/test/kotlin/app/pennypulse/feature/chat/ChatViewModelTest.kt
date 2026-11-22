@@ -122,8 +122,10 @@ class ChatViewModelTest {
         }
     }
 
+    private val main = UnconfinedTestDispatcher()
+
     @Before fun open() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(main)
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = PennyDatabase.inMemory(context)
         chatDb = ChatDatabase.inMemory(context)
@@ -163,6 +165,26 @@ class ChatViewModelTest {
     private var stop: Stop? = null
     private var understand: (PreparedInput) -> List<Segment> = { emptyList() }
     private var calls = 0
+
+    /** While set, the scripted model waits here after the request was shaped, so the run can be seen in progress. */
+    private var hold: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    private var readiness = app.pennypulse.core.ai.harness.CloudReadiness.READY
+    private var questions: app.pennypulse.core.ai.harness.QuestionAnswerer = app.pennypulse.core.ai.harness.QuestionAnswerer.NOT_YET
+    private val consent = object : app.pennypulse.domain.ai.CloudConsent {
+        override val noticeSeen = MutableStateFlow(false)
+        override val questionLog = MutableStateFlow(true)
+        var accepted: Boolean? = null
+
+        override suspend fun accept(questionLog: Boolean) {
+            accepted = questionLog
+            noticeSeen.value = true
+            readiness = app.pennypulse.core.ai.harness.CloudReadiness.READY
+        }
+
+        override suspend fun setQuestionLog(on: Boolean) {
+            questionLog.value = on
+        }
+    }
     private val model = UnderstanderFactory { call: CloudCall ->
         Understander { input ->
             calls++
@@ -172,6 +194,7 @@ class ChatViewModelTest {
                 PennyResult.Err(PennyError.Unavailable(retryable = true))
             } else {
                 call.sink.shaped("""{"body":{}}""", "masked", emptySet(), 0, 1)
+                hold?.await()
                 PennyResult.Ok(Understanding(understand(input), "fake"))
             }
         }
@@ -213,42 +236,47 @@ class ChatViewModelTest {
 
     private suspend fun foodId() = db.categoryDao().allLive().first { it.templateKey == "food" }.id
 
-    private fun model(): ChatViewModel {
-        val gate = FeatureGate { decision }
+    private fun harness(gate: FeatureGate = FeatureGate { decision }): Harness {
         val categories = RoomCategoryRepository(db, clock, ids)
         val context = HarnessContext {
             val cats = categories.observe(CategoryKind.EXPENSE).first().map { CategoryOption(it.category.id, it.category.name, income = false) }
-            ContextSnapshot(Language.EN, LocalDate.now(clock), categories = cats)
+            ContextSnapshot(Language.EN, LocalDate.now(clock), categories = cats, cloud = readiness)
         }
         val desk = ReviewDesk(intake, service)
-        val harness =
-            Harness(
-                context,
-                model,
-                UnderstandingValidator(WorkflowCatalog.NONE, gate),
-                Router(ids),
-                desk,
-                gate,
-                clock,
-                { "req" },
-                tasks = ChatTaskRunner(settingsDesk, desk, ids, Texts(), entryDesk),
-            )
-        return ChatViewModel(
-            store, service, look, categories, AccountRepository(db, clock, ids), harness, auth,
+        return Harness(
+            context,
+            model,
+            UnderstandingValidator(WorkflowCatalog.NONE, gate),
+            Router(ids),
+            desk,
+            gate,
+            clock,
+            { "req" },
+            questions = questions,
+            tasks = ChatTaskRunner(settingsDesk, desk, ids, Texts(), entryDesk),
+        )
+    }
+
+    private fun model(gate: FeatureGate = FeatureGate { decision }): ChatViewModel =
+        ChatViewModel(
+            store, service, look, RoomCategoryRepository(db, clock, ids), AccountRepository(db, clock, ids), harness(gate), auth,
             AllowanceSource {
                 allowance
             },
             settingsDesk,
             entryDesk,
+            consent,
         ).also {
             models +=
                 it
         }
-    }
 
     private suspend fun ChatViewModel.await(what: (ChatUiState) -> Boolean) = withTimeout(10_000) { state.first(what) }
 
-    private suspend fun ChatViewModel.thread(count: Int) = await { it.items.size >= count }.items
+    /** The thread once the run has ended (P13 part H: while it runs, the thread also shows the live trace). */
+    private suspend fun ChatViewModel.thread(count: Int) = await { !it.working && it.items.size >= count }.items
+
+    private suspend fun ChatViewModel.note(count: Int) = thread(count).filterIsInstance<ChatItem.Note>().last().text
 
     @Test fun aTypedLogLandsInTheFormAndNothingIsSavedUntilSave() = runBlocking<Unit> {
         val food = foodId()
@@ -331,7 +359,7 @@ class ChatViewModelTest {
         decision = GateDecision.LimitReached(10, 10, LocalDate.parse("2026-12-01"))
         val vm = model()
         vm.send("one more?")
-        assertEquals(ChatViewModel.ALLOWANCE, assertIs<ChatItem.Note>(vm.thread(2)[1]).text)
+        assertEquals("${ChatViewModel.ALLOWANCE}|10|10|2026-12-01", assertIs<ChatItem.Note>(vm.thread(2)[1]).text, "the note carries the numbers it shows")
         assertEquals(0, calls)
     }
 
@@ -339,14 +367,16 @@ class ChatViewModelTest {
         stop = Stop.NeedsSignIn
         val vm = model()
         vm.send("how much left?")
-        vm.await { it.signInRequested }
-        assertEquals(1, vm.state.value.items.size, "the message waits; nothing was answered yet")
+        vm.await { it.signInAsk }
+        assertEquals(1, vm.state.value.items.count { it !is ChatItem.Live }, "the message waits; nothing was answered yet")
+        vm.continueSignIn()
+        vm.await { it.signInRequested && !it.signInAsk }
 
         stop = null
         vm.signInDone(SignInResult.Done(AuthState.SignedIn("a".repeat(64), null)))
-        val s = vm.await { it.items.size == 2 }
-        assertEquals("I didn't get that. Try 'auto 250' or ask a question.", assertIs<ChatItem.Answer>(s.items[1]).text)
-        assertEquals(false, s.signInRequested)
+        val items = vm.thread(2)
+        assertEquals("I didn't get that. Try 'auto 250' or ask a question.", assertIs<ChatItem.Answer>(items[1]).text)
+        assertEquals(false, vm.state.value.signInRequested)
         assertEquals(2, calls)
     }
 
@@ -354,18 +384,19 @@ class ChatViewModelTest {
         stop = Stop.NeedsSignIn
         val vm = model()
         vm.send("q1")
-        vm.await { it.signInRequested }
+        vm.await { it.signInAsk }
+        vm.continueSignIn()
         vm.signInDone(SignInResult.Cancelled)
-        assertEquals(ChatViewModel.SIGNIN_NEEDED, assertIs<ChatItem.Note>(vm.thread(2)[1]).text)
+        assertEquals(ChatViewModel.SIGNIN_NEEDED, vm.note(2))
         vm.signInDone(SignInResult.Network)
-        assertEquals(ChatViewModel.SIGNIN_FAILED, assertIs<ChatItem.Note>(vm.thread(3)[2]).text)
+        assertEquals(ChatViewModel.SIGNIN_FAILED, vm.note(3))
         assertEquals(1, calls)
     }
 
     @Test fun eachCloudStopIsItsOwnNote() = runBlocking<Unit> {
         val cases = listOf(
-            Stop.LimitReached(10, 10, LocalDate.parse("2026-12-01")) to ChatViewModel.ALLOWANCE,
-            Stop.Locked to ChatViewModel.LOCKED,
+            Stop.LimitReached(10, 10, LocalDate.parse("2026-12-01")) to "${ChatViewModel.ALLOWANCE}|10|10|2026-12-01",
+            Stop.Locked() to ChatViewModel.LOCKED,
             Stop.RateLimited to ChatViewModel.RATE_LIMITED,
             Stop.Busy to ChatViewModel.BUSY,
             Stop.DeviceNotVerified to ChatViewModel.DEVICE,
@@ -381,7 +412,7 @@ class ChatViewModelTest {
             store.deleteAll()
             val vm = model()
             vm.send("q")
-            assertEquals(note, assertIs<ChatItem.Note>(vm.thread(2)[1]).text, s.toString())
+            assertEquals(note, vm.note(2), s.toString())
         }
     }
 
@@ -450,5 +481,131 @@ class ChatViewModelTest {
         assertEquals(listOf("e1"), entryDesk.deleted)
         withTimeout(10_000) { while (ChatEffect.Deleted !in effects) delay(10) }
         collector.cancel()
+    }
+
+    // ------------------------------------------------------------------ P13 part H: the live trace, gates 5-6, chips, feedback
+    @Test fun whileTheModelWorksTheThreadShowsTheLiveTraceThenTheAnswerCarriesItCollapsed() = runBlocking<Unit> {
+        understand = { p -> listOf(Segment(0..p.words.lastIndex, Intent.OUT_OF_SCOPE, SegmentFields.OutOfScope(OutOfScopeKind.MOVE_MONEY))) }
+        hold = kotlinx.coroutines.CompletableDeferred()
+        val vm = model()
+        vm.send("send 500 to Ravi")
+        val live = vm.await { s -> s.items.any { it is ChatItem.Live } }
+        val running = assertIs<ChatItem.Live>(live.items.last()).trace
+        assertEquals(listOf("prepare", "privacy", "understand"), running.steps.map { it.name })
+        assertEquals(app.pennypulse.domain.chat.StepStatus.RUNNING, running.steps.last().status, "the cloud call has not answered yet")
+        assertTrue(live.working)
+
+        hold!!.complete(Unit)
+        val answer = assertIs<ChatItem.Answer>(vm.thread(2)[1])
+        assertTrue(answer.trace!!.steps.none { it.status == app.pennypulse.domain.chat.StepStatus.RUNNING })
+        assertTrue(answer.key !in vm.state.value.openTraces, "collapsed when done")
+        assertTrue(vm.state.value.items.none { it is ChatItem.Live })
+    }
+
+    @Test fun theThinkingLineShowsOnlyAfterASecondOfWaiting() = runBlocking<Unit> {
+        hold = kotlinx.coroutines.CompletableDeferred()
+        val quotes = app.pennypulse.domain.content.ContentSource {
+            listOf(
+                app.pennypulse.domain.content.ContentItem(
+                    "q1",
+                    app.pennypulse.domain.content.ContentType.QUOTE,
+                    "en",
+                    emptyList(),
+                    app.pennypulse.domain.content.ContentTone.REFLECTIVE,
+                    "Spend less than you earn.",
+                    "Anon",
+                ),
+            )
+        }
+        val vm = ChatViewModel(
+            store, service, look, RoomCategoryRepository(db, clock, ids), AccountRepository(db, clock, ids), harness(), auth, AllowanceSource { null },
+            settingsDesk, entryDesk, consent.also { readiness = app.pennypulse.core.ai.harness.CloudReadiness.READY }, quotes,
+        ).also { models += it }
+        vm.send("q")
+        vm.await { s -> s.items.any { it is ChatItem.Live } }
+        assertTrue(vm.state.value.items.none { it is ChatItem.Thinking }, "never for a short wait")
+        main.scheduler.advanceTimeBy(1_001)
+        val thinking = vm.await { s -> s.items.any { it is ChatItem.Thinking } }.items.filterIsInstance<ChatItem.Thinking>().single()
+        assertEquals(listOf("“Spend less than you earn.”"), thinking.lines)
+        hold!!.complete(Unit)
+        vm.thread(2)
+        assertTrue(vm.state.value.items.none { it is ChatItem.Thinking }, "gone when the answer arrives")
+    }
+
+    @Test fun theFirstMessageWaitsForTheCloudNoticeAndIsAskedOnceItIsAccepted() = runBlocking<Unit> {
+        readiness = app.pennypulse.core.ai.harness.CloudReadiness.NEEDS_NOTICE
+        val vm = model()
+        vm.send("how much left?")
+        val notice = vm.await { s -> s.items.any { it is ChatItem.Notice } }.items.filterIsInstance<ChatItem.Notice>().single()
+        assertEquals(true, notice.questionLog, "the question log is on by default (PP-D60)")
+        assertEquals(0, calls, "nothing left the phone")
+
+        vm.setNoticeQuestionLog(false)
+        vm.acceptNotice()
+        vm.thread(2)
+        assertEquals(false, consent.accepted, "remembered with the switch as the person left it")
+        assertEquals(1, calls, "the waiting message is asked once")
+        assertTrue(vm.state.value.items.none { it is ChatItem.Notice })
+    }
+
+    @Test fun notNowOnTheCloudNoticeSendsNothingAndSaysWhatStillWorks() = runBlocking<Unit> {
+        readiness = app.pennypulse.core.ai.harness.CloudReadiness.NEEDS_NOTICE
+        val vm = model()
+        vm.send("how much left?")
+        vm.await { s -> s.items.any { it is ChatItem.Notice } }
+        vm.declineNotice()
+        assertEquals(ChatViewModel.NOTICE_DECLINED, vm.note(2))
+        assertEquals(0, calls)
+        assertEquals(null, consent.accepted)
+    }
+
+    @Test fun aSuggestionStillAnswersOnThePhoneWhenTheAllowanceIsUsedUp() = runBlocking<Unit> {
+        decision = GateDecision.LimitReached(10, 10, LocalDate.parse("2026-12-01"))
+        val vm = model()
+        vm.suggest(Suggestion("How much can I spend today?", ChatViewModel.SUGGEST_TODAY))
+        val thread = vm.thread(2)
+        assertEquals("How much can I spend today?", assertIs<ChatItem.User>(thread[0]).text)
+        assertIs<ChatItem.Answer>(thread[1])
+        assertEquals(0, calls, "no model, nothing counted")
+    }
+
+    @Test fun theLatestAnswersChipsActOnceAndGoAway() = runBlocking<Unit> {
+        understand = { p -> listOf(Segment(0..p.words.lastIndex, Intent.QUESTION, SegmentFields.Question(null))) }
+        val vm = model()
+        vm.send("what is my net worth trend")
+        val answer = vm.thread(2).filterIsInstance<ChatItem.Answer>().last()
+        assertEquals(3, answer.chips.size, "I can't answer that yet + 3 suggestions (LLD 21 §10.0)")
+        vm.tapChip(answer.chips.first())
+        val after = vm.thread(4)
+        assertEquals(answer.chips.first().label, assertIs<ChatItem.User>(after[2]).text, "the chip was sent as the next message")
+        assertTrue(after.filterIsInstance<ChatItem.Answer>().first().chips.isEmpty(), "older answers lose their chips")
+        assertEquals(2, calls)
+    }
+
+    @Test fun aWorkflowAnswerAsksDidIGetThatRightAndNoLeavesANote() = runBlocking<Unit> {
+        questions = app.pennypulse.core.ai.harness.QuestionAnswerer { _, trace ->
+            trace.begin(app.pennypulse.core.ai.harness.StepName.RUN, app.pennypulse.core.ai.harness.Where.PHONE, "streak_status()").finish("12 days")
+            trace.emit(app.pennypulse.core.ai.harness.HarnessEvent.Replied("You've logged 12 days in a row."))
+            emptyMap()
+        }
+        val vm = model()
+        vm.suggest(Suggestion("What's my streak?", "streak"))
+        val answer = vm.thread(2).filterIsInstance<ChatItem.Answer>().single()
+        assertTrue(answer.askFeedback)
+        vm.feedback(answer.key, right = false)
+        assertEquals(ChatViewModel.FEEDBACK_NO, vm.note(3))
+        assertTrue(vm.state.value.items.filterIsInstance<ChatItem.Answer>().none { it.askFeedback }, "asked once")
+    }
+
+    @Test fun aLockedFeatureNoteNamesTheFeature() = runBlocking<Unit> {
+        decision = GateDecision.Allowed
+        val gated = FeatureGate { if (it == app.pennypulse.domain.gate.FeatureKeys.CHAT_LOGGING) GateDecision.Locked else GateDecision.Allowed }
+        val food = foodId()
+        understand = { p ->
+            listOf(Segment(0..1, Intent.LOG, SegmentFields.Log(Direction.EXPENSE, AmountChoice.Candidate(p.amounts[0].id), CategoryChoice.Existing(food))))
+        }
+        val vm = model(gated)
+        vm.send("lunch 300")
+        assertEquals("${ChatViewModel.LOCKED}|chat_logging", vm.note(2))
     }
 }

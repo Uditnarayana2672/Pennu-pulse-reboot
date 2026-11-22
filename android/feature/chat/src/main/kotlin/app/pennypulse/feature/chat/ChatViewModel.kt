@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.actions.review.SavedBatch
+import app.pennypulse.core.ai.harness.Chip
 import app.pennypulse.core.ai.harness.ChipAction
 import app.pennypulse.core.ai.harness.EntryDesk
 import app.pennypulse.core.ai.harness.Harness
@@ -19,13 +20,19 @@ import app.pennypulse.core.config.AllowanceSource
 import app.pennypulse.core.ui.components.ReviewRowUi
 import app.pennypulse.core.ui.components.ReviewRows
 import app.pennypulse.domain.accounts.AccountWithBalance
+import app.pennypulse.domain.ai.CloudConsent
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.chat.ChatBackground
 import app.pennypulse.domain.chat.ChatMessage
 import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.chat.ChatRole
 import app.pennypulse.domain.chat.ChatStore
+import app.pennypulse.domain.chat.StepPlace
 import app.pennypulse.domain.chat.Trace
+import app.pennypulse.domain.content.ContentSource
+import app.pennypulse.domain.content.ContentTone
+import app.pennypulse.domain.content.ContentType
+import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.Money
@@ -36,6 +43,8 @@ import app.pennypulse.domain.review.BatchStatus
 import app.pennypulse.domain.review.EntryValues
 import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalBatch
+import app.pennypulse.domain.rules.AfterLogPreferences
+import app.pennypulse.domain.rules.QuoteMode
 import app.pennypulse.formats.VisualCodec
 import app.pennypulse.formats.VisualSpec
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -51,7 +60,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What the thread draws, top to bottom (LLD 11 §1). Keys are stable for the LazyColumn. */
@@ -60,7 +69,18 @@ sealed interface ChatItem {
 
     data class User(override val key: String, val text: String, val at: Instant) : ChatItem
 
-    data class Answer(override val key: String, val text: String, val trace: Trace?, val visuals: List<VisualSpec>) : ChatItem
+    /**
+     * Penny's answer: its trace, text and charts. [chips] (follow-ups, ask-back amounts, Undo) and [askFeedback] ("Did I get that
+     * right?") belong to the latest answer only and live in memory, not in chat.db (P13 part H, Udit's answer).
+     */
+    data class Answer(
+        override val key: String,
+        val text: String,
+        val trace: Trace?,
+        val visuals: List<VisualSpec>,
+        val chips: List<Chip> = emptyList(),
+        val askFeedback: Boolean = false,
+    ) : ChatItem
 
     data class Note(override val key: String, val text: String) : ChatItem
 
@@ -73,6 +93,25 @@ sealed interface ChatItem {
         val saveCount: Int,
         val savedCount: Int? = null,
     ) : ChatItem
+
+    /** The run in progress: its trace so far, open, one step per real event (S7-C11). */
+    data class Live(val trace: Trace) : ChatItem {
+        override val key: String get() = LIVE
+    }
+
+    /** The thinking line under a run that has taken more than a second (THEME.md §6): quotes, rotated by the screen. */
+    data class Thinking(val lines: List<String>) : ChatItem {
+        override val key: String get() = "thinking"
+    }
+
+    /** Gate 6: the one-time cloud notice before the first message leaves the phone, with the question-log switch. */
+    data class Notice(val questionLog: Boolean) : ChatItem {
+        override val key: String get() = "notice"
+    }
+
+    companion object {
+        const val LIVE = "live"
+    }
 }
 
 /** A delete waiting for the person's yes (AI-U07): what is shown in the dialog. Nothing is deleted until they confirm. */
@@ -81,19 +120,28 @@ data class DeleteAsk(val entryId: String, val title: String?, val amount: Money,
 /** Which picker is open over the thread, for which row of which batch. */
 data class ChatPicker(val batchId: String, val rowId: String, val account: Boolean, val income: Boolean)
 
+/** A composer suggestion: its words and the workflow it runs on the phone with no model (free, offline, allowance used up). */
+data class Suggestion(val label: String, val workflowId: String)
+
 data class ChatUiState(
     val items: List<ChatItem> = emptyList(),
     val input: String = "",
     val background: ChatBackground = ChatBackground.TRANSLUCENT,
     val openTraces: Set<String> = emptySet(),
+    /** Steps opened by a tap, as `traceKey#index`. */
+    val openSteps: Set<String> = emptySet(),
     val picker: ChatPicker? = null,
     val categories: List<Category> = emptyList(),
     val accounts: List<AccountWithBalance> = emptyList(),
     val busy: Boolean = false,
+    /** A message is being worked on (the composer stays usable; the thread shows the live trace). */
+    val working: Boolean = false,
     /** The allowance line under the composer: uses left, used up, or not in the plan (LLD 05 §7). */
     val allowance: AllowanceInfo? = null,
-    /** A cloud question needs the person to sign in: the host opens Google's sheet (moment 2 of PP-D30). */
+    /** The person chose "Continue with Google" in the sign-in sheet: the host opens Google's sheet (moment 2 of PP-D30). */
     val signInRequested: Boolean = false,
+    /** Gate 5: the sign-in sheet that explains why, before Google's own sheet. */
+    val signInAsk: Boolean = false,
     /** A delete the person has to confirm in a dialog. */
     val deleteAsk: DeleteAsk? = null,
 ) {
@@ -112,13 +160,19 @@ sealed interface ChatEffect {
 
     /** The entry is deleted, after the person said yes. */
     data object Deleted : ChatEffect
+
+    /** A setting chat applied was put back from its chip. */
+    data object SettingUndone : ChatEffect
 }
 
 /**
- * Ask Penny (LLD 11, PP-D68–PP-D70). A sent message is kept on the phone and goes through the AI harness (LLD 21, P13 part E): the
- * harness checks the gate, shapes the message through the privacy floor, has it understood and routed. Logged entries show as the same
- * review form as voice and save only when the person taps Save (LLD 07); ask-backs, template replies and refusals show as Penny's
- * answers with the trace of what really ran. The live trace, chips and gate UI are part H.
+ * Ask Penny (LLD 11, PP-D68–PP-D70, P13 part H). A sent message is kept on the phone and goes through the AI harness (LLD 21): the
+ * gates, the privacy floor, understanding and routing. While it works the thread shows the live trace, one step per real event, and
+ * after a second the thinking line; when it ends the answer, ask-back, form or note is written to the thread with the folded trace,
+ * which collapses. Chips under the latest answer act without typing; "Did I get that right?" follows a workflow answer (the No path
+ * is a note until step 10). Sign-in (gate 5) and the one-time cloud notice (gate 6) stop a message before anything is prepared, and
+ * it is asked again once they are done. Composer suggestions run their workflows on the phone, so they work offline and with the
+ * allowance used up. Logged entries save only when the person taps Save (LLD 07).
  */
 @HiltViewModel
 class ChatViewModel @Inject constructor(
@@ -132,36 +186,41 @@ class ChatViewModel @Inject constructor(
     private val allowance: AllowanceSource,
     private val settings: SettingsDesk,
     private val entries: EntryDesk,
+    private val consent: CloudConsent = NoConsentStore,
+    private val content: ContentSource = ContentSource { emptyList() },
+    private val afterLog: AfterLogPreferences? = null,
 ) : ViewModel() {
-    private val deleteAsk = MutableStateFlow<DeleteAsk?>(null)
-    private val input = MutableStateFlow("")
-    private val openTraces = MutableStateFlow<Set<String>>(emptySet())
-    private val picker = MutableStateFlow<ChatPicker?>(null)
-    private val busy = MutableStateFlow(false)
-    private val allowanceTick = MutableStateFlow(0)
-    private val signInRequested = MutableStateFlow(false)
-    private val amounts = MutableStateFlow<Map<String, String>>(emptyMap())
-    private val notes = MutableStateFlow<Map<String, String>>(emptyMap())
-    private val saved = MutableStateFlow<Map<String, Int>>(emptyMap())
+    private data class Local(
+        val input: String = "",
+        val openTraces: Set<String> = emptySet(),
+        val openSteps: Set<String> = emptySet(),
+        val picker: ChatPicker? = null,
+        val busy: Boolean = false,
+        val signIn: Boolean = false,
+        val signInAsk: Boolean = false,
+        val notice: Boolean? = null,
+        val deleteAsk: DeleteAsk? = null,
+        val amounts: Map<String, String> = emptyMap(),
+        val notes: Map<String, String> = emptyMap(),
+        val saved: Map<String, Int> = emptyMap(),
+        val working: Boolean = false,
+        val live: Trace? = null,
+        val thinkingShown: Boolean = false,
+        val thinking: List<String> = emptyList(),
+        val chips: Map<String, List<Chip>> = emptyMap(),
+        val feedback: Set<String> = emptySet(),
+        val tick: Int = 0,
+    )
+
+    private val local = MutableStateFlow(Local())
     private val effects = Channel<ChatEffect>(Channel.BUFFERED)
     val effectFlow = effects.receiveAsFlow()
 
-    /** The last message handed to the harness, asked again after a sign-in it needed. */
+    /** The last message handed to the harness, asked again after a sign-in or the cloud notice it needed. */
     private var lastAsked: String? = null
     private var waitJob: Job? = null
 
     private data class Lookups(val categories: List<Category>, val accounts: List<AccountWithBalance>, val all: List<AccountWithBalance>)
-
-    private data class Local(
-        val input: String,
-        val openTraces: Set<String>,
-        val picker: ChatPicker?,
-        val busy: Boolean,
-        val amounts: Map<String, String>,
-        val notes: Map<String, String>,
-        val saved: Map<String, Int>,
-        val signIn: Boolean,
-    )
 
     private val lookups = combine(categories.observe(CategoryKind.EXPENSE), categories.observe(CategoryKind.INCOME), accounts.observeAccountsWithBalances()) {
             e,
@@ -171,46 +230,28 @@ class ChatViewModel @Inject constructor(
         Lookups((e + i).map { it.category }, a.filter { !it.account.isArchived }, a)
     }
 
-    private data class Screen(val input: String, val openTraces: Set<String>, val picker: ChatPicker?, val busy: Boolean, val signIn: Boolean = false)
-
-    private val screen = combine(
-        combine(input, openTraces, picker, busy, allowanceTick) { a, b, c, d, _ -> Screen(a, b, c, d) },
-        signInRequested,
-    ) { s, signIn -> s.copy(signIn = signIn) }
-
-    private val local = combine(
-        screen,
-        combine(amounts, notes, saved) { a, b, c -> Triple(a, b, c) },
-    ) { s, (a, n, done) -> Local(s.input, s.openTraces, s.picker, s.busy, a, n, done, s.signIn) }
-
-    val state = combine(
-        combine(chat.observeCurrent(), proposals.observeOpen(), looks.background, lookups, local) { messages, open, background, l, x ->
-            arrayOf(messages, open, background, l, x)
-        },
-        deleteAsk,
-    ) { parts, ask ->
-        @Suppress("UNCHECKED_CAST")
-        val messages = parts[0] as List<ChatMessage>
-
-        @Suppress("UNCHECKED_CAST")
-        val open = parts[1] as List<ProposalBatch>
-        val background = parts[2] as ChatBackground
-        val l = parts[3] as Lookups
-        val x = parts[4] as Local
+    val state = combine(chat.observeCurrent(), proposals.observeOpen(), looks.background, lookups, local) { messages, open, background, l, x ->
         ChatUiState(
-            deleteAsk = ask,
+            deleteAsk = x.deleteAsk,
             items = items(messages, open.associateBy { it.id }, l, x),
             input = x.input,
             background = background,
             openTraces = x.openTraces,
+            openSteps = x.openSteps,
             picker = x.picker,
             categories = l.categories.filter { !it.archived },
             accounts = l.accounts,
             busy = x.busy,
+            working = x.working,
             allowance = allowance.allowance(),
             signInRequested = x.signIn,
+            signInAsk = x.signInAsk,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), ChatUiState())
+
+    init {
+        viewModelScope.launch { local.update { it.copy(thinking = thinkingLines()) } }
+    }
 
     private fun items(
         messages: List<ChatMessage>,
@@ -220,10 +261,17 @@ class ChatViewModel @Inject constructor(
     ): List<ChatItem> {
         val cats = l.categories.associateBy { it.id }
         val names = l.all.associate { it.account.id to it.account.name }
-        return messages.flatMap { m ->
+        val thread = messages.flatMap { m ->
             val item = when (m.role) {
                 ChatRole.USER -> ChatItem.User(m.id, m.text, m.createdAt)
-                ChatRole.ASSISTANT -> ChatItem.Answer(m.id, m.text, m.trace, m.visuals.mapNotNull(VisualCodec::decode))
+                ChatRole.ASSISTANT -> ChatItem.Answer(
+                    m.id,
+                    m.text,
+                    m.trace,
+                    m.visuals.mapNotNull(VisualCodec::decode),
+                    chips = x.chips[m.id].orEmpty(),
+                    askFeedback = m.id in x.feedback,
+                )
                 ChatRole.NOTE -> ChatItem.Note(m.id, m.text)
             }
             val batchId = m.proposalBatchId ?: return@flatMap listOf(item)
@@ -244,70 +292,158 @@ class ChatViewModel @Inject constructor(
             }
             listOfNotNull(item, form)
         }
+        val live = listOfNotNull(
+            x.live?.takeIf { x.working }?.let { ChatItem.Live(it) },
+            x.thinking.takeIf { x.working && x.thinkingShown && it.isNotEmpty() }?.let { ChatItem.Thinking(it) },
+            x.notice?.let { ChatItem.Notice(it) },
+        )
+        return thread + live
     }
 
     fun setInput(text: String) {
-        input.value = text
+        local.update { it.copy(input = text) }
     }
 
     /**
-     * Send (or a suggestion chip). The message is always kept on the phone, then handed to the harness, which applies the gate (not in
-     * the plan, allowance used up, switched off) before anything leaves the phone (LLD 05 §7, LLD 21 §7.3).
+     * Send. The message is always kept on the phone, then handed to the harness, which applies the gates (not in the plan, allowance
+     * used up, sign-in, the cloud notice) before anything leaves the phone (LLD 05 §7, LLD 21 §7.3).
      */
-    fun send(text: String = input.value) {
+    fun send(text: String = local.value.input) {
         val message = text.trim()
         if (message.isEmpty()) return
-        input.value = ""
+        local.update { it.copy(input = "", chips = emptyMap(), feedback = emptySet()) }
         viewModelScope.launch {
             chat.append(ChatRole.USER, message)
             ask(message)
-            allowanceTick.value++
         }
+    }
+
+    /** A composer suggestion: its workflow runs on the phone, no model and no cloud unless it explains (P13 part H). */
+    fun suggest(suggestion: Suggestion) = runChip(suggestion.label, ChipAction.RunWorkflow(suggestion.workflowId))
+
+    /** A chip under the latest answer. It acts once; the chips go away. */
+    fun tapChip(chip: Chip) {
+        local.update { it.copy(chips = emptyMap()) }
+        when (val a = chip.action) {
+            is ChipAction.Say -> send(a.text)
+            is ChipAction.Paid, ChipAction.NotPaid, is ChipAction.RunWorkflow -> runChip(chip.label, a)
+            // "Paid a different amount": the ask stays open and the person types the amount.
+            ChipAction.PaidDifferent -> Unit
+            is ChipAction.UndoSetting -> undoSetting(a.undoId)
+            is ChipAction.Open -> viewModelScope.launch { effects.send(ChatEffect.OpenScreen(a.screenId, null, null)) }
+        }
+    }
+
+    private fun runChip(
+        label: String,
+        action: ChipAction,
+    ) {
+        local.update { it.copy(chips = emptyMap(), feedback = emptySet()) }
+        viewModelScope.launch {
+            chat.append(ChatRole.USER, label)
+            show(harness.chip(action, label))
+            tick()
+        }
+    }
+
+    /** "Did I get that right?" Yes: the line goes. No: a note, until step 10 can do something with it. */
+    fun feedback(
+        key: String,
+        right: Boolean,
+    ) {
+        local.update { it.copy(feedback = it.feedback - key) }
+        if (!right) viewModelScope.launch { chat.append(ChatRole.NOTE, FEEDBACK_NO) }
     }
 
     private suspend fun ask(message: String) {
         lastAsked = message
         show(harness.handle(UserMessage(message)))
+        tick()
     }
 
+    private fun tick() = local.update { it.copy(tick = it.tick + 1) }
+
     /**
-     * Writes one harness run into the thread: a form for new rows, Penny's lines for ask-backs and replies, a note when it stopped.
-     * The trace of what ran goes with the first of them. Part H replaces this with the live trace.
+     * One harness run: the live trace grows with each event; after a second the thinking line shows; when the run ends its form,
+     * ask-back, reply or note is written with the folded trace on the first of them (or on its own when nothing else was written, so
+     * a failed run keeps its trace).
      */
     private suspend fun show(run: Flow<HarnessEvent>) {
-        val events = run.toList()
+        val events = mutableListOf<HarnessEvent>()
+        local.update { it.copy(working = true, live = null, thinkingShown = false) }
+        val thinking = viewModelScope.launch {
+            delay(THINK_AFTER_MS)
+            local.update { it.copy(thinkingShown = true) }
+        }
+        try {
+            run.collect { e ->
+                events += e
+                TraceRecorder.fold(events)?.let { t -> local.update { it.copy(live = t) } }
+            }
+        } finally {
+            thinking.cancel()
+        }
+        write(events)
+        local.update { it.copy(working = false, live = null, thinkingShown = false) }
+    }
+
+    private suspend fun write(events: List<HarnessEvent>) {
         val trace = TraceRecorder.fold(events)
         var traced = false
         fun traceOnce(): Trace? = if (traced) null else trace.also { traced = true }
+        val chips = mutableMapOf<String, List<Chip>>()
+        var lastReply: String? = null
         for (e in events) {
             when (e) {
                 is HarnessEvent.Proposed -> e.batchIds.filter { !e.joined || it != e.batchIds.first() }.forEach {
                     chat.append(ChatRole.ASSISTANT, "", traceOnce(), proposalBatchId = it)
                 }
-                is HarnessEvent.Asked -> chat.append(ChatRole.ASSISTANT, e.card.text ?: e.card.chips.joinToString(" · ") { it.label }, traceOnce())
+                is HarnessEvent.Asked -> {
+                    val m = chat.append(ChatRole.ASSISTANT, e.card.text.orEmpty(), traceOnce())
+                    chips[m.id] = e.card.chips
+                }
                 is HarnessEvent.Replied -> {
-                    chat.append(ChatRole.ASSISTANT, e.text, traceOnce(), visuals = e.visuals)
-                    // Part H draws chips; until then the one that matters is the Undo of a setting applied at once.
+                    val m = chat.append(ChatRole.ASSISTANT, e.text, traceOnce(), visuals = e.visuals)
+                    if (e.chips.isNotEmpty()) chips[m.id] = e.chips
+                    lastReply = m.id
+                    // A setting applied at once also says so in a toast with its Undo (the chip stays under the answer too).
                     e.chips.firstNotNullOfOrNull { c -> (c.action as? ChipAction.UndoSetting)?.let { c.label to it.undoId } }
                         ?.let { (label, id) -> effects.send(ChatEffect.SettingApplied(e.text, label, id)) }
                 }
                 is HarnessEvent.OpenScreen -> effects.send(ChatEffect.OpenScreen(e.screenId, e.periodId, e.categoryId))
-                is HarnessEvent.ConfirmDelete -> deleteAsk.value = DeleteAsk(e.entryId, titleOf(e.entry), e.entry.amount, e.entry.date)
+                is HarnessEvent.ConfirmDelete -> local.update { it.copy(deleteAsk = DeleteAsk(e.entryId, titleOf(e.entry), e.entry.amount, e.entry.date)) }
                 is HarnessEvent.Waiting -> waitForForm()
-                is HarnessEvent.Stopped -> stopped(e.stop)
+                is HarnessEvent.Stopped -> {
+                    // A cloud call that really went out and then failed keeps its trace above the note (`design/ai-trace` screen 5).
+                    val calledCloud = trace?.steps?.any { it.place == StepPlace.CLOUD } == true
+                    if (!traced && calledCloud && e.stop != Stop.NeedsSignIn && e.stop != Stop.NeedsCloudNotice) {
+                        chat.append(ChatRole.ASSISTANT, "", traceOnce())
+                    }
+                    stopped(e.stop)
+                }
                 else -> Unit
             }
+        }
+        // A workflow ran (a phone step read the records): its answer asks whether it was right.
+        val workflow = trace?.steps?.any { it.name == "run" && it.place == StepPlace.PHONE } == true
+        local.update { x ->
+            x.copy(chips = chips, feedback = if (workflow) setOfNotNull(lastReply) else emptySet())
         }
     }
 
     private suspend fun stopped(stop: Stop) {
         val note = when (stop) {
             Stop.NeedsSignIn -> {
-                signInRequested.value = true
+                local.update { it.copy(signInAsk = true) }
                 return
             }
-            Stop.Locked -> LOCKED
-            is Stop.LimitReached -> ALLOWANCE
+            Stop.NeedsCloudNotice -> {
+                val log = consent.questionLog.first()
+                local.update { it.copy(notice = log) }
+                return
+            }
+            is Stop.Locked -> if (stop.key == FeatureKeys.CLOUD_ALLOWANCE) LOCKED else "$LOCKED|${stop.key}"
+            is Stop.LimitReached -> "$ALLOWANCE|${stop.used}|${stop.limit}|${stop.resetsOn}"
             Stop.RateLimited -> RATE_LIMITED
             Stop.Busy -> BUSY
             Stop.DeviceNotVerified -> DEVICE
@@ -335,42 +471,85 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch { show(harness.formClosed(batchId, savedRowIds)) }
     }
 
+    /** Gate 5's sheet: "Continue with Google" opens Google's own sheet through the host. */
+    fun continueSignIn() {
+        local.update { it.copy(signInAsk = false, signIn = true) }
+    }
+
+    /** Gate 5's sheet closed without signing in: nothing was sent, and the note says what still works. */
+    fun notNowSignIn() {
+        local.update { it.copy(signInAsk = false) }
+        viewModelScope.launch { chat.append(ChatRole.NOTE, SIGNIN_NEEDED) }
+    }
+
     /** The host opened Google's sheet because a question needed sign-in; a good sign-in asks again, anything else says so. */
     fun signInDone(result: SignInResult) {
-        signInRequested.value = false
+        local.update { it.copy(signIn = false) }
         viewModelScope.launch {
             when (result) {
                 is SignInResult.Done -> lastAsked?.let { ask(it) }
                 SignInResult.Cancelled -> chat.append(ChatRole.NOTE, SIGNIN_NEEDED)
                 else -> chat.append(ChatRole.NOTE, SIGNIN_FAILED)
             }
-            allowanceTick.value++
+            tick()
         }
+    }
+
+    /** The question-log switch inside the cloud notice. */
+    fun setNoticeQuestionLog(on: Boolean) {
+        local.update { it.copy(notice = it.notice?.let { on }) }
+    }
+
+    /** Gate 6 accepted: remembered on this phone with the switch as it was left, and the waiting message is asked again. */
+    fun acceptNotice() {
+        val log = local.value.notice ?: return
+        local.update { it.copy(notice = null) }
+        viewModelScope.launch {
+            consent.accept(log)
+            lastAsked?.let { ask(it) }
+        }
+    }
+
+    /** Gate 6 declined: nothing was sent; it is offered again with the next message. */
+    fun declineNotice() {
+        local.update { it.copy(notice = null) }
+        viewModelScope.launch { chat.append(ChatRole.NOTE, NOTICE_DECLINED) }
     }
 
     /** For the host: the sign-in itself (needs an Activity), kept out of this class. */
     val authSession: AuthSession get() = auth
 
     fun newChat() {
+        local.update { it.copy(chips = emptyMap(), feedback = emptySet(), notice = null) }
         viewModelScope.launch { chat.startNew() }
     }
 
     fun toggleTrace(key: String) {
-        openTraces.value = openTraces.value.let { if (key in it) it - key else it + key }
+        local.update { it.copy(openTraces = it.openTraces.toggle(key)) }
     }
+
+    /** A step in a trace opened or closed by a tap: its tool call and data, or for a cloud step what was sent and kept. */
+    fun toggleStep(
+        traceKey: String,
+        index: Int,
+    ) {
+        local.update { it.copy(openSteps = it.openSteps.toggle("$traceKey#$index")) }
+    }
+
+    private fun Set<String>.toggle(key: String) = if (key in this) this - key else this + key
 
     fun setAmount(
         rowId: String,
         text: String,
     ) {
-        amounts.value += rowId to ReviewRows.cleanAmount(text)
+        local.update { it.copy(amounts = it.amounts + (rowId to ReviewRows.cleanAmount(text))) }
     }
 
     fun setNote(
         rowId: String,
         text: String,
     ) {
-        notes.value += rowId to text
+        local.update { it.copy(notes = it.notes + (rowId to text)) }
     }
 
     fun openCategory(
@@ -390,17 +569,17 @@ class ChatViewModel @Inject constructor(
     ) {
         viewModelScope.launch {
             val entry = batch(batchId)?.logs?.firstOrNull { it.id == rowId }
-            picker.value = ChatPicker(batchId, rowId, account, entry?.mode == AddMode.INCOME)
+            local.update { it.copy(picker = ChatPicker(batchId, rowId, account, entry?.mode == AddMode.INCOME)) }
         }
     }
 
     fun closePicker() {
-        picker.value = null
+        local.update { it.copy(picker = null) }
     }
 
     fun pick(id: String?) {
-        val p = picker.value ?: return
-        picker.value = null
+        val p = local.value.picker ?: return
+        local.update { it.copy(picker = null) }
         viewModelScope.launch {
             val entry = batch(p.batchId)?.logs?.firstOrNull { it.id == p.rowId } ?: return@launch
             proposals.edit(p.batchId, if (p.account) entry.copy(accountId = id) else entry.copy(categoryId = id ?: return@launch, newCategoryName = null))
@@ -422,32 +601,34 @@ class ChatViewModel @Inject constructor(
     }
 
     fun save(batchId: String) {
-        if (busy.value) return
-        busy.value = true
+        if (local.value.busy) return
+        local.update { it.copy(busy = true) }
         viewModelScope.launch {
             val b = batch(batchId)
             if (b != null) {
+                val amounts = local.value.amounts
+                val notes = local.value.notes
                 for (entry in b.logs) {
-                    val typedNote = notes.value[entry.id]
-                    if (entry.id in amounts.value || typedNote != null) {
-                        val amount = if (entry.id in amounts.value) ReviewRows.amountOf(entry, amounts.value) else entry.amount
+                    val typedNote = notes[entry.id]
+                    if (entry.id in amounts || typedNote != null) {
+                        val amount = if (entry.id in amounts) ReviewRows.amountOf(entry, amounts) else entry.amount
                         proposals.edit(batchId, entry.copy(amount = amount, note = typedNote ?: entry.note))
                     }
                 }
                 // A limit's amount typed in the form reaches its row before Save, like a logged entry's.
                 for (limit in b.proposals.filterIsInstance<Proposal.SetLimit>()) {
-                    if (limit.id in amounts.value) proposals.edit(batchId, limit.copy(amount = ReviewRows.amountOf(limit, amounts.value)))
+                    if (limit.id in amounts) proposals.edit(batchId, limit.copy(amount = ReviewRows.amountOf(limit, amounts)))
                 }
                 val result = proposals.confirm(batchId)
-                amounts.value = amounts.value - b.proposals.map { it.id }.toSet()
-                notes.value = notes.value - b.proposals.map { it.id }.toSet()
+                val ids = b.proposals.map { it.id }.toSet()
+                local.update { it.copy(amounts = it.amounts - ids, notes = it.notes - ids) }
                 if (result is PennyResult.Ok) {
-                    saved.value += batchId to result.value.count
+                    local.update { it.copy(saved = it.saved + (batchId to result.value.count)) }
                     effects.send(ChatEffect.Saved(result.value))
                     formClosed(batchId, b.logs.map { it.id })
                 }
             }
-            busy.value = false
+            local.update { it.copy(busy = false) }
         }
     }
 
@@ -458,8 +639,8 @@ class ChatViewModel @Inject constructor(
 
     /** The person said yes in the delete dialog: only now is the entry deleted, through `delete_transaction` with the dialog as confirmation. */
     fun confirmDelete() {
-        val ask = deleteAsk.value ?: return
-        deleteAsk.value = null
+        val ask = local.value.deleteAsk ?: return
+        local.update { it.copy(deleteAsk = null) }
         viewModelScope.launch {
             if (entries.delete(ask.entryId) is PennyResult.Ok) effects.send(ChatEffect.Deleted)
         }
@@ -467,26 +648,41 @@ class ChatViewModel @Inject constructor(
 
     /** The person said no: nothing was deleted. */
     fun keepEntry() {
-        deleteAsk.value = null
+        local.update { it.copy(deleteAsk = null) }
     }
 
     /** The Undo of a setting that chat applied at once: puts it back as it was. */
     fun undoSetting(undoId: String) {
-        viewModelScope.launch { settings.undo(undoId) }
+        viewModelScope.launch {
+            if (settings.undo(undoId) is PennyResult.Ok) effects.send(ChatEffect.SettingUndone)
+        }
     }
 
     fun undo(batchId: String) {
         viewModelScope.launch {
-            if (proposals.undo(batchId) is PennyResult.Ok) saved.value -= batchId
+            if (proposals.undo(batchId) is PennyResult.Ok) local.update { it.copy(saved = it.saved - batchId) }
         }
     }
 
     private suspend fun batch(batchId: String): ProposalBatch? = proposals.observe(batchId).first()
 
+    /** Quotes for the thinking line (Quote Engine, THEME.md §6): none when quotes are off, only encouraging ones when set so. */
+    private suspend fun thinkingLines(): List<String> {
+        val mode = afterLog?.prefs?.first()?.quotes ?: QuoteMode.ON
+        if (mode == QuoteMode.OFF) return emptyList()
+        return content.items().filter { it.type == ContentType.QUOTE && it.lang == "en" }
+            .filter { mode != QuoteMode.ENCOURAGING_ONLY || it.tone == ContentTone.ENCOURAGING }
+            .map { "“${it.body}”" }
+            .shuffled()
+    }
+
     companion object {
         private const val STOP_MS = 5_000L
 
-        /** The system note under a message until live answers arrive (step 7); the screen shows its own translated text. */
+        /** The thinking line shows only for waits over about a second, and never adds delay (THEME.md §6). */
+        private const val THINK_AFTER_MS = 1_000L
+
+        /** The system note codes stored in the thread; the screen shows its own words for each (`code|arg|...` carries values). */
         const val NOT_YET = "not_yet"
         const val LOCKED = "locked"
         const val ALLOWANCE = "allowance"
@@ -499,8 +695,25 @@ class ChatViewModel @Inject constructor(
         const val SIGNIN_FAILED = "signin_failed"
         const val PRIVACY = "privacy"
         const val APP_LOCKED = "app_locked"
+        const val NOTICE_DECLINED = "notice_declined"
+        const val FEEDBACK_NO = "feedback_no"
+
+        /** The composer's suggestions and the template workflows they run (all free, answered on the phone, H6). */
+        const val SUGGEST_TODAY = "safe_to_spend_today"
+        const val SUGGEST_MONTH = "where_money_went"
+        const val SUGGEST_BUDGETS = "budget_tight"
 
         /** R8 (LLD 21 §19): a question waiting for the form is answered after two minutes. */
         private const val WAIT_MS = 120_000L
     }
+}
+
+/** For tests and previews: no notice to show and the question log off. Production binds the DataStore one. */
+private object NoConsentStore : CloudConsent {
+    override val noticeSeen = kotlinx.coroutines.flow.flowOf(true)
+    override val questionLog = kotlinx.coroutines.flow.flowOf(false)
+
+    override suspend fun accept(questionLog: Boolean) = Unit
+
+    override suspend fun setQuestionLog(on: Boolean) = Unit
 }

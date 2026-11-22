@@ -87,7 +87,7 @@ class AiConverseTest {
 
     @Test fun eachServerRefusalIsItsOwnStop() = runTest {
         suspend fun stop(code: String, status: Int) = (call(kit.converse(Scripted(kit.err(status, code)))) as ConverseResult.Stopped).stop
-        assertEquals(Stop.Locked, stop("FeatureLocked", 403))
+        assertEquals(Stop.Locked(), stop("FeatureLocked", 403))
         assertEquals(Stop.RateLimited, stop("RateLimited", 429))
         assertEquals(Stop.Busy, stop("ServiceBusy", 503))
         assertEquals(Stop.DeviceNotVerified, stop("IntegrityFailed", 403))
@@ -109,5 +109,41 @@ class AiConverseTest {
         assertEquals(SseEvent("delta", "{\"text\":\n\"x\"}"), reader.feed(""))
         assertNull(reader.feed(": keep-alive"))
         assertNull(reader.finish())
+    }
+
+    // ------------------------------------------------------------------ P13 part H
+    private class Consent(on: Boolean) : app.pennypulse.domain.ai.CloudConsent {
+        override val noticeSeen = kotlinx.coroutines.flow.MutableStateFlow(true)
+        override val questionLog = kotlinx.coroutines.flow.MutableStateFlow(on)
+
+        override suspend fun accept(questionLog: Boolean) {
+            this.questionLog.value = questionLog
+        }
+
+        override suspend fun setQuestionLog(on: Boolean) {
+            questionLog.value = on
+        }
+    }
+
+    @Test fun theQuestionLogFlagFollowsThePersonsSwitch() = runTest {
+        val consent = Consent(on = true)
+        val http = Scripted(kit.answer("x"), kit.answer("y"))
+        val converse = kit.converse(http, consent = consent)
+        call(converse)
+        consent.setQuestionLog(false)
+        call(converse)
+        assertTrue(""""qlog":true""" in http.bodies[0], "on by default (PP-D60)")
+        assertTrue(""""qlog":false""" in http.bodies[1], "off once the person turns it off")
+    }
+
+    @Test fun aCutConnectionIsReportedOnceBeforeItsRetry() = runTest {
+        val reasons = mutableListOf<String>()
+        val http = Scripted(IOException("cut"), kit.answer("x"))
+        val out = kit.converse(http).call("req-1", "route", body, body, onRetry = { reasons += it })
+        assertIs<ConverseResult.Answered>(out)
+        assertEquals(listOf(AiConverse.NO_ANSWER), reasons)
+        val down = mutableListOf<String>()
+        kit.converse(Scripted(IOException("a"), IOException("b"))).call("req-1", "route", body, body, onRetry = { down += it })
+        assertEquals(listOf(AiConverse.NO_ANSWER), down, "one retry only, then offline")
     }
 }

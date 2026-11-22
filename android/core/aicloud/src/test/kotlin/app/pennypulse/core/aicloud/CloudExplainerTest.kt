@@ -19,6 +19,7 @@ import app.pennypulse.core.ai.workflow.ExplainCall
 import app.pennypulse.core.ai.workflow.Explained
 import app.pennypulse.domain.ai.Language
 import app.pennypulse.domain.ai.SegmentFields
+import app.pennypulse.domain.chat.DataRow
 import app.pennypulse.domain.money.Money
 import java.time.LocalDate
 import kotlin.test.assertEquals
@@ -196,5 +197,37 @@ class CloudExplainerTest {
         val out = CloudExplainer(kit.converse(http), AppVersion("1"), texts).explain(leaky, Recorder())
         assertIs<Explained.NotShown>(out)
         assertTrue(http.bodies.isEmpty())
+    }
+
+    // ------------------------------------------------------------------ P13 part H: what the cloud step's detail shows
+    @Test fun theTraceGetsTheMaskedReplyTheSwapAndTheGuard() = runTest {
+        val trace = Recorder()
+        explain("You saved {RESULT_1}, which is 22% of income.", trace)
+        assertEquals(
+            "You saved {RESULT_1}, which is 22% of income.",
+            trace.events.filterIsInstance<HarnessEvent.CloudReply>().single().text,
+            "as it came, before the swap",
+        )
+        assertEquals(listOf(DataRow("RESULT_1", "₹11,000")), trace.events.filterIsInstance<HarnessEvent.Swapped>().single().rows)
+        assertEquals(HarnessEvent.Guarded(1, emptyList()), trace.events.filterIsInstance<HarnessEvent.Guarded>().single())
+    }
+
+    @Test fun aBlockedAnswerStillReportsWhatTheGuardFoundAndSwapsNothing() = runTest {
+        val trace = Recorder()
+        explain("You spent 9,999 on food.", trace)
+        val guard = trace.events.filterIsInstance<HarnessEvent.Guarded>().single()
+        assertEquals(listOf("9,999"), guard.invented)
+        assertTrue(trace.events.none { it is HarnessEvent.Swapped })
+    }
+
+    @Test fun aCutConnectionShowsAsAFailedStepAndARetryOfTheSameRequest() = runTest {
+        val trace = Recorder()
+        val http = Scripted(java.io.IOException("cut"), kit.answer("Food was ₹5,300."))
+        val (out, _) = explain("", trace, http)
+        assertIs<Explained.Text>(out)
+        assertEquals(listOf(StepName.PRIVACY, StepName.ANSWER, StepName.ANSWER, StepName.GUARD), trace.steps.map { it.first })
+        assertEquals("failed no_answer", trace.ends[1])
+        assertTrue(trace.events.contains(HarnessEvent.Retrying))
+        assertTrue(http.bodies.all { """"requestId":"req-q"""" in it }, "the same request id, so it counts once")
     }
 }

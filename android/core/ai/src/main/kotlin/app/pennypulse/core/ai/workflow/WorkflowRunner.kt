@@ -17,6 +17,7 @@ import app.pennypulse.core.ai.harness.Texts
 import app.pennypulse.core.ai.harness.Where
 import app.pennypulse.core.ai.privacy.ResultField
 import app.pennypulse.domain.ai.SlotValue
+import app.pennypulse.domain.chat.DataRow
 import app.pennypulse.domain.gate.Channel
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.GateDecision
@@ -76,7 +77,7 @@ class WorkflowRunner(
             return emptyMap()
         }
         if (gate.canUse(file.featureKey) != GateDecision.Allowed) {
-            trace.emit(HarnessEvent.Stopped(Stop.Locked))
+            trace.emit(HarnessEvent.Stopped(Stop.Locked(file.featureKey)))
             return emptyMap()
         }
         val slots = slots(file, task)
@@ -97,6 +98,8 @@ class WorkflowRunner(
                 is PennyResult.Ok -> {
                     val out = OutputBuilder(spec, i + 1).also { binding.output(r.value, call.extra, it) }.build()
                     outputs += out
+                    // What the step read, as the answer will show it: the plain keys (the `s<n>.` copies say the same thing).
+                    trace.emit(HarnessEvent.StepData(out.values.filterKeys { !STEP_KEY.matches(it) }.map { (k, v) -> DataRow(k, v) }))
                     running.finish(out.summary)
                 }
                 is PennyResult.Err -> {
@@ -173,6 +176,7 @@ class WorkflowRunner(
     }
 
     private companion object {
+        val STEP_KEY = Regex("""s\d+\..*""")
         const val PAISE = 100L
         const val MAX_COUNT = 20L
     }
