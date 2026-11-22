@@ -2,6 +2,7 @@ package app.pennypulse.core.aicloud
 
 import app.pennypulse.core.actions.Sensitivity
 import app.pennypulse.core.ai.harness.HarnessEvent
+import app.pennypulse.core.ai.harness.ProfileCard
 import app.pennypulse.core.ai.harness.QuestionTask
 import app.pennypulse.core.ai.harness.RunStep
 import app.pennypulse.core.ai.harness.RunTrace
@@ -25,6 +26,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Test
 
 /** P13 part F: the cloud explanation of a workflow (LLD 21 §11.2, LLD 09 §4). Invented figures (test-only). */
@@ -66,7 +69,10 @@ class CloudExplainerTest {
             ResultField("s2.saved_pct", FieldValue.Percent(22), Sensitivity.PUBLIC),
         )
 
-    private fun call(language: Language = Language.EN) =
+    private fun call(
+        language: Language = Language.EN,
+        profile: ProfileCard = ProfileCard(),
+    ) =
         ExplainCall(
             QuestionTask(
                 SegmentFields.Question("month_summary"),
@@ -75,6 +81,7 @@ class CloudExplainerTest {
                 0,
                 identity = kit.identity,
                 accounts = listOf(kit.hdfc),
+                profile = profile,
             ),
             "month_summary",
             "Summarise the month.",
@@ -85,7 +92,8 @@ class CloudExplainerTest {
         reply: String,
         trace: Recorder = Recorder(),
         http: Scripted = Scripted(kit.answer(reply)),
-    ): Pair<Explained, Scripted> = CloudExplainer(kit.converse(http), AppVersion("1"), texts).explain(call(), trace) to http
+        profile: ProfileCard = ProfileCard(),
+    ): Pair<Explained, Scripted> = CloudExplainer(kit.converse(http), AppVersion("1"), texts).explain(call(profile = profile), trace) to http
 
     @Test fun privateResultsLeaveAsPlaceholdersAndAreFilledBackOnThePhone() = runTest {
         val trace = Recorder()
@@ -98,6 +106,27 @@ class CloudExplainerTest {
         assertEquals(listOf(StepName.PRIVACY to Where.PHONE, StepName.ANSWER to Where.CLOUD, StepName.GUARD to Where.PHONE), trace.steps)
         assertTrue(trace.events.any { it is HarnessEvent.Sent } && trace.events.any { it is HarnessEvent.Kept })
         assertEquals("ok 2 numbers checked, 0 invented", trace.ends.last())
+    }
+
+    /** The profile card (LLD 21 §11.1): exactly the three fields Udit approved on 22 Nov 2026, nothing else about the person. */
+    @Test fun theProfileCardIsExactlyTheThreeApprovedFields() = runTest {
+        val (_, http) = explain("Food was ₹5,300.", profile = ProfileCard(encouragingOnly = true, streakDays = 12, monthsUsing = 5))
+        val sent = Json.parseToJsonElement(http.bodies.single()).jsonObject
+        val profile = sent.getValue("body").jsonObject.getValue("profile").jsonObject
+        assertEquals(setOf("encouraging_only", "streak_days", "months_using"), profile.keys)
+        assertEquals("true", profile.getValue("encouraging_only").toString())
+        assertEquals("12", profile.getValue("streak_days").toString())
+        assertEquals("5", profile.getValue("months_using").toString())
+        val all = http.bodies.single()
+        assertFalse("intention" in all || "income" in all.lowercase() || kit.identity.names.any { it in all }, "nothing else about the person goes with it")
+    }
+
+    /** The card's numbers were given to the model, so the guard must not call "your 45-day streak" invented; any other number still is. */
+    @Test fun aStreakTheCardGaveIsNotInventedButAnotherNumberIs() = runTest {
+        val card = ProfileCard(streakDays = 45, monthsUsing = 7)
+        assertEquals(Explained.Text("Your 45 day streak is going well."), explain("Your 45 day streak is going well.", profile = card).first)
+        assertEquals(Explained.Text("You have used Penny for 7 months."), explain("You have used Penny for 7 months.", profile = card).first)
+        assertEquals(Explained.NotShown("number_guard"), explain("Your 46 day streak is going well.", profile = card).first)
     }
 
     @Test fun anInventedNumberIsNeverShown() = runTest {

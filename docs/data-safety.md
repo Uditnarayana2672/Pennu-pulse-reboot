@@ -18,6 +18,8 @@ Not held: email, name, phone number, contacts, SMS, location, device id, adverti
 
 Processed but not stored: the Google ID token (checked, then discarded; it contains the email and name, neither is kept) and the Play Integrity token (checked, then discarded).
 
+**Explanation profile card (step 7, approved by Udit 22 Nov 2026).** An explanation request carries exactly three fields about the user: `encouraging_only` (the quotes setting), `streak_days` and `months_using` (whole months since the profile was made). They are not linked to the user on the server (no `sid` is stored with them; the question log, when it is on, keeps only the masked question and replies). Not sent: name, intention, income, balances, account names, buckets, any other setting. Part L folds this into the final text.
+
 Today the question text sent to the server is a fixed placeholder, not anything the user typed: the model relay is a stub until step 7, and the question log is switched off (`qlog=false`) until its Settings opt-out and the privacy layer exist.
 
 ## Answers

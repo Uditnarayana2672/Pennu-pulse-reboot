@@ -22,12 +22,14 @@ import app.pennypulse.core.entitlements.UsageTracker
 import app.pennypulse.domain.content.ContentSource
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.port.AccountReader
+import app.pennypulse.domain.port.HomeReader
 import app.pennypulse.domain.port.PeriodNavigator
 import app.pennypulse.domain.port.ProfileReader
 import app.pennypulse.domain.port.RecordsReader
 import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.review.LearnedPreferences
+import app.pennypulse.domain.rules.AfterLogPreferences
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -60,7 +62,9 @@ object AiCloudModule {
         records: RecordsReader,
         clock: Clock,
         workflows: WorkflowLibrary,
-    ): HarnessContext = PhoneContext(categories, accounts, learned, profile, auth, periods, records, clock, workflows)
+        home: HomeReader,
+        afterLog: AfterLogPreferences,
+    ): HarnessContext = PhoneContext(categories, accounts, learned, profile, auth, periods, records, clock, workflows, home, afterLog)
 
     /** The workflows from the signed config this app can run (P13 part F). */
     @Provides @Singleton

@@ -20,6 +20,29 @@ import java.time.LocalDate
 /** One message from the person. [locked] when the app is locked (chat needs unlock, R15). */
 data class UserMessage(val text: String, val locked: Boolean = false)
 
+/**
+ * The short profile that goes with an explanation (LLD 21 §11.1, approved by Udit 22 Nov 2026: exactly these three fields and nothing
+ * else): whether quotes are set to encouraging only, the current logging streak in days, and how many whole months Penny has been used.
+ * None of it is identity or financial core. The intention, buckets and every other setting stay on the phone.
+ */
+data class ProfileCard(val encouragingOnly: Boolean = false, val streakDays: Int = 0, val monthsUsing: Int = 0) {
+    companion object {
+        /** [monthsUsing] counts whole months from [since] to [today] (in [zone]); 0 when unknown or in the future. Never negative. */
+        fun of(
+            encouragingOnly: Boolean,
+            streakDays: Int,
+            since: java.time.Instant?,
+            today: LocalDate,
+            zone: java.time.ZoneId,
+        ): ProfileCard =
+            ProfileCard(
+                encouragingOnly,
+                streakDays.coerceAtLeast(0),
+                since?.let { java.time.temporal.ChronoUnit.MONTHS.between(it.atZone(zone).toLocalDate(), today).toInt().coerceAtLeast(0) } ?: 0,
+            )
+    }
+}
+
 /** What the phone knows when a message arrives (LLD 21 §4), read fresh for every message. Nothing here leaves the phone unshaped. */
 data class ContextSnapshot(
     val language: Language,
@@ -32,6 +55,7 @@ data class ContextSnapshot(
     val recentEntries: List<EntryOption> = emptyList(),
     val workflows: List<WorkflowCard> = emptyList(),
     val identity: Identity = Identity(),
+    val profile: ProfileCard = ProfileCard(),
 ) {
     val accountNames: List<AccountName> get() = accounts.map { AccountName(it.id, it.name, accountAliases[it.id].orEmpty()) }
 }
@@ -105,6 +129,7 @@ data class QuestionTask(
     val last: ConversationState.LastWorkflow? = null,
     val identity: Identity = Identity(),
     val accounts: List<AccountName> = emptyList(),
+    val profile: ProfileCard = ProfileCard(),
 )
 
 /** One step a port opened in the trace; ends once, finished or failed (S7-C11). */

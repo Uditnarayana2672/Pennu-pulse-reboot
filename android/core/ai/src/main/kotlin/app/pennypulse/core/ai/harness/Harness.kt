@@ -222,7 +222,7 @@ class Harness(
                 is Task.AnswerAsk -> answerAsk(task.fields, input)
                 is Task.Propose -> propose(task.rows, input, requestId)
                 is Task.Question -> {
-                    val q = QuestionTask(task.fields, input, requestId, 0, state.lastWorkflow, ctx.identity, ctx.accountNames)
+                    val q = QuestionTask(task.fields, input, requestId, 0, state.lastWorkflow, ctx.identity, ctx.accountNames, ctx.profile)
                     val batchId = state.openBatchId
                     if (task.waitsForForm && batchId != null) {
                         state.waiting = WaitingQuestion(q, batchId, state.now())

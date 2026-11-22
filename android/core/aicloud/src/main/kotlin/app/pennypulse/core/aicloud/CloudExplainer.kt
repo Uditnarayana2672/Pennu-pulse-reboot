@@ -6,6 +6,7 @@ import app.pennypulse.core.ai.harness.StepName
 import app.pennypulse.core.ai.harness.TemplateKind
 import app.pennypulse.core.ai.harness.Texts
 import app.pennypulse.core.ai.harness.Where
+import app.pennypulse.core.ai.privacy.GroundedNumbers
 import app.pennypulse.core.ai.privacy.KeptItem
 import app.pennypulse.core.ai.privacy.NumberGuard
 import app.pennypulse.core.ai.privacy.OutboundLint
@@ -27,7 +28,7 @@ import kotlinx.serialization.json.putJsonObject
  * call reuses the question's request id, so the route call and the explanation are one use (PP-D48). The reply is checked before it
  * is shown (§11.2): a sentence that recommends a product is removed with the "explains, doesn't recommend" line, the answer is cut at a
  * sentence after [MAX_SENTENCES] sentences, every number must be one the model was given, and every placeholder one this request sent.
- * Any failure shows the numbers instead (no rewrite round in step 7). No profile card is sent yet.
+ * Any failure shows the numbers instead (no rewrite round in step 7). A three-field profile card goes with the results.
  */
 class CloudExplainer(private val converse: AiConverse, private val appVersion: AppVersion, private val texts: Texts) : Explainer {
     override suspend fun explain(
@@ -52,7 +53,12 @@ class CloudExplainer(private val converse: AiConverse, private val appVersion: A
                     }
                 }
             }
-            putJsonObject("profile") {}
+            // The profile card (LLD 21 §11.1), exactly the three fields Udit approved on 22 Nov 2026; see ProfileCard.
+            putJsonObject("profile") {
+                put("encouraging_only", task.profile.encouragingOnly)
+                put("streak_days", task.profile.streakDays)
+                put("months_using", task.profile.monthsUsing)
+            }
             put("language", lang.stored)
         }
         val context = buildJsonObject {
@@ -92,7 +98,9 @@ class CloudExplainer(private val converse: AiConverse, private val appVersion: A
             guard.fail("nothing left to show")
             return Explained.NotShown("empty")
         }
-        val report = NumberGuard.check(masked, shaped.grounded)
+        // The card's two numbers were given to the model too, so "your 45-day streak" is not an invented number.
+        val given = shaped.grounded + GroundedNumbers.of(counts = listOf(task.profile.streakDays.toLong(), task.profile.monthsUsing.toLong()))
+        val report = NumberGuard.check(masked, given)
         if (!report.passed) {
             guard.fail("${report.checked.size} numbers checked, invented: ${report.invented.joinToString()}")
             return Explained.NotShown("number_guard")

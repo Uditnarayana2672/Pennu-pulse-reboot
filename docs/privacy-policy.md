@@ -32,6 +32,8 @@ Our server also checks, each time, that the request comes from the real Penny Pu
 
 If you ask a question that needs the cloud, the app sends a **masked** version of it (names, amounts and similar details replaced by placeholders on your phone first) to our server, which passes it to an AI model provider under terms that do not allow it to keep or train on the text. The reply comes back to your phone.
 
+When Penny explains an answer, three small facts about how you use the app go with the numbers, so the explanation can be in the right tone: whether you chose "encouraging only" for quotes, how many days in a row you have logged, and how many whole months you have used the app. Nothing else from your profile is sent: not your name, your intention, your income, your balances, your account names or any other setting. *(Added 22 Nov 2026 for step 7; Part L rewrites this page with the real provider and its retention.)*
+
 **Question log (not on yet).** To make the assistant better, a later version will offer to keep the masked question, the actions it led to, the reply, whether it worked, the language and the app version for 90 days. A log entry is **not linked to your account or to you** in any way. You will be able to turn this off in Settings, and it is off until that setting exists.
 
 Today the cloud model is a placeholder: the app sends a fixed test question, nothing you typed.

@@ -3,7 +3,7 @@
 
 import { LOG_V1 } from "./log.v1.ts";
 import { ROUTE_V1 } from "./route.v1.ts";
-import { WORKFLOW_EXPLAIN_V2 } from "./workflow_explain.v2.ts";
+import { WORKFLOW_EXPLAIN_V3 } from "./workflow_explain.v3.ts";
 
 export interface Prompt {
   id: string;
@@ -13,5 +13,5 @@ export interface Prompt {
 export const PROMPTS = {
   route: ROUTE_V1,
   log: LOG_V1,
-  workflow_explain: WORKFLOW_EXPLAIN_V2,
+  workflow_explain: WORKFLOW_EXPLAIN_V3,
 } satisfies Record<string, Prompt>;

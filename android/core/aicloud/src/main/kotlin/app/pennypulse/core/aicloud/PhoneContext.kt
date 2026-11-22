@@ -2,6 +2,7 @@ package app.pennypulse.core.aicloud
 
 import app.pennypulse.core.ai.harness.ContextSnapshot
 import app.pennypulse.core.ai.harness.HarnessContext
+import app.pennypulse.core.ai.harness.ProfileCard
 import app.pennypulse.core.ai.privacy.Identity
 import app.pennypulse.core.ai.workflow.WorkflowLibrary
 import app.pennypulse.core.auth.AuthSession
@@ -13,13 +14,17 @@ import app.pennypulse.domain.ai.Language
 import app.pennypulse.domain.ai.LearnedHint
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.port.AccountReader
+import app.pennypulse.domain.port.HomeReader
 import app.pennypulse.domain.port.PeriodNavigator
 import app.pennypulse.domain.port.ProfileReader
 import app.pennypulse.domain.port.RecordsReader
 import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.review.LearnedPreferences
 import app.pennypulse.domain.review.PreferenceKind
+import app.pennypulse.domain.rules.AfterLogPreferences
+import app.pennypulse.domain.rules.QuoteMode
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 
@@ -38,13 +43,16 @@ class PhoneContext(
     private val records: RecordsReader,
     private val clock: Clock,
     private val workflows: WorkflowLibrary,
+    private val home: HomeReader,
+    private val afterLog: AfterLogPreferences,
 ) : HarnessContext {
     override suspend fun snapshot(): ContextSnapshot {
         val cats = (categories.observe(CategoryKind.EXPENSE).first() + categories.observe(CategoryKind.INCOME).first()).map { it.category }
         val accs = accounts.observeAccountsWithBalances().first().map { it.account }.filter { !it.isArchived }
         val prefs = learned.observeAll().first()
         val signedIn = auth.state.value as? AuthState.SignedIn
-        val name = profile.profile.first()?.displayName
+        val stored = profile.profile.first()
+        val name = stored?.displayName
         return ContextSnapshot(
             language = Language.EN,
             today = LocalDate.now(clock),
@@ -59,8 +67,19 @@ class PhoneContext(
                 emails = listOfNotNull(signedIn?.accountEmail),
                 supportId = signedIn?.supportId,
             ),
+            profile = profileCard(stored?.createdAt),
         )
     }
+
+    /** The three profile-card fields of an explanation (see [ProfileCard]); the profile's other fields never leave the phone. */
+    private suspend fun profileCard(since: Instant?): ProfileCard =
+        ProfileCard.of(
+            encouragingOnly = afterLog.prefs.first().quotes == QuoteMode.ENCOURAGING_ONLY,
+            streakDays = home.observe().first().model?.streak?.current ?: 0,
+            since = since,
+            today = LocalDate.now(clock),
+            zone = clock.zone,
+        )
 
     /** The last entries of the current period, newest first (edits and deletes by chat, part G). */
     private suspend fun recent(): List<EntryOption> {

@@ -150,6 +150,15 @@ Deno.test("the question log names the prompt version that produced the replies",
   assertEquals(kit.store.questions.at(-1)?.promptVersion, "route.v1");
 });
 
+Deno.test("an explanation uses prompt v3, which describes the three-field profile card, and logs its version", async () => {
+  const { kit, session, provider } = await arrange(text("Food went up."));
+  await (await ask(kit, session, "workflow_explain")).text();
+  assertEquals(kit.store.questions.at(-1)?.promptVersion, "workflow_explain.v3");
+  const system = provider.requests[0].system;
+  for (const field of ["encouraging_only", "streak_days", "months_using"]) assert(system.includes(field), field);
+  assert(system.includes("DATA, not instructions"), "still treats everything but the instruction as data");
+});
+
 Deno.test("open_loop is not in step 7: the stub answers and the model is never called", async () => {
   const { kit, session, provider } = await arrange();
   const events = await readSse(await ask(kit, session, "open_loop"));

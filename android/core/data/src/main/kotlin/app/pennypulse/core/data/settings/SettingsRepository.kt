@@ -67,5 +67,5 @@ class SettingsRepository @Inject constructor(private val db: PennyDatabase, priv
 private fun ProfileEntity.toDomain() =
     Profile(
         displayName, monthlyIncomeMinor, monthStartDay, timezone, preferredCurrencyCode, notifyTimeLocal, quietHoursStartLocal,
-        quietHoursEndLocal, implementationIntention,
+        quietHoursEndLocal, implementationIntention, runCatching { java.time.Instant.parse(createdAt) }.getOrNull(),
     )

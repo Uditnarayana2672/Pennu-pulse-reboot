@@ -16,6 +16,8 @@ data class Profile(
     val quietHoursStartLocal: String? = null,
     val quietHoursEndLocal: String? = null,
     val implementationIntention: String? = null,
+    /** When the profile row was made (onboarding): "how long they have used Penny" for the explanation's profile card. Null if unknown. */
+    val createdAt: java.time.Instant? = null,
 )
 
 /** One setting the user changes (`set_preference`). The theme lives on the phone; the rest on the profile row. */
