@@ -54,7 +54,11 @@ class Harness(
     ): Flow<HarnessEvent> =
         run {
             if (state.openBatchId == batchId) state.openBatchId = null
-            if (savedRowIds.isNotEmpty()) state.lastSaved = savedRowIds
+            if (savedRowIds.isNotEmpty()) {
+                state.lastSaved = savedRowIds
+                state.lastSavedBatchId = batchId
+                state.lastSavedAt = state.now()
+            }
             if (state.openAsk?.batchId == batchId) state.openAsk = null
             state.queuedAsks = state.queuedAsks.filter { it.batchId != batchId }
             if (state.waiting?.batchId == batchId) answerWaiting()

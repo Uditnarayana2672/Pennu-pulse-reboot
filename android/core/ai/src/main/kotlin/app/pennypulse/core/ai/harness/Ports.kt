@@ -14,6 +14,7 @@ import app.pennypulse.domain.ai.PreparedInput
 import app.pennypulse.domain.ai.SegmentFields
 import app.pennypulse.domain.ai.Understander
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.review.EntryValues
 import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalBatch
 import java.time.LocalDate
@@ -198,4 +199,22 @@ interface SettingsDesk {
         key: String,
         value: String,
     ): Boolean
+}
+
+/**
+ * Port: saved entries as chat edits, deletes and undoes them (P13 part G, AI-U07). Only [delete] and [undoBatch] change anything, and the
+ * harness calls them only after the person confirmed (a dialog, or Undo within five seconds of a save): chat never deletes by itself.
+ */
+interface EntryDesk {
+    /** The entry as it is saved now; null when it is gone or is a transfer. */
+    suspend fun load(id: String): EntryValues?
+
+    /** Ids of this period's entries whose note, category or account contains [text]. */
+    suspend fun search(text: String): List<String>
+
+    /** `delete_transaction` after the person said yes in the confirm dialog. */
+    suspend fun delete(id: String): PennyResult<Unit>
+
+    /** Takes back a batch that was just saved, in one transaction. */
+    suspend fun undoBatch(batchId: String): PennyResult<Unit>
 }

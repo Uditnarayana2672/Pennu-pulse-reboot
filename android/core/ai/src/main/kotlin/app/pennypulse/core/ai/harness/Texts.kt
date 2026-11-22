@@ -147,4 +147,14 @@ class Texts(private val library: TemplateTexts = TemplateTexts.NONE) {
         language: Language,
         topic: String,
     ): String? = line("help.$topic", language) ?: ChatTexts.help(language, topic)
+
+    fun entryNotFound(language: Language): String = line("entry.not_found", language) ?: ChatTexts.notFound(language)
+
+    fun entryMany(language: Language): String = line("entry.many", language) ?: ChatTexts.many(language)
+
+    fun entrySame(language: Language): String = line("entry.same", language) ?: ChatTexts.same(language)
+
+    fun undoNothing(language: Language): String = line("undo.none", language) ?: ChatTexts.undoNone(language)
+
+    fun entriesUndone(language: Language): String = line("undo.entries", language) ?: ChatTexts.entriesUndone(language)
 }

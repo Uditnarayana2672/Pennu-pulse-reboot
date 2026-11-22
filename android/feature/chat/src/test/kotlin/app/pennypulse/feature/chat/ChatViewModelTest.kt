@@ -13,6 +13,7 @@ import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.ai.harness.ChatTaskRunner
 import app.pennypulse.core.ai.harness.CloudCall
 import app.pennypulse.core.ai.harness.ContextSnapshot
+import app.pennypulse.core.ai.harness.EntryDesk
 import app.pennypulse.core.ai.harness.Harness
 import app.pennypulse.core.ai.harness.HarnessContext
 import app.pennypulse.core.ai.harness.ReviewDesk
@@ -44,7 +45,9 @@ import app.pennypulse.core.database.chat.ChatDatabase
 import app.pennypulse.domain.ai.AmountChoice
 import app.pennypulse.domain.ai.CategoryChoice
 import app.pennypulse.domain.ai.CategoryOption
+import app.pennypulse.domain.ai.DeleteKind
 import app.pennypulse.domain.ai.Direction
+import app.pennypulse.domain.ai.EntryTarget
 import app.pennypulse.domain.ai.Intent
 import app.pennypulse.domain.ai.Language
 import app.pennypulse.domain.ai.OutOfScopeKind
@@ -67,6 +70,7 @@ import app.pennypulse.domain.onboarding.OnboardingRules
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.review.EntryValues
 import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalOrigin
 import app.pennypulse.domain.review.ProposalValidator
@@ -185,6 +189,18 @@ class ChatViewModelTest {
 
         override suspend fun canWrite(key: String, value: String) = true
     }
+    private val entryDesk = object : EntryDesk {
+        val deleted = mutableListOf<String>()
+        val entry = EntryValues(Money(45_000), null, null, java.time.LocalDate.parse("2026-11-20"), "petrol")
+
+        override suspend fun load(id: String): EntryValues? = entry.takeIf { id == "e1" }
+
+        override suspend fun search(text: String): List<String> = emptyList()
+
+        override suspend fun delete(id: String): PennyResult<Unit> = PennyResult.Ok(Unit).also { deleted += id }
+
+        override suspend fun undoBatch(batchId: String): PennyResult<Unit> = PennyResult.Ok(Unit)
+    }
     private val auth = object : AuthSession {
         override val state = MutableStateFlow<AuthState>(AuthState.SignedOut)
 
@@ -215,7 +231,7 @@ class ChatViewModelTest {
                 gate,
                 clock,
                 { "req" },
-                tasks = ChatTaskRunner(settingsDesk, desk, ids, Texts()),
+                tasks = ChatTaskRunner(settingsDesk, desk, ids, Texts(), entryDesk),
             )
         return ChatViewModel(
             store, service, look, categories, AccountRepository(db, clock, ids), harness, auth,
@@ -223,6 +239,7 @@ class ChatViewModelTest {
                 allowance
             },
             settingsDesk,
+            entryDesk,
         ).also {
             models +=
                 it
@@ -408,6 +425,30 @@ class ChatViewModelTest {
         withTimeout(10_000) { while (effects.isEmpty()) delay(10) }
         assertEquals(ChatEffect.OpenScreen("delete_data", null, null), effects.single())
         assertTrue(settingsDesk.applied.isEmpty())
+        collector.cancel()
+    }
+
+    /** P13 part G, AI-U07: a delete asked in chat shows the confirm dialog and deletes only after the person says yes. */
+    @Test fun aDeleteByChatWaitsForTheDialogsYesAndNoDeletesNothing() = runBlocking<Unit> {
+        understand = { listOf(Segment(0..2, Intent.DELETE, SegmentFields.Delete(DeleteKind.ENTRY, EntryTarget.Recent("e1")))) }
+        val vm = model()
+        val effects = mutableListOf<ChatEffect>()
+        val collector = launch { vm.effectFlow.collect { effects += it } }
+        vm.send("delete the petrol one")
+        val ask = withTimeout(10_000) { vm.state.first { it.deleteAsk != null } }.deleteAsk!!
+        assertEquals("e1", ask.entryId)
+        assertEquals("petrol", ask.title)
+        assertTrue(entryDesk.deleted.isEmpty(), "nothing is deleted while the dialog is open")
+        vm.keepEntry()
+        assertEquals(null, withTimeout(10_000) { vm.state.first { it.deleteAsk == null } }.deleteAsk)
+        assertTrue(entryDesk.deleted.isEmpty(), "No keeps the entry")
+
+        vm.send("delete the petrol one again")
+        withTimeout(10_000) { vm.state.first { it.deleteAsk != null } }
+        vm.confirmDelete()
+        withTimeout(10_000) { while (entryDesk.deleted.isEmpty()) delay(10) }
+        assertEquals(listOf("e1"), entryDesk.deleted)
+        withTimeout(10_000) { while (ChatEffect.Deleted !in effects) delay(10) }
         collector.cancel()
     }
 }

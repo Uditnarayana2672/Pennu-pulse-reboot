@@ -94,6 +94,32 @@ object ChatTexts {
         Language.HI to "यह चैट से नहीं बदल सकता। सेटिंग्स में जाकर बदल लें।",
     )
 
+    private val NOT_FOUND = mapOf(
+        Language.EN to "I couldn't find that entry. Try 'change the last one to 300', or open Records.",
+        Language.HINGLISH to "Woh entry nahi mili. 'last wala 300 kar do' bolein, ya Records kholein.",
+        Language.HI to "वह एंट्री नहीं मिली। 'last वाला 300 कर दो' बोलें, या रिकॉर्ड्स खोलें।",
+    )
+    private val MANY = mapOf(
+        Language.EN to "I found more than one. Say which one, or open Records.",
+        Language.HINGLISH to "Ek se zyada mile. Bataiye kaunsa, ya Records kholein.",
+        Language.HI to "एक से ज़्यादा मिले। बताइए कौन सा, या रिकॉर्ड्स खोलें।",
+    )
+    private val SAME = mapOf(
+        Language.EN to "It's already like that.",
+        Language.HINGLISH to "Woh pehle se waisa hi hai.",
+        Language.HI to "वह पहले से वैसा ही है।",
+    )
+    private val UNDO_NONE = mapOf(
+        Language.EN to "There's nothing recent to undo.",
+        Language.HINGLISH to "Undo karne ke liye abhi kuch nahi hai.",
+        Language.HI to "वापस करने के लिए अभी कुछ नहीं है।",
+    )
+    private val ENTRIES_UNDONE = mapOf(
+        Language.EN to "Done. I took those entries back out.",
+        Language.HINGLISH to "Ho gaya. Woh entries hata di.",
+        Language.HI to "हो गया। वे एंट्री हटा दीं।",
+    )
+
     private val UNDO = mapOf(Language.EN to "Undo", Language.HINGLISH to "Undo", Language.HI to "वापस करें")
     private val UNDONE = mapOf(Language.EN to "Put back as it was.", Language.HINGLISH to "Pehle jaisa kar diya.", Language.HI to "पहले जैसा कर दिया।")
     private val OPEN = mapOf(Language.EN to "Open {screen}", Language.HINGLISH to "{screen} kholein", Language.HI to "{screen} खोलें")
@@ -161,6 +187,16 @@ object ChatTexts {
     fun confirm(l: Language) = CONFIRM.getValue(l)
 
     fun cantChange(l: Language) = CANT_CHANGE.getValue(l)
+
+    fun notFound(l: Language) = NOT_FOUND.getValue(l)
+
+    fun many(l: Language) = MANY.getValue(l)
+
+    fun same(l: Language) = SAME.getValue(l)
+
+    fun undoNone(l: Language) = UNDO_NONE.getValue(l)
+
+    fun entriesUndone(l: Language) = ENTRIES_UNDONE.getValue(l)
 
     fun undo(l: Language) = UNDO.getValue(l)
 

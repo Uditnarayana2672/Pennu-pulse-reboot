@@ -4,18 +4,21 @@ import app.pennypulse.core.ai.prepare.PrepareRequest
 import app.pennypulse.core.ai.prepare.Preparer
 import app.pennypulse.domain.ai.AccountOption
 import app.pennypulse.domain.ai.CategoryOption
+import app.pennypulse.domain.ai.DeleteKind
+import app.pennypulse.domain.ai.EditField
+import app.pennypulse.domain.ai.EntryTarget
 import app.pennypulse.domain.ai.Intent
 import app.pennypulse.domain.ai.Language
+import app.pennypulse.domain.ai.LearnedAction
 import app.pennypulse.domain.ai.PreparedInput
 import app.pennypulse.domain.ai.SegmentFields
+import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.review.EntryValues
 import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalBatch
-import java.time.Clock
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -78,11 +81,28 @@ class ChatTaskRunnerTest {
         }
     }
 
+    private class Entries : EntryDesk {
+        val saved = mapOf("e1" to EntryValues(Money(45_000), "c-food", "acc-1", LocalDate.parse("2026-11-20"), "dinner"))
+        var found = listOf<String>()
+        val deleted = mutableListOf<String>()
+        val undone = mutableListOf<String>()
+
+        override suspend fun load(id: String): EntryValues? = saved[id]
+
+        override suspend fun search(text: String): List<String> = found
+
+        override suspend fun delete(id: String): PennyResult<Unit> = PennyResult.Ok(Unit).also { deleted += id }
+
+        override suspend fun undoBatch(batchId: String): PennyResult<Unit> = PennyResult.Ok(Unit).also { undone += batchId }
+    }
+
     private val settings = Settings()
     private val desk = Desk()
+    private val entries = Entries()
     private var n = 0
-    private val runner = ChatTaskRunner(settings, desk, { "row-${n++}" }, Texts())
-    private val state = ConversationState(Clock.fixed(Instant.parse("2026-11-22T10:00:00Z"), ZoneOffset.UTC))
+    private val runner = ChatTaskRunner(settings, desk, { "row-${n++}" }, Texts(), entries)
+    private val clock = MutableClock()
+    private val state = ConversationState(clock)
 
     private fun input(text: String, language: Language = Language.EN): PreparedInput =
         Preparer.prepare(
@@ -217,7 +237,99 @@ class ChatTaskRunnerTest {
     }
 
     @Test fun otherKindsOfPartsStillGoToTheNextRunner() = runTest {
-        val t = run(SegmentFields.None, Intent.UNDO, "undo")
+        val t = run(SegmentFields.Learned(LearnedAction.LIST), Intent.LEARNED, "what have you learned")
         assertEquals(HarnessTexts.template(Language.EN, TemplateKind.NOT_YET), t.reply().text)
+    }
+
+    // ------------------------------------------------------------------ AI-U07: edit
+    @Test fun anEditBecomesAnOldToNewRowInTheFormAndChangesNothingYet() = runTest {
+        val i = input("make the dinner 300")
+        val t = run(SegmentFields.Edit(EntryTarget.Recent("e1"), EditField.AMOUNT, i.amountAt("300")), Intent.EDIT, "make the dinner 300")
+        val row = desk.proposed.single() as Proposal.EditEntry
+        assertEquals("e1", row.txnId)
+        assertEquals(Money(45_000), row.before.amount)
+        assertEquals(Money(30_000), row.after.amount)
+        assertEquals(row.before.copy(amount = Money(30_000)), row.after, "only the field that was named changes")
+        assertIs<HarnessEvent.Proposed>(t.events.last())
+        assertTrue(entries.deleted.isEmpty() && entries.undone.isEmpty())
+    }
+
+    @Test fun theLastOneMeansTheLastEntryThatWasSaved() = runTest {
+        state.lastSaved = listOf("x", "e1")
+        run(SegmentFields.Edit(EntryTarget.Last, EditField.CATEGORY, "c-food-2"), Intent.EDIT, "change the last one to food two")
+        assertEquals("e1", (desk.proposed.single() as Proposal.EditEntry).txnId)
+    }
+
+    @Test fun anEditThatChangesNothingOrNamesNoEntryAsksNothingOfTheForm() = runTest {
+        val same = run(SegmentFields.Edit(EntryTarget.Recent("e1"), EditField.CATEGORY, "c-food"), Intent.EDIT, "make the dinner food")
+        assertEquals("It's already like that.", same.reply().text)
+        val gone = run(SegmentFields.Edit(EntryTarget.Recent("nope"), EditField.CATEGORY, "c-food"), Intent.EDIT, "make that food")
+        assertTrue(gone.reply().text.startsWith("I couldn't find that entry"))
+        assertTrue(desk.proposed.isEmpty())
+    }
+
+    @Test fun aSearchTargetNeedsExactlyOneHit() = runTest {
+        entries.found = emptyList()
+        assertTrue(
+            run(
+                SegmentFields.Edit(EntryTarget.Search(0..0), EditField.NOTE, null, listOf(2)),
+                Intent.EDIT,
+                "petrol note lunch",
+            ).reply().text.startsWith("I couldn't find"),
+        )
+        entries.found = listOf("e1", "e2")
+        assertTrue(
+            run(
+                SegmentFields.Edit(EntryTarget.Search(0..0), EditField.NOTE, null, listOf(2)),
+                Intent.EDIT,
+                "petrol note lunch",
+            ).reply().text.startsWith("I found more than one"),
+        )
+        assertTrue(desk.proposed.isEmpty(), "never guesses between entries")
+        entries.found = listOf("e1")
+        run(SegmentFields.Edit(EntryTarget.Search(0..0), EditField.NOTE, null, listOf(2)), Intent.EDIT, "petrol note lunch")
+        assertEquals("lunch", (desk.proposed.single() as Proposal.EditEntry).after.note)
+    }
+
+    // ------------------------------------------------------------------ AI-U07: delete never runs from chat
+    @Test fun aDeleteOnlyRaisesTheConfirmDialogAndDeletesNothing() = runTest {
+        val t = run(SegmentFields.Delete(DeleteKind.ENTRY, EntryTarget.Recent("e1")), Intent.DELETE, "delete the dinner")
+        assertEquals(HarnessEvent.ConfirmDelete("e1", entries.saved.getValue("e1")), t.events.filterIsInstance<HarnessEvent.ConfirmDelete>().single())
+        assertTrue(entries.deleted.isEmpty(), "chat never deletes by itself: the dialog's yes does")
+    }
+
+    @Test fun deletingACategoryAnAccountOrALimitOnlyOpensItsOwnScreen() = runTest {
+        for ((kind, screen) in listOf(DeleteKind.CATEGORY to "categories", DeleteKind.ACCOUNT to "accounts", DeleteKind.LIMIT to "budget")) {
+            val t = run(SegmentFields.Delete(kind, EntryTarget.Recent("c-food")), Intent.DELETE, "delete $screen")
+            assertEquals(HarnessEvent.OpenScreen(screen), t.events.filterIsInstance<HarnessEvent.OpenScreen>().single())
+            assertTrue(t.events.none { it is HarnessEvent.ConfirmDelete })
+        }
+        assertTrue(entries.deleted.isEmpty())
+    }
+
+    // ------------------------------------------------------------------ R16: undo
+    @Test fun undoWithinFiveSecondsOfASaveTakesTheBatchBackWithNoDialog() = runTest {
+        state.lastSaved = listOf("e1")
+        state.lastSavedBatchId = "b1"
+        state.lastSavedAt = clock.instant()
+        clock.advance(java.time.Duration.ofSeconds(4))
+        val t = run(SegmentFields.None, Intent.UNDO, "undo that")
+        assertEquals(listOf("b1"), entries.undone)
+        assertTrue(t.events.none { it is HarnessEvent.ConfirmDelete })
+        assertEquals("Done. I took those entries back out.", t.reply().text)
+    }
+
+    @Test fun undoLaterThanFiveSecondsBecomesADeleteWithAConfirmDialog() = runTest {
+        state.lastSaved = listOf("e1")
+        state.lastSavedBatchId = "b1"
+        state.lastSavedAt = clock.instant()
+        clock.advance(java.time.Duration.ofSeconds(6))
+        val t = run(SegmentFields.None, Intent.UNDO, "undo that")
+        assertTrue(entries.undone.isEmpty() && entries.deleted.isEmpty(), "nothing is removed without the person's yes")
+        assertEquals("e1", t.events.filterIsInstance<HarnessEvent.ConfirmDelete>().single().entryId)
+    }
+
+    @Test fun undoWithNothingRecentSaysSo() = runTest {
+        assertEquals("There's nothing recent to undo.", run(SegmentFields.None, Intent.UNDO, "undo").reply().text)
     }
 }

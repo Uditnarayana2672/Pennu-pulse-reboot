@@ -4,10 +4,13 @@ import app.pennypulse.core.actions.ActionContext
 import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.Confirmation
 import app.pennypulse.core.actions.records.DeleteTransactionAction
+import app.pennypulse.core.actions.records.EditTransactionAction
+import app.pennypulse.core.actions.records.EditTransactionInput
 import app.pennypulse.core.actions.records.LogTransactionAction
 import app.pennypulse.core.actions.settings.ChatSettings
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.TransactionDraft
+import app.pennypulse.domain.budget.TxnEdit
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.repo.IconCatalogRepository
 import app.pennypulse.domain.result.PennyError
@@ -27,7 +30,7 @@ import app.pennypulse.domain.review.ReviewReason
 import kotlinx.coroutines.flow.Flow
 
 /** What a confirmed batch saved: for the toast "Saved 3 · ₹1,500" with Undo. */
-data class SavedBatch(val batchId: String, val count: Int, val total: Money)
+data class SavedBatch(val batchId: String, val count: Int, val total: Money, val undoable: Boolean = true)
 
 /**
  * The review list's use cases (LLD 07 §1, §4, §5): edit or remove a row, then confirm, discard or undo the whole batch. Every save
@@ -116,19 +119,31 @@ class ProposalService(
         }
         val ready = readyRows.filterIsInstance<Proposal.Log>()
         val changes = readyRows.filterIsInstance<Proposal.SettingChange>()
+        val edits = readyRows.filterIsInstance<Proposal.EditEntry>()
         val setupRows = readyRows.filter {
             it is Proposal.CreateCategory ||
                 it is Proposal.SetLimit ||
                 it is Proposal.CopyBudgets ||
                 it is Proposal.CreateAccount
         }
-        if (!canSave(readyRows.size, ready.size, changes.size, setupRows.size)) return PennyResult.Err(PennyError.NotAllowed(KIND_NOT_SAVABLE))
+        if (!canSave(
+                readyRows.size,
+                ready.size,
+                changes.size + edits.size,
+                setupRows.size,
+                changes.isNotEmpty(),
+            )
+        ) {
+            return PennyResult.Err(PennyError.NotAllowed(KIND_NOT_SAVABLE))
+        }
         val ctxFor = { id: String -> ActionContext(ProposalIntake.channelOf(batch.origin), locked = false, confirmedBy = Confirmation.Proposal(id)) }
         val saved = atomic.run {
             val setupSaved = setup?.takeIf { setupRows.isNotEmpty() }?.save(setupRows, ctxFor) ?: PennyResult.Ok(Unit)
             if (setupSaved is PennyResult.Err) return@run setupSaved
             val logsSaved = saveRows(ready, ctxFor)
-            if (logsSaved is PennyResult.Err) logsSaved else saveSettings(changes)
+            if (logsSaved is PennyResult.Err) return@run logsSaved
+            val settingsSaved = saveSettings(changes)
+            if (settingsSaved is PennyResult.Err) settingsSaved else saveEdits(edits, ctxFor)
         }
         if (saved is PennyResult.Err) {
             store.replaceProposals(batchId, checked)
@@ -137,13 +152,23 @@ class ProposalService(
         store.replaceProposals(batchId, checked)
         store.close(batchId, BatchStatus.CONFIRMED)
         learn(ready)
-        return PennyResult.Ok(SavedBatch(batchId, ready.size + changes.size + setupRows.size, Money(ready.sumOf { it.amount!!.minor })))
+        return PennyResult.Ok(
+            SavedBatch(
+                batchId,
+                ready.size + changes.size + edits.size + setupRows.size,
+                Money(ready.sumOf { it.amount!!.minor }),
+                undoable =
+                readyRows.size == ready.size,
+            ),
+        )
     }
 
     /** Undo within the toast's 5 seconds (LLD 07 §4): the whole batch is soft-deleted in one transaction. */
     suspend fun undo(batchId: String): PennyResult<Unit> {
         val batch = store.get(batchId) ?: return PennyResult.Err(PennyError.NotFound)
         if (batch.status != BatchStatus.CONFIRMED) return PennyResult.Err(PennyError.Conflict(BATCH_CLOSED))
+        // Only logged entries can be taken back: an edit, a setting or a setup row would be left as it is while the toast said it was undone.
+        if (batch.proposals.any { it !is Proposal.Log }) return PennyResult.Err(PennyError.Conflict(NOT_UNDOABLE))
         val result = atomic.run {
             for (entry in batch.logs.filter { it.isComplete }) {
                 val ctx = ActionContext(ProposalIntake.channelOf(batch.origin), locked = false, confirmedBy = Confirmation.Proposal(entry.id))
@@ -191,9 +216,24 @@ class ProposalService(
     private fun canSave(
         rows: Int,
         logs: Int,
-        changes: Int,
+        others: Int,
         setupRows: Int,
-    ): Boolean = rows == logs + changes + setupRows && (changes == 0 || settings != null) && (setupRows == 0 || setup != null)
+        hasSettings: Boolean,
+    ): Boolean = rows == logs + others + setupRows && (!hasSettings || settings != null) && (setupRows == 0 || setup != null)
+
+    /** Each edit row changes its saved entry through `edit_transaction` with the row as the confirmation (AI-U07); the first refusal stops the batch. */
+    private suspend fun saveEdits(
+        rows: List<Proposal.EditEntry>,
+        ctxFor: (String) -> ActionContext,
+    ): PennyResult<Unit> {
+        for (row in rows) {
+            val a = row.after
+            val input = EditTransactionInput(row.txnId, TxnEdit(a.amount, a.categoryId, a.date, a.note, a.accountId))
+            val saved = executor.execute(EditTransactionAction.NAME, input, ctxFor(row.id))
+            if (saved is PennyResult.Err) return saved
+        }
+        return PennyResult.Ok(Unit)
+    }
 
     /** Each confirm-card setting runs through its action with the card as the confirmation; the first refusal stops the batch. */
     private suspend fun saveSettings(rows: List<Proposal.SettingChange>): PennyResult<Unit> {
@@ -242,6 +282,7 @@ class ProposalService(
         const val CHANGED = "review_changed"
         const val BATCH_CLOSED = "batch_closed"
         const val KIND_CHANGED = "review_kind_changed"
+        const val NOT_UNDOABLE = "review_not_undoable"
         const val KIND_NOT_SAVABLE = "review_kind_not_savable"
         const val SETTING_UNKNOWN = "review_setting_unknown"
         private const val MIN_WORD = 3

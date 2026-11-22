@@ -515,4 +515,49 @@ class ProposalServiceTest {
         assertEquals(PennyResult.Err(PennyError.NotAllowed(ProposalService.KIND_NOT_SAVABLE)), service.confirm(id))
         assertEquals(BatchStatus.OPEN, store.get(id)?.status)
     }
+
+    /** P13 part G, AI-U07: a saved edit row runs `edit_transaction` with the row as confirmation; a batch with an edit cannot be "undone" as if it were entries. */
+    @Test fun aSavedEditRowChangesItsEntryThroughTheActionAndIsNotUndoable() = runTest {
+        val edited = mutableListOf<Pair<String, TxnEdit>>()
+        val confirmedBy = mutableListOf<Confirmation?>()
+        val editor = object : TransactionWriter {
+            override suspend fun saveTransaction(draft: TransactionDraft): PennyResult<SaveSummary> = error("unused")
+
+            override suspend fun editTransaction(id: String, edit: TxnEdit): PennyResult<Unit> = PennyResult.Ok(Unit).also { edited += id to edit }
+        }
+        val spy = object : app.pennypulse.core.actions.Action<app.pennypulse.core.actions.records.EditTransactionInput, Unit> {
+            private val real = app.pennypulse.core.actions.records.EditTransactionAction(editor)
+            override val spec = real.spec
+
+            override suspend fun run(input: app.pennypulse.core.actions.records.EditTransactionInput, ctx: ActionContext): PennyResult<Unit> {
+                confirmedBy += ctx.confirmedBy
+                return real.run(input, ctx)
+            }
+        }
+        val editExecutor =
+            ActionExecutor(
+                SetActionCatalog(setOf(spy, LogTransactionAction(ledger), DeleteTransactionAction(ledger))),
+                PolicyEngine {
+                    GateDecision.Allowed
+                },
+                intake,
+            )
+        val editing = ProposalService(store, validator, editExecutor, Atomic(), marks, learned, icons)
+        val before = app.pennypulse.domain.review.EntryValues(Money(45_000), "food", "hdfc", LocalDate.parse("2026-11-20"), "dinner")
+        val id = intake.propose(ProposalOrigin.NL_TEXT, null, listOf(Proposal.EditEntry("edit-1", "t9", before, before.copy(amount = Money(30_000))))).single()
+
+        val saved = assertIs<PennyResult.Ok<SavedBatch>>(editing.confirm(id)).value
+        assertEquals(1, saved.count)
+        assertEquals(false, saved.undoable, "undo would only soft-delete logged entries, so an edit batch offers none")
+        assertEquals(listOf("t9"), edited.map { it.first })
+        assertEquals(Money(30_000), edited.single().second.amount)
+        assertEquals(listOf<Confirmation?>(Confirmation.Proposal("edit-1")), confirmedBy)
+        assertEquals(PennyResult.Err(PennyError.Conflict(ProposalService.NOT_UNDOABLE)), editing.undo(id))
+        assertEquals(BatchStatus.CONFIRMED, store.get(id)?.status, "the batch stays as saved")
+    }
+
+    @Test fun anEditThatChangesNothingIsNotReadyToSave() = runTest {
+        val same = app.pennypulse.domain.review.EntryValues(Money(45_000), "food", "hdfc", LocalDate.parse("2026-11-20"), "dinner")
+        assertEquals(false, Proposal.EditEntry("e", "t", same, same).isComplete)
+    }
 }

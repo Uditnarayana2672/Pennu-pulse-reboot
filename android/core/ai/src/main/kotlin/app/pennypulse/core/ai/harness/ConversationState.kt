@@ -37,6 +37,10 @@ class ConversationState(private val clock: Clock) {
     var queuedAsks: List<RowAsk> = emptyList()
     var openBatchId: String? = null
     var lastSaved: List<String> = emptyList()
+
+    /** The batch saved last and when, for "undo that": inside five seconds it is taken back, later it becomes a delete with confirm (R16). */
+    var lastSavedBatchId: String? = null
+    var lastSavedAt: Instant? = null
     var lastWorkflow: LastWorkflow? = null
     var waiting: WaitingQuestion? = null
     private var lastAt: Instant? = null
@@ -64,6 +68,8 @@ class ConversationState(private val clock: Clock) {
         queuedAsks = emptyList()
         openBatchId = null
         lastSaved = emptyList()
+        lastSavedBatchId = null
+        lastSavedAt = null
         lastWorkflow = null
         waiting = null
     }
@@ -72,6 +78,9 @@ class ConversationState(private val clock: Clock) {
         const val TURNS = 3
         val IDLE: Duration = Duration.ofHours(6)
         val ASK_TTL: Duration = Duration.ofMinutes(10)
+
+        /** R16: "undo that" takes a batch back without a dialog only this long after it was saved. */
+        val UNDO_WINDOW: Duration = Duration.ofSeconds(5)
 
         /** R8: a waiting question is answered after this even if the form is still open. */
         val WAIT: Duration = Duration.ofMinutes(2)

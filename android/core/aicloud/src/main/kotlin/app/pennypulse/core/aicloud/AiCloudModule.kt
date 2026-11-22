@@ -5,11 +5,14 @@ import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.review.ProposalIntake
 import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.actions.settings.ChatSettings
+import app.pennypulse.core.ai.harness.ActionEntryDesk
 import app.pennypulse.core.ai.harness.ChatSettingsDesk
 import app.pennypulse.core.ai.harness.ChatTaskRunner
 import app.pennypulse.core.ai.harness.ContentTemplates
+import app.pennypulse.core.ai.harness.EntryDesk
 import app.pennypulse.core.ai.harness.Harness
 import app.pennypulse.core.ai.harness.HarnessContext
+import app.pennypulse.core.ai.harness.ProposalDesk
 import app.pennypulse.core.ai.harness.ReviewDesk
 import app.pennypulse.core.ai.harness.Router
 import app.pennypulse.core.ai.harness.SettingsDesk
@@ -30,6 +33,7 @@ import app.pennypulse.domain.port.HomeReader
 import app.pennypulse.domain.port.PeriodNavigator
 import app.pennypulse.domain.port.ProfileReader
 import app.pennypulse.domain.port.RecordsReader
+import app.pennypulse.domain.port.TransactionLookup
 import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.review.LearnedPreferences
@@ -98,29 +102,34 @@ object AiCloudModule {
         understanders: UnderstanderFactory,
         gate: FeatureGate,
         ids: IdGenerator,
-        intake: ProposalIntake,
-        service: ProposalService,
+        desk: ProposalDesk,
         clock: Clock,
         workflows: WorkflowLibrary,
         runner: WorkflowRunner,
         texts: Texts,
         settings: SettingsDesk,
-    ): Harness {
-        val desk = ReviewDesk(intake, service)
-        return Harness(
-            context = context,
-            understanders = understanders,
-            validator = UnderstandingValidator(workflows, gate),
-            router = Router(ids),
-            desk = desk,
-            gate = gate,
-            clock = clock,
-            newRequestId = ::newRequestId,
-            questions = runner,
-            tasks = ChatTaskRunner(settings, desk, ids, texts),
-            texts = texts,
-        )
-    }
+        entries: EntryDesk,
+    ): Harness = Harness(
+        context = context,
+        understanders = understanders,
+        validator = UnderstandingValidator(workflows, gate),
+        router = Router(ids),
+        desk = desk,
+        gate = gate,
+        clock = clock,
+        newRequestId = ::newRequestId,
+        questions = runner,
+        tasks = ChatTaskRunner(settings, desk, ids, texts, entries),
+        texts = texts,
+    )
+
+    /** The chat's review form over the review service (LLD 07). */
+    @Provides @Singleton
+    fun proposalDesk(intake: ProposalIntake, service: ProposalService): ProposalDesk = ReviewDesk(intake, service)
+
+    /** Saved entries for edit, delete and undo by chat (P13 part G, AI-U07). */
+    @Provides @Singleton
+    fun entryDesk(executor: ActionExecutor, lookup: TransactionLookup, service: ProposalService): EntryDesk = ActionEntryDesk(executor, lookup, service::undo)
 
     /** Settings by chat that apply at once with Undo (P13 part G). */
     @Provides @Singleton

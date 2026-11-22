@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.actions.review.SavedBatch
 import app.pennypulse.core.ai.harness.ChipAction
+import app.pennypulse.core.ai.harness.EntryDesk
 import app.pennypulse.core.ai.harness.Harness
 import app.pennypulse.core.ai.harness.HarnessEvent
 import app.pennypulse.core.ai.harness.SettingsDesk
@@ -32,6 +33,7 @@ import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.review.BatchStatus
+import app.pennypulse.domain.review.EntryValues
 import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalBatch
 import app.pennypulse.formats.VisualCodec
@@ -73,6 +75,9 @@ sealed interface ChatItem {
     ) : ChatItem
 }
 
+/** A delete waiting for the person's yes (AI-U07): what is shown in the dialog. Nothing is deleted until they confirm. */
+data class DeleteAsk(val entryId: String, val title: String?, val amount: Money, val date: java.time.LocalDate)
+
 /** Which picker is open over the thread, for which row of which batch. */
 data class ChatPicker(val batchId: String, val rowId: String, val account: Boolean, val income: Boolean)
 
@@ -89,6 +94,8 @@ data class ChatUiState(
     val allowance: AllowanceInfo? = null,
     /** A cloud question needs the person to sign in: the host opens Google's sheet (moment 2 of PP-D30). */
     val signInRequested: Boolean = false,
+    /** A delete the person has to confirm in a dialog. */
+    val deleteAsk: DeleteAsk? = null,
 ) {
     val typing: Boolean get() = input.isNotBlank()
     val empty: Boolean get() = items.isEmpty()
@@ -102,6 +109,9 @@ sealed interface ChatEffect {
 
     /** Chat opens a screen for the person (navigation, and every account-level action: H9). */
     data class OpenScreen(val screenId: String, val periodId: String?, val categoryId: String?) : ChatEffect
+
+    /** The entry is deleted, after the person said yes. */
+    data object Deleted : ChatEffect
 }
 
 /**
@@ -121,7 +131,9 @@ class ChatViewModel @Inject constructor(
     private val auth: AuthSession,
     private val allowance: AllowanceSource,
     private val settings: SettingsDesk,
+    private val entries: EntryDesk,
 ) : ViewModel() {
+    private val deleteAsk = MutableStateFlow<DeleteAsk?>(null)
     private val input = MutableStateFlow("")
     private val openTraces = MutableStateFlow<Set<String>>(emptySet())
     private val picker = MutableStateFlow<ChatPicker?>(null)
@@ -171,8 +183,22 @@ class ChatViewModel @Inject constructor(
         combine(amounts, notes, saved) { a, b, c -> Triple(a, b, c) },
     ) { s, (a, n, done) -> Local(s.input, s.openTraces, s.picker, s.busy, a, n, done, s.signIn) }
 
-    val state = combine(chat.observeCurrent(), proposals.observeOpen(), looks.background, lookups, local) { messages, open, background, l, x ->
+    val state = combine(
+        combine(chat.observeCurrent(), proposals.observeOpen(), looks.background, lookups, local) { messages, open, background, l, x ->
+            arrayOf(messages, open, background, l, x)
+        },
+        deleteAsk,
+    ) { parts, ask ->
+        @Suppress("UNCHECKED_CAST")
+        val messages = parts[0] as List<ChatMessage>
+
+        @Suppress("UNCHECKED_CAST")
+        val open = parts[1] as List<ProposalBatch>
+        val background = parts[2] as ChatBackground
+        val l = parts[3] as Lookups
+        val x = parts[4] as Local
         ChatUiState(
+            deleteAsk = ask,
             items = items(messages, open.associateBy { it.id }, l, x),
             input = x.input,
             background = background,
@@ -266,6 +292,7 @@ class ChatViewModel @Inject constructor(
                         ?.let { (label, id) -> effects.send(ChatEffect.SettingApplied(e.text, label, id)) }
                 }
                 is HarnessEvent.OpenScreen -> effects.send(ChatEffect.OpenScreen(e.screenId, e.periodId, e.categoryId))
+                is HarnessEvent.ConfirmDelete -> deleteAsk.value = DeleteAsk(e.entryId, titleOf(e.entry), e.entry.amount, e.entry.date)
                 is HarnessEvent.Waiting -> waitForForm()
                 is HarnessEvent.Stopped -> stopped(e.stop)
                 else -> Unit
@@ -422,6 +449,25 @@ class ChatViewModel @Inject constructor(
             }
             busy.value = false
         }
+    }
+
+    private suspend fun titleOf(entry: EntryValues): String? =
+        entry.note?.takeIf { it.isNotBlank() } ?: entry.categoryId?.let { id -> (state.value.categories + categoriesNow()).firstOrNull { it.id == id }?.name }
+
+    private suspend fun categoriesNow(): List<Category> = lookups.first().categories
+
+    /** The person said yes in the delete dialog: only now is the entry deleted, through `delete_transaction` with the dialog as confirmation. */
+    fun confirmDelete() {
+        val ask = deleteAsk.value ?: return
+        deleteAsk.value = null
+        viewModelScope.launch {
+            if (entries.delete(ask.entryId) is PennyResult.Ok) effects.send(ChatEffect.Deleted)
+        }
+    }
+
+    /** The person said no: nothing was deleted. */
+    fun keepEntry() {
+        deleteAsk.value = null
     }
 
     /** The Undo of a setting that chat applied at once: puts it back as it was. */

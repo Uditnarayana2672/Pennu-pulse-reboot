@@ -4,11 +4,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pennypulse.core.auth.SignInResult
 import app.pennypulse.core.ui.components.LocalToast
+import app.pennypulse.core.ui.components.PennyConfirmDialog
 import app.pennypulse.core.ui.components.ToastAction
 import app.pennypulse.domain.chat.ChatBackground
+import app.pennypulse.domain.format.DateLabels
 import app.pennypulse.domain.money.MoneyFormatter
 
 /** Hosts Ask Penny over the page it was opened from (layer 5), with the save toast and its Undo. [onClose] hides it. */
@@ -36,11 +39,17 @@ fun ChatHost(
                 is ChatEffect.Saved -> toast.show(
                     res.getString(R.string.chat_saved_toast, e.batch.count, MoneyFormatter.format(e.batch.total)),
                     pulse = true,
-                    action = ToastAction(res.getString(R.string.chat_undo)) {
-                        viewModel.undo(e.batch.batchId)
-                        toast.show(res.getString(R.string.chat_undone))
+                    // Only logged entries can be taken back; an edit or a setup row would stay while the toast said it was undone.
+                    action = if (e.batch.undoable) {
+                        ToastAction(res.getString(R.string.chat_undo)) {
+                            viewModel.undo(e.batch.batchId)
+                            toast.show(res.getString(R.string.chat_undone))
+                        }
+                    } else {
+                        null
                     },
                 )
+                ChatEffect.Deleted -> toast.show(res.getString(R.string.chat_deleted))
                 is ChatEffect.SettingApplied -> toast.show(
                     e.text,
                     action = ToastAction(e.undoLabel) {
@@ -51,6 +60,17 @@ fun ChatHost(
                 is ChatEffect.OpenScreen -> onOpenScreen(e.screenId, e.periodId, e.categoryId)
             }
         }
+    }
+    state.deleteAsk?.let { ask ->
+        PennyConfirmDialog(
+            glyph = "trash",
+            title = stringResource(R.string.chat_delete_title),
+            summary = listOfNotNull(ask.title, MoneyFormatter.formatExact(ask.amount), DateLabels.weekdayDayMonth(ask.date)).joinToString(" · "),
+            no = stringResource(R.string.chat_delete_no),
+            yes = stringResource(R.string.chat_delete_yes),
+            onNo = viewModel::keepEntry,
+            onYes = viewModel::confirmDelete,
+        )
     }
     ChatOverlay(
         state,

@@ -2,6 +2,7 @@ package app.pennypulse.core.ai.harness
 
 import app.pennypulse.core.ai.privacy.KeptItem
 import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.review.EntryValues
 import java.time.LocalDate
 
 /** Where a step ran (S7-C11): the trace tags it "This phone" or "Penny cloud". */
@@ -99,6 +100,9 @@ sealed interface HarnessEvent {
     data class Proposed(val batchIds: List<String>, val rows: Int, val joined: Boolean) : HarnessEvent
 
     data class Asked(val card: AskCard) : HarnessEvent
+
+    /** A delete waits for the person's yes in a dialog (LLD 21 §7, AI-U07): nothing is deleted until they confirm. */
+    data class ConfirmDelete(val entryId: String, val entry: EntryValues) : HarnessEvent
 
     /** The chat opens a screen for the person: navigation, and every account-level action (H9). Nothing runs from chat. */
     data class OpenScreen(val screenId: String, val periodId: String? = null, val categoryId: String? = null) : HarnessEvent
