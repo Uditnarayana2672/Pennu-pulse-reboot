@@ -2,6 +2,7 @@
 // prompt version, timeouts, malformed tool calls, and that no request or reply text reaches a log.
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { handle as aiConverse } from "../../functions/ai-converse/handler.ts";
+import { BASE } from "../../functions/config-publish/base.ts";
 import { realRelay } from "../../functions/_shared/deps.ts";
 import { guarded } from "../../functions/_shared/errors.ts";
 import { call, FakeProvider, type Script, text, usage } from "../../functions/_shared/model/fake.ts";
@@ -196,4 +197,13 @@ Deno.test("template workflows are read from the base config's workflows section"
     ],
   };
   assertEquals([...templateWorkflowIds(base, { content: {} }, null)], ["balance_all"]);
+});
+
+Deno.test("the starting workflows of the test channel: template answers are free, explanations count (P13 part F)", () => {
+  const free = templateWorkflowIds(BASE.test, BASE.prod);
+  for (const id of ["balance_all", "safe_to_spend_today", "spend_in_period", "budget_status_category", "where_money_went", "streak"]) {
+    assert(free.has(id), id);
+  }
+  for (const id of ["month_summary", "compare_last_month", "can_i_spend", "overspend_why"]) assert(!free.has(id), id);
+  assertEquals(free.size, 17);
 });

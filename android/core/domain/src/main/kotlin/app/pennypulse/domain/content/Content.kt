@@ -6,6 +6,9 @@ enum class ContentType(val key: String) {
     QUOTE("quote"),
     INSIGHT_TEXT("insight_text"),
     TIP("tip"),
+
+    /** A fixed answer or reply line, keyed by its situation (for example `tmpl.savings_month`), one item per language (P13 part F). */
+    TEMPLATE("template"),
     ;
 
     companion object {

@@ -13,15 +13,20 @@ import app.pennypulse.core.actions.accounts.GetBalanceAction
 import app.pennypulse.core.actions.accounts.ListAccountsAction
 import app.pennypulse.core.actions.accounts.RestoreAccountAction
 import app.pennypulse.core.actions.accounts.UpdateAccountAction
+import app.pennypulse.core.actions.analysis.CategoryTrendAction
 import app.pennypulse.core.actions.analysis.CompareMonthsAction
 import app.pennypulse.core.actions.analysis.GetIncomeAction
 import app.pennypulse.core.actions.analysis.GetSpendingAction
 import app.pennypulse.core.actions.analysis.SavingsThisMonthAction
+import app.pennypulse.core.actions.analysis.SpendingByAccountAction
+import app.pennypulse.core.actions.analysis.SpendingByDayAction
 import app.pennypulse.core.actions.analysis.TopCategoriesAction
 import app.pennypulse.core.actions.budget.BudgetPaceAction
 import app.pennypulse.core.actions.budget.CopyBudgetsFromLastMonthAction
+import app.pennypulse.core.actions.budget.DaysLeftInPeriodAction
 import app.pennypulse.core.actions.budget.GetBudgetStatusAction
 import app.pennypulse.core.actions.budget.RemoveLimitAction
+import app.pennypulse.core.actions.budget.SafeToSpendAction
 import app.pennypulse.core.actions.budget.SetBudgetAction
 import app.pennypulse.core.actions.budget.SetIncomeSplitAction
 import app.pennypulse.core.actions.categories.ArchiveCategoryAction
@@ -31,10 +36,18 @@ import app.pennypulse.core.actions.categories.ListCategoriesAction
 import app.pennypulse.core.actions.categories.MergeCategoriesAction
 import app.pennypulse.core.actions.categories.RenameCategoryAction
 import app.pennypulse.core.actions.categories.RestoreCategoryAction
+import app.pennypulse.core.actions.records.BiggestEntriesAction
 import app.pennypulse.core.actions.records.DeleteTransactionAction
 import app.pennypulse.core.actions.records.EditTransactionAction
+import app.pennypulse.core.actions.records.LastEntriesAction
 import app.pennypulse.core.actions.records.LogTransactionAction
+import app.pennypulse.core.actions.records.LoggingGapsAction
 import app.pennypulse.core.actions.records.SearchTransactionsAction
+import app.pennypulse.core.actions.records.UnusualEntriesAction
+import app.pennypulse.core.actions.review.ListLearnedAction
+import app.pennypulse.core.actions.review.ListOpenProposalsAction
+import app.pennypulse.core.actions.review.NoSpendDaysAction
+import app.pennypulse.core.actions.review.StreakStatusAction
 import app.pennypulse.core.actions.settings.ChangeSalaryDateAction
 import app.pennypulse.core.actions.settings.DeleteAllDataAction
 import app.pennypulse.core.actions.settings.ExportDataAction
@@ -49,6 +62,7 @@ import app.pennypulse.domain.port.BudgetBoardReader
 import app.pennypulse.domain.port.BudgetWriter
 import app.pennypulse.domain.port.DataEraser
 import app.pennypulse.domain.port.DataExporter
+import app.pennypulse.domain.port.HomeReader
 import app.pennypulse.domain.port.PeriodNavigator
 import app.pennypulse.domain.port.ProfileWriter
 import app.pennypulse.domain.port.RecordsReader
@@ -59,13 +73,19 @@ import app.pennypulse.domain.port.TransactionWriter
 import app.pennypulse.domain.reminder.ReminderScheduler
 import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.repo.CategoryWriter
+import app.pennypulse.domain.review.LearnedPreferences
+import app.pennypulse.domain.review.ProposalStore
 import app.pennypulse.domain.rules.AfterLogPreferences
+import app.pennypulse.domain.rules.PostLogHistory
+import app.pennypulse.domain.rules.RuleLimits
+import app.pennypulse.domain.rules.RuleStatsReader
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import dagger.multibindings.Multibinds
+import java.time.Clock
 import javax.inject.Singleton
 
 /**
@@ -191,6 +211,80 @@ abstract class ActionsModule {
             periods: PeriodNavigator,
             records: RecordsReader,
         ): Action<*, *> = SearchTransactionsAction(periods, records)
+
+        // Reads for the starting workflows (P13 part F).
+        @Provides @IntoSet
+        fun safeToSpend(home: HomeReader): Action<*, *> = SafeToSpendAction(home)
+
+        @Provides @IntoSet
+        fun daysLeftInPeriod(
+            periods: PeriodNavigator,
+            board: BudgetBoardReader,
+            clock: Clock,
+        ): Action<*, *> = DaysLeftInPeriodAction(periods, board, clock)
+
+        @Provides @IntoSet
+        fun spendingByAccount(analysis: AnalysisReader): Action<*, *> = SpendingByAccountAction(analysis)
+
+        @Provides @IntoSet
+        fun spendingByDay(
+            analysis: AnalysisReader,
+            clock: Clock,
+        ): Action<*, *> = SpendingByDayAction(analysis, clock)
+
+        @Provides @IntoSet
+        fun categoryTrend(
+            periods: PeriodNavigator,
+            analysis: AnalysisReader,
+        ): Action<*, *> = CategoryTrendAction(periods, analysis)
+
+        @Provides @IntoSet
+        fun biggestEntries(
+            periods: PeriodNavigator,
+            records: RecordsReader,
+        ): Action<*, *> = BiggestEntriesAction(periods, records)
+
+        @Provides @IntoSet
+        fun unusualEntries(
+            periods: PeriodNavigator,
+            records: RecordsReader,
+            stats: RuleStatsReader,
+            limits: RuleLimits,
+        ): Action<*, *> = UnusualEntriesAction(periods, records, stats, limits)
+
+        @Provides @IntoSet
+        fun loggingGaps(
+            periods: PeriodNavigator,
+            records: RecordsReader,
+            clock: Clock,
+        ): Action<*, *> = LoggingGapsAction(periods, records, clock)
+
+        @Provides @IntoSet
+        fun lastEntries(
+            periods: PeriodNavigator,
+            records: RecordsReader,
+        ): Action<*, *> = LastEntriesAction(periods, records)
+
+        @Provides @IntoSet
+        fun noSpendDays(
+            periods: PeriodNavigator,
+            records: RecordsReader,
+            history: PostLogHistory,
+            clock: Clock,
+        ): Action<*, *> = NoSpendDaysAction(periods, records, history, clock)
+
+        @Provides @IntoSet
+        fun streakStatus(home: HomeReader): Action<*, *> = StreakStatusAction(home)
+
+        @Provides @IntoSet
+        fun listOpenProposals(store: ProposalStore): Action<*, *> = ListOpenProposalsAction(store)
+
+        @Provides @IntoSet
+        fun listLearned(
+            learned: LearnedPreferences,
+            categories: CategoryReader,
+            accounts: AccountReader,
+        ): Action<*, *> = ListLearnedAction(learned, categories, accounts)
 
         @Provides @Singleton
         fun gate(impl: ConfigFeatureGate): FeatureGate = impl

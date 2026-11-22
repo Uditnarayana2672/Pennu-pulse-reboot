@@ -7,15 +7,20 @@ import app.pennypulse.core.actions.accounts.GetBalanceAction
 import app.pennypulse.core.actions.accounts.ListAccountsAction
 import app.pennypulse.core.actions.accounts.RestoreAccountAction
 import app.pennypulse.core.actions.accounts.UpdateAccountAction
+import app.pennypulse.core.actions.analysis.CategoryTrendAction
 import app.pennypulse.core.actions.analysis.CompareMonthsAction
 import app.pennypulse.core.actions.analysis.GetIncomeAction
 import app.pennypulse.core.actions.analysis.GetSpendingAction
 import app.pennypulse.core.actions.analysis.SavingsThisMonthAction
+import app.pennypulse.core.actions.analysis.SpendingByAccountAction
+import app.pennypulse.core.actions.analysis.SpendingByDayAction
 import app.pennypulse.core.actions.analysis.TopCategoriesAction
 import app.pennypulse.core.actions.budget.BudgetPaceAction
 import app.pennypulse.core.actions.budget.CopyBudgetsFromLastMonthAction
+import app.pennypulse.core.actions.budget.DaysLeftInPeriodAction
 import app.pennypulse.core.actions.budget.GetBudgetStatusAction
 import app.pennypulse.core.actions.budget.RemoveLimitAction
+import app.pennypulse.core.actions.budget.SafeToSpendAction
 import app.pennypulse.core.actions.budget.SetBudgetAction
 import app.pennypulse.core.actions.budget.SetIncomeSplitAction
 import app.pennypulse.core.actions.categories.ArchiveCategoryAction
@@ -25,10 +30,18 @@ import app.pennypulse.core.actions.categories.ListCategoriesAction
 import app.pennypulse.core.actions.categories.MergeCategoriesAction
 import app.pennypulse.core.actions.categories.RenameCategoryAction
 import app.pennypulse.core.actions.categories.RestoreCategoryAction
+import app.pennypulse.core.actions.records.BiggestEntriesAction
 import app.pennypulse.core.actions.records.DeleteTransactionAction
 import app.pennypulse.core.actions.records.EditTransactionAction
+import app.pennypulse.core.actions.records.LastEntriesAction
 import app.pennypulse.core.actions.records.LogTransactionAction
+import app.pennypulse.core.actions.records.LoggingGapsAction
 import app.pennypulse.core.actions.records.SearchTransactionsAction
+import app.pennypulse.core.actions.records.UnusualEntriesAction
+import app.pennypulse.core.actions.review.ListLearnedAction
+import app.pennypulse.core.actions.review.ListOpenProposalsAction
+import app.pennypulse.core.actions.review.NoSpendDaysAction
+import app.pennypulse.core.actions.review.StreakStatusAction
 import app.pennypulse.core.actions.settings.ChangeSalaryDateAction
 import app.pennypulse.core.actions.settings.DeleteAllDataAction
 import app.pennypulse.core.actions.settings.ExportDataAction
@@ -37,6 +50,7 @@ import app.pennypulse.domain.gate.Channel
 import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.result.PennyResult
 import java.lang.reflect.Proxy
+import java.time.Clock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -68,6 +82,11 @@ class CatalogueTest {
             DeleteAllDataAction(unused()),
             GetSpendingAction(unused()), GetIncomeAction(unused()), TopCategoriesAction(unused()), CompareMonthsAction(unused()),
             SavingsThisMonthAction(unused()),
+            SafeToSpendAction(unused()), DaysLeftInPeriodAction(unused(), unused(), Clock.systemUTC()), SpendingByAccountAction(unused()),
+            SpendingByDayAction(unused(), Clock.systemUTC()), CategoryTrendAction(unused(), unused()), BiggestEntriesAction(unused(), unused()),
+            UnusualEntriesAction(unused(), unused(), unused(), unused()), LoggingGapsAction(unused(), unused(), Clock.systemUTC()),
+            LastEntriesAction(unused(), unused()), NoSpendDaysAction(unused(), unused(), unused(), Clock.systemUTC()), StreakStatusAction(unused()),
+            ListOpenProposalsAction(unused()), ListLearnedAction(unused(), unused(), unused()),
         )
     private val specs = all.map { it.spec }
     private val policy = PolicyEngine { GateDecision.Allowed }
@@ -95,6 +114,9 @@ class CatalogueTest {
                 // P8 step 1 (prompt and the Phase 0 plan approved on 2026-11-17)
                 "remove_limit", "set_income_split", "update_account", "archive_account", "restore_account", "delete_account",
                 "restore_category", "delete_category", "change_salary_date", "export_data", "delete_all_data",
+                // P13 part F: the reads the starting workflows need (LLD 21 §7.1)
+                "safe_to_spend", "days_left_in_period", "spending_by_account", "spending_by_day", "category_trend", "biggest_entries",
+                "unusual_entries", "logging_gaps", "last_entries", "no_spend_days", "streak_status", "list_open_proposals", "list_learned",
             )
         val names = specs.map { it.name.value }
         assertEquals(names.size, names.toSet().size, "action names are unique")
@@ -126,6 +148,13 @@ class CatalogueTest {
         assertEquals(Sensitivity.CORE, sensitivity("export_data", "file"))
         assertEquals(Sensitivity.NOTE, sensitivity("search_transactions", "note"))
         assertEquals(Sensitivity.CORE, sensitivity("search_transactions", "account"))
+        assertEquals(Sensitivity.CORE, sensitivity("safe_to_spend", "today"))
+        assertEquals(Sensitivity.CORE, sensitivity("safe_to_spend", "left_today"))
+        assertEquals(Sensitivity.CORE, sensitivity("spending_by_account", "account"))
+        assertEquals(Sensitivity.CORE, sensitivity("list_learned", "target"))
+        assertEquals(Sensitivity.NOTE, sensitivity("list_learned", "word"))
+        assertEquals(Sensitivity.NOTE, sensitivity("biggest_entries", "note"))
+        assertEquals(Sensitivity.CORE, sensitivity("unusual_entries", "account"))
     }
 
     @Test fun noActionMovesMoneyOrSendsMessages() {

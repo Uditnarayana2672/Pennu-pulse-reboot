@@ -17,6 +17,12 @@ enum class StepName(val key: String) {
     PROPOSE("propose"),
     ASK("ask"),
     ANSWER("answer"),
+
+    /** One workflow step: an action run on the phone (LLD 21 §10.3). */
+    RUN("run"),
+
+    /** The number guard and placeholder fill on a cloud explanation (LLD 21 §11.2). */
+    GUARD("guard"),
 }
 
 /** Why the harness stopped before an answer. The chat shows its own note for each. */
@@ -88,7 +94,7 @@ sealed interface HarnessEvent {
 
     data class Asked(val card: AskCard) : HarnessEvent
 
-    data class Replied(val text: String, val chips: List<Chip> = emptyList()) : HarnessEvent
+    data class Replied(val text: String, val chips: List<Chip> = emptyList(), val visuals: List<String> = emptyList()) : HarnessEvent
 
     /** A question waits until the form [batchId] is saved or discarded, at most two minutes (R8). */
     data class Waiting(val batchId: String) : HarnessEvent

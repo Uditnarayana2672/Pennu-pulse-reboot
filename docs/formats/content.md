@@ -21,7 +21,7 @@ The `content` section of the signed config, and the copy bundled in the app (`ap
 | Field | Rule |
 | --- | --- |
 | `id` | Unique, stable. A repeated id keeps the first. `content_shown` remembers rotation by id, so never reuse one for different text. |
-| `type` | `quote`, `insight_text` or `tip`. Any other type (`lesson`, `ad`, ...) is ignored until the code that uses it exists. |
+| `type` | `quote`, `insight_text`, `tip` or `template` (from P13 part F). Any other type (`lesson`, `ad`, ...) is ignored until the code that uses it exists; an older app ignores `template` the same way. |
 | `lang` | Language code, lower-cased. The phone's language is preferred; English is the fallback. |
 | `tags.situation` | One or more situation keys (below). Required. |
 | `tags.tone` | `encouraging`, `cautionary`, `celebratory` or `reflective`. **Required for a quote.** |
@@ -33,6 +33,13 @@ The `content` section of the signed config, and the copy bundled in the app (`ap
 - Insight wording: `pace_over`, `pace_on`, `pace_under`, `vs_last_month_less`, `vs_last_month_more`, `repetition`, `streak`, `first_expense`, `first_income`, `no_spend`.
 - Placeholders per insight: pace `{category} {percent} {elapsed}`; last month `{amount} {category}`; repetition `{count} {category} {days}`; streak `{days}`; firsts `{category}`; no-spend `{count}`. Wording that names a value its insight does not supply is skipped, never shown half-filled.
 - An `essential` quote must never be `cautionary` (the rule also enforces it).
+
+## Templates (P13 part F, PP-D103 R6)
+A `template` item is one fixed line Penny says without a model: a workflow's answer, an ask-back, a refusal, a reply. Its first `situation` is its key; there is one item per key and language, with ids like `t-<key>-<lang>`. A workflow's `explain.template` names the key (`tmpl.spend_in_period`).
+- Keys: `tmpl.<workflow>` and its variants `tmpl.<workflow>.<variant>` (template answers and, for an explanation workflow, the line shown when the explanation is not available), `title.<workflow>` (chart titles); Penny's own lines `ask.<TEMPLATE>`, `chip.paid`, `chip.paid_different`, `chip.not_paid`, `chip.savings`, `refuse.<kind>`, `reply.<kind>` (including `reply.no_data`, `reply.no_budget`, `reply.step_failed`, `reply.explain_unavailable`, `reply.no_advice`), `suggest.1`..`suggest.3`, `note.not_paid`, `note.waiting`, `note.waiting_one`.
+- Variants: a step result can ask for a variant (`over`, `none`, `all`, `up`, `down`, `share`, `negative`, `within`, ...); the variant line is tried first, then the plain key.
+- `{placeholders}` are filled by code from the workflow's step results (amounts as `₹1,234`, percentages as `66%`, dates as `3 Jul`), under the plain name or `s<step>.<name>`. A line that names a value the results do not hold falls back to English, then to the plain key, then to the built-in line; it is never shown half-filled.
+- Resolution: the user's language, else English, else the line built into the app. No tone or source. `ConfigSourceFilesTest` checks the templates exist in en, hinglish and hi; `WorkflowRunnerTest` runs every starting workflow against them.
 
 ## Reading rules (P9-C6, S4-C5)
 A section that is not `version` 1 gives nothing. A bad item is skipped on its own; the rest applies. For each type with no valid item in the config, the bundled copy is used instead, so a missing or broken section never leaves a slot empty and never crashes. `ConfigSourceFilesTest` keeps `prod.json`, `test.json` and the bundled copy identical, and the seed to the Franklin quote plus original "Penny Pulse" lines until Udit adds verified ones.

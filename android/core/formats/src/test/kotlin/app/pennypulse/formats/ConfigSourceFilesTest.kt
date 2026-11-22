@@ -75,7 +75,9 @@ class ConfigSourceFilesTest {
         assertEquals("cautionary", franklin.tone?.key)
         val others = items.filter { it.type == ContentType.QUOTE && it.id != "q-franklin-leak" }
         assertTrue(others.isNotEmpty() && others.all { it.source == "Penny Pulse" }, "every other quote is ours")
-        assertTrue(items.all { it.lang == "en" }, "Udit adds other languages and verified quotes later")
+        assertTrue(items.filter { it.type != ContentType.TEMPLATE }.all { it.lang == "en" }, "Udit adds other languages and verified quotes later")
+        // P13 part F: Penny's fixed lines (templates) ship in every wave 1 language from the start.
+        assertEquals(setOf("en", "hinglish", "hi"), items.filter { it.type == ContentType.TEMPLATE }.map { it.lang }.toSet())
     }
 
     @Test fun theSeedCoversEverySituationTheRulesAskFor() {

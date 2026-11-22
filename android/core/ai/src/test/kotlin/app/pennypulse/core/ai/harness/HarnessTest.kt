@@ -240,6 +240,7 @@ class HarnessTest {
         assertEquals("budget_status_category", answers.asked.single().question.workflowId)
         assertEquals(listOf("answer to budget_status_category"), after.replies(), "saved: no 'waiting' note")
         assertEquals(listOf("row-1"), harness.state.lastSaved)
+        assertEquals(ConversationState.LastWorkflow("budget_status_category", mapOf("period" to "this")), harness.state.lastWorkflow, "kept for a follow-up")
     }
 
     @Test fun r8_afterTwoMinutesTheQuestionIsAnsweredWithANote() = runTest {

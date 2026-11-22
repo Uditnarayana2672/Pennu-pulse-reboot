@@ -11,7 +11,7 @@ A JSON file the app downloads, checks against pinned public keys, caches and rea
 - Public keys are pinned in the app (X.509 SPKI, base64) by `keyId`. Private keys (PKCS#8) live in `~/.pennypulse/keys/` and a password manager, never in the repo (`*.key`, `*.pem` are git-ignored; `keygen` refuses any folder inside a git repository).
 
 ## Payload
-`meta {schemaVersion, configVersion, channel "test"|"prod", issuedAt}`, `killSwitches {key: bool}`, `features {key: [plans]}`, `limits {..}` (step 4 reads `mistakeCheck`, `budgetWarning`, `quotes`, `insights`; see [content.md](content.md)), `content` (step 4, [content.md](content.md)), plus carried-but-unused `campaigns, workflows, smsTemplates, ads, cfoPacks, models`.
+`meta {schemaVersion, configVersion, channel "test"|"prod", issuedAt}`, `killSwitches {key: bool}`, `features {key: [plans]}`, `limits {..}` (step 4 reads `mistakeCheck`, `budgetWarning`, `quotes`, `insights`; see [content.md](content.md)), `content` (step 4, [content.md](content.md)), `workflows` (P13 part F: an array of workflow files v1, read by `core/aicloud` `ConfigWorkflows`; only `test.json` carries them in step 7, a file this app cannot run is skipped), plus carried-but-unused `campaigns, smsTemplates, ads, cfoPacks, models`.
 
 ## Reading rules
 - Unknown sections, fields and feature keys are ignored. A section that fails validation is skipped and the rest applies. A bad `meta` rejects the file.

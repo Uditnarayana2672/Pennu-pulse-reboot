@@ -106,10 +106,11 @@ class RecordingAnswerer : QuestionAnswerer {
 
     override suspend fun answer(
         task: QuestionTask,
-        emit: suspend (HarnessEvent) -> Unit,
-    ) {
+        trace: RunTrace,
+    ): Map<String, String> {
         asked += task
-        emit(HarnessEvent.Replied("answer to ${task.question.workflowId}"))
+        trace.emit(HarnessEvent.Replied("answer to ${task.question.workflowId}"))
+        return mapOf("period" to "this")
     }
 }
 

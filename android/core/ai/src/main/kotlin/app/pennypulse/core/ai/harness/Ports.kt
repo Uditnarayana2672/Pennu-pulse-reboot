@@ -92,18 +92,52 @@ interface ProposalDesk {
     )
 }
 
-/** A question the router handed on: its workflow and slots, the prepared message and the question's request id. */
-data class QuestionTask(val question: SegmentFields.Question, val input: PreparedInput, val requestId: String, val waitingRows: Int)
+/**
+ * A question the router handed on: its workflow and slots, the prepared message and the question's request id. [last] is the previous
+ * question's workflow and slots ("and last month?", LLD 21 §8.11). [identity] and [accounts] let an explanation go through the
+ * privacy floor (LLD 09).
+ */
+data class QuestionTask(
+    val question: SegmentFields.Question,
+    val input: PreparedInput,
+    val requestId: String,
+    val waitingRows: Int,
+    val last: ConversationState.LastWorkflow? = null,
+    val identity: Identity = Identity(),
+    val accounts: List<AccountName> = emptyList(),
+)
 
-/** Port: answers a question that picked a workflow (part F builds the runner). The default says it can't yet. */
+/** One step a port opened in the trace; ends once, finished or failed (S7-C11). */
+interface RunStep {
+    suspend fun finish(result: String)
+
+    suspend fun fail(reason: String)
+}
+
+/** How a port writes into the live trace of the message it serves: events, and steps whose ids and times the harness keeps. */
+interface RunTrace {
+    suspend fun emit(e: HarnessEvent)
+
+    suspend fun begin(
+        name: StepName,
+        where: Where,
+        tool: String,
+    ): RunStep
+}
+
+/** Port: answers a question that picked a workflow (part F's runner). Returns the slots it used, kept for a follow-up. */
 fun interface QuestionAnswerer {
     suspend fun answer(
         task: QuestionTask,
-        emit: suspend (HarnessEvent) -> Unit,
-    )
+        trace: RunTrace,
+    ): Map<String, String>
 
     companion object {
-        val NOT_YET = QuestionAnswerer { task, emit -> emit(HarnessEvent.Replied(HarnessTexts.template(task.input.language, TemplateKind.NOT_YET))) }
+        val NOT_YET =
+            QuestionAnswerer { task, trace ->
+                trace.emit(HarnessEvent.Replied(HarnessTexts.template(task.input.language, TemplateKind.NOT_YET)))
+                emptyMap()
+            }
     }
 }
 
@@ -114,10 +148,10 @@ data class ChatTask(val intent: Intent, val fields: SegmentFields, val words: In
 fun interface ChatTasks {
     suspend fun run(
         task: ChatTask,
-        emit: suspend (HarnessEvent) -> Unit,
+        trace: RunTrace,
     )
 
     companion object {
-        val NOT_YET = ChatTasks { task, emit -> emit(HarnessEvent.Replied(HarnessTexts.template(task.input.language, TemplateKind.NOT_YET))) }
+        val NOT_YET = ChatTasks { task, trace -> trace.emit(HarnessEvent.Replied(HarnessTexts.template(task.input.language, TemplateKind.NOT_YET))) }
     }
 }

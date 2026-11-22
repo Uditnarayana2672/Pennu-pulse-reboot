@@ -40,6 +40,7 @@ class Harness(
     private val newRequestId: () -> String,
     private val questions: QuestionAnswerer = QuestionAnswerer.NOT_YET,
     private val tasks: ChatTasks = ChatTasks.NOT_YET,
+    private val texts: Texts = Texts(),
 ) {
     val state = ConversationState(clock)
     private val mutex = Mutex()
@@ -71,13 +72,13 @@ class Harness(
             }
         }
 
-    private inner class Run(private val out: ProducerScope<HarnessEvent>) {
+    private inner class Run(private val out: ProducerScope<HarnessEvent>) : RunTrace {
         private val start = clock.millis()
         private var lastStep = 0
 
-        suspend fun emit(e: HarnessEvent) = out.send(e)
+        override suspend fun emit(e: HarnessEvent) = out.send(e)
 
-        suspend fun begin(
+        override suspend fun begin(
             name: StepName,
             where: Where,
             tool: String,
@@ -87,9 +88,11 @@ class Harness(
             return step
         }
 
-        suspend fun Step.finish(result: String) = emit(HarnessEvent.StepFinished(id, result, clock.millis() - at))
+        private inner class Step(val id: Int, val at: Long) : RunStep {
+            override suspend fun finish(result: String) = emit(HarnessEvent.StepFinished(id, result, clock.millis() - at))
 
-        suspend fun Step.fail(reason: String) = emit(HarnessEvent.StepFailed(id, reason, clock.millis() - at))
+            override suspend fun fail(reason: String) = emit(HarnessEvent.StepFailed(id, reason, clock.millis() - at))
+        }
 
         suspend fun done() = emit(HarnessEvent.Done(clock.millis() - start, lastStep))
 
@@ -136,7 +139,7 @@ class Harness(
 
             // §9.2: a new log joins the batch and the ask stays open; anything else parks it.
             if (open != null && plan.any { it !is Task.AnswerAsk && it !is Task.Propose }) parkAsks()
-            for (task in plan) perform(task, input, requestId)
+            for (task in plan) perform(task, input, requestId, ctx)
         }
 
         private suspend fun understand(
@@ -208,12 +211,13 @@ class Harness(
             task: Task,
             input: PreparedInput,
             requestId: String,
+            ctx: ContextSnapshot,
         ) {
             when (task) {
                 is Task.AnswerAsk -> answerAsk(task.fields, input)
                 is Task.Propose -> propose(task.rows, input, requestId)
                 is Task.Question -> {
-                    val q = QuestionTask(task.fields, input, requestId, 0)
+                    val q = QuestionTask(task.fields, input, requestId, 0, state.lastWorkflow, ctx.identity, ctx.accountNames)
                     val batchId = state.openBatchId
                     if (task.waitsForForm && batchId != null) {
                         state.waiting = WaitingQuestion(q, batchId, state.now())
@@ -223,18 +227,18 @@ class Harness(
                     }
                 }
                 Task.CantAnswerYet -> {
-                    val chips = HarnessTexts.suggestions(input.language).map { Chip(it, ChipAction.Say(it)) }
-                    emit(HarnessEvent.Replied(HarnessTexts.template(input.language, TemplateKind.CANT_ANSWER_YET), chips))
+                    val chips = texts.suggestions(input.language).map { Chip(it, ChipAction.Say(it)) }
+                    emit(HarnessEvent.Replied(texts.template(input.language, TemplateKind.CANT_ANSWER_YET), chips))
                 }
                 is Task.Later -> {
                     val key = keyFor(task.task.intent)
                     if (key != null && gate.canUse(key) != GateDecision.Allowed) return emit(HarnessEvent.Stopped(Stop.Locked))
-                    tasks.run(task.task, ::emit)
+                    tasks.run(task.task, this)
                 }
-                is Task.Template -> emit(HarnessEvent.Replied(HarnessTexts.template(input.language, task.kind)))
+                is Task.Template -> emit(HarnessEvent.Replied(texts.template(input.language, task.kind)))
                 is Task.Refuse -> {
-                    val chips = HarnessTexts.refuseChips(input.language, task.kind).map { Chip(it, ChipAction.Say(it)) }
-                    emit(HarnessEvent.Replied(HarnessTexts.refuse(input.language, task.kind), chips))
+                    val chips = texts.refuseChips(input.language, task.kind).map { Chip(it, ChipAction.Say(it)) }
+                    emit(HarnessEvent.Replied(texts.refuse(input.language, task.kind), chips))
                 }
             }
         }
@@ -267,7 +271,7 @@ class Harness(
             val next = state.queuedAsks.firstOrNull() ?: return
             state.queuedAsks = state.queuedAsks.drop(1)
             val step = begin(StepName.ASK, Where.PHONE, "AskBack.card")
-            emit(HarnessEvent.Asked(AskBack.card(next)))
+            emit(HarnessEvent.Asked(AskBack.card(next, texts)))
             state.openAsk = next.copy(asked = 1, at = state.now())
             step.finish(next.template.name)
         }
@@ -289,12 +293,12 @@ class Harness(
                 AskBack.Outcome.NotPaid -> {
                     desk.remove(open.batchId, open.rowId)
                     state.openAsk = null
-                    emit(HarnessEvent.Replied(HarnessTexts.notPaid(open.language, open.item)))
+                    emit(HarnessEvent.Replied(texts.notPaid(open.language, open.item)))
                     askNext()
                 }
                 AskBack.Outcome.AskAgain -> {
                     val step = begin(StepName.ASK, Where.PHONE, "AskBack.card")
-                    emit(HarnessEvent.Asked(AskBack.card(open)))
+                    emit(HarnessEvent.Asked(AskBack.card(open, texts)))
                     state.openAsk = open.copy(asked = open.asked + 1, at = state.now())
                     step.finish("${open.template.name} · chips")
                 }
@@ -315,19 +319,16 @@ class Harness(
             val w = state.waiting ?: return
             state.waiting = null
             val rows = desk.batch(w.batchId)?.takeIf { it.status == BatchStatus.OPEN }?.proposals?.size ?: 0
-            if (rows > 0) emit(HarnessEvent.Replied(HarnessTexts.waiting(w.task.input.language, rows)))
+            if (rows > 0) emit(HarnessEvent.Replied(texts.waiting(w.task.input.language, rows)))
             answer(w.task.copy(waitingRows = rows))
         }
 
+        /** The answerer runs the workflow and writes its own steps; the slots it used are kept for a follow-up (§8.11). */
         private suspend fun answer(q: QuestionTask) {
-            q.question.workflowId?.let { state.lastWorkflow = ConversationState.LastWorkflow(it, emptyMap()) }
-            val step = begin(StepName.ANSWER, Where.PHONE, q.question.workflowId ?: "none")
-            questions.answer(q, ::emit)
-            step.finish(if (q.waitingRows > 0) "answered · ${q.waitingRows} rows not saved yet" else "answered")
+            val slots = questions.answer(q, this)
+            q.question.workflowId?.let { state.lastWorkflow = ConversationState.LastWorkflow(it, slots) }
         }
     }
-
-    private class Step(val id: Int, val at: Long)
 
     private fun keyFor(intent: Intent): String? =
         when (intent) {

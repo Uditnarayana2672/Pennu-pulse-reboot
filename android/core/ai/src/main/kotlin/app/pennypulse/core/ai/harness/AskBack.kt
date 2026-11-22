@@ -25,14 +25,17 @@ object AskBack {
         data object Parked : Outcome
     }
 
-    fun card(ask: RowAsk): AskCard {
+    fun card(
+        ask: RowAsk,
+        texts: Texts = Texts(),
+    ): AskCard {
         val lang = ask.language
         val money = ask.candidates.map(MoneyFormatter::format)
         if (ask.asked >= 1) {
             val chips =
-                ask.candidates.map { Chip(HarnessTexts.chip(lang, HarnessTexts.Chip.PAID, mapOf("a" to MoneyFormatter.format(it))), ChipAction.Paid(it)) } +
-                    Chip(HarnessTexts.chip(lang, HarnessTexts.Chip.PAID_DIFFERENT), ChipAction.PaidDifferent) +
-                    Chip(HarnessTexts.chip(lang, HarnessTexts.Chip.NOT_PAID), ChipAction.NotPaid)
+                ask.candidates.map { Chip(texts.chip(lang, HarnessTexts.Chip.PAID, mapOf("a" to MoneyFormatter.format(it))), ChipAction.Paid(it)) } +
+                    Chip(texts.chip(lang, HarnessTexts.Chip.PAID_DIFFERENT), ChipAction.PaidDifferent) +
+                    Chip(texts.chip(lang, HarnessTexts.Chip.NOT_PAID), ChipAction.NotPaid)
             return AskCard(ask.batchId, ask.rowId, null, chips, second = true)
         }
         val slots = mapOf(
@@ -45,7 +48,7 @@ object AskBack {
             AskTemplate.ASK_WHICH_ENTRY -> emptyList()
             else -> ask.candidates.map { Chip(MoneyFormatter.format(it), ChipAction.Paid(it)) }
         }
-        return AskCard(ask.batchId, ask.rowId, HarnessTexts.ask(lang, ask.template, slots), chips, second = false)
+        return AskCard(ask.batchId, ask.rowId, texts.ask(lang, ask.template, slots), chips, second = false)
     }
 
     /** §9.2's table. [amount] is the value of the reply's amount candidate, when it named one. */

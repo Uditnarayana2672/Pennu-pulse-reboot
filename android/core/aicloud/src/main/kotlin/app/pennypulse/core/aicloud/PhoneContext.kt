@@ -3,6 +3,7 @@ package app.pennypulse.core.aicloud
 import app.pennypulse.core.ai.harness.ContextSnapshot
 import app.pennypulse.core.ai.harness.HarnessContext
 import app.pennypulse.core.ai.privacy.Identity
+import app.pennypulse.core.ai.workflow.WorkflowLibrary
 import app.pennypulse.core.auth.AuthSession
 import app.pennypulse.core.auth.AuthState
 import app.pennypulse.domain.ai.AccountOption
@@ -25,7 +26,7 @@ import kotlinx.coroutines.flow.first
 /**
  * [HarnessContext] from the phone's own stores (LLD 21 §4), read fresh for each message. Only this phone's data; the privacy floor
  * shapes it before anything leaves. Learned account words are treated as the account's aliases, so they are masked like its name.
- * Language is English until the language setting exists (LLD 21 §7.4 "new key"); workflows arrive with part F.
+ * Language is English until the language setting exists (LLD 21 §7.4 "new key"); the workflows are the runnable ones from config.
  */
 class PhoneContext(
     private val categories: CategoryReader,
@@ -36,6 +37,7 @@ class PhoneContext(
     private val periods: PeriodNavigator,
     private val records: RecordsReader,
     private val clock: Clock,
+    private val workflows: WorkflowLibrary,
 ) : HarnessContext {
     override suspend fun snapshot(): ContextSnapshot {
         val cats = (categories.observe(CategoryKind.EXPENSE).first() + categories.observe(CategoryKind.INCOME).first()).map { it.category }
@@ -51,6 +53,7 @@ class PhoneContext(
             accountAliases = prefs.filter { it.kind == PreferenceKind.WORD_TO_ACCOUNT }.groupBy({ it.valueId }, { it.word }),
             learned = prefs.map { LearnedHint(it.word, it.valueId) },
             recentEntries = recent(),
+            workflows = workflows.cards(),
             identity = Identity(
                 names = listOfNotNull(name?.takeIf { it.isNotBlank() }),
                 emails = listOfNotNull(signedIn?.accountEmail),

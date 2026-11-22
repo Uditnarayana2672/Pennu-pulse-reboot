@@ -1,18 +1,25 @@
 package app.pennypulse.core.aicloud
 
+import app.pennypulse.core.actions.ActionCatalog
+import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.review.ProposalIntake
 import app.pennypulse.core.actions.review.ProposalService
+import app.pennypulse.core.ai.harness.ContentTemplates
 import app.pennypulse.core.ai.harness.Harness
 import app.pennypulse.core.ai.harness.HarnessContext
 import app.pennypulse.core.ai.harness.ReviewDesk
 import app.pennypulse.core.ai.harness.Router
+import app.pennypulse.core.ai.harness.Texts
 import app.pennypulse.core.ai.harness.UnderstanderFactory
 import app.pennypulse.core.ai.harness.UnderstandingValidator
-import app.pennypulse.core.ai.harness.WorkflowCatalog
+import app.pennypulse.core.ai.workflow.WorkflowLibrary
+import app.pennypulse.core.ai.workflow.WorkflowRunner
 import app.pennypulse.core.auth.AuthSession
 import app.pennypulse.core.auth.IntegrityTokenSource
 import app.pennypulse.core.auth.ServerClient
+import app.pennypulse.core.config.ConfigRepository
 import app.pennypulse.core.entitlements.UsageTracker
+import app.pennypulse.domain.content.ContentSource
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.PeriodNavigator
@@ -52,7 +59,29 @@ object AiCloudModule {
         periods: PeriodNavigator,
         records: RecordsReader,
         clock: Clock,
-    ): HarnessContext = PhoneContext(categories, accounts, learned, profile, auth, periods, records, clock)
+        workflows: WorkflowLibrary,
+    ): HarnessContext = PhoneContext(categories, accounts, learned, profile, auth, periods, records, clock, workflows)
+
+    /** The workflows from the signed config this app can run (P13 part F). */
+    @Provides @Singleton
+    fun workflows(config: ConfigRepository, catalog: ActionCatalog, version: AppVersion): WorkflowLibrary =
+        WorkflowLibrary(ConfigWorkflows(config), catalog, version.name)
+
+    /** Penny's fixed lines from the content library, with the built-in lines as the last fallback. */
+    @Provides @Singleton
+    fun texts(content: ContentSource): Texts = Texts(ContentTemplates(content))
+
+    @Provides @Singleton
+    fun runner(
+        workflows: WorkflowLibrary,
+        executor: ActionExecutor,
+        catalog: ActionCatalog,
+        periods: PeriodNavigator,
+        gate: FeatureGate,
+        texts: Texts,
+        converse: AiConverse,
+        version: AppVersion,
+    ): WorkflowRunner = WorkflowRunner(workflows, executor, catalog, periods, gate, texts, CloudExplainer(converse, version, texts))
 
     /** One harness for the one chat; its conversation state lives as long as the app process (LLD 21 §9.3). */
     @Provides @Singleton
@@ -64,15 +93,20 @@ object AiCloudModule {
         intake: ProposalIntake,
         service: ProposalService,
         clock: Clock,
+        workflows: WorkflowLibrary,
+        runner: WorkflowRunner,
+        texts: Texts,
     ): Harness =
         Harness(
             context = context,
             understanders = understanders,
-            validator = UnderstandingValidator(WorkflowCatalog.NONE, gate),
+            validator = UnderstandingValidator(workflows, gate),
             router = Router(ids),
             desk = ReviewDesk(intake, service),
             gate = gate,
             clock = clock,
             newRequestId = ::newRequestId,
+            questions = runner,
+            texts = texts,
         )
 }

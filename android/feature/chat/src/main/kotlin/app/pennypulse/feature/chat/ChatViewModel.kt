@@ -250,7 +250,7 @@ class ChatViewModel @Inject constructor(
                     chat.append(ChatRole.ASSISTANT, "", traceOnce(), proposalBatchId = it)
                 }
                 is HarnessEvent.Asked -> chat.append(ChatRole.ASSISTANT, e.card.text ?: e.card.chips.joinToString(" · ") { it.label }, traceOnce())
-                is HarnessEvent.Replied -> chat.append(ChatRole.ASSISTANT, e.text, traceOnce())
+                is HarnessEvent.Replied -> chat.append(ChatRole.ASSISTANT, e.text, traceOnce(), visuals = e.visuals)
                 is HarnessEvent.Waiting -> waitForForm()
                 is HarnessEvent.Stopped -> stopped(e.stop)
                 else -> Unit

@@ -31,3 +31,16 @@ set_income_split
 set_preference
 top_categories
 update_account
+biggest_entries
+category_trend
+days_left_in_period
+last_entries
+list_learned
+list_open_proposals
+logging_gaps
+no_spend_days
+safe_to_spend
+spending_by_account
+spending_by_day
+streak_status
+unusual_entries

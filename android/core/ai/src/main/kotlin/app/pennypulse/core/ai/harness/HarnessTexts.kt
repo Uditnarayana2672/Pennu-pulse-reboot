@@ -4,8 +4,8 @@ import app.pennypulse.domain.ai.AskTemplate
 import app.pennypulse.domain.ai.Language
 import app.pennypulse.domain.ai.OutOfScopeKind
 
-/** The model-free replies (LLD 21 §5.2, §10.0). */
-enum class TemplateKind { CHITCHAT, NOT_A_LOG, UNCLEAR, CANT_ANSWER_YET, NOT_YET, UNLOCK }
+/** The model-free replies (LLD 21 §5.2, §10.0, §11.2, FC-177). */
+enum class TemplateKind { CHITCHAT, NOT_A_LOG, UNCLEAR, CANT_ANSWER_YET, NOT_YET, UNLOCK, NO_DATA, NO_BUDGET, STEP_FAILED, EXPLAIN_UNAVAILABLE, NO_ADVICE }
 
 /**
  * Penny's fixed lines in each wave 1 language (PP-D96): ask-backs (§9.1), refusals (§12.3) and template replies. Written into code for
@@ -82,6 +82,11 @@ object HarnessTexts {
             TemplateKind.CANT_ANSWER_YET to "I can't answer that yet.",
             TemplateKind.NOT_YET to "I can't do that from chat yet.",
             TemplateKind.UNLOCK to "Unlock to see that.",
+            TemplateKind.NO_DATA to "No entries for that period yet.",
+            TemplateKind.NO_BUDGET to "There's no budget for that yet. Set limits on the Budget page.",
+            TemplateKind.STEP_FAILED to "I couldn't work that out just now. Please try again.",
+            TemplateKind.EXPLAIN_UNAVAILABLE to "Here are the numbers. Penny's explanation needs Penny cloud.",
+            TemplateKind.NO_ADVICE to "Penny explains your numbers; it doesn't recommend investments.",
         ),
         Language.HINGLISH to mapOf(
             TemplateKind.CHITCHAT to "Hi! Batayein kya kharch kiya, ya paison ke baare mein poochhein.",
@@ -90,6 +95,11 @@ object HarnessTexts {
             TemplateKind.CANT_ANSWER_YET to "Iska jawab abhi nahi mil sakta.",
             TemplateKind.NOT_YET to "Yeh abhi chat se nahi hota.",
             TemplateKind.UNLOCK to "Dekhne ke liye unlock karein.",
+            TemplateKind.NO_DATA to "Us period mein abhi koi entry nahi hai.",
+            TemplateKind.NO_BUDGET to "Iske liye abhi koi budget nahi hai. Budget page pe limit set karein.",
+            TemplateKind.STEP_FAILED to "Abhi iska hisaab nahi ho paaya. Dobara try karein.",
+            TemplateKind.EXPLAIN_UNAVAILABLE to "Yeh rahe numbers. Penny ki explanation ke liye Penny cloud chahiye.",
+            TemplateKind.NO_ADVICE to "Yahan sirf aapke numbers samjhaaye jaate hain; investment ki salah nahi di jaati.",
         ),
         Language.HI to mapOf(
             TemplateKind.CHITCHAT to "नमस्ते! बताइए क्या खर्च किया, या पैसों के बारे में पूछिए।",
@@ -98,6 +108,11 @@ object HarnessTexts {
             TemplateKind.CANT_ANSWER_YET to "इसका जवाब अभी नहीं मिल सकता।",
             TemplateKind.NOT_YET to "यह अभी चैट से नहीं होता।",
             TemplateKind.UNLOCK to "देखने के लिए अनलॉक करें।",
+            TemplateKind.NO_DATA to "उस अवधि में अभी कोई एंट्री नहीं है।",
+            TemplateKind.NO_BUDGET to "इसके लिए अभी कोई बजट नहीं है। बजट पेज पर लिमिट सेट करें।",
+            TemplateKind.STEP_FAILED to "अभी इसका हिसाब नहीं हो पाया। फिर से कोशिश करें।",
+            TemplateKind.EXPLAIN_UNAVAILABLE to "ये रहे आंकड़े। Penny की व्याख्या के लिए Penny cloud चाहिए।",
+            TemplateKind.NO_ADVICE to "यहाँ सिर्फ़ आपके आंकड़े समझाए जाते हैं; निवेश की सलाह नहीं दी जाती।",
         ),
     )
 
