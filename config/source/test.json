@@ -60,6 +60,9 @@
     ],
     "ai_trace_detail": [
       "free"
+    ],
+    "voice_local": [
+      "free"
     ]
   },
   "limits": {

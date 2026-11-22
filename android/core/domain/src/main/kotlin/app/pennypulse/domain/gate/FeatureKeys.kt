@@ -34,12 +34,15 @@ object FeatureKeys {
     /** Tapping a trace step to open its data, calculation, and what was sent and kept (THEME §5). */
     const val AI_TRACE_DETAIL = "ai_trace_detail"
 
+    /** Step 8: download and use of the on-device voice model (Whisper). The Android on-device recognizer is not gated (S8-C4). */
+    const val VOICE_LOCAL = "voice_local"
+
     /** Keys no config can switch off (Never Lock Users Out of Their Data). */
     val ALWAYS_ON: Set<String> = setOf(SCREENS_ALL, READS_BASIC)
 
     val ALL: List<String> = listOf(
         SCREENS_ALL, READS_BASIC, MISTAKE_CHECK, INSIGHTS, QUOTES, TIPS, SMS_READER,
         CLOUD_ALLOWANCE, SLM_LOGGING, VOICE_CLOUD, WORKFLOWS, OPEN_LOOP, LEARN, ADS,
-        CHAT_LOGGING, CHAT_SETUP, CHAT_SETTINGS, AI_TRACE_DETAIL,
+        CHAT_LOGGING, CHAT_SETUP, CHAT_SETTINGS, AI_TRACE_DETAIL, VOICE_LOCAL,
     )
 }

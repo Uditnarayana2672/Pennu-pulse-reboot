@@ -1194,3 +1194,22 @@ No new dependency, no Room change, no port change, nothing deployed, nothing sen
 - **Checks (Mac):** `./gradlew ktlintCheck detekt test verifyRoborazziDebug assembleDebug assembleInternal assembleRelease` green (the first run found ktlint layout in the two new test files, fixed with `ktlintFormat`); `deno task check`, `deno task test` (101 passed, 3 ignored as before), `supabase test db` (7 files, 153 tests), `tools/check_tokens.sh`, `scripts/check-no-sample-data.sh` all green. The new FC tests were written against the real code; three first drafts that assumed behaviour the code does not have (a range split into two candidates, the ask item being one word, a reused reply) were corrected to what the code does, and those gaps are listed above.
 
 P13 next part: K [Udit] (phone test matrix; also the J2 route check with the ICA key)
+
+### P14 phase 0 (2026-11-23) — step 8 voice capture plan answered by Udit
+- Plan: `docs/prompts/P14-phase0.md`. Branch `Penny-Pulse-Phase-2-Step-8`. No code written.
+- **Answers.** (a) int8 (~103 MB). (b) stock multilingual Whisper tiny, no Hindi claim on the Whisper route until the part F accuracy run; Hindi uses the Android on-device recognizer meanwhile; Collabora Hindi fine-tune evaluated in F. (c) own host + manifest URL (not Play AI pack): needs a foreground download service (dataSync) and the extra permissions. (d) sherpa-onnx static-link AAR, arm64-v8a only, pinned to the newest Maven Central version at least 2 weeks old (confirm before pinning); Play AI Delivery NOT approved. (e) level meter + "Listening…". (f) voice_local for everyone in prod and hosted matrix v2. (g) Android on-device route always on, no extra key. (h) existing `slm_pack` grants voice_local. (i) UI words approved as proposed in the Phase 0 doc. (j) vault differences recorded (PP-D97 replaced, PP-D53 relaxed for testing, step numbering, comp Pro/cloud voice copy out of date).
+- **(k)** One data-only server migration allowed: `plan_feature` rows for `voice_local` (free/pro/max/slm_pack, matrix v2) + pgTAP test + regenerated `config-publish/base.ts` + `grant-tester.sql` list. No new table or function.
+- **(l)** Voice marker is UI-only; no ChatDatabase change.
+- **(m)** Composer mic APPROVED with a NEW interaction beyond the Phase 0 proposal: WhatsApp-style. Hold to record, release to send, slide up to lock hands-free recording (and slide to cancel is NOT specified, to be confirmed in part E before building). This is a new element not in the comp: needs the pixel-reviewer note "no comp target" and Udit's screenshot sign-off.
+- **(n)** Minimal in-app licences screen (Settings row + plain list).
+- **(o)** Approved: `UserMessage` gains `channel: Channel = Channel.CHAT`; gate (`GateResolver`) not edited; Unsupported computed on the Voice model screen from `DeviceCheck`.
+- **(p)** Voice model released from `:app` wiring before the understanding model loads; no change to `:core:ailocal`.
+
+### P14 part A (2026-11-23) — domain contracts
+- `:core:domain` `domain/voice`: `SpeechInput` port (+ `SpeechEvent`, `SpeechAvailability`, `ListenConfig`, `SpeechErrorKind`, `SpeechEngine`), `EngineChooser` (+ `VoiceInstallState`, `EngineChoice`), `VoiceModelManifest` parser over plain maps (domain has no JSON library; the config adapter converts later), `TranscriptFilter`.
+- Key `voice_local` added (FeatureKeys, feature-keys.txt, README 19 keys, `config/source/test.json`). `prod.json` unchanged by design (matrix is server-side).
+- Server: migration `20261123000008_voice_local.sql` (plan_feature rows free/pro/max/slm_pack, matrix v2 only), `tests/part_p14a.test.sql`, regenerated `config-publish/base.ts`, `grant-tester.sql` 17 keys.
+- Tests: `EngineChooserTest` (450 combinations), `VoiceManifestTest`, `TranscriptFilterTest`, `FeatureKeysTest`. Green: ktlintCheck, detekt, `:core:domain:test`, `:core:config:test`, `:konsist:test`.
+- **[Udit] Not run here:** `supabase test db` (Docker off) and the deno checks (`deno task` found no config from `server/`; `deno fmt --check` on the whole server already reports 54 unformatted files, not from this part).
+
+P14 next part: B

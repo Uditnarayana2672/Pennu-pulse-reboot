@@ -21,8 +21,8 @@ class FeatureKeysTest {
     }
 
     @Test fun lld05AndStepSevenKeysAreAllPresent() {
-        assertEquals(18, FeatureKeys.ALL.size)
-        assertTrue(listOf("chat_logging", "chat_setup", "chat_settings", "ai_trace_detail").all { it in FeatureKeys.ALL })
+        assertEquals(19, FeatureKeys.ALL.size)
+        assertTrue(listOf("chat_logging", "chat_setup", "chat_settings", "ai_trace_detail", "voice_local").all { it in FeatureKeys.ALL })
         assertEquals(setOf("screens_all", "reads_basic"), FeatureKeys.ALWAYS_ON)
     }
 }

@@ -65,6 +65,9 @@ export const BASE: Record<Channel, BaseConfig> = {
       "ai_trace_detail": [
         "free",
       ],
+      "voice_local": [
+        "free",
+      ],
     },
     "limits": {
       "mistakeCheck": {

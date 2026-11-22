@@ -16,3 +16,4 @@ chat_logging
 chat_setup
 chat_settings
 ai_trace_detail
+voice_local

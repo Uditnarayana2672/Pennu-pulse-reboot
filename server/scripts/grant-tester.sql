@@ -22,8 +22,8 @@ begin
   select the_sid, k, 'override', null, until
   from unnest(array['cloud_allowance', 'workflows', 'open_loop', 'voice_cloud', 'reads_basic', 'screens_all',
                     'mistake_check', 'insights', 'quotes', 'tips', 'sms_reader', 'learn',
-                    'chat_logging', 'chat_setup', 'chat_settings', 'ai_trace_detail']) k;
-  raise notice 'granted % keys to % until %', 16, the_sid, until;
+                    'chat_logging', 'chat_setup', 'chat_settings', 'ai_trace_detail', 'voice_local']) k;
+  raise notice 'granted % keys to % until %', 17, the_sid, until;
 end $$;
 
 -- Real Free limits on a second account: an override that caps the shared cloud allowance at 10 a month.
