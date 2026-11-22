@@ -450,6 +450,7 @@ class ChatViewModel @Inject constructor(
             Stop.Offline -> OFFLINE
             Stop.PrivacyBlocked -> PRIVACY
             Stop.AppLocked -> APP_LOCKED
+            Stop.LocalUnavailable -> LOCAL_UNAVAILABLE
             is Stop.Failed -> FAILED
         }
         chat.append(ChatRole.NOTE, note)
@@ -697,6 +698,9 @@ class ChatViewModel @Inject constructor(
         const val APP_LOCKED = "app_locked"
         const val NOTICE_DECLINED = "notice_declined"
         const val FEEDBACK_NO = "feedback_no"
+
+        /** R10: the local model couldn't answer and the plan has no cloud route. */
+        const val LOCAL_UNAVAILABLE = "local_unavailable"
 
         /** The composer's suggestions and the template workflows they run (all free, answered on the phone, H6). */
         const val SUGGEST_TODAY = "safe_to_spend_today"

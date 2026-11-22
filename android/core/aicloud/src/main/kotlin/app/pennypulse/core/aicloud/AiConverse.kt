@@ -72,6 +72,8 @@ class AiConverse(
         onRetry: suspend (String) -> Unit = {},
     ): ConverseResult {
         if (auth.state.value !is AuthState.SignedIn) return ConverseResult.Stopped(Stop.NeedsSignIn)
+        // Gate 6 also here: a message the local model handed on to the cloud (part I) did not pass the harness's cloud gates.
+        if (consent != null && !consent.noticeSeen.first()) return ConverseResult.Stopped(Stop.NeedsCloudNotice)
         var id = requestId
         var networkTries = 0
         var renewed = false

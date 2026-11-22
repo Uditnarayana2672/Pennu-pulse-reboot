@@ -102,6 +102,19 @@ interface CloudSink {
 /** One question's cloud context: one [requestId] for the question and every ask-back reply to it (PP-D48, R4). */
 data class CloudCall(val requestId: String, val turns: List<String>, val identity: Identity, val accounts: List<AccountName>, val sink: CloudSink)
 
+/**
+ * Port: whether this message is understood on the phone (P13 part I, S7-C13): a local model is installed and usable and the plan
+ * allows `slm_logging`. Then the cloud gates (allowance, sign-in, cloud notice) are not checked before understanding; if the local
+ * model fails and the message falls back to the cloud, the server and the cloud caller apply them.
+ */
+fun interface LocalModelReady {
+    suspend fun ready(): Boolean
+
+    companion object {
+        val NONE = LocalModelReady { false }
+    }
+}
+
 /** Port: makes the cloud [Understander] for one question (P13 part E answer: the domain port stays as it is). */
 fun interface UnderstanderFactory {
     fun forQuestion(call: CloudCall): Understander

@@ -2,6 +2,9 @@ package app.pennypulse
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.pennypulse.core.ailocal.InstalledModel
+import app.pennypulse.core.ailocal.LocalModelInstaller
+import app.pennypulse.core.ailocal.LocalModelStore
 import app.pennypulse.core.data.ThemeStore
 import app.pennypulse.core.data.TourStore
 import app.pennypulse.core.ui.components.IconResolver
@@ -33,6 +36,8 @@ class AppViewModel @Inject constructor(
     private val tour: TourStore,
     private val demo: DevDemo,
     private val crashNote: CrashNote,
+    private val modelInstaller: LocalModelInstaller,
+    private val modelStore: LocalModelStore,
 ) : ViewModel() {
     /** Settings → Internal testing (debug and internal builds only): step 5's stand-ins for voice and live answers. */
     val devTools: Boolean = BuildConfig.BUILD_TYPE != RELEASE
@@ -57,6 +62,31 @@ class AppViewModel @Inject constructor(
 
     fun tryChat() {
         if (devTools) viewModelScope.launch { demo.chatAnswer() }
+    }
+
+    private val _localModel = MutableStateFlow<InstalledModel?>(null)
+
+    /** P13 part I4 (test builds): the local model loaded from a file, its self-test and speed check; null while being read. */
+    val localModel: StateFlow<InstalledModel?> = _localModel.asStateFlow()
+    private val _modelBusy = MutableStateFlow(false)
+    val modelBusy: StateFlow<Boolean> = _modelBusy.asStateFlow()
+
+    fun readLocalModel() {
+        if (devTools) viewModelScope.launch { _localModel.value = modelStore.read().settled() }
+    }
+
+    /** Copies the picked file into the model folder, loads it, runs the 20-sentence self-test, and keeps it only if it loaded. */
+    fun loadModel(open: () -> java.io.InputStream) {
+        if (!devTools || _modelBusy.value) return
+        _modelBusy.value = true
+        viewModelScope.launch {
+            _localModel.value = modelInstaller.install(open)
+            _modelBusy.value = false
+        }
+    }
+
+    fun removeModel() {
+        if (devTools) viewModelScope.launch { _localModel.value = modelInstaller.remove() }
     }
 
     /** The saved tour step: [TOUR_LOADING] until DataStore answers, then null (not started), a step name, or [TourStore.DONE]. */

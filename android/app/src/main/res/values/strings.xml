@@ -36,4 +36,10 @@
     <string name="tour_records_body">Everything you add shows up here, newest first. Tap a record to correct or delete it.</string>
     <string name="tour_analysis_title">See where it went</string>
     <string name="tour_analysis_body">Analysis shows where your money went. More charts unlock as you keep logging.</string>
+    <string name="local_model_busy">Loading and testing…</string>
+    <string name="local_model_ready">Ready</string>
+    <string name="local_model_marginal">Slow or wrong, cloud preferred</string>
+    <string name="local_model_failed">Not loaded</string>
+    <string name="local_model_none">None</string>
+    <string name="local_model_report">%1$d/%2$d amounts · median %3$d ms</string>
 </resources>

@@ -61,6 +61,16 @@ class ArchitectureTest {
         if (problems.isNotEmpty()) fail(":core:ai must stay pure Kotlin (P13 A5):\n" + problems.joinToString("\n"))
     }
 
+    // Rule 2c (P13 part I): the local-model path is pure Kotlin too; files, memory callbacks and device facts are :app adapters.
+    @Test fun coreAiLocalIsPureKotlin() {
+        val files = production.filter { it.relativePath.startsWith("core/ailocal/") }
+        if (files.isEmpty()) fail(":core:ailocal has no files: the rule would check nothing")
+        val problems = files.mapNotNull { file ->
+            file.importsAny(ACTIONS_FORBIDDEN).takeIf { it.isNotEmpty() }?.let { "${file.relativePath} imports ${it.joinToString()}" }
+        }
+        if (problems.isNotEmpty()) fail(":core:ailocal must stay pure Kotlin (P13 part I):\n" + problems.joinToString("\n"))
+    }
+
     // Rule 3 (CLAUDE.md rule 5): time comes from the injected Clock. :core:domain is covered by DomainBoundaryTest.
     @Test fun noSystemClockCallsOutsideDomain() {
         val problems =

@@ -41,6 +41,7 @@ class Harness(
     private val questions: QuestionAnswerer = QuestionAnswerer.NOT_YET,
     private val tasks: ChatTasks = ChatTasks.NOT_YET,
     private val texts: Texts = Texts(),
+    private val local: LocalModelReady = LocalModelReady.NONE,
 ) {
     val state = ConversationState(clock)
     private val mutex = Mutex()
@@ -115,17 +116,23 @@ class Harness(
             if (state.askExpired()) parkAsks()
             if (state.waiting != null) answerWaiting()
             if (m.locked) return emit(HarnessEvent.Stopped(Stop.AppLocked))
-            when (val g = gate.canUse(FeatureKeys.CLOUD_ALLOWANCE)) {
-                GateDecision.Allowed -> Unit
-                is GateDecision.LimitReached -> return emit(HarnessEvent.Stopped(Stop.LimitReached(g.used, g.limit, g.resetsOn)))
-                GateDecision.Locked, GateDecision.Hidden, GateDecision.Unsupported -> return emit(HarnessEvent.Stopped(Stop.Locked()))
+            // On the phone (part I): the cloud's gates don't apply to a message the local model understands.
+            val onPhone = local.ready()
+            if (!onPhone) {
+                when (val g = gate.canUse(FeatureKeys.CLOUD_ALLOWANCE)) {
+                    GateDecision.Allowed -> Unit
+                    is GateDecision.LimitReached -> return emit(HarnessEvent.Stopped(Stop.LimitReached(g.used, g.limit, g.resetsOn)))
+                    GateDecision.Locked, GateDecision.Hidden, GateDecision.Unsupported -> return emit(HarnessEvent.Stopped(Stop.Locked()))
+                }
             }
             val ctx = context.snapshot()
             // Gates 5 and 6 come before anything is prepared or shaped, so a stop here has nothing in its trace that did not happen.
-            when (ctx.cloud) {
-                CloudReadiness.NEEDS_SIGN_IN -> return emit(HarnessEvent.Stopped(Stop.NeedsSignIn))
-                CloudReadiness.NEEDS_NOTICE -> return emit(HarnessEvent.Stopped(Stop.NeedsCloudNotice))
-                CloudReadiness.READY -> Unit
+            if (!onPhone) {
+                when (ctx.cloud) {
+                    CloudReadiness.NEEDS_SIGN_IN -> return emit(HarnessEvent.Stopped(Stop.NeedsSignIn))
+                    CloudReadiness.NEEDS_NOTICE -> return emit(HarnessEvent.Stopped(Stop.NeedsCloudNotice))
+                    CloudReadiness.READY -> Unit
+                }
             }
             val open = state.openAsk
             val prepare = begin(StepName.PREPARE, Where.PHONE, "Preparer.prepare")

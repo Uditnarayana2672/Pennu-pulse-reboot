@@ -1,6 +1,7 @@
 package app.pennypulse.di
 
-import app.pennypulse.core.entitlements.AssumedCapable
+import android.content.Context
+import app.pennypulse.ailocal.AndroidDeviceCapability
 import app.pennypulse.core.entitlements.DeviceCapability
 import app.pennypulse.core.entitlements.EntitlementRepository
 import app.pennypulse.core.entitlements.EntitlementSource
@@ -9,6 +10,7 @@ import app.pennypulse.core.entitlements.UsageTracker
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
@@ -25,6 +27,7 @@ object GateInputsModule {
     @Provides @Singleton
     fun usageSource(tracker: UsageTracker): UsageSource = tracker
 
+    /** The real device check (P13 part I, LLD 15 §1), no longer "assumed able". */
     @Provides @Singleton
-    fun deviceCapability(): DeviceCapability = AssumedCapable
+    fun deviceCapability(@ApplicationContext context: Context): DeviceCapability = AndroidDeviceCapability(context)
 }

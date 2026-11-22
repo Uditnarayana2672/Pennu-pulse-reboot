@@ -42,6 +42,10 @@ data class SettingsDevTools(
     val lastCrash: String? = null,
     val onCopyCrash: () -> Unit = {},
     val onClearCrash: () -> Unit = {},
+    /** P13 part I4: the local model's state in words ("Ready · rules-0.1 · 20/20 amounts · median 3 ms"); null hides the rows. */
+    val localModel: String? = null,
+    val onLoadModel: () -> Unit = {},
+    val onRemoveModel: (() -> Unit)? = null,
 )
 
 /** Settings → Penny AI (step 5): how the chat looks, what Penny has learned from your edits, and deleting the chats. */
@@ -70,6 +74,11 @@ internal fun DevToolsSection(tools: SettingsDevTools) {
     SettingsSection(stringResource(R.string.dev_tools)) {
         SettingsNavigation(stringResource(R.string.dev_try_review), "sparkles", tools.onTryReview)
         SettingsNavigation(stringResource(R.string.dev_try_chat), "sparkles", tools.onTryChat)
+        tools.localModel?.let { status ->
+            SettingsRow(stringResource(R.string.dev_local_model), status)
+            SettingsNavigation(stringResource(R.string.dev_load_model), "download", tools.onLoadModel)
+            tools.onRemoveModel?.let { SettingsNavigation(stringResource(R.string.dev_remove_model), "trash", it) }
+        }
         SettingsNote(stringResource(R.string.dev_tools_note))
         tools.lastCrash?.let { CrashRow(it, tools.onCopyCrash, tools.onClearCrash) }
     }

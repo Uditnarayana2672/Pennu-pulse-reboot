@@ -402,6 +402,7 @@ class ChatViewModelTest {
             Stop.DeviceNotVerified to ChatViewModel.DEVICE,
             Stop.Offline to ChatViewModel.OFFLINE,
             Stop.PrivacyBlocked to ChatViewModel.PRIVACY,
+            Stop.LocalUnavailable to ChatViewModel.LOCAL_UNAVAILABLE,
             Stop.Failed("Internal") to ChatViewModel.FAILED,
         )
         for ((s, note) in cases) {

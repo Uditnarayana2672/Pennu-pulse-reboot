@@ -55,6 +55,12 @@ sealed interface Stop {
     /** The app is locked: chat needs unlock (R15). */
     data object AppLocked : Stop
 
+    /**
+     * R10: the local model could not answer (not loaded, too slow, crashed) and the plan has no cloud route to fall back on. Nothing was
+     * sent; the person can try again or use the + page.
+     */
+    data object LocalUnavailable : Stop
+
     data class Failed(val code: String) : Stop
 }
 

@@ -1,5 +1,7 @@
 package app.pennypulse
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -265,7 +267,7 @@ private fun AppNavContent(
                 composable(Routes.ANALYSIS) { AnalysisRoute(onAddTransaction = { logger.openAdd() }) }
                 composable(Routes.BUDGET) { entry -> BudgetEntry(entry, onBudgetNewCategory) }
                 composable(Routes.SETTINGS) {
-                    val lastCrash by appViewModel.lastCrash.collectAsStateWithLifecycle()
+                    val devTools = settingsDevTools(appViewModel, onAskPenny)
                     SettingsRoute(
                         onBack = { nav.popBackStack() },
                         onCategories = { nav.navigate(Routes.CATEGORIES) },
@@ -279,20 +281,7 @@ private fun AppNavContent(
                             appViewModel.replayTour()
                             nav.navigate(Routes.HOME) { popUpTo(Routes.HOME) { inclusive = false } }
                         },
-                        devTools = if (appViewModel.devTools) {
-                            SettingsDevTools(
-                                onTryReview = appViewModel::tryReview,
-                                onTryChat = {
-                                    appViewModel.tryChat()
-                                    onAskPenny()
-                                },
-                                lastCrash = lastCrash,
-                                onCopyCrash = appViewModel::copyCrash,
-                                onClearCrash = appViewModel::clearCrash,
-                            )
-                        } else {
-                            null
-                        },
+                        devTools = devTools,
                     )
                 }
                 composable(Routes.ACCOUNTS) { AccountsRoute(onBack = { nav.popBackStack() }) }
@@ -498,3 +487,51 @@ internal fun routeForChat(screenId: String): String? =
         "settings", "backup", "export", "account", "delete_data", "learned" -> Routes.SETTINGS
         else -> null
     }
+
+/** The Internal testing line for the local model (P13 part I4): its state, id, self-test and speed check, or why it failed. */
+@Composable
+private fun localModelText(
+    model: app.pennypulse.core.ailocal.InstalledModel?,
+    busy: Boolean,
+): String {
+    if (busy) return stringResource(R.string.local_model_busy)
+    if (model == null) return ""
+    val report = model.report?.let { stringResource(R.string.local_model_report, it.amountsRight, it.total, it.medianMs) }
+    return when (model.state) {
+        app.pennypulse.core.ailocal.InstallState.READY -> listOfNotNull(stringResource(R.string.local_model_ready), model.modelId, report)
+        app.pennypulse.core.ailocal.InstallState.MARGINAL -> listOfNotNull(stringResource(R.string.local_model_marginal), model.modelId, report)
+        app.pennypulse.core.ailocal.InstallState.FAILED -> listOfNotNull(stringResource(R.string.local_model_failed), model.reason)
+        else -> listOf(stringResource(R.string.local_model_none))
+    }.joinToString(" · ")
+}
+
+/** Settings → Internal testing (debug and internal builds): the step 5 stand-ins, the last crash and the local model (P13 part I4). */
+@Composable
+private fun settingsDevTools(
+    appViewModel: AppViewModel,
+    onAskPenny: () -> Unit,
+): SettingsDevTools? {
+    if (!appViewModel.devTools) return null
+    val lastCrash by appViewModel.lastCrash.collectAsStateWithLifecycle()
+    val localModel by appViewModel.localModel.collectAsStateWithLifecycle()
+    val modelBusy by appViewModel.modelBusy.collectAsStateWithLifecycle()
+    val resolver = LocalContext.current.contentResolver
+    // Any file can be picked: a runtime in this build reads it, or the install says why not.
+    val pickModel = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { u -> appViewModel.loadModel { requireNotNull(resolver.openInputStream(u)) { "unreadable" } } }
+    }
+    LaunchedEffect(Unit) { appViewModel.readLocalModel() }
+    return SettingsDevTools(
+        onTryReview = appViewModel::tryReview,
+        onTryChat = {
+            appViewModel.tryChat()
+            onAskPenny()
+        },
+        lastCrash = lastCrash,
+        onCopyCrash = appViewModel::copyCrash,
+        onClearCrash = appViewModel::clearCrash,
+        localModel = localModelText(localModel, modelBusy),
+        onLoadModel = { if (!modelBusy) pickModel.launch(arrayOf("*/*")) },
+        onRemoveModel = appViewModel::removeModel.takeIf { localModel?.usable == true },
+    )
+}

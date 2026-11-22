@@ -12,6 +12,7 @@ import app.pennypulse.core.ai.harness.ContentTemplates
 import app.pennypulse.core.ai.harness.EntryDesk
 import app.pennypulse.core.ai.harness.Harness
 import app.pennypulse.core.ai.harness.HarnessContext
+import app.pennypulse.core.ai.harness.LocalModelReady
 import app.pennypulse.core.ai.harness.ProposalDesk
 import app.pennypulse.core.ai.harness.ReviewDesk
 import app.pennypulse.core.ai.harness.Router
@@ -64,8 +65,13 @@ object AiCloudModule {
     ): AiConverse =
         AiConverse(auth, client, integrity, usage, clock, ::newRequestId, consent)
 
+    /** The cloud adapter; :app puts the local model in front of it (P13 part I, `LocalFirstUnderstanders`). */
     @Provides @Singleton
-    fun understanders(converse: AiConverse, clock: Clock, version: AppVersion): UnderstanderFactory = CloudUnderstanderFactory(converse, clock, version)
+    fun cloudUnderstanders(
+        converse: AiConverse,
+        clock: Clock,
+        version: AppVersion,
+    ): CloudUnderstanderFactory = CloudUnderstanderFactory(converse, clock, version)
 
     // A Hilt provider: each parameter is one store the context reads; grouping them would only add a wrapper type.
     @Suppress("LongParameterList")
@@ -108,7 +114,10 @@ object AiCloudModule {
     ): WorkflowRunner = WorkflowRunner(workflows, executor, catalog, periods, gate, texts, CloudExplainer(converse, version, texts))
 
     /** One harness for the one chat; its conversation state lives as long as the app process (LLD 21 §9.3). */
-    @Provides @Singleton
+    // A Hilt provider: each parameter is one collaborator the harness needs; a wrapper type would only move the list.
+    @Suppress("LongParameterList")
+    @Provides
+    @Singleton
     fun harness(
         context: HarnessContext,
         understanders: UnderstanderFactory,
@@ -121,6 +130,7 @@ object AiCloudModule {
         texts: Texts,
         settings: SettingsDesk,
         entries: EntryDesk,
+        local: LocalModelReady,
     ): Harness = Harness(
         context = context,
         understanders = understanders,
@@ -133,6 +143,7 @@ object AiCloudModule {
         questions = runner,
         tasks = ChatTaskRunner(settings, desk, ids, texts, entries),
         texts = texts,
+        local = local,
     )
 
     /** The chat's review form over the review service (LLD 07). */

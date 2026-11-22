@@ -60,6 +60,7 @@ class CloudUnderstander(
                 Stop.DeviceNotVerified -> PennyError.NotAllowed("integrity")
                 Stop.PrivacyBlocked -> PennyError.NotAllowed("privacy_blocked")
                 Stop.AppLocked -> PennyError.Locked
+                Stop.LocalUnavailable -> PennyError.Unavailable(retryable = true)
                 is Stop.LimitReached -> PennyError.QuotaExhausted(stop.resetsOn)
                 Stop.Offline, Stop.Busy, Stop.RateLimited -> PennyError.Unavailable(retryable = true)
                 is Stop.Failed -> PennyError.Unexpected(stop.code)

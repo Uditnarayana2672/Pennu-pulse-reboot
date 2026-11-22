@@ -560,6 +560,7 @@ private fun codeText(code: String): String = when (code) {
     ChatViewModel.ALLOWANCE -> stringResource(R.string.chat_note_allowance)
     ChatViewModel.NOTICE_DECLINED -> stringResource(R.string.chat_note_notice_declined)
     ChatViewModel.FEEDBACK_NO -> stringResource(R.string.chat_note_feedback_no)
+    ChatViewModel.LOCAL_UNAVAILABLE -> stringResource(R.string.chat_note_local_unavailable)
     ChatViewModel.RATE_LIMITED -> stringResource(R.string.chat_note_rate_limited)
     ChatViewModel.BUSY -> stringResource(R.string.chat_note_busy)
     ChatViewModel.DEVICE -> stringResource(R.string.chat_note_device)

@@ -40,6 +40,7 @@ class HarnessTest {
     private val workflows = WorkflowCatalog { id -> if (id == "budget_status_category") WorkflowInfo(id, FeatureKeys.READS_BASIC, runnable = true) else null }
     private var requestIds = 0
     private var readiness = CloudReadiness.READY
+    private var onPhone = false
 
     private val harness by lazy {
         Harness(
@@ -52,6 +53,7 @@ class HarnessTest {
             clock = clock,
             newRequestId = { "req-${++requestIds}" },
             questions = answers,
+            local = LocalModelReady { onPhone },
         )
     }
 
@@ -501,5 +503,28 @@ class HarnessTest {
         val events = harness.chip(ChipAction.NotPaid, "Didn't pay").toList()
         assertEquals(listOf(20_000L), desk.rows().map { it.amount?.minor })
         assertEquals(1, events.replies().size)
+    }
+
+    // ------------------------------------------------------------------ P13 part I: a message the local model understands
+    @Test fun onThePhoneTheCloudGatesDoNotStopALog() = runTest {
+        onPhone = true
+        readiness = CloudReadiness.NEEDS_SIGN_IN
+        gate = FeatureGate { if (it == FeatureKeys.CLOUD_ALLOWANCE) GateDecision.LimitReached(10, 10, LocalDate.parse("2026-12-01")) else GateDecision.Allowed }
+        model.next = { p -> PennyResult.Ok(Understanding(listOf(log(p, "auto", "250", AmountChoice.Candidate("a1"))), "local model · rules-0.1")) }
+        val events = send("auto 250")
+        assertTrue(events.none { it is HarnessEvent.Stopped }, "allowance used up and signed out, yet the phone logs it")
+        assertEquals(1, desk.batches.size)
+        val understand = TraceRecorder.fold(events)!!.steps.single { it.name == "understand" }
+        assertEquals(app.pennypulse.domain.chat.StepPlace.PHONE, understand.place, "the trace says This phone")
+        assertEquals("local model · rules-0.1", understand.tool)
+    }
+
+    @Test fun whenTheLocalModelCannotAnswerAndThereIsNoCloudTheStopSaysSo() = runTest {
+        onPhone = true
+        model.onCall = { it.sink.stopped(Stop.LocalUnavailable) }
+        model.next = { PennyResult.Err(PennyError.Unavailable(retryable = true)) }
+        val events = send("auto 250")
+        assertEquals(HarnessEvent.Stopped(Stop.LocalUnavailable), events.filterIsInstance<HarnessEvent.Stopped>().single())
+        assertTrue(events.none { it is HarnessEvent.Sent }, "nothing left the phone")
     }
 }

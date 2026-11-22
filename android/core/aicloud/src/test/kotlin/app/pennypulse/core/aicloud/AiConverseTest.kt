@@ -146,4 +146,12 @@ class AiConverseTest {
         kit.converse(Scripted(IOException("a"), IOException("b"))).call("req-1", "route", body, body, onRetry = { down += it })
         assertEquals(listOf(AiConverse.NO_ANSWER), down, "one retry only, then offline")
     }
+
+    /** P13 part I: a message the local model hands on to the cloud did not pass the harness's gate 6, so the caller checks it too. */
+    @Test fun withoutTheCloudNoticeNothingIsSent() = runTest {
+        val consent = Consent(on = true).apply { noticeSeen.value = false }
+        val http = Scripted()
+        assertEquals(ConverseResult.Stopped(Stop.NeedsCloudNotice), call(kit.converse(http, consent = consent)))
+        assertTrue(http.bodies.isEmpty())
+    }
 }

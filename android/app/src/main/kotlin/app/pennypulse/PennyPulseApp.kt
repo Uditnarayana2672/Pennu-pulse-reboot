@@ -7,6 +7,7 @@ import androidx.work.Configuration
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import app.pennypulse.core.ailocal.ModelHost
 import app.pennypulse.core.backup.BackupCoordinator
 import app.pennypulse.core.billing.BillingService
 import app.pennypulse.core.config.ConfigScheduler
@@ -61,6 +62,17 @@ class PennyPulseApp :
     @Inject lateinit var billing: BillingService
 
     @Inject lateinit var entitlementLifecycle: EntitlementLifecycle
+
+    @Inject lateinit var modelHost: ModelHost
+
+    /**
+     * The local model leaves memory when memory runs low and when the app goes to the background (LLD 15 §5, P13 part I): RUNNING_LOW
+     * and every level above it, which includes UI_HIDDEN. The next message loads it again.
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) CoroutineScope(Dispatchers.Default).launch { modelHost.release() }
+    }
 
     override fun onCreate() {
         super.onCreate()

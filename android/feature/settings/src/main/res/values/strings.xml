@@ -145,5 +145,8 @@
     <string name="dev_last_crash">Last crash</string>
     <string name="dev_copy_crash">Copy</string>
     <string name="dev_clear_crash">Clear</string>
+    <string name="dev_local_model">Local model</string>
+    <string name="dev_load_model">Load model from file</string>
+    <string name="dev_remove_model">Remove local model</string>
     <string name="dev_tools_note">Only in test builds. Uses your own categories; nothing is saved until you tap Save.</string>
 </resources>

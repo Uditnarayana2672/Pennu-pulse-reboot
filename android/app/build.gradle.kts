@@ -82,6 +82,7 @@ dependencies {
     implementation(project(":core:config"))
     implementation(project(":core:auth"))
     implementation(project(":core:aicloud"))
+    implementation(project(":core:ailocal"))
     implementation(project(":core:entitlements"))
     implementation(project(":core:billing"))
     implementation(project(":core:formats"))
