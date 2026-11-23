@@ -18,7 +18,9 @@ class VoiceManifestTest {
             file("tiny-decoder.int8.onnx", 90_000_000, "decoder", hash.uppercase()),
             file("tokens.txt", 800_000, "tokens"),
             file("silero_vad.onnx", 2_300_000, "vad"),
+            file("clip1.wav", 90_000, "clip"),
         ),
+        "selfTest" to listOf(mapOf("file" to "clip1.wav", "expectedText" to "auto 250")),
     )
 
     private fun file(name: String, size: Number, role: String, sha: String = hash) = mapOf("name" to name, "sizeBytes" to size, "sha256" to sha, "role" to role)
@@ -27,9 +29,9 @@ class VoiceManifestTest {
 
     @Test fun aGoodManifestParsesWithDefaults() {
         val m = (VoiceModelManifest.parse(good()) as VoiceModelManifest.Parsed.Valid).manifest
-        assertEquals(106_100_000L, m.totalBytes)
+        assertEquals(106_190_000L, m.totalBytes)
         assertEquals(VoiceDeviceBar(), m.deviceBar)
-        assertEquals(emptyList(), m.selfTest)
+        assertEquals(1, m.selfTest.size)
         assertEquals(hash, m.files[1].sha256, "hashes are stored lower case")
     }
 
@@ -39,7 +41,7 @@ class VoiceManifestTest {
     }
 
     @Test fun everyRequiredFieldMissingMeansNoModel() {
-        listOf("modelId", "version", "baseUrl", "minAppVersion", "languages", "files").forEach { invalid(good().apply { remove(it) }) }
+        listOf("modelId", "version", "baseUrl", "minAppVersion", "languages", "files", "selfTest").forEach { invalid(good().apply { remove(it) }) }
         invalid(null)
         invalid("text")
     }
@@ -57,10 +59,13 @@ class VoiceManifestTest {
         invalid(good().apply { put("files", (this["files"] as List<*>) + file("tokens.txt", 5, "clip")) }) // the same name twice
     }
 
+    @Test fun aManifestWithNoSelfTestClipIsRefused() {
+        invalid(good().apply { put("selfTest", emptyList<Any>()) })
+    }
+
     @Test fun deviceBarAndSelfTestAreReadWhenPresent() {
         val raw = good().apply {
             put("deviceBar", mapOf("minSdk" to 28, "minRamMb" to 4096))
-            put("files", (this["files"] as List<*>) + file("clip1.wav", 90_000, "clip"))
             put("selfTest", listOf(mapOf("file" to "clip1.wav", "expectedText" to "auto 250")))
         }
         val m = (VoiceModelManifest.parse(raw) as VoiceModelManifest.Parsed.Valid).manifest

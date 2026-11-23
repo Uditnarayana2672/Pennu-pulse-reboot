@@ -62,7 +62,7 @@ data class VoiceModelManifest(
             val files = parseFiles(root["files"]) ?: return bad("files")
             val bar = parseBar(root["deviceBar"]) ?: return bad("deviceBar")
             if (!hasEachModelRoleOnce(files)) return bad("files: each of encoder, decoder, tokens, vad exactly once")
-            val clips = parseClips(root["selfTest"]) ?: return bad("selfTest")
+            val clips = parseClips(root["selfTest"])?.takeIf { it.isNotEmpty() } ?: return bad("selfTest: at least one clip is required")
             val clipFiles = files.filter { it.role == VoiceFileRole.CLIP }.map { it.name }.toSet()
             if (clips.any { it.file !in clipFiles }) return bad("selfTest: a clip is not a file of role clip")
             return Parsed.Valid(VoiceModelManifest(modelId, version, baseUrl, files, languages.filterNotNull(), minApp, bar, clips))
@@ -98,7 +98,6 @@ data class VoiceModelManifest(
         }
 
         private fun parseClips(raw: Any?): List<VoiceSelfTestClip>? {
-            if (raw == null) return emptyList()
             return (raw as? List<*>)?.map { c ->
                 val m = c.asMap() ?: return null
                 VoiceSelfTestClip(
