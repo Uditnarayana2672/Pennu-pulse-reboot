@@ -23,6 +23,8 @@ android {
         targetSdk = 36
         versionCode = 5
         versionName = "0.3.0"
+        // sherpa-onnx ships native code for four ABIs (~100 MB); phones that can run the voice model are 64-bit ARM (S8-C6, Phase 0 d).
+        ndk { abiFilters += "arm64-v8a" }
         // The thin server and the Google "Web" OAuth client the sign-in token is for. Both are public values.
         // The client id is set in gradle.properties (pennypulse.googleWebClientId); empty = sign-in not set up yet.
         buildConfigField("String", "SERVER_URL", "\"https://snrkfyncxakbkgjfbxxy.supabase.co/functions/v1\"")
@@ -83,6 +85,7 @@ dependencies {
     implementation(project(":core:auth"))
     implementation(project(":core:aicloud"))
     implementation(project(":core:ailocal"))
+    implementation(project(":core:voice"))
     implementation(project(":core:entitlements"))
     implementation(project(":core:billing"))
     implementation(project(":core:formats"))

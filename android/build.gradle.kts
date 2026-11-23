@@ -39,7 +39,12 @@ detekt {
 
 // Design guards, part of ./gradlew check: sample data from the comp must not reach production code, and :feature:* / :app use tokens only.
 val designGuards =
-    listOf("check-no-sample-data" to "scripts/check-no-sample-data.sh", "checkTokens" to "tools/check_tokens.sh").map { (taskName, script) ->
+    listOf(
+        "check-no-sample-data" to "scripts/check-no-sample-data.sh",
+        "checkTokens" to "tools/check_tokens.sh",
+        // S8-C2: speech recognition stays on the phone (P14 part B5).
+        "checkNoCloudStt" to "tools/check_no_cloud_stt.sh",
+    ).map { (taskName, script) ->
         tasks.register<Exec>(taskName) {
             workingDir = rootDir.parentFile
             commandLine("bash", script)

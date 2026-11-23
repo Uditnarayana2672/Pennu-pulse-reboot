@@ -71,6 +71,17 @@ class ArchitectureTest {
         if (problems.isNotEmpty()) fail(":core:ailocal must stay pure Kotlin (P13 part I):\n" + problems.joinToString("\n"))
     }
 
+    // Rule 2d (P14 B5, S8-C2): speech stays on the phone. Only the ON-DEVICE recogniser may be created, and the "prefer offline"
+    // flag is no substitute. The literals are built from pieces so this file does not match itself.
+    @Test fun noCloudSpeechRecogniser() {
+        val banned = Regex("create" + "SpeechRecognizer\\s*\\(|EXTRA_" + "PREFER_OFFLINE")
+        val problems = production.filter { banned.containsMatchIn(it.text) }.map { it.relativePath }
+        if (problems.isNotEmpty()) {
+            fail("The standard speech recogniser may send audio to Google (S8-C2). Use the on-device one only:\n" + problems.joinToString("\n"))
+        }
+        assertTrue(banned.containsMatchIn("SpeechRecognizer.create" + "SpeechRecognizer(ctx)"), "the rule must spot the banned call")
+    }
+
     // Rule 3 (CLAUDE.md rule 5): time comes from the injected Clock. :core:domain is covered by DomainBoundaryTest.
     @Test fun noSystemClockCallsOutsideDomain() {
         val problems =

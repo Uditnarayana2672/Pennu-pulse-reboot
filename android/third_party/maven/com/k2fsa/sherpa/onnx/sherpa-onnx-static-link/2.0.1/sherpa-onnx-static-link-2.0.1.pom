@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.k2fsa.sherpa.onnx</groupId>
+  <artifactId>sherpa-onnx-static-link</artifactId>
+  <version>2.0.1</version>
+  <packaging>aar</packaging>
+  <name>sherpa-onnx (static-link onnxruntime)</name>
+  <description>Official k2-fsa release v2.0.1, sherpa-onnx-static-link-onnxruntime-2.0.1.aar, unmodified. Apache-2.0.</description>
+</project>

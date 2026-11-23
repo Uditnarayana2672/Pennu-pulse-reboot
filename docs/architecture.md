@@ -755,3 +755,9 @@ Still yours to decide:
 | **D-15** (new) | `category.colour` is `NOT NULL` and `colour_swatch` seeds 12 colours. You chose monochrome for v1. Store the colour and not render it, or render it? | Store it, do not render it. Reversible later with no migration |
 | **D-16** (new) | Capture `txn.instrument` (cash, UPI, card…) on the + page in Phase 1? | Yes. One extra chip row, and it cannot be backfilled |
 | **D-17** (new) | Expose `profile.quiet_hours_*` in Settings in Phase 1? | Yes, alongside the reminder time — the fields exist and the nudge must respect them |
+
+## Voice capture (P14, step 8)
+- `:core:domain` holds the pure parts: the `SpeechInput` port, `EngineChooser`, the model manifest, `TranscriptFilter`. `:core:voice` holds the Android adapters (Whisper by sherpa-onnx, Android's on-device recogniser) and the model holder. Feature modules see only the port.
+- **One ONNX Runtime in the app:** the one inside the sherpa-onnx AAR (`android/third_party/`). Anyone adding another on-device model runtime (for example the local understanding model) must reuse it, not ship a second one.
+- Speech stays on the phone and audio is never written to disk (S8-C2). Only `createOnDeviceSpeechRecognizer` may be used; `tools/check_no_cloud_stt.sh` and a Konsist rule enforce it.
+- The voice model and the local understanding model are never both loaded: the app wiring calls `VoiceHost.release()` before the understanding model loads.
