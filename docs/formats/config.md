@@ -11,7 +11,7 @@ A JSON file the app downloads, checks against pinned public keys, caches and rea
 - Public keys are pinned in the app (X.509 SPKI, base64) by `keyId`. Private keys (PKCS#8) live in `~/.pennypulse/keys/` and a password manager, never in the repo (`*.key`, `*.pem` are git-ignored; `keygen` refuses any folder inside a git repository).
 
 ## Payload
-`meta {schemaVersion, configVersion, channel "test"|"prod", issuedAt}`, `killSwitches {key: bool}`, `features {key: [plans]}`, `limits {..}` (step 4 reads `mistakeCheck`, `budgetWarning`, `quotes`, `insights`; see [content.md](content.md)), `content` (step 4, [content.md](content.md)), `workflows` (P13 part F: an array of workflow files v1, read by `core/aicloud` `ConfigWorkflows`; only `test.json` carries them in step 7, a file this app cannot run is skipped), plus carried-but-unused `campaigns, smsTemplates, ads, cfoPacks, models`.
+`meta {schemaVersion, configVersion, channel "test"|"prod", issuedAt}`, `killSwitches {key: bool}`, `features {key: [plans]}`, `limits {..}` (step 4 reads `mistakeCheck`, `budgetWarning`, `quotes`, `insights`; see [content.md](content.md)), `content` (step 4, [content.md](content.md)), `workflows` (P13 part F: an array of workflow files v1, read by `core/aicloud` `ConfigWorkflows`; only `test.json` carries them in step 7, a file this app cannot run is skipped), `models` (P14 part C: key `voice` holds the voice model manifest, see below), plus carried-but-unused `campaigns, smsTemplates, ads, cfoPacks`.
 
 ## Reading rules
 - Unknown sections, fields and feature keys are ignored. A section that fails validation is skipped and the rest applies. A bad `meta` rejects the file.
@@ -84,6 +84,15 @@ When a new release should start with newer defaults, re-sign the bundled copy fo
 `POST config-publish {"channel":"test"}` with an admin's Supabase access token (two-factor session; email on `ADMIN_EMAILS`). `{"channel":"prod","confirmProd":true}` for prod. `{"dryRun":true}` builds and signs but publishes nothing and returns a summary. The version is above the bundled source file, the file already in the repo and every earlier release (`config_release`). The file is signed with the channel's key held in function secrets (test: the dev key, prod: the prod key) and committed to the site repo as `config/v1/<channel>.json`. Set the matrix in Supabase Studio (plan_feature rows under a new `plan_version` with an `effective_from`: copy all rows of the old version, change the cells), then publish.
 
 After editing `config/source/test.json` or `prod.json`, refresh the copy the function bundles: `deno run --allow-read --allow-write server/scripts/sync-config-base.ts` (a test fails if it is stale). To make a feature appear in a channel, add its key to that file's `features`.
+
+## models.voice (P14 part C)
+The voice model manifest, read by `ConfigVoiceManifest` and parsed by `VoiceModelManifest.parse` (`:core:domain`). A manifest that does not parse means no model is offered. Unknown fields are ignored.
+`{modelId, version, baseUrl, minAppVersion, languages[], files[{name, sizeBytes, sha256, role}], deviceBar?{minSdk, abis[], minRamMb, spaceFactor}, selfTest?[{file, expectedText}]}`
+- `baseUrl`: `https://` only; the app fetches `baseUrl + "/" + file.name`. `version` and file names are plain names (no `/`, no `..`).
+- `role`: `encoder`, `decoder`, `tokens`, `vad` (each exactly once) or `clip` (self-test recordings). The app never guesses a role from a name.
+- `selfTest` clips are files of role `clip`: 16 kHz mono 16-bit WAV, hash-checked like the model files, never in the APK.
+- Defaults when `deviceBar` is absent: Android 26+, `arm64-v8a`, 3072 MB RAM, free space at least 2 x total size.
+- A new model is a new `version` here, no app update. The old version stays in use until the new one has passed its hash check and self-test.
 
 ## Public keys
 `dev-1`: `MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBrQrFFzZxpLpftGQ/MGlzaUN9wKUNLfjpng12vUxYN7RBknd/dV2sLqsEzCAbsxvZl7UIW9VukRp/rItsr8JLQ==`

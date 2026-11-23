@@ -1,6 +1,15 @@
 package app.pennypulse.domain.voice
 
-data class VoiceModelFile(val name: String, val sizeBytes: Long, val sha256: String)
+/** What a file is for. The four model roles are required once each; clips are the self-test recordings shipped inside the download. */
+enum class VoiceFileRole(val key: String) {
+    ENCODER("encoder"),
+    DECODER("decoder"),
+    TOKENS("tokens"),
+    VAD("vad"),
+    CLIP("clip"),
+}
+
+data class VoiceModelFile(val name: String, val sizeBytes: Long, val sha256: String, val role: VoiceFileRole)
 
 /** A clip shipped inside the model download and the text it must give (Part C3). */
 data class VoiceSelfTestClip(val file: String, val expectedText: String)
@@ -14,6 +23,8 @@ data class VoiceDeviceBar(val minSdk: Int = 26, val abis: List<String> = listOf(
 data class VoiceModelManifest(
     val modelId: String,
     val version: String,
+    /** Where the files are: `https` only, the file name is added to it. The host decides what a version is, the app never builds a path. */
+    val baseUrl: String,
     val files: List<VoiceModelFile>,
     val languages: List<String>,
     val minAppVersion: Int,
@@ -21,6 +32,8 @@ data class VoiceModelManifest(
     val selfTest: List<VoiceSelfTestClip>,
 ) {
     val totalBytes: Long get() = files.sumOf { it.sizeBytes }
+
+    fun file(role: VoiceFileRole): VoiceModelFile? = files.firstOrNull { it.role == role }
 
     sealed interface Parsed {
         data class Valid(val manifest: VoiceModelManifest) : Parsed
@@ -30,6 +43,7 @@ data class VoiceModelManifest(
     }
 
     companion object {
+        private const val HTTPS = "https://"
         private val sha = Regex("^[0-9a-fA-F]{64}$")
         private val plainName = Regex("^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
@@ -41,13 +55,17 @@ data class VoiceModelManifest(
             val root = raw.asMap() ?: return bad("not an object")
             val modelId = root.text("modelId") ?: return bad("modelId")
             val version = root.text("version")?.takeIf { plainName.matches(it) } ?: return bad("version")
+            val baseUrl = root.text("baseUrl")?.takeIf { it.startsWith("https://") && it.length > HTTPS.length && ' ' !in it } ?: return bad("baseUrl")
             val minApp = root.int("minAppVersion") ?: return bad("minAppVersion")
             val languages = (root["languages"] as? List<*>)?.map { (it as? String)?.takeIf(String::isNotBlank) }
             if (languages.isNullOrEmpty() || languages.any { it == null }) return bad("languages")
             val files = parseFiles(root["files"]) ?: return bad("files")
             val bar = parseBar(root["deviceBar"]) ?: return bad("deviceBar")
+            if (!hasEachModelRoleOnce(files)) return bad("files: each of encoder, decoder, tokens, vad exactly once")
             val clips = parseClips(root["selfTest"]) ?: return bad("selfTest")
-            return Parsed.Valid(VoiceModelManifest(modelId, version, files, languages.filterNotNull(), minApp, bar, clips))
+            val clipFiles = files.filter { it.role == VoiceFileRole.CLIP }.map { it.name }.toSet()
+            if (clips.any { it.file !in clipFiles }) return bad("selfTest: a clip is not a file of role clip")
+            return Parsed.Valid(VoiceModelManifest(modelId, version, baseUrl, files, languages.filterNotNull(), minApp, bar, clips))
         }
 
         private fun parseFiles(raw: Any?): List<VoiceModelFile>? {
@@ -58,10 +76,14 @@ data class VoiceModelManifest(
                     name = m.text("name")?.takeIf { plainName.matches(it) } ?: return null,
                     sizeBytes = m.long("sizeBytes")?.takeIf { it > 0 } ?: return null,
                     sha256 = m.text("sha256")?.takeIf { sha.matches(it) }?.lowercase() ?: return null,
+                    role = VoiceFileRole.entries.firstOrNull { it.key == m.text("role") } ?: return null,
                 )
             }
             return files.takeIf { f -> f.map { it.name }.toSet().size == f.size }
         }
+
+        private fun hasEachModelRoleOnce(files: List<VoiceModelFile>): Boolean =
+            listOf(VoiceFileRole.ENCODER, VoiceFileRole.DECODER, VoiceFileRole.TOKENS, VoiceFileRole.VAD).all { r -> files.count { it.role == r } == 1 }
 
         private fun parseBar(raw: Any?): VoiceDeviceBar? {
             if (raw == null) return VoiceDeviceBar()
