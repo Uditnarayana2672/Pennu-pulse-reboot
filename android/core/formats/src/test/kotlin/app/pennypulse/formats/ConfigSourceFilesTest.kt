@@ -3,6 +3,8 @@ package app.pennypulse.formats
 import app.pennypulse.domain.content.ContentType
 import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.voice.VoiceFileRole
+import app.pennypulse.domain.voice.VoiceModelManifest
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,6 +33,15 @@ class ConfigSourceFilesTest {
         val test = load("test")
         assertEquals("test", test.meta.channel)
         assertEquals(FeatureKeys.ALL.toSet(), test.features.keys)
+    }
+
+    @Test fun theVoiceManifestInTestParsesAndProdHasNone() {
+        val parsed = assertIs<VoiceModelManifest.Parsed.Valid>(load("test").voiceManifest(), "models.voice in test.json must parse")
+        val m = parsed.manifest
+        assertEquals(VoiceFileRole.entries.toSet(), m.files.map { it.role }.toSet())
+        assertTrue(m.baseUrl.startsWith("https://"))
+        assertEquals(1, m.selfTest.size)
+        assertEquals(null, load("prod").voiceManifest(), "no model is offered in prod until a manifest is published there")
     }
 
     @Test fun exampleIsNeverOnTheProdChannelAndCarriesPlaceholders() {

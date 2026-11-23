@@ -11,6 +11,7 @@ import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.voice.VoiceModelFile
 import app.pennypulse.domain.voice.VoiceModelManifest
+import app.pennypulse.formats.voiceManifest
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -19,13 +20,6 @@ import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.doubleOrNull
 
 /** The voice model's folder: `noBackupFilesDir/models/voice`, never in Drive backup (S8-C6). */
 fun voiceModelRoot(context: Context): File = File(context.noBackupFilesDir, "models/voice").apply { mkdirs() }
@@ -41,23 +35,9 @@ fun voiceDeviceFacts(context: Context): VoiceDeviceFacts {
     )
 }
 
-/**
- * The voice model manifest from the signed config: section `models`, key `voice` (docs/formats/config.md). A section that does not parse
- * means no model is offered, never a guessed one (S8-C6).
- */
+/** The voice model manifest from the signed config (`models.voice`). A section that does not parse means no model is offered (S8-C6). */
 class ConfigVoiceManifest(private val config: ConfigRepository) {
-    fun current(): VoiceModelManifest? {
-        val section = (config.now().payload.models as? JsonObject)?.get("voice") ?: return null
-        return (VoiceModelManifest.parse(plain(section)) as? VoiceModelManifest.Parsed.Valid)?.manifest
-    }
-
-    private fun plain(e: JsonElement): Any? =
-        when (e) {
-            is JsonNull -> null
-            is JsonObject -> e.mapValues { plain(it.value) }
-            is JsonArray -> e.map { plain(it) }
-            is JsonPrimitive -> if (e.isString) e.content else e.booleanOrNull ?: e.content.toLongOrNull() ?: e.doubleOrNull
-        }
+    fun current(): VoiceModelManifest? = (config.now().payload.voiceManifest() as? VoiceModelManifest.Parsed.Valid)?.manifest
 }
 
 /**

@@ -4877,6 +4877,64 @@ export const BASE: Record<Channel, BaseConfig> = {
         },
       },
     ],
+    "models": {
+      "voice": {
+        "modelId": "whisper-tiny-int8",
+        "version": "1",
+        "baseUrl": "https://pub-8ec4ba34c57b44f49a3d8c31456ef747.r2.dev/voice/1",
+        "minAppVersion": 5,
+        "languages": [
+          "en",
+          "hi",
+        ],
+        "files": [
+          {
+            "name": "tiny-encoder.int8.onnx",
+            "sizeBytes": 12937772,
+            "sha256": "d24fb083ae3b1041fc24e97971d60e280c9342201fbb67b0ab428a8b4a51a434",
+            "role": "encoder",
+          },
+          {
+            "name": "tiny-decoder.int8.onnx",
+            "sizeBytes": 89855401,
+            "sha256": "d2fece8dd42771f1df975c6c0445770d0c292bf7547c2cae04a6c0cc57540925",
+            "role": "decoder",
+          },
+          {
+            "name": "tiny-tokens.txt",
+            "sizeBytes": 816730,
+            "sha256": "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126",
+            "role": "tokens",
+          },
+          {
+            "name": "silero_vad.onnx",
+            "sizeBytes": 643854,
+            "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+            "role": "vad",
+          },
+          {
+            "name": "selftest-1.wav",
+            "sizeBytes": 148096,
+            "sha256": "f2e48bd306105c10d3330e65d82ec62e5b7c479949aa5f77bb46cfb699942423",
+            "role": "clip",
+          },
+        ],
+        "deviceBar": {
+          "minSdk": 26,
+          "abis": [
+            "arm64-v8a",
+          ],
+          "minRamMb": 2500,
+          "spaceFactor": 2,
+        },
+        "selfTest": [
+          {
+            "file": "selftest-1.wav",
+            "expectedText": "auto 250 and a dinner 300",
+          },
+        ],
+      },
+    },
   },
   "prod": {
     "meta": {
