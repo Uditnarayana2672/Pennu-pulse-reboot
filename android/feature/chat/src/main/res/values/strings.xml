@@ -69,4 +69,9 @@
     <string name="chat_signin_yes">Continue with Google</string>
     <string name="chat_signin_no">Not now</string>
     <string name="chat_note_local_unavailable">Couldn\'t read that. Try again, or use the + page.</string>
+    <string name="chat_voice_cancel">Cancel</string>
+    <string name="chat_voice_slide_cancel">‹ Slide to cancel</string>
+    <string name="chat_voice_slide_lock">↑ Slide up to lock</string>
+    <string name="chat_by_voice">by voice</string>
+    <string name="chat_voice_download">Download the voice model to speak</string>
 </resources>

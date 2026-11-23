@@ -96,6 +96,7 @@ import app.pennypulse.feature.settings.SettingsRoute
 import app.pennypulse.feature.settings.VoiceModelRoute
 import app.pennypulse.feature.speak.ReviewHost
 import app.pennypulse.feature.speak.ReviewViewModel
+import app.pennypulse.feature.speak.SpeakHost
 
 private const val NEW_CATEGORY = "new_category_id"
 private const val DIALOG_LOGGER_EXPENSE = "category:logger:expense"
@@ -166,26 +167,36 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
     // Ask Penny opens over the page you were on too (step 5); see-through blurs that page, solid hides it.
     val chat: ChatViewModel = hiltViewModel()
     var chatOpen by rememberSaveable { mutableStateOf(false) }
+    // The Speak overlay (P14 E4) is opened from Settings → Internal testing only in step 8; the + long-press and the widget are step 9.
+    var speakOpen by rememberSaveable { mutableStateOf(false) }
     // Read only while the chat is open, so chat.db is not watched the rest of the time.
     val chatSeeThrough = if (chatOpen) chatSeeThrough(chat) else false
     // P7 §0.4: "New category" and "New account" open as dialogs in place, over the logger or Budget, never as a separate screen.
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     CompositionLocalProvider(LocalTour provides tour) {
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().then(if (reviewOpen || (chatOpen && chatSeeThrough)) Modifier.blur(OVERLAY_BLUR) else Modifier)) {
-                AppNavContent(nav, start, route, appViewModel, logger, toast, context, onAskPenny = { chatOpen = true }) { dialog = DIALOG_BUDGET_CATEGORY }
+            Box(Modifier.fillMaxSize().then(if (reviewOpen || speakOpen || (chatOpen && chatSeeThrough)) Modifier.blur(OVERLAY_BLUR) else Modifier)) {
+                AppNavContent(nav, start, route, appViewModel, logger, toast, context, onAskPenny = { chatOpen = true }, onSpeak = { speakOpen = true }) {
+                    dialog =
+                        DIALOG_BUDGET_CATEGORY
+                }
             }
             if (route in shellRoutes) {
                 LoggerHost(
                     logger,
                     onNewCategory = { mode -> dialog = if (mode == AddMode.INCOME) DIALOG_LOGGER_INCOME else DIALOG_LOGGER_EXPENSE },
                     onNewAccount = { dialog = DIALOG_ACCOUNT },
+                    onVoiceModel = { nav.navigate(Routes.VOICE_MODEL) },
                 )
             }
             if (chatOpen && route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) {
                 ChatHost(
                     chat,
                     onClose = { chatOpen = false },
+                    onVoiceModel = {
+                        chatOpen = false
+                        nav.navigate(Routes.VOICE_MODEL)
+                    },
                     onSeePlans = {
                         chatOpen = false
                         nav.navigate(Routes.plans("pro"))
@@ -196,6 +207,9 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
                         if (screen == "add") logger.openAdd() else routeForChat(screen)?.let { nav.navigate(it) { launchSingleTop = true } }
                     },
                 )
+            }
+            if (speakOpen && route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) {
+                SpeakHost(onClose = { speakOpen = false }, onVoiceModel = { nav.navigate(Routes.VOICE_MODEL) })
             }
             if (route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) {
                 ReviewHost(review) { e -> logger.openFilled(e.mode, e.amount, e.categoryId, e.accountId, e.date, e.note) }
@@ -241,6 +255,7 @@ private fun AppNavContent(
     toast: app.pennypulse.core.ui.components.ToastController,
     context: android.content.Context,
     onAskPenny: () -> Unit,
+    onSpeak: () -> Unit,
     onBudgetNewCategory: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -269,7 +284,7 @@ private fun AppNavContent(
                 composable(Routes.ANALYSIS) { AnalysisRoute(onAddTransaction = { logger.openAdd() }) }
                 composable(Routes.BUDGET) { entry -> BudgetEntry(entry, onBudgetNewCategory) }
                 composable(Routes.SETTINGS) {
-                    val devTools = settingsDevTools(appViewModel, onAskPenny)
+                    val devTools = settingsDevTools(appViewModel, onAskPenny, onSpeak)
                     SettingsRoute(
                         onBack = { nav.popBackStack() },
                         onCategories = { nav.navigate(Routes.CATEGORIES) },
@@ -516,6 +531,7 @@ private fun localModelText(
 private fun settingsDevTools(
     appViewModel: AppViewModel,
     onAskPenny: () -> Unit,
+    onSpeak: () -> Unit,
 ): SettingsDevTools? {
     if (!appViewModel.devTools) return null
     val lastCrash by appViewModel.lastCrash.collectAsStateWithLifecycle()
@@ -533,6 +549,7 @@ private fun settingsDevTools(
             appViewModel.tryChat()
             onAskPenny()
         },
+        onTrySpeak = onSpeak,
         lastCrash = lastCrash,
         onCopyCrash = appViewModel::copyCrash,
         onClearCrash = appViewModel::clearCrash,

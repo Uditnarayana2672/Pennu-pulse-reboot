@@ -12,6 +12,7 @@ import app.pennypulse.core.ai.harness.ContentTemplates
 import app.pennypulse.core.ai.harness.EntryDesk
 import app.pennypulse.core.ai.harness.Harness
 import app.pennypulse.core.ai.harness.HarnessContext
+import app.pennypulse.core.ai.harness.HarnessVoiceIntake
 import app.pennypulse.core.ai.harness.LocalModelReady
 import app.pennypulse.core.ai.harness.ProposalDesk
 import app.pennypulse.core.ai.harness.ReviewDesk
@@ -39,17 +40,25 @@ import app.pennypulse.domain.port.TransactionLookup
 import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.review.LearnedPreferences
+import app.pennypulse.domain.review.ProposalOrigin
 import app.pennypulse.domain.rules.AfterLogPreferences
+import app.pennypulse.domain.voice.VoiceIntake
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import java.time.Clock
 import java.util.UUID
+import javax.inject.Qualifier
 import javax.inject.Singleton
 
 /** 32 hex characters: matches the server's `[A-Za-z0-9_-]{8,64}`. */
 internal fun newRequestId(): String = UUID.randomUUID().toString().replace("-", "")
+
+/** The harness that writes `voice` batches (P14 E). */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class VoiceHarness
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -119,6 +128,51 @@ object AiCloudModule {
     @Provides
     @Singleton
     fun harness(
+        context: HarnessContext,
+        understanders: UnderstanderFactory,
+        gate: FeatureGate,
+        ids: IdGenerator,
+        desk: ProposalDesk,
+        clock: Clock,
+        workflows: WorkflowLibrary,
+        runner: WorkflowRunner,
+        texts: Texts,
+        settings: SettingsDesk,
+        entries: EntryDesk,
+        local: LocalModelReady,
+    ): Harness = buildHarness(context, understanders, gate, ids, desk, clock, workflows, runner, texts, settings, entries, local)
+
+    /**
+     * A second harness for spoken entries from the logger and the Speak overlay (P14 E): same gates and the same understanding, but its
+     * rows are `voice` batches (the review form's input) and its conversation is its own, so a voice entry never joins the chat's form.
+     */
+    @Suppress("LongParameterList")
+    @Provides
+    @Singleton
+    @VoiceHarness
+    fun voiceHarness(
+        context: HarnessContext,
+        understanders: UnderstanderFactory,
+        gate: FeatureGate,
+        ids: IdGenerator,
+        intake: ProposalIntake,
+        service: ProposalService,
+        clock: Clock,
+        workflows: WorkflowLibrary,
+        runner: WorkflowRunner,
+        texts: Texts,
+        settings: SettingsDesk,
+        entries: EntryDesk,
+        local: LocalModelReady,
+    ): Harness = buildHarness(
+        context, understanders, gate, ids, ReviewDesk(intake, service, ProposalOrigin.VOICE), clock, workflows, runner, texts, settings, entries, local,
+    )
+
+    @Provides @Singleton
+    fun voiceIntake(@VoiceHarness harness: Harness): VoiceIntake = HarnessVoiceIntake(harness)
+
+    @Suppress("LongParameterList")
+    private fun buildHarness(
         context: HarnessContext,
         understanders: UnderstanderFactory,
         gate: FeatureGate,

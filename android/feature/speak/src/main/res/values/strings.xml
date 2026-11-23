@@ -15,4 +15,8 @@
     <string name="review_undone">Removed those entries</string>
     <string name="review_filled_title">Filled from your voice</string>
     <string name="review_filled_sub">Check it and tap Save</string>
+    <string name="speak_pane">Speak</string>
+    <string name="speak_hint">Listening… say it the way you\'d tell a friend</string>
+    <string name="speak_cancel">Cancel</string>
+    <string name="speak_close">Close</string>
 </resources>

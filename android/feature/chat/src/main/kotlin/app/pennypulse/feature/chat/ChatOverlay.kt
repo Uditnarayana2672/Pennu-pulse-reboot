@@ -69,6 +69,7 @@ import app.pennypulse.core.ui.components.ReviewForm
 import app.pennypulse.core.ui.components.ReviewFormActions
 import app.pennypulse.core.ui.components.RouteChip
 import app.pennypulse.core.ui.components.RowDivider
+import app.pennypulse.core.ui.components.SpeechNotice
 import app.pennypulse.core.ui.components.TracePanel
 import app.pennypulse.core.ui.components.VisualCard
 import app.pennypulse.core.ui.components.reduceMotion
@@ -83,6 +84,7 @@ import app.pennypulse.domain.chat.ChatBackground
 import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.MoneyFormatter
+import app.pennypulse.domain.voice.SpeechUi
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -110,6 +112,12 @@ data class ChatActions(
     val onNoticeLog: (Boolean) -> Unit = {},
     val onNoticeAccept: () -> Unit = {},
     val onNoticeDecline: () -> Unit = {},
+    val onMicStart: (locked: Boolean) -> Unit = {},
+    val onMicLock: () -> Unit = {},
+    val onMicFinish: () -> Unit = {},
+    val onMicCancel: () -> Unit = {},
+    val onVoiceTryAgain: () -> Unit = {},
+    val onVoiceSend: (String) -> Unit = {},
 )
 
 /**
@@ -200,7 +208,7 @@ private fun Thread(
     ) {
         items(state.items, key = { it.key }) { item ->
             when (item) {
-                is ChatItem.User -> UserBubble(item.text)
+                is ChatItem.User -> UserBubble(item.text, item.byVoice)
                 is ChatItem.Answer -> Answer(item, item.key in state.openTraces, steps(state, item.key), actions)
                 is ChatItem.Note -> SystemNote(noteText(item.text))
                 is ChatItem.Form -> Form(item, state.busy, actions)
@@ -242,16 +250,17 @@ private fun Welcome(modifier: Modifier) {
 
 /** `.ubub`: right, `soft`, 16/16/4/16, at most 80% wide. */
 @Composable
-private fun UserBubble(text: String) {
+private fun UserBubble(text: String, byVoice: Boolean = false) {
     val c = PennyTheme.colors
     val r = PennyTheme.radii
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
         BasicText(
             text,
             style = PennyTheme.type.s13.colored(c.onSoft).leading(1.45f),
             modifier = Modifier.widthIn(max = 300.dp).background(c.soft, RoundedCornerShape(r.r16, r.r16, r.r4, r.r16))
                 .padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s10),
         )
+        if (byVoice) ByVoiceCaption(Modifier.padding(top = PennyTheme.spacing.s4))
     }
 }
 
@@ -432,7 +441,7 @@ private fun ComposerBody(
             .padding(start = PennyTheme.spacing.s12, end = PennyTheme.spacing.s12, top = PennyTheme.spacing.s8, bottom = PennyTheme.spacing.s10),
     ) {
         state.allowance?.let { AllowanceRow(it, actions) }
-        if (!state.typing) {
+        if (!state.typing && state.voice !is SpeechUi.Listening) {
             // Each suggestion runs its template workflow on the phone: free, offline, and still there when the allowance is used up.
             val chips = listOf(
                 Suggestion(stringResource(R.string.chat_suggest_today), ChatViewModel.SUGGEST_TODAY),
@@ -446,17 +455,27 @@ private fun ComposerBody(
                 chips.forEach { ChoiceChip(it.label, selected = false, onClick = { actions.onSuggest(it) }) }
             }
         }
+        SpeechNotice(state.voice, actions.onVoiceTryAgain, actions.onVoiceSend, Modifier.padding(bottom = PennyTheme.spacing.s8))
+        if (state.voice is SpeechUi.Listening && !state.voiceLocked) {
+            Box(Modifier.fillMaxWidth().padding(bottom = PennyTheme.spacing.s6), contentAlignment = Alignment.CenterEnd) { LockHint() }
+        }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
             val slot by animateDpAsState(if (state.typing) 30.dp else 44.dp, label = "cfo")
             Box(Modifier.size(slot, 48.dp), contentAlignment = Alignment.BottomStart) { CfoFigure(width = slot) }
-            Input(state.input, actions, Modifier.weight(1f))
-            val send = stringResource(R.string.chat_send)
-            val enabled = state.typing
-            Box(
-                Modifier.size(44.dp).background(if (enabled) c.accent else c.fillSubtle, CircleShape)
-                    .clickable(enabled = enabled, role = Role.Button) { actions.onSend(state.input) }.semantics { contentDescription = send },
-                contentAlignment = Alignment.Center,
-            ) { TablerIcon("send", size = 18.dp, tint = if (enabled) c.onAccent else c.mutedDim) }
+            val recording = state.voice is SpeechUi.Listening
+            if (recording) RecordingBar(state, actions, Modifier.weight(1f)) else Input(state.input, actions, Modifier.weight(1f))
+            if (state.micShown && !state.typing) {
+                // The mic stays in place while held: the gesture would be lost if the node changed.
+                MicButton(state, actions)
+            } else {
+                val send = stringResource(R.string.chat_send)
+                val enabled = state.typing
+                Box(
+                    Modifier.size(44.dp).background(if (enabled) c.accent else c.fillSubtle, CircleShape)
+                        .clickable(enabled = enabled, role = Role.Button) { actions.onSend(state.input) }.semantics { contentDescription = send },
+                    contentAlignment = Alignment.Center,
+                ) { TablerIcon("send", size = 18.dp, tint = if (enabled) c.onAccent else c.mutedDim) }
+            }
         }
         BasicText(
             stringResource(R.string.chat_footer),

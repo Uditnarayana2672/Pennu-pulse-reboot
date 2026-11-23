@@ -6,6 +6,16 @@
     <string name="ui_listening">Listening…</string>
     <string name="ui_listening_done">Heard: %1$s</string>
     <string name="ui_voice_stop">Stop</string>
+    <string name="ui_voice_denied">Penny Pulse needs the microphone to hear you.</string>
+    <string name="ui_voice_open_settings">Open settings</string>
+    <string name="ui_voice_nothing">Didn\'t hear anything</string>
+    <string name="ui_voice_try_again">Try again</string>
+    <string name="ui_voice_interrupted">Stopped. Send what I heard, or try again?</string>
+    <string name="ui_voice_send">Send</string>
+    <string name="ui_voice_failed">Couldn\'t use the microphone. Try again.</string>
+    <string name="ui_voice_unclear">Didn\'t find an entry in that. Try again.</string>
+    <string name="ui_voice_blocked">Couldn\'t read that now. Type it instead.</string>
+    <string name="ui_voice_understanding">Reading it…</string>
     <string name="ui_engine_penny">On this phone · Penny voice</string>
     <string name="ui_engine_android">On this phone · Android</string>
     <string name="ui_search_icons_hint">Search icons — kirana, chai, recharge…</string>

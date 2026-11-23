@@ -194,6 +194,7 @@
     <string name="licences_sherpa">sherpa-onnx · Apache-2.0</string>
     <string name="licences_whisper">Whisper model · MIT</string>
     <string name="licences_silero">Silero VAD · MIT</string>
+    <string name="dev_try_speak">Try the Speak overlay</string>
     <string name="dev_try_review">Try the voice result form</string>
     <string name="dev_try_chat">Try a chat answer</string>
     <string name="dev_last_crash">Last crash</string>

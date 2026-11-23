@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pennypulse.core.ui.components.ButtonSize
 import app.pennypulse.core.ui.components.DashedRow
@@ -68,6 +69,7 @@ import app.pennypulse.core.ui.components.DialogHeader
 import app.pennypulse.core.ui.components.ErrorLine
 import app.pennypulse.core.ui.components.IconTile
 import app.pennypulse.core.ui.components.LocalToast
+import app.pennypulse.core.ui.components.MicChip
 import app.pennypulse.core.ui.components.PennyButton
 import app.pennypulse.core.ui.components.PennyDialog
 import app.pennypulse.core.ui.components.PennySheet
@@ -77,6 +79,7 @@ import app.pennypulse.core.ui.components.Segmented
 import app.pennypulse.core.ui.components.SheetStyle
 import app.pennypulse.core.ui.components.TokenIcon
 import app.pennypulse.core.ui.components.fillFlash
+import app.pennypulse.core.ui.components.rememberMicPermission
 import app.pennypulse.core.ui.components.shake
 import app.pennypulse.core.ui.theme.BorderSpace
 import app.pennypulse.core.ui.theme.CapFontScale
@@ -100,6 +103,8 @@ import app.pennypulse.domain.money.Keypad
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.result.PennyError
+import app.pennypulse.domain.voice.SpeechUi
+import app.pennypulse.domain.voice.VoiceEntryUi
 import app.pennypulse.rules.InsightKind
 import app.pennypulse.rules.PostLogCard
 import app.pennypulse.rules.PostLogWhy
@@ -130,11 +135,39 @@ class AddActions(
  * [AddViewModel.categoryCreated] / [AddViewModel.accountCreated] (S-AD-4, S-AC-7). After a save the sheet closes where it was opened.
  */
 @Composable
-fun LoggerHost(viewModel: AddViewModel, onNewCategory: (AddMode) -> Unit, onNewAccount: (AddSheet) -> Unit) {
+fun LoggerHost(
+    viewModel: AddViewModel,
+    onNewCategory: (AddMode) -> Unit,
+    onNewAccount: (AddSheet) -> Unit,
+    onVoiceModel: () -> Unit = {},
+    voiceModel: LoggerVoiceViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val entry by voiceModel.entry.collectAsStateWithLifecycle()
+    val micShown by voiceModel.micShown.collectAsStateWithLifecycle()
+    val askMic = rememberMicPermission(voiceModel::permissionResult)
+    // The microphone is asked the first time the mic is tapped, never at app start (S8-C10).
+    LaunchedEffect((entry as? VoiceEntryUi.Speech)?.ui is SpeechUi.NeedsPermission) {
+        if ((entry as? VoiceEntryUi.Speech)?.ui is SpeechUi.NeedsPermission) askMic()
+    }
+    LaunchedEffect(state.open) {
+        if (state.open) voiceModel.refresh() else voiceModel.cancel()
+    }
     val fillFlash by viewModel.fillFlash.collectAsStateWithLifecycle()
     val toast = LocalToast.current
     val res = LocalContext.current.resources
+    LaunchedEffect(voiceModel) {
+        voiceModel.effectFlow.collect { e ->
+            when (e) {
+                LoggerVoiceEffect.CloseLogger -> viewModel.close()
+                LoggerVoiceEffect.OpenVoiceModel -> {
+                    viewModel.close()
+                    toast.show(res.getString(R.string.add_voice_download))
+                    onVoiceModel()
+                }
+            }
+        }
+    }
     LaunchedEffect(viewModel) {
         viewModel.effectFlow.collect { e ->
             when (e) {
@@ -157,6 +190,8 @@ fun LoggerHost(viewModel: AddViewModel, onNewCategory: (AddMode) -> Unit, onNewA
             viewModel::pickCheck, viewModel::dismissCheck, viewModel::saveCheck,
         ),
         fillFlash,
+        LoggerVoice(micShown, entry),
+        LoggerVoiceActions(onMic = voiceModel::onMic, onTryAgain = voiceModel::onMic, onSend = voiceModel::send),
     )
 }
 
@@ -236,7 +271,13 @@ internal fun errorText(error: PennyError): Int {
 
 /** The comp's `#ov-logger`: grab (handle + top bar), the body, then the note row, keypad and save button pinned above the bottom. */
 @Composable
-fun AddContent(state: AddUiState, actions: AddActions, fillFlash: Int = 0) {
+fun AddContent(
+    state: AddUiState,
+    actions: AddActions,
+    fillFlash: Int = 0,
+    voice: LoggerVoice = LoggerVoice(),
+    voiceActions: LoggerVoiceActions = LoggerVoiceActions(),
+) {
     Box(Modifier.fillMaxSize()) {
         PennySheet(onDismiss = actions.onClose, style = SheetStyle.Full, header = { CapFontScale { TopBar(state, actions) } }) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -252,7 +293,8 @@ fun AddContent(state: AddUiState, actions: AddActions, fillFlash: Int = 0) {
                     )
                 }
             }
-            Box(Modifier.fillFlash(fillFlash)) { NoteRow(state, actions) }
+            Box(Modifier.fillFlash(fillFlash)) { NoteRow(state, actions, voice, voiceActions) }
+            LoggerVoiceArea(voice, voiceActions)
             Keypad(actions.onKey)
             SaveButton(state, actions.onSave)
         }
@@ -580,7 +622,7 @@ private val SWAP_GAP = 16.dp
 
 /** `.noterow`: the note field and the date chip, directly above the keypad (P7 §0.2.3). */
 @Composable
-private fun NoteRow(state: AddUiState, actions: AddActions) {
+private fun NoteRow(state: AddUiState, actions: AddActions, voice: LoggerVoice, voiceActions: LoggerVoiceActions) {
     val c = PennyTheme.colors
     val context = LocalContext.current
     val shape = RoundedCornerShape(PennyTheme.radii.r11)
@@ -652,6 +694,7 @@ private fun NoteRow(state: AddUiState, actions: AddActions) {
                 }
             }
         }
+        if (voice.micShown) MicChip(voice.listening, voiceActions.onMic)
     }
 }
 

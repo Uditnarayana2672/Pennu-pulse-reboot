@@ -42,6 +42,7 @@ import app.pennypulse.domain.voice.VoiceModelView
 data class SettingsDevTools(
     val onTryReview: () -> Unit,
     val onTryChat: () -> Unit,
+    val onTrySpeak: () -> Unit = {},
     val lastCrash: String? = null,
     val onCopyCrash: () -> Unit = {},
     val onClearCrash: () -> Unit = {},
@@ -98,6 +99,7 @@ internal fun DevToolsSection(tools: SettingsDevTools) {
     SettingsSection(stringResource(R.string.dev_tools)) {
         SettingsNavigation(stringResource(R.string.dev_try_review), "sparkles", tools.onTryReview)
         SettingsNavigation(stringResource(R.string.dev_try_chat), "sparkles", tools.onTryChat)
+        SettingsNavigation(stringResource(R.string.dev_try_speak), "sparkles", tools.onTrySpeak)
         tools.localModel?.let { status ->
             SettingsRow(stringResource(R.string.dev_local_model), status)
             SettingsNavigation(stringResource(R.string.dev_load_model), "download", tools.onLoadModel)

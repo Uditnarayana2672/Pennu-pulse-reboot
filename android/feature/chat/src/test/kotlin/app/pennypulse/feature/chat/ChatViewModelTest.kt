@@ -609,4 +609,109 @@ class ChatViewModelTest {
         vm.send("lunch 300")
         assertEquals("${ChatViewModel.LOCKED}|chat_logging", vm.note(2))
     }
+
+    // ---- P14 E3: the Ask Penny mic
+    private class Speech(var events: List<app.pennypulse.domain.voice.SpeechEvent>, var choice: app.pennypulse.domain.voice.EngineChoice) :
+        app.pennypulse.domain.voice.SpeechInput,
+        app.pennypulse.domain.voice.SpeechRoute {
+        var stops = 0
+
+        override suspend fun availability(language: String?) = app.pennypulse.domain.voice.SpeechAvailability.READY
+
+        override fun listen(config: app.pennypulse.domain.voice.ListenConfig) = kotlinx.coroutines.flow.flowOf(*events.toTypedArray())
+
+        override fun stop() {
+            stops++
+        }
+
+        override suspend fun choose(language: String?) = choice
+    }
+
+    private val spoken = listOf(
+        app.pennypulse.domain.voice.SpeechEvent.Ready,
+        app.pennypulse.domain.voice.SpeechEvent.Final("lunch 300", app.pennypulse.domain.voice.SpeechEngine.WHISPER_LOCAL),
+        app.pennypulse.domain.voice.SpeechEvent.Ended,
+    )
+
+    private fun voiceModel(
+        speech: Speech,
+        voiceGate: FeatureGate = FeatureGate { GateDecision.Allowed },
+    ): ChatViewModel =
+        ChatViewModel(
+            store, service, look, RoomCategoryRepository(db, clock, ids), AccountRepository(db, clock, ids), harness(), auth, AllowanceSource { null },
+            settingsDesk, entryDesk, consent, speech = speech, route = speech, voiceGate = voiceGate,
+        ).also { models += it }
+
+    @Test fun spokenWordsAreSentLikeTypedTextWithTheVoiceMarker() = runBlocking<Unit> {
+        val food = foodId()
+        understand =
+            { p ->
+                listOf(Segment(0..1, Intent.LOG, SegmentFields.Log(Direction.EXPENSE, AmountChoice.Candidate(p.amounts[0].id), CategoryChoice.Existing(food))))
+            }
+        val vm = voiceModel(Speech(spoken, app.pennypulse.domain.voice.EngineChoice.Use(app.pennypulse.domain.voice.SpeechEngine.WHISPER_LOCAL)))
+        vm.startVoice()
+        val s = vm.await { st -> st.items.any { it is ChatItem.Form } }
+        val user = assertIs<ChatItem.User>(s.items[0])
+        assertEquals("lunch 300", user.text)
+        assertEquals(true, user.byVoice)
+        assertEquals(1, s.items.filterIsInstance<ChatItem.Form>().single().saveCount)
+    }
+
+    @Test fun aTypedMessageHasNoVoiceMarker() = runBlocking<Unit> {
+        understand = { p -> listOf(Segment(0..p.words.lastIndex, Intent.OUT_OF_SCOPE, SegmentFields.OutOfScope(OutOfScopeKind.MOVE_MONEY))) }
+        val vm = voiceModel(Speech(spoken, app.pennypulse.domain.voice.EngineChoice.NotAvailable))
+        vm.send("send 500 to Ravi")
+        assertEquals(false, assertIs<ChatItem.User>(vm.thread(2)[0]).byVoice)
+    }
+
+    @Test fun theMicShowsWhenAnEngineIsReadyAndHidesWhenNothingCanListenAndTheGateIsHidden() = runBlocking<Unit> {
+        val speech = Speech(spoken, app.pennypulse.domain.voice.EngineChoice.NotAvailable)
+        val vm = voiceModel(speech, FeatureGate { GateDecision.Hidden })
+        vm.refreshMic()
+        assertEquals(false, vm.await { true }.micShown)
+        speech.choice = app.pennypulse.domain.voice.EngineChoice.Use(app.pennypulse.domain.voice.SpeechEngine.ANDROID_ON_DEVICE)
+        vm.refreshMic()
+        assertEquals(true, vm.await { it.micShown }.micShown)
+    }
+
+    @Test fun noEngineOpensTheVoiceModelScreenAndSendsNothing() = runBlocking<Unit> {
+        val vm = voiceModel(Speech(spoken, app.pennypulse.domain.voice.EngineChoice.NotAvailable))
+        vm.startVoice()
+        assertEquals(ChatEffect.OpenVoiceModel, withTimeout(10_000) { vm.effectFlow.first() })
+        assertEquals(0, vm.state.value.items.size)
+    }
+
+    @Test fun cancelSendsNothing() = runBlocking<Unit> {
+        val speech = Speech(emptyList(), app.pennypulse.domain.voice.EngineChoice.Use(app.pennypulse.domain.voice.SpeechEngine.WHISPER_LOCAL))
+        val vm = voiceModel(speech)
+        vm.startVoice()
+        vm.cancelVoice()
+        assertEquals(0, vm.state.value.items.size)
+        assertEquals(1, speech.stops)
+    }
+
+    @Test fun aPermissionAskedFirstThenGrantedListensAndSends() = runBlocking<Unit> {
+        understand = { p -> listOf(Segment(0..p.words.lastIndex, Intent.OUT_OF_SCOPE, SegmentFields.OutOfScope(OutOfScopeKind.MOVE_MONEY))) }
+        val speech = Speech(spoken, app.pennypulse.domain.voice.EngineChoice.AskPermission(app.pennypulse.domain.voice.SpeechEngine.WHISPER_LOCAL))
+        val vm = voiceModel(speech)
+        vm.startVoice()
+        assertTrue(vm.await { it.voice is app.pennypulse.domain.voice.SpeechUi.NeedsPermission }.items.isEmpty())
+        speech.choice = app.pennypulse.domain.voice.EngineChoice.Use(app.pennypulse.domain.voice.SpeechEngine.WHISPER_LOCAL)
+        vm.voicePermission(granted = true, forever = false)
+        assertEquals("lunch 300", assertIs<ChatItem.User>(vm.thread(2)[0]).text)
+    }
+
+    @Test fun aRefusedPermissionSendsNothingAndSaysSo() = runBlocking<Unit> {
+        val speech = Speech(spoken, app.pennypulse.domain.voice.EngineChoice.AskPermission(app.pennypulse.domain.voice.SpeechEngine.WHISPER_LOCAL))
+        val vm = voiceModel(speech)
+        vm.startVoice()
+        vm.voicePermission(granted = false, forever = true)
+        assertEquals(
+            app.pennypulse.domain.voice.SpeechUi.PermissionDenied(true),
+            vm.await {
+                it.voice is app.pennypulse.domain.voice.SpeechUi.PermissionDenied
+            }.voice,
+        )
+        assertTrue(vm.state.value.items.isEmpty())
+    }
 }

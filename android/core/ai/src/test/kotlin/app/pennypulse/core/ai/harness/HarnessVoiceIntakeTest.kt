@@ -1,0 +1,68 @@
+package app.pennypulse.core.ai.harness
+
+import app.pennypulse.domain.ai.AmountChoice
+import app.pennypulse.domain.ai.CategoryChoice
+import app.pennypulse.domain.ai.Direction
+import app.pennypulse.domain.ai.Intent
+import app.pennypulse.domain.ai.PreparedInput
+import app.pennypulse.domain.ai.Segment
+import app.pennypulse.domain.ai.SegmentFields
+import app.pennypulse.domain.ai.Understanding
+import app.pennypulse.domain.gate.FeatureGate
+import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.voice.VoiceBlock
+import app.pennypulse.domain.voice.VoiceIntakeResult
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+/** P14 E: spoken words reach the harness like typed text and come back as a result the logger and the Speak overlay can act on. */
+class HarnessVoiceIntakeTest {
+    private val desk = FakeDesk()
+    private val model = ScriptedModel()
+    private var readiness = CloudReadiness.READY
+    private var requestIds = 0
+
+    private val intake = HarnessVoiceIntake(
+        Harness(
+            context = HarnessContext { Fixture.context().snapshot().copy(cloud = readiness) },
+            understanders = model,
+            validator = UnderstandingValidator(WorkflowCatalog { null }) { Fixture.allowAll.canUse(it) },
+            router = Router(Fixture.ids()),
+            desk = desk,
+            gate = FeatureGate { Fixture.allowAll.canUse(it) },
+            clock = MutableClock(),
+            newRequestId = { "req-${++requestIds}" },
+        ),
+    )
+
+    private fun log(p: PreparedInput, from: String, to: String) =
+        Segment(
+            p.at(from)..p.at(to),
+            Intent.LOG,
+            SegmentFields.Log(Direction.EXPENSE, AmountChoice.Candidate(p.amountAt(to)), CategoryChoice.Existing(Fixture.food.id)),
+        )
+
+    @Test fun twoSpokenEntriesAreProposedAsTwoRowsWithATrace() = runTest {
+        model.next = { p -> PennyResult.Ok(Understanding(listOf(log(p, "auto", "250"), log(p, "dinner", "300")), "fake")) }
+        val result = intake.submit("auto 250, dinner 300")
+        assertEquals(2, assertIs<VoiceIntakeResult.Proposed>(result).rows)
+        assertTrue(result.trace!!.steps.isNotEmpty())
+        assertEquals(2, desk.rows().size)
+    }
+
+    @Test fun aSpokenMessageNeedsSignInLikeATypedOne() = runTest {
+        readiness = CloudReadiness.NEEDS_SIGN_IN
+        assertEquals(VoiceBlock.SIGN_IN, assertIs<VoiceIntakeResult.Blocked>(intake.submit("auto 250")).why)
+        assertTrue(desk.batches.isEmpty())
+    }
+
+    /** The harness answers words it cannot use with a short reply (never rows), so the screens show that line. */
+    @Test fun wordsWithNothingInThemGetAReplyAndNoRows() = runTest {
+        model.next = { PennyResult.Ok(Understanding(emptyList(), "fake")) }
+        assertIs<VoiceIntakeResult.Replied>(intake.submit("hmm"))
+        assertTrue(desk.batches.isEmpty())
+    }
+}

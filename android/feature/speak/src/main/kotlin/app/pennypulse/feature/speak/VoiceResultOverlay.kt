@@ -104,7 +104,7 @@ fun VoiceResultOverlay(
 
 /** What the user said: the `soft` bubble at the top right (comp `.ubub`). */
 @Composable
-private fun TranscriptBubble(text: String) {
+internal fun TranscriptBubble(text: String) {
     val c = PennyTheme.colors
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Column(

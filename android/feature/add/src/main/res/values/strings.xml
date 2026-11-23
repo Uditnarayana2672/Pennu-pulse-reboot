@@ -102,4 +102,5 @@
     <string name="check_as_is">It\'s right · save as it is</string>
     <string name="check_save">Save</string>
     <string name="check_off_hint">Turn this check off in Settings → After you log</string>
+    <string name="add_voice_download">Download the voice model to speak</string>
 </resources>

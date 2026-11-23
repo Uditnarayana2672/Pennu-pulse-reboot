@@ -10,9 +10,11 @@ import app.pennypulse.core.auth.SignInResult
 import app.pennypulse.core.ui.components.LocalToast
 import app.pennypulse.core.ui.components.PennyConfirmDialog
 import app.pennypulse.core.ui.components.ToastAction
+import app.pennypulse.core.ui.components.rememberMicPermission
 import app.pennypulse.domain.chat.ChatBackground
 import app.pennypulse.domain.format.DateLabels
 import app.pennypulse.domain.money.MoneyFormatter
+import app.pennypulse.domain.voice.SpeechUi
 
 /** Hosts Ask Penny over the page it was opened from (layer 5), with the save toast and its Undo. [onClose] hides it. */
 @Composable
@@ -21,6 +23,7 @@ fun ChatHost(
     onClose: () -> Unit,
     onSeePlans: () -> Unit = {},
     onOpenScreen: (screenId: String, periodId: String?, categoryId: String?) -> Unit = { _, _, _ -> },
+    onVoiceModel: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val toast = LocalToast.current
@@ -33,6 +36,10 @@ fun ChatHost(
             viewModel.signInDone(if (activity != null) viewModel.authSession.signIn(activity) else SignInResult.NoGoogleAccount)
         }
     }
+    LaunchedEffect(viewModel) { viewModel.refreshMic() }
+    // The microphone is asked the first time the mic is used, never at app start (S8-C10).
+    val askMic = rememberMicPermission(viewModel::voicePermission)
+    LaunchedEffect(state.voice is SpeechUi.NeedsPermission) { if (state.voice is SpeechUi.NeedsPermission) askMic() }
     LaunchedEffect(viewModel) {
         viewModel.effectFlow.collect { e ->
             when (e) {
@@ -55,6 +62,10 @@ fun ChatHost(
                     action = ToastAction(e.undoLabel) { viewModel.undoSetting(e.undoId) },
                 )
                 is ChatEffect.OpenScreen -> onOpenScreen(e.screenId, e.periodId, e.categoryId)
+                ChatEffect.OpenVoiceModel -> {
+                    toast.show(res.getString(R.string.chat_voice_download))
+                    onVoiceModel()
+                }
                 ChatEffect.SettingUndone -> toast.show(res.getString(R.string.chat_setting_undone))
             }
         }
@@ -108,6 +119,12 @@ fun ChatHost(
             onNoticeLog = viewModel::setNoticeQuestionLog,
             onNoticeAccept = viewModel::acceptNotice,
             onNoticeDecline = viewModel::declineNotice,
+            onMicStart = viewModel::startVoice,
+            onMicLock = viewModel::lockVoice,
+            onMicFinish = viewModel::finishVoice,
+            onMicCancel = viewModel::cancelVoice,
+            onVoiceTryAgain = viewModel::voiceTryAgain,
+            onVoiceSend = viewModel::sendSpoken,
         ),
     )
 }

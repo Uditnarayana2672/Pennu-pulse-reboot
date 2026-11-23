@@ -50,6 +50,8 @@ import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.domain.voice.SpeechEngine
+import app.pennypulse.domain.voice.SpeechUi
+import app.pennypulse.domain.voice.VoiceIntakeResult
 
 private const val MIC_VIEWBOX = 24f
 private const val MIC_STROKE = 1.8f
@@ -161,34 +163,35 @@ fun ListeningStrip(level: Float, text: String, engine: SpeechEngine, onStop: () 
     val c = PennyTheme.colors
     val shape = RoundedCornerShape(PennyTheme.radii.r12)
     val listening = stringResource(R.string.ui_listening)
-    Row(
+    androidx.compose.foundation.layout.Column(
         modifier.fillMaxWidth().background(c.surface, shape).pennyBorder(c.hairline, shape)
             .padding(horizontal = PennyTheme.spacing.s12, vertical = PennyTheme.spacing.s10)
             .semantics {
                 liveRegion = LiveRegionMode.Polite
                 contentDescription = if (text.isBlank()) listening else text
             },
-        horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8),
     ) {
-        LevelBars(level)
-        Box(Modifier.weight(1f)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10), verticalAlignment = Alignment.CenterVertically) {
+            LevelBars(level)
+            Box(Modifier.weight(1f)) {
+                BasicText(
+                    text.ifBlank { listening },
+                    style = PennyTheme.type.s125.colored(c.ink),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.StartEllipsis,
+                )
+            }
+            val stop = stringResource(R.string.ui_voice_stop)
             BasicText(
-                text.ifBlank { listening },
-                style = PennyTheme.type.s125.colored(c.ink),
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.StartEllipsis,
+                stop,
+                style = PennyTheme.type.chip.colored(c.ink),
+                modifier = Modifier.clickable(role = Role.Button, onClick = onStop).pennyBorder(c.hairlineMedium, RoundedCornerShape(PennyTheme.radii.r8))
+                    .padding(horizontal = PennyTheme.spacing.s8, vertical = PennyTheme.spacing.s5),
             )
         }
         EngineChip(engine)
-        val stop = stringResource(R.string.ui_voice_stop)
-        BasicText(
-            stop,
-            style = PennyTheme.type.chip.colored(c.ink),
-            modifier = Modifier.clickable(role = Role.Button, onClick = onStop).pennyBorder(c.hairlineMedium, RoundedCornerShape(PennyTheme.radii.r8))
-                .padding(horizontal = PennyTheme.spacing.s8, vertical = PennyTheme.spacing.s5),
-        )
     }
 }
 
@@ -227,5 +230,59 @@ fun ThinProgress(fraction: Float, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(PennyTheme.radii.pill)
     Box(modifier.fillMaxWidth().height(6.dp).background(c.track, shape)) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(c.accent, shape))
+    }
+}
+
+/** A line and up to two actions where the listening strip was: permission refused, nothing heard, interrupted, not understood. */
+@Composable
+fun VoiceNotice(text: String, modifier: Modifier = Modifier, actions: @Composable () -> Unit = {}) {
+    val c = PennyTheme.colors
+    val shape = RoundedCornerShape(PennyTheme.radii.r12)
+    androidx.compose.foundation.layout.Column(
+        modifier.fillMaxWidth().background(c.surface, shape).pennyBorder(c.hairline, shape)
+            .padding(horizontal = PennyTheme.spacing.s12, vertical = PennyTheme.spacing.s10)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
+    ) {
+        BasicText(text, style = PennyTheme.type.s125.colored(c.ink))
+        Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) { actions() }
+    }
+}
+
+/**
+ * The words and buttons for the session states that are not listening (Phase 0 answer i): refused microphone ("Open settings", or
+ * "Try again" the first time), nothing heard, interrupted (Send / Try again), engine failed. Draws nothing for any other state.
+ */
+@Composable
+fun SpeechNotice(ui: SpeechUi, onTryAgain: () -> Unit, onSend: (String) -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    when (ui) {
+        is SpeechUi.PermissionDenied -> VoiceNotice(stringResource(R.string.ui_voice_denied), modifier) {
+            if (ui.forever) {
+                ActionChip(stringResource(R.string.ui_voice_open_settings), { openAppSettings(context) }, accent = true)
+            } else {
+                ActionChip(stringResource(R.string.ui_voice_try_again), onTryAgain, accent = true)
+            }
+        }
+        SpeechUi.NothingHeard -> VoiceNotice(stringResource(R.string.ui_voice_nothing), modifier) {
+            ActionChip(stringResource(R.string.ui_voice_try_again), onTryAgain, accent = true)
+        }
+        is SpeechUi.Interrupted -> VoiceNotice(stringResource(R.string.ui_voice_interrupted), modifier) {
+            if (ui.words.isNotBlank()) ActionChip(stringResource(R.string.ui_voice_send), { onSend(ui.words) }, accent = true)
+            ActionChip(stringResource(R.string.ui_voice_try_again), onTryAgain)
+        }
+        SpeechUi.Failed -> VoiceNotice(stringResource(R.string.ui_voice_failed), modifier) {
+            ActionChip(stringResource(R.string.ui_voice_try_again), onTryAgain, accent = true)
+        }
+        else -> Unit
+    }
+}
+
+/** The line for a spoken message that did not become entries (not understood, or stopped by a gate). */
+@Composable
+fun VoiceResultNotice(result: VoiceIntakeResult, onTryAgain: () -> Unit, modifier: Modifier = Modifier) {
+    val text = if (result is VoiceIntakeResult.Blocked) R.string.ui_voice_blocked else R.string.ui_voice_unclear
+    VoiceNotice(stringResource(text), modifier) {
+        if (result !is VoiceIntakeResult.Blocked) ActionChip(stringResource(R.string.ui_voice_try_again), onTryAgain, accent = true)
     }
 }

@@ -32,7 +32,9 @@ import app.pennypulse.domain.chat.Trace
 import app.pennypulse.domain.content.ContentSource
 import app.pennypulse.domain.content.ContentTone
 import app.pennypulse.domain.content.ContentType
+import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.FeatureKeys
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.Money
@@ -45,6 +47,14 @@ import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalBatch
 import app.pennypulse.domain.rules.AfterLogPreferences
 import app.pennypulse.domain.rules.QuoteMode
+import app.pennypulse.domain.voice.EngineChoice
+import app.pennypulse.domain.voice.ListenConfig
+import app.pennypulse.domain.voice.SpeechAvailability
+import app.pennypulse.domain.voice.SpeechEvent
+import app.pennypulse.domain.voice.SpeechInput
+import app.pennypulse.domain.voice.SpeechRoute
+import app.pennypulse.domain.voice.SpeechSession
+import app.pennypulse.domain.voice.SpeechUi
 import app.pennypulse.formats.VisualCodec
 import app.pennypulse.formats.VisualSpec
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -57,17 +67,33 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+private val Channel_CHAT = app.pennypulse.domain.gate.Channel.CHAT
+private val Channel_VOICE = app.pennypulse.domain.gate.Channel.VOICE
+
+/** No speech in this build or test: the mic is hidden. */
+internal object NoSpeech : SpeechInput, SpeechRoute {
+    override suspend fun availability(language: String?) = SpeechAvailability.NO_ON_DEVICE_RECOGNIZER
+
+    override fun listen(config: ListenConfig): Flow<SpeechEvent> = emptyFlow()
+
+    override fun stop() = Unit
+
+    override suspend fun choose(language: String?): EngineChoice = EngineChoice.NotAvailable
+}
+
 /** What the thread draws, top to bottom (LLD 11 §1). Keys are stable for the LazyColumn. */
 sealed interface ChatItem {
     val key: String
 
-    data class User(override val key: String, val text: String, val at: Instant) : ChatItem
+    /** [byVoice]: the words were spoken (UI-only marker for the live thread, Phase 0 answer l; not stored). */
+    data class User(override val key: String, val text: String, val at: Instant, val byVoice: Boolean = false) : ChatItem
 
     /**
      * Penny's answer: its trace, text and charts. [chips] (follow-ups, ask-back amounts, Undo) and [askFeedback] ("Did I get that
@@ -144,6 +170,10 @@ data class ChatUiState(
     val signInAsk: Boolean = false,
     /** A delete the person has to confirm in a dialog. */
     val deleteAsk: DeleteAsk? = null,
+    /** The mic (P14 E3): drawn when [micShown]; [voice] is the session; [voiceLocked] is hands-free recording. */
+    val micShown: Boolean = false,
+    val voice: SpeechUi = SpeechUi.Idle,
+    val voiceLocked: Boolean = false,
 ) {
     val typing: Boolean get() = input.isNotBlank()
     val empty: Boolean get() = items.isEmpty()
@@ -160,6 +190,9 @@ sealed interface ChatEffect {
 
     /** The entry is deleted, after the person said yes. */
     data object Deleted : ChatEffect
+
+    /** No engine can listen: the mic opens the Voice model screen. */
+    data object OpenVoiceModel : ChatEffect
 
     /** A setting chat applied was put back from its chip. */
     data object SettingUndone : ChatEffect
@@ -189,6 +222,9 @@ class ChatViewModel @Inject constructor(
     private val consent: CloudConsent = NoConsentStore,
     private val content: ContentSource = ContentSource { emptyList() },
     private val afterLog: AfterLogPreferences? = null,
+    speech: SpeechInput = NoSpeech,
+    private val route: SpeechRoute = NoSpeech,
+    private val voiceGate: FeatureGate = FeatureGate { GateDecision.Hidden },
 ) : ViewModel() {
     private data class Local(
         val input: String = "",
@@ -210,6 +246,10 @@ class ChatViewModel @Inject constructor(
         val chips: Map<String, List<Chip>> = emptyMap(),
         val feedback: Set<String> = emptySet(),
         val tick: Int = 0,
+        val micShown: Boolean = false,
+        val voice: SpeechUi = SpeechUi.Idle,
+        val voiceLocked: Boolean = false,
+        val voiceIds: Set<String> = emptySet(),
     )
 
     private val local = MutableStateFlow(Local())
@@ -246,11 +286,83 @@ class ChatViewModel @Inject constructor(
             allowance = allowance.allowance(),
             signInRequested = x.signIn,
             signInAsk = x.signInAsk,
+            micShown = x.micShown,
+            voice = x.voice,
+            voiceLocked = x.voiceLocked,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), ChatUiState())
 
+    private val session = SpeechSession(speech, route, viewModelScope)
+
     init {
         viewModelScope.launch { local.update { it.copy(thinking = thinkingLines()) } }
+        viewModelScope.launch { refreshMic() }
+        viewModelScope.launch {
+            session.state.collect { ui ->
+                local.update { it.copy(voice = ui, voiceLocked = if (ui is SpeechUi.Listening || ui is SpeechUi.NeedsPermission) it.voiceLocked else false) }
+                when (ui) {
+                    is SpeechUi.Done -> {
+                        session.reset()
+                        sendVoice(ui.text)
+                    }
+                    SpeechUi.NotAvailable -> {
+                        session.reset()
+                        effects.send(ChatEffect.OpenVoiceModel)
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    /** The mic is hidden only when no engine can listen AND the gate says Hidden (S8-C9, E2); asked again when the composer opens. */
+    suspend fun refreshMic() {
+        val shown = route.choose(null) != EngineChoice.NotAvailable || voiceGate.canUse(FeatureKeys.VOICE_LOCAL) !is GateDecision.Hidden
+        local.update { it.copy(micShown = shown) }
+    }
+
+    /** Press (hold to record) or the first tap for TalkBack: starts listening. [locked] starts hands-free. */
+    fun startVoice(locked: Boolean = false) {
+        local.update { it.copy(voiceLocked = locked) }
+        session.start()
+    }
+
+    /** Slide up: keep recording after the finger lifts. */
+    fun lockVoice() = local.update { it.copy(voiceLocked = true) }
+
+    /** Release (or the Send button when locked): stop, and the words are sent like typed text. */
+    fun finishVoice() = session.stop()
+
+    /** Slide left, or Cancel when locked: nothing is sent. */
+    fun cancelVoice() = session.cancel()
+
+    fun voicePermission(granted: Boolean, forever: Boolean) {
+        // The system dialog took the finger away: recording that starts after it is hands-free.
+        if (granted) local.update { it.copy(voiceLocked = true) }
+        session.permissionResult(granted, forever)
+    }
+
+    /** A notice's Try again, or dismissing it. */
+    fun voiceTryAgain() = startVoice(locked = true)
+
+    fun voiceDismiss() = session.reset()
+
+    /** "Send what I heard" after an interruption. */
+    fun sendSpoken(words: String) {
+        session.reset()
+        sendVoice(words)
+    }
+
+    /** Spoken words go in like typed text, marked voice for the harness (every gate unchanged) and for the thread's small marker. */
+    private fun sendVoice(text: String) {
+        val message = text.trim()
+        if (message.isEmpty()) return
+        local.update { it.copy(chips = emptyMap(), feedback = emptySet()) }
+        viewModelScope.launch {
+            val m = chat.append(ChatRole.USER, message)
+            local.update { it.copy(voiceIds = it.voiceIds + m.id) }
+            ask(message, Channel_VOICE)
+        }
     }
 
     private fun items(
@@ -263,7 +375,7 @@ class ChatViewModel @Inject constructor(
         val names = l.all.associate { it.account.id to it.account.name }
         val thread = messages.flatMap { m ->
             val item = when (m.role) {
-                ChatRole.USER -> ChatItem.User(m.id, m.text, m.createdAt)
+                ChatRole.USER -> ChatItem.User(m.id, m.text, m.createdAt, byVoice = m.id in x.voiceIds)
                 ChatRole.ASSISTANT -> ChatItem.Answer(
                     m.id,
                     m.text,
@@ -355,9 +467,9 @@ class ChatViewModel @Inject constructor(
         if (!right) viewModelScope.launch { chat.append(ChatRole.NOTE, FEEDBACK_NO) }
     }
 
-    private suspend fun ask(message: String) {
+    private suspend fun ask(message: String, channel: app.pennypulse.domain.gate.Channel = Channel_CHAT) {
         lastAsked = message
-        show(harness.handle(UserMessage(message)))
+        show(harness.handle(UserMessage(message, channel = channel)))
         tick()
     }
 
