@@ -48,3 +48,11 @@ interface SpeechInput {
     fun listen(config: ListenConfig): Flow<SpeechEvent>
     fun stop()
 }
+
+/**
+ * Port: which engine a tap on the mic would use right now (S8-C3), so the UI can show the chip, ask for the microphone or send the
+ * person to the Voice model screen before it listens. A separate port, so [SpeechInput] stays as it was.
+ */
+fun interface SpeechRoute {
+    suspend fun choose(language: String?): EngineChoice
+}

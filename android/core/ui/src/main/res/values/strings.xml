@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ui_back">Back</string>
+    <string name="ui_mic_speak_instead">Speak instead</string>
+    <string name="ui_mic_speak">Speak</string>
+    <string name="ui_listening">Listening…</string>
+    <string name="ui_listening_done">Heard: %1$s</string>
+    <string name="ui_voice_stop">Stop</string>
+    <string name="ui_engine_penny">On this phone · Penny voice</string>
+    <string name="ui_engine_android">On this phone · Android</string>
     <string name="ui_search_icons_hint">Search icons — kirana, chai, recharge…</string>
     <string name="ui_search_icons">Search icons</string>
     <string name="ui_no_icon_match">No icon matches “%1$s”</string>

@@ -14,6 +14,7 @@ import app.pennypulse.core.config.ConfigScheduler
 import app.pennypulse.core.data.settings.SettingsRepository
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.entitlements.EntitlementSync
+import app.pennypulse.core.voice.VoiceHost
 import app.pennypulse.domain.chat.ChatRetention
 import app.pennypulse.domain.reminder.ReminderPlanner
 import app.pennypulse.domain.reminder.ReminderScheduler
@@ -65,12 +66,15 @@ class PennyPulseApp :
 
     @Inject lateinit var modelHost: ModelHost
 
+    @Inject lateinit var voiceHost: VoiceHost
+
     /**
      * The local model leaves memory when memory runs low and when the app goes to the background (LLD 15 §5, P13 part I): RUNNING_LOW
      * and every level above it, which includes UI_HIDDEN. The next message loads it again.
      */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        voiceHost.onTrimMemory(level)
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) CoroutineScope(Dispatchers.Default).launch { modelHost.release() }
     }
 

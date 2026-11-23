@@ -16,6 +16,7 @@ import app.pennypulse.core.ailocal.ModelStorage
 import app.pennypulse.core.ailocal.RuleModelRuntime
 import app.pennypulse.core.ailocal.RuntimeRegistry
 import app.pennypulse.core.ailocal.SelfTest
+import app.pennypulse.core.voice.VoiceHost
 import app.pennypulse.domain.gate.FeatureGate
 import dagger.Module
 import dagger.Provides
@@ -38,7 +39,14 @@ import kotlinx.coroutines.SupervisorJob
 @InstallIn(SingletonComponent::class)
 object AiLocalModule {
     @Provides @Singleton
-    fun runtime(): ModelRuntime = RuntimeRegistry(listOf(RuleModelRuntime::reads to RuleModelRuntime))
+    fun runtime(voice: VoiceHost): ModelRuntime {
+        val registry = RuntimeRegistry(listOf(RuleModelRuntime::reads to RuleModelRuntime))
+        // Never two ONNX models resident (S8-C7, Phase 0 answer p): the voice model leaves memory before the understanding model loads.
+        return ModelRuntime { file ->
+            voice.release()
+            registry.load(file)
+        }
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Provides

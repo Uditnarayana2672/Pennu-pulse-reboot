@@ -39,6 +39,7 @@ import app.pennypulse.domain.rules.QuoteMode
 import app.pennypulse.domain.settings.Preference
 import app.pennypulse.domain.settings.Profile
 import app.pennypulse.domain.theme.ThemeId
+import app.pennypulse.domain.voice.VoiceModelView
 import java.math.BigDecimal
 import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
@@ -55,9 +56,13 @@ fun SettingsRoute(
     onRestored: () -> Unit,
     onReplayTour: () -> Unit = {},
     onPlans: () -> Unit = {},
+    onVoiceModel: () -> Unit = {},
+    onLicences: () -> Unit = {},
     devTools: SettingsDevTools? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
+    voiceModel: VoiceModelViewModel = hiltViewModel(),
 ) {
+    val voice by voiceModel.view.collectAsStateWithLifecycle()
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val failure by viewModel.error.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
@@ -102,7 +107,10 @@ fun SettingsRoute(
                 onDeleteChats = viewModel::deleteChats,
                 questionLog = questionLog,
                 onQuestionLog = viewModel::setQuestionLog,
+                voice = voice,
+                onVoiceModel = onVoiceModel,
             ),
+            onLicences = onLicences,
             devTools = devTools,
             accountContent = { AccountPanel(onPlans = onPlans) },
             onReminder = viewModel::setReminder, backupContent = {
@@ -122,6 +130,9 @@ data class PennyAi(
     val onDeleteChats: () -> Unit = {},
     val questionLog: Boolean = true,
     val onQuestionLog: (Boolean) -> Unit = {},
+    /** The voice model's state for the Voice logging row; null while loading or when there is nothing to offer. */
+    val voice: VoiceModelView? = null,
+    val onVoiceModel: () -> Unit = {},
 )
 
 // Profile sections and mutually exclusive sheets form one declarative screen; repositories own mutations.
@@ -147,6 +158,7 @@ fun SettingsScreen(
     afterLog: AfterLogPrefs = AfterLogPrefs(),
     onAfterLog: (AfterLogPrefs) -> Unit = {},
     penny: PennyAi = PennyAi(),
+    onLicences: () -> Unit = {},
     devTools: SettingsDevTools? = null,
     onReminder: (LocalTime?) -> Unit = {},
     backupContent: @Composable () -> Unit = {},
@@ -194,6 +206,7 @@ fun SettingsScreen(
                     SettingsNavigation(stringResource(R.string.replay), "refresh", onReplay)
                     SettingsNavigation(stringResource(R.string.replay_tour), "help-circle", onReplayTour)
                     SettingsNavigation(stringResource(R.string.app_lock), "lock", onAppLock)
+                    SettingsNavigation(stringResource(R.string.licences), "info-circle", onLicences)
                 }
                 SettingsSection(stringResource(R.string.profile)) {
                     SettingsRow(stringResource(R.string.name), profile.displayName ?: stringResource(R.string.not_set), inputRow = true) {
@@ -248,7 +261,7 @@ fun SettingsScreen(
                     SettingsRow(stringResource(R.string.after_log_quotes), quoteModeLabel(afterLog.quotes)) { sheet = "quotes" }
                     SettingsSwitchRow(stringResource(R.string.after_log_insights), afterLog.insights) { onAfterLog(afterLog.copy(insights = it)) }
                 }
-                PennyAiSection(penny.background, penny.learned.size, penny.questionLog, penny.onQuestionLog) { sheet = it }
+                PennyAiSection(penny.background, penny.learned.size, penny.questionLog, penny.onQuestionLog, penny.voice, penny.onVoiceModel) { sheet = it }
                 devTools?.let { DevToolsSection(it) }
                 backupContent()
                 FieldLabel(stringResource(R.string.your_data), Modifier.padding(top = PennyTheme.spacing.s20))

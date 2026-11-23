@@ -4,10 +4,12 @@ import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.voice.VoiceDeviceBar
+import app.pennypulse.domain.voice.VoiceDeviceSupport
 import app.pennypulse.domain.voice.VoiceFileRole
 import app.pennypulse.domain.voice.VoiceInstallState
 import app.pennypulse.domain.voice.VoiceModelFile
 import app.pennypulse.domain.voice.VoiceModelManifest
+import app.pennypulse.domain.voice.VoiceModelOffer
 import app.pennypulse.domain.voice.VoiceSelfTestClip
 import java.io.File
 import java.nio.file.Files

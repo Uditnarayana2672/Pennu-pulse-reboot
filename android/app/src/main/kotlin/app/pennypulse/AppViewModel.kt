@@ -159,6 +159,8 @@ object Routes {
     const val ACCOUNTS = "accounts"
     const val RESTORE = "restore"
     const val REPLAY = "replay"
+    const val VOICE_MODEL = "voice-model"
+    const val LICENCES = "licences"
     const val SET_PIN = "set-pin?change={change}"
 
     /** The plans screen; [focus] is the plan to scroll to when the person arrives from a lock. */

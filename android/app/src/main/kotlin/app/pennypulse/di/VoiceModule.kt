@@ -1,11 +1,17 @@
 package app.pennypulse.di
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.SystemClock
+import app.pennypulse.core.billing.BillingService
 import app.pennypulse.core.config.ConfigRepository
+import app.pennypulse.core.voice.AndroidOnDeviceSpeechInput
 import app.pennypulse.core.voice.FileVoiceModelStore
 import app.pennypulse.core.voice.ModelDelivery
+import app.pennypulse.core.voice.RoutingSpeechInput
 import app.pennypulse.core.voice.SherpaSelfTester
+import app.pennypulse.core.voice.SherpaWhisperSpeechInput
 import app.pennypulse.core.voice.VoiceHost
 import app.pennypulse.core.voice.VoiceModelInstaller
 import app.pennypulse.core.voice.VoiceModelLocator
@@ -13,9 +19,13 @@ import app.pennypulse.core.voice.VoiceModelStore
 import app.pennypulse.core.voice.VoiceSelfTester
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.FeatureKeys
+import app.pennypulse.domain.voice.SpeechInput
+import app.pennypulse.domain.voice.SpeechRoute
+import app.pennypulse.domain.voice.VoiceModelController
 import app.pennypulse.voice.ConfigVoiceManifest
 import app.pennypulse.voice.HttpModelDelivery
 import app.pennypulse.voice.VoiceDownloads
+import app.pennypulse.voice.VoiceModelControllerImpl
 import app.pennypulse.voice.voiceDeviceFacts
 import app.pennypulse.voice.voiceModelRoot
 import dagger.Module
@@ -33,7 +43,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 
 /**
  * The voice model's install and load (P14 part C). The gate is asked on every load and before every download (S8-C4), never a plan name.
- * The engine switch and the mic come in part E; this module only holds the model and puts it in place.
+ * Part E adds the engine switch ([RoutingSpeechInput]) and the controller the Voice model screen reads.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -82,4 +92,32 @@ object VoiceModule {
 
     @Provides @Singleton
     fun downloads(@ApplicationContext context: Context, installer: VoiceModelInstaller): VoiceDownloads = VoiceDownloads(context, installer)
+
+    @Provides @Singleton
+    fun router(@ApplicationContext context: Context, host: VoiceHost, locator: VoiceModelLocator, gate: FeatureGate): RoutingSpeechInput =
+        RoutingSpeechInput(
+            whisper = SherpaWhisperSpeechInput(context, host) { locator.files() != null },
+            android = AndroidOnDeviceSpeechInput(context),
+            gate = { gate.canUse(FeatureKeys.VOICE_LOCAL) },
+            installState = locator::installState,
+            hasMicPermission = { context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
+        )
+
+    @Provides @Singleton
+    fun speechInput(router: RoutingSpeechInput): SpeechInput = router
+
+    @Provides @Singleton
+    fun speechRoute(router: RoutingSpeechInput): SpeechRoute = router
+
+    @Provides @Singleton
+    @Suppress("LongParameterList")
+    fun controller(
+        @ApplicationContext context: Context,
+        installer: VoiceModelInstaller,
+        downloads: VoiceDownloads,
+        manifests: ConfigVoiceManifest,
+        gate: FeatureGate,
+        route: SpeechRoute,
+        billing: BillingService,
+    ): VoiceModelController = VoiceModelControllerImpl(context, installer, downloads, manifests, gate, route, billing)
 }

@@ -4,6 +4,7 @@ import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.voice.VoiceDeviceSupport
 import app.pennypulse.domain.voice.VoiceFileRole
 import app.pennypulse.domain.voice.VoiceInstallState
 import app.pennypulse.domain.voice.VoiceModelFile
@@ -249,6 +250,9 @@ class VoiceModelInstaller(
         store.write(before.copy(state = state, pendingVersion = manifest.version, reason = null))
 
     private fun stagingDirs(): List<File> = root.listFiles()?.filter { it.isDirectory && it.name.startsWith(STAGING_PREFIX) }.orEmpty()
+
+    /** Bytes of a paused download that are already on the phone (resuming does not ask for the space twice). */
+    fun stagedBytes(): Long = stagingDirs().sumOf { stagedBytes(it) }
 
     private fun stagedBytes(staging: File): Long = staging.listFiles()?.sumOf { it.length() } ?: 0L
 

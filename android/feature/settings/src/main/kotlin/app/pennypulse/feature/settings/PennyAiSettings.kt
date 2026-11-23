@@ -31,6 +31,9 @@ import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.domain.chat.ChatBackground
+import app.pennypulse.domain.voice.VoiceInstallState
+import app.pennypulse.domain.voice.VoiceModelOffer
+import app.pennypulse.domain.voice.VoiceModelView
 
 /**
  * The internal-testing rows (debug and internal builds only): stand-ins for voice and live answers until steps 7 and 8 (PP-D73),
@@ -55,10 +58,18 @@ internal fun PennyAiSection(
     learnedCount: Int,
     questionLog: Boolean,
     onQuestionLog: (Boolean) -> Unit,
+    voice: VoiceModelView?,
+    onVoiceModel: () -> Unit,
     onSheet: (String) -> Unit,
 ) {
     SettingsSection(stringResource(R.string.penny_ai)) {
         SettingsRow(stringResource(R.string.chat_background), backgroundLabel(background)) { onSheet(SHEET_CHAT_BACKGROUND) }
+        // The comp's Voice logging row; hidden when the gate says so (Phase 0 answer: Hidden = no row).
+        if (voice != null &&
+            voice.offer != VoiceModelOffer.HIDDEN
+        ) {
+            SettingsRow(stringResource(R.string.voice_logging), voiceValue(voice), onClick = onVoiceModel)
+        }
         SettingsSwitchRow(stringResource(R.string.question_log), questionLog, onQuestionLog)
         SettingsRow(
             stringResource(R.string.learned),
@@ -68,6 +79,19 @@ internal fun PennyAiSection(
         SettingsNote(stringResource(R.string.chat_history_note))
     }
 }
+
+private val INSTALLED = setOf(VoiceInstallState.READY, VoiceInstallState.MARGINAL, VoiceInstallState.UPDATING)
+
+@Composable
+private fun voiceValue(view: VoiceModelView): String =
+    stringResource(
+        when {
+            view.install in INSTALLED -> R.string.voice_value_ready
+            view.running || view.install == VoiceInstallState.PAUSED -> R.string.voice_value_busy
+            view.offer == VoiceModelOffer.UNSUPPORTED -> R.string.voice_value_unsupported
+            else -> R.string.voice_value_download
+        },
+    )
 
 @Composable
 internal fun DevToolsSection(tools: SettingsDevTools) {

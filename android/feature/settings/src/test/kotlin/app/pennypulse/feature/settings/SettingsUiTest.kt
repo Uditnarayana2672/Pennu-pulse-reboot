@@ -15,6 +15,9 @@ import app.pennypulse.domain.rules.QuoteMode
 import app.pennypulse.domain.settings.Profile
 import app.pennypulse.domain.settings.SettingsProblem
 import app.pennypulse.domain.theme.ThemeId
+import app.pennypulse.domain.voice.VoiceInstallState
+import app.pennypulse.domain.voice.VoiceModelOffer
+import app.pennypulse.domain.voice.VoiceModelView
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -94,6 +97,67 @@ class SettingsUiTest {
     }
 
     private val learned = listOf(LearnedRow("1", "rapido", "Transport"), LearnedRow("2", "chai", "Food"))
+
+    private val voiceBase = VoiceModelView(VoiceModelOffer.DOWNLOAD, VoiceInstallState.NOT_INSTALLED)
+
+    /** P14 E1: the comp's Voice logging row, with its four values; hidden when the gate says Hidden. Open-source licences is in the first group. */
+    @Test fun voiceLoggingRowShowsEachState() {
+        var opened = 0
+        screen(penny = PennyAi(voice = voiceBase, onVoiceModel = { opened++ }))
+        rule.onNodeWithText("Voice logging").performScrollTo()
+        rule.onNodeWithText("Download to turn on").assertExists()
+        rule.onRoot().captureRoboImage("src/test/screenshots/settings-voice-logging.png")
+        rule.onNodeWithText("Voice logging").performClick()
+        assertEquals(1, opened)
+    }
+
+    private fun voiceValue(view: VoiceModelView, text: String) {
+        screen(penny = PennyAi(voice = view))
+        rule.onNodeWithText("Voice logging").performScrollTo()
+        rule.onNodeWithText(text).assertExists()
+    }
+
+    @Test fun voiceValueWhenInstalled() = voiceValue(voiceBase.copy(install = VoiceInstallState.READY), "On this phone")
+
+    @Test fun voiceValueWhileDownloading() = voiceValue(voiceBase.copy(install = VoiceInstallState.DOWNLOADING), "Downloading…")
+
+    @Test fun voiceValueWhenThePhoneCannotRunIt() = voiceValue(voiceBase.copy(offer = VoiceModelOffer.UNSUPPORTED), "Not available · type instead")
+
+    @Test fun noVoiceRowWhenHidden() {
+        screen(penny = PennyAi(voice = voiceBase.copy(offer = VoiceModelOffer.HIDDEN)))
+        rule.onNodeWithText("Voice logging").assertDoesNotExist()
+    }
+
+    @Test fun noVoiceRowWhileNotLoaded() {
+        screen(penny = PennyAi(voice = null))
+        rule.onNodeWithText("Voice logging").assertDoesNotExist()
+    }
+
+    @Test fun theLicencesRowOpensTheLicencesScreen() {
+        var opened = 0
+        rule.setContent {
+            PhoneFrame {
+                SettingsScreen(profile, {
+                }, {
+                }, {
+                }, {
+                }, {
+                }, onUpdate = {
+                }, onSalaryDay = {
+                }, onExport = {}, onDelete = { _, _ -> }, counts = { DataCounts(0, 0, 0, 0) }, onLicences = { opened++ })
+            }
+        }
+        rule.onNodeWithText("Open-source licences").performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test fun licencesListsThreeLicences() {
+        rule.setContent { PhoneFrame { LicencesScreen {} } }
+        rule.onNodeWithText("sherpa-onnx · Apache-2.0").assertExists()
+        rule.onNodeWithText("Whisper model · MIT").assertExists()
+        rule.onNodeWithText("Silero VAD · MIT").assertExists()
+        rule.onRoot().captureRoboImage("src/test/screenshots/licences.png")
+    }
 
     /** Step 5: Settings → Penny AI (chat background, what Penny learned, delete chats) and, in test builds only, Internal testing. */
     @Test fun pennyAiGroup() {

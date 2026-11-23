@@ -89,9 +89,11 @@ import app.pennypulse.feature.onboarding.lock.SetPinScreen
 import app.pennypulse.feature.onboarding.lock.SetPinViewModel
 import app.pennypulse.feature.plans.PlansRoute
 import app.pennypulse.feature.records.RecordsRoute
+import app.pennypulse.feature.settings.LicencesScreen
 import app.pennypulse.feature.settings.RestoreRoute
 import app.pennypulse.feature.settings.SettingsDevTools
 import app.pennypulse.feature.settings.SettingsRoute
+import app.pennypulse.feature.settings.VoiceModelRoute
 import app.pennypulse.feature.speak.ReviewHost
 import app.pennypulse.feature.speak.ReviewViewModel
 
@@ -275,6 +277,8 @@ private fun AppNavContent(
                         onReplay = { nav.navigate(Routes.REPLAY) },
                         onAppLock = { nav.navigate(Routes.LOCK_SETTINGS) },
                         onPlans = { nav.navigate(Routes.plans()) },
+                        onVoiceModel = { nav.navigate(Routes.VOICE_MODEL) },
+                        onLicences = { nav.navigate(Routes.LICENCES) },
                         onDeleted = { nav.navigate(Routes.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } } },
                         onRestored = { nav.navigate(Routes.HOME) { popUpTo(nav.graph.id) { inclusive = true } } },
                         onReplayTour = {
@@ -285,6 +289,8 @@ private fun AppNavContent(
                     )
                 }
                 composable(Routes.ACCOUNTS) { AccountsRoute(onBack = { nav.popBackStack() }) }
+                composable(Routes.VOICE_MODEL) { VoiceModelRoute(onBack = { nav.popBackStack() }, onPlans = { nav.navigate(Routes.plans()) }) }
+                composable(Routes.LICENCES) { LicencesScreen(onBack = { nav.popBackStack() }) }
                 composable(
                     Routes.PLANS,
                     arguments = listOf(
