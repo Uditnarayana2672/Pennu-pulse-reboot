@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App shortcuts (long-press the app icon). Android allows a flat list only, so Add opens a see-through window that asks
+     Expense, Income or Transfer; Speak records in the same kind of window. Neither opens the full app (step 9, PP-D20). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_add_short"
+        android:shortcutLongLabel="@string/shortcut_add_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.pennypulse"
+            android:targetClass="app.pennypulse.QuickAddActivity">
+            <extra android:name="quick_mode" android:value="add" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="speak"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_mic"
+        android:shortcutShortLabel="@string/shortcut_speak_short"
+        android:shortcutLongLabel="@string/shortcut_speak_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.pennypulse"
+            android:targetClass="app.pennypulse.QuickAddActivity">
+            <extra android:name="quick_mode" android:value="speak" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="ask"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_ask"
+        android:shortcutShortLabel="@string/shortcut_ask_short"
+        android:shortcutLongLabel="@string/shortcut_ask_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.pennypulse"
+            android:targetClass="app.pennypulse.MainActivity">
+            <extra android:name="open" android:value="chat" />
+        </intent>
+    </shortcut>
+</shortcuts>

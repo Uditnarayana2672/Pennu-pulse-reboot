@@ -11,6 +11,12 @@
     <string name="nav_budget">Budget</string>
     <string name="nav_analysis">Analysis</string>
     <string name="nav_add">Add</string>
+    <string name="shortcut_add_short">Add</string>
+    <string name="shortcut_add_long">Add an entry</string>
+    <string name="shortcut_speak_short">Speak</string>
+    <string name="shortcut_speak_long">Speak an entry</string>
+    <string name="shortcut_ask_short">Ask Penny</string>
+    <string name="shortcut_ask_long">Ask Penny</string>
     <string name="reminder_title">Time to log today\'s spending</string>
     <string name="reminder_body">Take ten seconds to add what you spent today, so your budget stays true.</string>
     <string name="reminder_channel">Daily reminder</string>

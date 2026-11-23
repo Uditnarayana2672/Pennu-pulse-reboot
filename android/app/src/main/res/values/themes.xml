@@ -5,4 +5,14 @@
         <item name="android:statusBarColor">@color/penny_bg</item>
         <item name="android:navigationBarColor">@color/penny_bg</item>
     </style>
+
+    <!-- The app shortcuts' window: see-through over the home screen, never a full app screen (step 9). -->
+    <style name="Theme.PennyPulse.Quick" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Translucent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

@@ -1,6 +1,7 @@
 package app.pennypulse.core.ai.harness
 
 import app.pennypulse.domain.gate.Channel
+import app.pennypulse.domain.lock.AppLockState
 import app.pennypulse.domain.voice.VoiceBlock
 import app.pennypulse.domain.voice.VoiceIntake
 import app.pennypulse.domain.voice.VoiceIntakeResult
@@ -10,8 +11,10 @@ import app.pennypulse.domain.voice.VoiceIntakeResult
  * (sign-in, allowance, cloud notice) and nothing is written: entries wait in the review form. The harness given here writes `voice`
  * batches (see ReviewDesk), which is what the review form shows over the page.
  */
-class HarnessVoiceIntake(private val harness: Harness) : VoiceIntake {
+class HarnessVoiceIntake(private val harness: Harness, private val lock: AppLockState = AppLockState { false }) : VoiceIntake {
     override suspend fun submit(text: String): VoiceIntakeResult {
+        // A locked quick add (the app shortcut) may add by hand but never sends words to the cloud model (PP-D21).
+        if (lock.isLocked()) return VoiceIntakeResult.Blocked(VoiceBlock.APP_LOCKED)
         val events = mutableListOf<HarnessEvent>()
         harness.handle(UserMessage(text, channel = Channel.VOICE)).collect { events += it }
         val trace = TraceRecorder.fold(events)

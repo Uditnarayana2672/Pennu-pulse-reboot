@@ -14,6 +14,7 @@
     <string name="ui_voice_send">Send</string>
     <string name="ui_voice_failed">Couldn\'t use the microphone. Try again.</string>
     <string name="ui_voice_unclear">Didn\'t find an entry in that. Try again.</string>
+    <string name="ui_voice_app_locked">Unlock Penny Pulse to use your voice. Typing an entry works without unlocking.</string>
     <string name="ui_voice_blocked">Couldn\'t read that now. Type it instead.</string>
     <string name="ui_voice_understanding">Reading it…</string>
     <string name="ui_engine_penny">On this phone · Penny voice</string>

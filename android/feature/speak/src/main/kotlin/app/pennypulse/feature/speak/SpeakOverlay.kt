@@ -71,7 +71,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
-/** What the Speak overlay asks of its host. Opened from Settings → Internal testing in step 8 (the + long-press is step 9). */
+/** What the Speak overlay asks of its host. Opened by the + long-press, the app shortcut, TalkBack, or Settings → Internal testing. */
 sealed interface SpeakEffect {
     /** Entries went to the review form (or the logger): the overlay gets out of the way. */
     data object Done : SpeakEffect
@@ -91,6 +91,10 @@ class SpeakViewModel @Inject constructor(input: SpeechInput, route: SpeechRoute,
     init {
         viewModelScope.launch {
             session.state.collect { s ->
+                if (stopWhenListening && (s as? VoiceEntryUi.Speech)?.ui is SpeechUi.Listening) {
+                    stopWhenListening = false
+                    session.stop()
+                }
                 when {
                     s == VoiceEntryUi.Speech(SpeechUi.NotAvailable) -> {
                         session.reset()
@@ -105,9 +109,26 @@ class SpeakViewModel @Inject constructor(input: SpeechInput, route: SpeechRoute,
         }
     }
 
-    fun start() = session.start()
+    private var stopWhenListening = false
+
+    fun start() {
+        stopWhenListening = false
+        session.start()
+    }
 
     fun send() = session.stop()
+
+    /**
+     * The finger came up on + (step 9). Listening: send now. Not yet listening (the engine is starting): send the moment it is, which
+     * for a brush of the button is "Didn't hear anything". Waiting on the mic permission dialog: carry on hands-free once it is granted.
+     */
+    fun released() {
+        when ((entry.value as? VoiceEntryUi.Speech)?.ui) {
+            is SpeechUi.Listening -> session.stop()
+            SpeechUi.Idle -> stopWhenListening = true
+            else -> Unit
+        }
+    }
 
     fun sendWords(words: String) = session.sendWords(words)
 
@@ -117,8 +138,24 @@ class SpeakViewModel @Inject constructor(input: SpeechInput, route: SpeechRoute,
 }
 
 @Composable
-fun SpeakHost(onClose: () -> Unit, onVoiceModel: () -> Unit = {}, viewModel: SpeakViewModel = hiltViewModel()) {
+fun SpeakHost(
+    onClose: () -> Unit,
+    onVoiceModel: () -> Unit = {},
+    hold: SpeakHold = remember { SpeakHold() },
+    viewModel: SpeakViewModel = hiltViewModel(),
+) {
     val entry by viewModel.entry.collectAsStateWithLifecycle()
+    val phase = hold.phase
+    LaunchedEffect(phase) {
+        when (phase) {
+            HoldPhase.RELEASED -> viewModel.released()
+            HoldPhase.CANCELLED -> {
+                viewModel.cancel()
+                onClose()
+            }
+            else -> Unit
+        }
+    }
     val askMic = rememberMicPermission(viewModel::permissionResult)
     LaunchedEffect(viewModel) { viewModel.start() }
     LaunchedEffect((entry as? VoiceEntryUi.Speech)?.ui is SpeechUi.NeedsPermission) {
@@ -137,6 +174,7 @@ fun SpeakHost(onClose: () -> Unit, onVoiceModel: () -> Unit = {}, viewModel: Spe
     }
     SpeakOverlay(
         entry,
+        phase,
         SpeakActions(
             onClose = {
                 viewModel.cancel()
@@ -159,7 +197,7 @@ private val SWIPE_CLOSE = 96.dp
  * Then what was said as a bubble, the trace of what really ran, and the result. Entries go to the review form, never saved here.
  */
 @Composable
-fun SpeakOverlay(entry: VoiceEntryUi, actions: SpeakActions) {
+fun SpeakOverlay(entry: VoiceEntryUi, phase: HoldPhase, actions: SpeakActions) {
     val c = PennyTheme.colors
     val title = stringResource(R.string.speak_pane)
     val swipePx = with(LocalDensity.current) { SWIPE_CLOSE.toPx() }
@@ -176,9 +214,9 @@ fun SpeakOverlay(entry: VoiceEntryUi, actions: SpeakActions) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             TopRow(entry, actions)
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = PennyTheme.spacing.s16)) {
-                Body(entry, actions)
+                Body(entry, phase, actions)
             }
-            BottomRow(entry, actions)
+            BottomRow(entry, phase, actions)
         }
     }
 }
@@ -207,11 +245,11 @@ private fun TopRow(entry: VoiceEntryUi, actions: SpeakActions) {
 }
 
 @Composable
-private fun Body(entry: VoiceEntryUi, actions: SpeakActions) {
+private fun Body(entry: VoiceEntryUi, phase: HoldPhase, actions: SpeakActions) {
     val c = PennyTheme.colors
     when (entry) {
         is VoiceEntryUi.Speech -> when (val ui = entry.ui) {
-            is SpeechUi.Listening -> Listening(ui)
+            is SpeechUi.Listening -> Listening(ui, phase)
             SpeechUi.Idle, is SpeechUi.NeedsPermission, SpeechUi.NotAvailable, is SpeechUi.Done -> Unit
             else -> SpeechNotice(ui, actions.onTryAgain, actions.onSendWords, Modifier.padding(top = PennyTheme.spacing.s20))
         }
@@ -238,7 +276,7 @@ private fun Body(entry: VoiceEntryUi, actions: SpeakActions) {
 
 /** The comp's listening phase: the words so far at 22sp centred (a ghost caret while there are none), the 7-bar meter, the hint. */
 @Composable
-private fun Listening(ui: SpeechUi.Listening) {
+private fun Listening(ui: SpeechUi.Listening, phase: HoldPhase) {
     val c = PennyTheme.colors
     val listening = stringResource(UiR.string.ui_listening)
     Column(
@@ -254,7 +292,7 @@ private fun Listening(ui: SpeechUi.Listening) {
         )
         LevelBars(ui.level, Modifier.padding(top = PennyTheme.spacing.s22), bars = 7, barWidth = 4.dp, height = 34.dp)
         BasicText(
-            stringResource(R.string.speak_hint),
+            stringResource(if (phase == HoldPhase.HELD) R.string.speak_hint_held else R.string.speak_hint),
             style = PennyTheme.type.s12.colored(c.muted).copy(textAlign = TextAlign.Center),
             modifier = Modifier.padding(top = PennyTheme.spacing.s14),
         )
@@ -262,8 +300,10 @@ private fun Listening(ui: SpeechUi.Listening) {
 }
 
 @Composable
-private fun BottomRow(entry: VoiceEntryUi, actions: SpeakActions) {
+private fun BottomRow(entry: VoiceEntryUi, phase: HoldPhase, actions: SpeakActions) {
     val listening = entry is VoiceEntryUi.Speech && entry.ui is SpeechUi.Listening
+    // While the finger is still down, release is Send: the buttons appear once it slides up and locks (or the finger is lifted).
+    if (listening && phase == HoldPhase.HELD) return
     Row(
         Modifier.fillMaxWidth().padding(
             start = PennyTheme.spacing.s16,

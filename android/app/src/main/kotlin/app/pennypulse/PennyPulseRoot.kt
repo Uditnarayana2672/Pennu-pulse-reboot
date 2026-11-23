@@ -94,9 +94,12 @@ import app.pennypulse.feature.settings.RestoreRoute
 import app.pennypulse.feature.settings.SettingsDevTools
 import app.pennypulse.feature.settings.SettingsRoute
 import app.pennypulse.feature.settings.VoiceModelRoute
+import app.pennypulse.feature.speak.PlusActions
 import app.pennypulse.feature.speak.ReviewHost
 import app.pennypulse.feature.speak.ReviewViewModel
+import app.pennypulse.feature.speak.SpeakHold
 import app.pennypulse.feature.speak.SpeakHost
+import app.pennypulse.feature.speak.plusGesture
 
 private const val NEW_CATEGORY = "new_category_id"
 private const val DIALOG_LOGGER_EXPENSE = "category:logger:expense"
@@ -153,11 +156,16 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
     val director = rememberTourDirector(tour, nav, route, appViewModel)
     // The logger is a sheet owned by the activity, drawn over whichever tab is showing (P7 §0.2.2), not a destination.
     val logger: AddViewModel = hiltViewModel()
+    var chatOpen by rememberSaveable { mutableStateOf(false) }
     val open by appViewModel.openRequest.collectAsStateWithLifecycle()
     LaunchedEffect(open, route) {
-        // A reminder tap opens the logger, but never in the middle of Welcome/onboarding.
+        // A reminder tap opens the logger, and the Ask Penny shortcut the chat, but never in the middle of Welcome/onboarding.
         if (open != null && route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) {
-            if (open == Routes.ADD) logger.openAdd() else nav.navigate(requireNotNull(open)) { launchSingleTop = true }
+            when (open) {
+                Routes.ADD -> logger.openAdd()
+                Routes.ASK_PENNY -> chatOpen = true
+                else -> nav.navigate(requireNotNull(open)) { launchSingleTop = true }
+            }
             appViewModel.openHandled()
         }
     }
@@ -166,9 +174,10 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
     val reviewOpen = review.state.collectAsStateWithLifecycle().value.open
     // Ask Penny opens over the page you were on too (step 5); see-through blurs that page, solid hides it.
     val chat: ChatViewModel = hiltViewModel()
-    var chatOpen by rememberSaveable { mutableStateOf(false) }
-    // The Speak overlay (P14 E4) is opened from Settings → Internal testing only in step 8; the + long-press and the widget are step 9.
+    // The Speak overlay (P14 E4): opened by holding + (step 9), by the Speak action on +, and from Settings → Internal testing.
     var speakOpen by rememberSaveable { mutableStateOf(false) }
+    val hold = remember { SpeakHold() }
+    val plus = plusActions(logger, hold) { speakOpen = true }
     // Read only while the chat is open, so chat.db is not watched the rest of the time.
     val chatSeeThrough = if (chatOpen) chatSeeThrough(chat) else false
     // P7 §0.4: "New category" and "New account" open as dialogs in place, over the logger or Budget, never as a separate screen.
@@ -176,7 +185,9 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
     CompositionLocalProvider(LocalTour provides tour) {
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().then(if (reviewOpen || speakOpen || (chatOpen && chatSeeThrough)) Modifier.blur(OVERLAY_BLUR) else Modifier)) {
-                AppNavContent(nav, start, route, appViewModel, logger, toast, context, onAskPenny = { chatOpen = true }, onSpeak = { speakOpen = true }) {
+                AppNavContent(nav, start, route, appViewModel, logger, toast, context, onAskPenny = {
+                    chatOpen = true
+                }, onSpeak = { speakOpen = true }, plus = plus) {
                     dialog =
                         DIALOG_BUDGET_CATEGORY
                 }
@@ -209,7 +220,14 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
                 )
             }
             if (speakOpen && route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) {
-                SpeakHost(onClose = { speakOpen = false }, onVoiceModel = { nav.navigate(Routes.VOICE_MODEL) })
+                SpeakHost(
+                    onClose = {
+                        speakOpen = false
+                        hold.reset()
+                    },
+                    onVoiceModel = { nav.navigate(Routes.VOICE_MODEL) },
+                    hold = hold,
+                )
             }
             if (route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) {
                 ReviewHost(review) { e -> logger.openFilled(e.mode, e.amount, e.categoryId, e.accountId, e.date, e.note) }
@@ -256,6 +274,7 @@ private fun AppNavContent(
     context: android.content.Context,
     onAskPenny: () -> Unit,
     onSpeak: () -> Unit,
+    plus: PlusActions,
     onBudgetNewCategory: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -347,18 +366,40 @@ private fun AppNavContent(
             }
         }
         if (route in shellRoutes) {
-            BottomBar(route) { target ->
-                if (target == Routes.ADD) {
-                    logger.openAdd()
-                } else {
-                    nav.navigate(target) {
-                        launchSingleTop = true
-                        popUpTo(Routes.HOME)
-                    }
+            BottomBar(route, plus) { target ->
+                nav.navigate(target) {
+                    launchSingleTop = true
+                    popUpTo(Routes.HOME)
                 }
             }
         }
     }
+}
+
+/** What the + button does (step 9): tap logs, hold records through the Speak overlay, TalkBack gets the four kinds as actions. */
+private fun plusActions(logger: AddViewModel, hold: SpeakHold, openSpeak: () -> Unit) =
+    PlusActions(
+        onTap = logger::openAdd,
+        onHoldStart = {
+            hold.held()
+            openSpeak()
+        },
+        onLock = hold::lock,
+        onRelease = hold::release,
+        onCancel = hold::cancel,
+        onExpense = { openLogger(logger, AddMode.EXPENSE) },
+        onIncome = { openLogger(logger, AddMode.INCOME) },
+        onTransfer = { openLogger(logger, AddMode.TRANSFER) },
+        onSpeak = {
+            hold.reset()
+            openSpeak()
+        },
+    )
+
+/** TalkBack's Add expense / income / transfer on +: the logger opens already on that kind. */
+private fun openLogger(logger: AddViewModel, mode: AddMode) {
+    logger.openAdd()
+    logger.setMode(mode)
 }
 
 /** App-lock settings and the set/change-PIN screen. */
@@ -436,7 +477,7 @@ private fun BudgetEntry(entry: NavBackStackEntry, onNewCategory: () -> Unit) {
 }
 
 @Composable
-private fun BottomBar(current: String, onNavigate: (String) -> Unit) {
+private fun BottomBar(current: String, plus: PlusActions, onNavigate: (String) -> Unit) {
     val c = PennyTheme.colors
     Row(
         Modifier.fillMaxWidth().background(c.surface)
@@ -455,7 +496,7 @@ private fun BottomBar(current: String, onNavigate: (String) -> Unit) {
                     .shadow(10.dp, CircleShape, ambientColor = c.shadow, spotColor = c.shadow)
                     .size(50.dp)
                     .background(c.accent, CircleShape)
-                    .clickable(role = Role.Button, onClick = { onNavigate(Routes.ADD) }),
+                    .plusGesture(plus),
                 contentAlignment = Alignment.Center,
             ) {
                 val addLabel = stringResource(R.string.nav_add)

@@ -36,6 +36,7 @@ import app.pennypulse.domain.voice.VoiceEntryUi
 import app.pennypulse.domain.voice.VoiceIntake
 import app.pennypulse.domain.voice.VoiceIntakeResult
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -82,7 +83,7 @@ class SpeakOverlayTest {
             PhoneFrame {
                 Box(Modifier.fillMaxSize()) {
                     Page()
-                    SpeakOverlay(entry, actions)
+                    SpeakOverlay(entry, HoldPhase.NONE, actions)
                 }
             }
         }
@@ -124,15 +125,49 @@ class SpeakOverlayTest {
     @Test fun buttonsDoWhatTheySay() {
         val calls = mutableListOf<String>()
         val actions = SpeakActions(onClose = { calls += "close" }, onSend = { calls += "send" })
-        rule.setContent { PhoneFrame { SpeakOverlay(listening, actions) } }
+        rule.setContent { PhoneFrame { SpeakOverlay(listening, HoldPhase.NONE, actions) } }
         rule.onNodeWithText("Send").performClick()
         rule.onNodeWithText("Cancel").performClick()
         rule.onNodeWithContentDescription("Close").performClick()
         assertEquals(listOf("send", "close", "close"), calls)
     }
 
+    // ---- hold + to record (step 9)
+    @Test fun whileTheFingerIsDownThereAreNoButtonsAndTheHintSaysHowToLock() {
+        rule.setContent { PhoneFrame { SpeakOverlay(listening, HoldPhase.HELD, SpeakActions()) } }
+        rule.onNodeWithText("Send").assertDoesNotExist()
+        rule.onNodeWithText("Cancel").assertDoesNotExist()
+        rule.onNodeWithText("Release to send · slide up to lock · slide left to cancel").assertExists()
+    }
+
+    @Test fun lockingBringsCancelAndSendBack() {
+        val calls = mutableListOf<String>()
+        rule.setContent { PhoneFrame { SpeakOverlay(listening, HoldPhase.LOCKED, SpeakActions(onSend = { calls += "send" })) } }
+        rule.onNodeWithText("Cancel").assertExists()
+        rule.onNodeWithText("Send").performClick()
+        assertEquals(listOf("send"), calls)
+    }
+
+    @Test fun theHoldMovesThroughHeldLockedAndReleased() {
+        val hold = SpeakHold()
+        hold.release()
+        assertEquals(HoldPhase.NONE, hold.phase) // nothing to release before the finger went down
+        hold.held()
+        hold.lock()
+        hold.release()
+        assertEquals(HoldPhase.LOCKED, hold.phase) // once locked, lifting the finger changes nothing
+        hold.reset()
+        hold.held()
+        hold.release()
+        assertEquals(HoldPhase.RELEASED, hold.phase)
+        hold.reset()
+        hold.held()
+        hold.cancel()
+        assertEquals(HoldPhase.CANCELLED, hold.phase)
+    }
+
     @Test fun theEngineChipSaysWhichEngine() {
-        rule.setContent { PhoneFrame { SpeakOverlay(listening, SpeakActions()) } }
+        rule.setContent { PhoneFrame { SpeakOverlay(listening, HoldPhase.NONE, SpeakActions()) } }
         rule.onNodeWithText("On this phone · Penny voice").assertExists()
     }
 
@@ -151,6 +186,46 @@ class SpeakOverlayTest {
         val vm = SpeakViewModel(Input(heard), SpeechRoute { EngineChoice.Use(whisper) }, VoiceIntake { VoiceIntakeResult.Proposed(2) })
         vm.start()
         assertEquals(SpeakEffect.Done, vm.effectFlow.first())
+    }
+
+    private class CountingInput : SpeechInput {
+        var stops = 0
+
+        override suspend fun availability(language: String?) = SpeechAvailability.READY
+
+        override fun listen(config: ListenConfig): Flow<SpeechEvent> = flowOf(SpeechEvent.Ready)
+
+        override fun stop() {
+            stops++
+        }
+    }
+
+    @Test fun liftingTheFingerWhileListeningSends() = runBlocking {
+        val input = CountingInput()
+        val vm = SpeakViewModel(input, SpeechRoute { EngineChoice.Use(whisper) }, VoiceIntake { VoiceIntakeResult.Proposed(1) })
+        vm.start()
+        vm.released()
+        assertEquals(1, input.stops)
+    }
+
+    @Test fun liftingTheFingerBeforeTheEngineIsReadySendsTheMomentItIs() = runBlocking {
+        val input = CountingInput()
+        val engine = CompletableDeferred<EngineChoice>()
+        val vm = SpeakViewModel(input, SpeechRoute { engine.await() }, VoiceIntake { VoiceIntakeResult.Proposed(1) })
+        vm.start()
+        vm.released()
+        assertEquals(0, input.stops)
+        engine.complete(EngineChoice.Use(whisper))
+        assertEquals(1, input.stops)
+    }
+
+    @Test fun liftingTheFingerOverThePermissionDialogRecordsHandsFreeAfterwards() = runBlocking {
+        val input = CountingInput()
+        val vm = SpeakViewModel(input, SpeechRoute { EngineChoice.AskPermission(whisper) }, VoiceIntake { VoiceIntakeResult.Proposed(1) })
+        vm.start()
+        vm.released()
+        assertEquals(0, input.stops)
+        assertEquals(VoiceEntryUi.Speech(SpeechUi.NeedsPermission(whisper)), vm.entry.value)
     }
 
     @Test fun noEngineOpensTheVoiceModelScreen() = runBlocking {

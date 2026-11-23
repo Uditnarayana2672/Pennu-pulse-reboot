@@ -9,6 +9,7 @@ import app.pennypulse.domain.ai.Segment
 import app.pennypulse.domain.ai.SegmentFields
 import app.pennypulse.domain.ai.Understanding
 import app.pennypulse.domain.gate.FeatureGate
+import app.pennypulse.domain.lock.AppLockState
 import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.voice.VoiceBlock
 import app.pennypulse.domain.voice.VoiceIntakeResult
@@ -25,18 +26,18 @@ class HarnessVoiceIntakeTest {
     private var readiness = CloudReadiness.READY
     private var requestIds = 0
 
-    private val intake = HarnessVoiceIntake(
-        Harness(
-            context = HarnessContext { Fixture.context().snapshot().copy(cloud = readiness) },
-            understanders = model,
-            validator = UnderstandingValidator(WorkflowCatalog { null }) { Fixture.allowAll.canUse(it) },
-            router = Router(Fixture.ids()),
-            desk = desk,
-            gate = FeatureGate { Fixture.allowAll.canUse(it) },
-            clock = MutableClock(),
-            newRequestId = { "req-${++requestIds}" },
-        ),
+    private val harness = Harness(
+        context = HarnessContext { Fixture.context().snapshot().copy(cloud = readiness) },
+        understanders = model,
+        validator = UnderstandingValidator(WorkflowCatalog { null }) { Fixture.allowAll.canUse(it) },
+        router = Router(Fixture.ids()),
+        desk = desk,
+        gate = FeatureGate { Fixture.allowAll.canUse(it) },
+        clock = MutableClock(),
+        newRequestId = { "req-${++requestIds}" },
     )
+    private var locked = false
+    private val intake = HarnessVoiceIntake(harness, AppLockState { locked })
 
     private fun log(p: PreparedInput, from: String, to: String) =
         Segment(
@@ -51,6 +52,15 @@ class HarnessVoiceIntakeTest {
         assertEquals(2, assertIs<VoiceIntakeResult.Proposed>(result).rows)
         assertTrue(result.trace!!.steps.isNotEmpty())
         assertEquals(2, desk.rows().size)
+    }
+
+    @Test fun aLockedQuickAddNeverSendsWordsToTheModel() = runTest {
+        locked = true
+        model.next = { p -> PennyResult.Ok(Understanding(listOf(log(p, "auto", "250")), "fake")) }
+        assertEquals(VoiceBlock.APP_LOCKED, assertIs<VoiceIntakeResult.Blocked>(intake.submit("auto 250")).why)
+        assertTrue(desk.batches.isEmpty())
+        locked = false
+        assertEquals(1, assertIs<VoiceIntakeResult.Proposed>(intake.submit("auto 250")).rows)
     }
 
     @Test fun aSpokenMessageNeedsSignInLikeATypedOne() = runTest {

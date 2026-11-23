@@ -55,17 +55,24 @@ class MainActivity : FragmentActivity() {
         handleOpen(intent)
     }
 
-    /** The reminder notification opens the + page (behind the lock screen when the lock is on). */
+    /** The reminder notification opens the + page, a shortcut opens Ask Penny (both behind the lock screen when the lock is on). */
     private fun handleOpen(intent: Intent?) {
-        if (intent?.getStringExtra(EXTRA_OPEN) == OPEN_ADD) {
-            appViewModel.requestOpen(Routes.ADD)
-            intent.removeExtra(EXTRA_OPEN)
+        when (intent?.getStringExtra(EXTRA_OPEN)) {
+            OPEN_ADD -> appViewModel.requestOpen(Routes.ADD)
+            OPEN_CHAT -> appViewModel.requestOpen(Routes.ASK_PENNY)
+            OPEN_VOICE_MODEL -> appViewModel.requestOpen(Routes.VOICE_MODEL)
+            else -> return
         }
+        intent?.removeExtra(EXTRA_OPEN)
     }
 
     companion object {
         const val EXTRA_OPEN = "open"
         const val OPEN_ADD = "add"
+
+        /** The Ask Penny app shortcut (step 9). */
+        const val OPEN_CHAT = "chat"
+        const val OPEN_VOICE_MODEL = "voice_model"
     }
 
     /** The window and system bars follow the chosen theme: dark icons on the light themes, light icons on the dark ones. */

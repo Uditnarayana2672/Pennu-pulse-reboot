@@ -222,6 +222,9 @@ class AddViewModel @Inject constructor(
         persist()
     }
 
+    /** A lock-safe quick add (PP-D21): no history is read for the mistake check and no post-log line is asked for. Set by the host. */
+    var lockSafe: Boolean = false
+
     private val flash = MutableStateFlow(0)
 
     /** Bumped each time the logger opens filled from voice: the filled fields flash once in `hi` (THEME.md §6). */
@@ -432,7 +435,7 @@ class AddViewModel @Inject constructor(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun suggestion(s: AddUiState, amount: Money): MistakeDialog? {
         val category = s.category ?: return null
-        if (s.mode != AddMode.EXPENSE) return null
+        if (s.mode != AddMode.EXPENSE || lockSafe) return null
         val editing = editId.value
         if (editing != null && amount.minor == saved.get<Long>("origAmt") && category.id == saved.get<String>("origCat")) return null
         return try {
@@ -494,7 +497,7 @@ class AddViewModel @Inject constructor(
     private fun announce(id: String, summary: SaveSummary, backfill: Boolean) {
         val rewarded = !summary.duplicate && !backfill && summary.mode != AddMode.TRANSFER
         viewModelScope.launch {
-            effects.send(AddEffect.Saved(summary, card = if (rewarded) postLog.cardFor(id) else null, pulse = rewarded))
+            effects.send(AddEffect.Saved(summary, card = if (rewarded && !lockSafe) postLog.cardFor(id) else null, pulse = rewarded))
         }
     }
 

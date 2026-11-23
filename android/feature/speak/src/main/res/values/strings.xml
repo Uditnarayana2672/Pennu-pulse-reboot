@@ -15,8 +15,13 @@
     <string name="review_undone">Removed those entries</string>
     <string name="review_filled_title">Filled from your voice</string>
     <string name="review_filled_sub">Check it and tap Save</string>
+    <string name="plus_expense">Add expense</string>
+    <string name="plus_income">Add income</string>
+    <string name="plus_transfer">Add transfer</string>
+    <string name="plus_speak">Speak an entry</string>
     <string name="speak_pane">Speak</string>
     <string name="speak_hint">Listening… say it the way you\'d tell a friend</string>
+    <string name="speak_hint_held">Release to send · slide up to lock · slide left to cancel</string>
     <string name="speak_cancel">Cancel</string>
     <string name="speak_close">Close</string>
 </resources>

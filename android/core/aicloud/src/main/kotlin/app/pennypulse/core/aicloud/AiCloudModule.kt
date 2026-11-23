@@ -31,6 +31,7 @@ import app.pennypulse.core.entitlements.UsageTracker
 import app.pennypulse.domain.ai.CloudConsent
 import app.pennypulse.domain.content.ContentSource
 import app.pennypulse.domain.gate.FeatureGate
+import app.pennypulse.domain.lock.AppLockState
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.HomeReader
 import app.pennypulse.domain.port.PeriodNavigator
@@ -169,7 +170,7 @@ object AiCloudModule {
     )
 
     @Provides @Singleton
-    fun voiceIntake(@VoiceHarness harness: Harness): VoiceIntake = HarnessVoiceIntake(harness)
+    fun voiceIntake(@VoiceHarness harness: Harness, lock: AppLockState): VoiceIntake = HarnessVoiceIntake(harness, lock)
 
     @Suppress("LongParameterList")
     private fun buildHarness(

@@ -146,6 +146,8 @@ const val TOUR_LOADING = "loading"
 private const val RELEASE = "release"
 
 object Routes {
+    /** Not a destination: an open request that shows the Ask Penny overlay (the app shortcut). */
+    const val ASK_PENNY = "ask-penny"
     const val WELCOME = "welcome"
     const val ONBOARDING = "onboarding"
     const val HOME = "home"

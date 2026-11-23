@@ -2,12 +2,14 @@ package app.pennypulse.di
 
 import android.content.Context
 import app.pennypulse.AppDataEraser
+import app.pennypulse.AppLockCoordinator
 import app.pennypulse.BuildConfig
 import app.pennypulse.core.data.AppBuild
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.chat.ChatDatabase
 import app.pennypulse.domain.chat.ChatRetention
 import app.pennypulse.domain.chat.ChatStore
+import app.pennypulse.domain.lock.AppLockState
 import app.pennypulse.domain.port.DataEraser
 import dagger.Module
 import dagger.Provides
@@ -34,6 +36,10 @@ object AppModule {
     /** Chats live in their own file so the Drive backup, which copies the main database, never holds them (PP-D69). */
     @Provides @Singleton
     fun chatDatabase(@ApplicationContext context: Context): ChatDatabase = ChatDatabase.build(context)
+
+    /** Not yet read counts as locked: a quick add never shows what the lock protects before it knows (PP-D21). */
+    @Provides
+    fun lockState(coordinator: AppLockCoordinator): AppLockState = AppLockState { coordinator.locked.value != false }
 
     @Provides
     fun chatRetention(store: ChatStore, clock: Clock): ChatRetention = ChatRetention(store, clock)

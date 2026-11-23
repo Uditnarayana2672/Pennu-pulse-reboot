@@ -51,6 +51,7 @@ import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.domain.voice.SpeechEngine
 import app.pennypulse.domain.voice.SpeechUi
+import app.pennypulse.domain.voice.VoiceBlock
 import app.pennypulse.domain.voice.VoiceIntakeResult
 
 private const val MIC_VIEWBOX = 24f
@@ -281,7 +282,11 @@ fun SpeechNotice(ui: SpeechUi, onTryAgain: () -> Unit, onSend: (String) -> Unit,
 /** The line for a spoken message that did not become entries (not understood, or stopped by a gate). */
 @Composable
 fun VoiceResultNotice(result: VoiceIntakeResult, onTryAgain: () -> Unit, modifier: Modifier = Modifier) {
-    val text = if (result is VoiceIntakeResult.Blocked) R.string.ui_voice_blocked else R.string.ui_voice_unclear
+    val text = when {
+        result is VoiceIntakeResult.Blocked && result.why == VoiceBlock.APP_LOCKED -> R.string.ui_voice_app_locked
+        result is VoiceIntakeResult.Blocked -> R.string.ui_voice_blocked
+        else -> R.string.ui_voice_unclear
+    }
     VoiceNotice(stringResource(text), modifier) {
         if (result !is VoiceIntakeResult.Blocked) ActionChip(stringResource(R.string.ui_voice_try_again), onTryAgain, accent = true)
     }

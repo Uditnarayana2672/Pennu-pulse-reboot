@@ -68,6 +68,7 @@ import app.pennypulse.core.ui.components.DashedRow
 import app.pennypulse.core.ui.components.DialogHeader
 import app.pennypulse.core.ui.components.ErrorLine
 import app.pennypulse.core.ui.components.IconTile
+import app.pennypulse.core.ui.components.LocalLockSafe
 import app.pennypulse.core.ui.components.LocalToast
 import app.pennypulse.core.ui.components.MicChip
 import app.pennypulse.core.ui.components.PennyButton
@@ -154,6 +155,8 @@ fun LoggerHost(
         if (state.open) voiceModel.refresh() else voiceModel.cancel()
     }
     val fillFlash by viewModel.fillFlash.collectAsStateWithLifecycle()
+    val lockSafe = LocalLockSafe.current
+    LaunchedEffect(lockSafe) { viewModel.lockSafe = lockSafe }
     val toast = LocalToast.current
     val res = LocalContext.current.resources
     LaunchedEffect(voiceModel) {
@@ -175,7 +178,8 @@ fun LoggerHost(
                     val (title, sub) = toastText(e.summary) { id, args -> res.getString(id, *args) }
                     // A rule's line replaces the second line only; the title stays (P10 Part 0 answer 2).
                     val line = e.card?.let { postLogLine(it) { id, args -> res.getString(id, *args) } }
-                    toast.show(title, line?.text ?: sub, why = line?.why, pulse = e.pulse)
+                    // Lock-safe quick add: what was saved and where, never what is left (PP-D21).
+                    if (lockSafe) toast.show(title, e.summary.accountName.orEmpty()) else toast.show(title, line?.text ?: sub, why = line?.why, pulse = e.pulse)
                 }
                 AddEffect.Updated -> toast.show(res.getString(R.string.updated_title), res.getString(R.string.updated_sub))
             }
@@ -518,7 +522,9 @@ private fun AccountButton(label: String, account: AccountWithBalance?, error: Bo
                 maxLines = 1,
             )
         }
-        if (account != null) BasicText(MoneyFormatter.formatRounded(Money(account.balanceMinor)), style = PennyTheme.type.s115.colored(c.muted))
+        if (account != null && !LocalLockSafe.current) {
+            BasicText(MoneyFormatter.formatRounded(Money(account.balanceMinor)), style = PennyTheme.type.s115.colored(c.muted))
+        }
         TablerIcon("chevron-down", size = 15.dp, tint = c.mutedDim)
     }
 }
@@ -842,7 +848,7 @@ private fun AccountPicker(state: AddUiState, side: AddSheet, actions: AddActions
                     a.account.name,
                     selected = a.account.id == selected,
                     onClick = { actions.onAccount(side, a.account.id) },
-                    trailing = MoneyFormatter.formatRounded(Money(a.balanceMinor)),
+                    trailing = if (LocalLockSafe.current) null else MoneyFormatter.formatRounded(Money(a.balanceMinor)),
                 ) { IconTile(glyph = "", size = 28.dp, radius = PennyTheme.radii.r8, content = { AccountGlyph(a.account.icon, 16.dp) }) }
             }
         }
