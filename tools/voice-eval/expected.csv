@@ -1,0 +1,101 @@
+file,language,text,amounts
+m001.wav,en,lunch 250,250
+m002.wav,en,auto 80,80
+m003.wav,en,coffee 120 and sandwich 180,120;180
+m004.wav,en,"paid 1,250 for groceries",1250
+m005.wav,en,rent 15000,15000
+m006.wav,en,movie tickets 600 on HDFC,600
+m007.wav,en,petrol 500 yesterday,500
+m008.wav,en,5 eggs 40 rupees,40
+m009.wav,en,2 coffee 150 each,300
+m010.wav,en,auto 250 no sorry 200,200
+m011.wav,en,bus 21A 15,15
+m012.wav,en,2 kg sabzi 80,80
+m013.wav,en,flat 302 rent 15000,15000
+m014.wav,en,Domino's 2 for 1 pizza 400,400
+m015.wav,en,dinner 600 + 60 tip,600;60
+m016.wav,en,"dinner 600 with Ravi, I paid",600
+m017.wav,en,Ravi paid 600 for dinner,
+m018.wav,en,auto driver asked 250,
+m019.wav,en,will pay EMI 8000 tomorrow,
+m020.wav,en,didn't pay the auto,
+m021.wav,en,zomato 450,450
+m022.wav,en,got salary 50000,50000
+m023.wav,en,refund 300 from amazon,300
+m024.wav,en,"hi penny, auto 250",250
+m025.wav,en,thanks!,
+m026.wav,en,what's my balance,
+m027.wav,en,how much can I spend today,
+m028.wav,en,how much did I spend on food this week,
+m029.wav,en,how much is left in my food budget,
+m030.wav,en,compare food with last month,
+m031.wav,en,where did my money go this month,
+m032.wav,en,what were my biggest spends this month,
+m033.wav,en,how much did I save this month,
+m034.wav,en,what's my streak,
+m035.wav,en,"lunch 300, how much is left for food",300
+m036.wav,en,which mutual fund should I buy,
+m037.wav,en,set theme to dark,
+m038.wav,en,turn on app lock,
+m039.wav,en,open budgets,
+m040.wav,en,delete yesterday's petrol,
+m041.wav,hinglish,chai 20 diye,20
+m042.wav,hinglish,khana 300,300
+m043.wav,hinglish,auto wale ko 90,90
+m044.wav,hinglish,doodh 56 aur bread 40,56;40
+m045.wav,hinglish,sabzi 140 li,140
+m046.wav,hinglish,recharge 239 kiya,239
+m047.wav,hinglish,kapde 1200 ke liye,1200
+m048.wav,hinglish,gym fees 1000 di,1000
+m049.wav,hinglish,"auto wale ne 250 maange, 220 diye",220
+m050.wav,hinglish,auto wale ne 250 maange,
+m051.wav,hinglish,kal auto pe 250 lage,250
+m052.wav,hinglish,kal rent 15000 dena hai,
+m053.wav,hinglish,3 chai 15 wala,45
+m054.wav,hinglish,dedh sau ka petrol,150
+m055.wav,hinglish,saade teen hazaar ka phone,3500
+m056.wav,hinglish,Ravi ko 500 diye,500
+m057.wav,hinglish,swiggy se 380 ka khana,380
+m058.wav,hinglish,aaj lunch 250 aur shaam ko chai 30,250;30
+m059.wav,hinglish,salary aa gayi 60000,60000
+m060.wav,hinglish,cashback 50 mila,50
+m061.wav,hinglish,auto nahi liya aaj,
+m062.wav,hinglish,hello penny,
+m063.wav,hinglish,mera balance kitna hai,
+m064.wav,hinglish,aaj kitna kharch kar sakta hoon,
+m065.wav,hinglish,is hafte food pe kitna gaya,
+m066.wav,hinglish,food budget kitna bacha,
+m067.wav,hinglish,pichle mahine se zyada kharcha hua kya,
+m068.wav,hinglish,is mahine paisa kahan gaya,
+m069.wav,hinglish,is mahine kitni bachat hui,
+m070.wav,hinglish,roz ka average kharcha kitna hai,
+m071.wav,hinglish,"lunch 300, food budget kitna bacha",300
+m072.wav,hinglish,kaunse share kharidun,
+m073.wav,hinglish,dark theme laga do,
+m074.wav,hinglish,budget wala page kholo,
+m075.wav,hinglish,kal wala petrol delete karo,
+m076.wav,hi,चाय 20,20
+m077.wav,hi,खाना 300,300
+m078.wav,hi,ऑटो 90,90
+m079.wav,hi,दूध 56,56
+m080.wav,hi,सब्ज़ी 140 और फल 120,140;120
+m081.wav,hi,किराया 15000 दिया,15000
+m082.wav,hi,पेट्रोल 500 डलवाया,500
+m083.wav,hi,कल ऑटो में 250 लगे,250
+m084.wav,hi,"ऑटो वाले ने 250 माँगे, 220 दिए",220
+m085.wav,hi,कल बिजली का बिल 1200 देना है,
+m086.wav,hi,डेढ़ सौ का पेट्रोल,150
+m087.wav,hi,रवि को 500 दिए,500
+m088.wav,hi,तनख्वाह 45000 आई,45000
+m089.wav,hi,नमस्ते पेनी,
+m090.wav,hi,ऑटो नहीं लिया,
+m091.wav,hi,मेरा बैलेंस कितना है,
+m092.wav,hi,आज कितना खर्च कर सकता हूँ,
+m093.wav,hi,इस हफ्ते खाने पर कितना गया,
+m094.wav,hi,खाने का बजट कितना बचा,
+m095.wav,hi,इस महीने पैसा कहाँ गया,
+m096.wav,hi,इस महीने कितनी बचत हुई,
+m097.wav,hi,कौन सा म्यूचुअल फंड लूँ,
+m098.wav,hi,डार्क थीम लगाओ,
+m099.wav,hi,बजट वाला पेज खोलो,
+m100.wav,hi,कल वाला पेट्रोल हटाओ,

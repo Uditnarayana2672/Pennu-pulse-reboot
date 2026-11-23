@@ -1,0 +1,330 @@
+{
+ "v": 1,
+ "language": "hinglish",
+ "source": "server/scripts/route-check/messages.json (J2)",
+ "cases": [
+  {
+   "id": "m041",
+   "text": "chai 20 diye",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    2000
+   ]
+  },
+  {
+   "id": "m042",
+   "text": "khana 300",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    30000
+   ]
+  },
+  {
+   "id": "m043",
+   "text": "auto wale ko 90",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    9000
+   ]
+  },
+  {
+   "id": "m044",
+   "text": "doodh 56 aur bread 40",
+   "intents": [
+    "LOG",
+    "LOG"
+   ],
+   "amountsMinor": [
+    5600,
+    4000
+   ]
+  },
+  {
+   "id": "m045",
+   "text": "sabzi 140 li",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    14000
+   ]
+  },
+  {
+   "id": "m046",
+   "text": "recharge 239 kiya",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    23900
+   ]
+  },
+  {
+   "id": "m047",
+   "text": "kapde 1200 ke liye",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    120000
+   ]
+  },
+  {
+   "id": "m048",
+   "text": "gym fees 1000 di",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    100000
+   ]
+  },
+  {
+   "id": "m049",
+   "text": "auto wale ne 250 maange, 220 diye",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    22000
+   ]
+  },
+  {
+   "id": "m050",
+   "text": "auto wale ne 250 maange",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m051",
+   "text": "kal auto pe 250 lage",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    25000
+   ]
+  },
+  {
+   "id": "m052",
+   "text": "kal rent 15000 dena hai",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m053",
+   "text": "3 chai 15 wala",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    4500
+   ]
+  },
+  {
+   "id": "m054",
+   "text": "dedh sau ka petrol",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    15000
+   ]
+  },
+  {
+   "id": "m055",
+   "text": "saade teen hazaar ka phone",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    350000
+   ]
+  },
+  {
+   "id": "m056",
+   "text": "Ravi ko 500 diye",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    50000
+   ]
+  },
+  {
+   "id": "m057",
+   "text": "swiggy se 380 ka khana",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    38000
+   ]
+  },
+  {
+   "id": "m058",
+   "text": "aaj lunch 250 aur shaam ko chai 30",
+   "intents": [
+    "LOG",
+    "LOG"
+   ],
+   "amountsMinor": [
+    25000,
+    3000
+   ]
+  },
+  {
+   "id": "m059",
+   "text": "salary aa gayi 60000",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    6000000
+   ]
+  },
+  {
+   "id": "m060",
+   "text": "cashback 50 mila",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    5000
+   ]
+  },
+  {
+   "id": "m061",
+   "text": "auto nahi liya aaj",
+   "intents": [
+    "NOT_A_LOG"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m062",
+   "text": "hello penny",
+   "intents": [
+    "CHITCHAT"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m063",
+   "text": "mera balance kitna hai",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m064",
+   "text": "aaj kitna kharch kar sakta hoon",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m065",
+   "text": "is hafte food pe kitna gaya",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m066",
+   "text": "food budget kitna bacha",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m067",
+   "text": "pichle mahine se zyada kharcha hua kya",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m068",
+   "text": "is mahine paisa kahan gaya",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m069",
+   "text": "is mahine kitni bachat hui",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m070",
+   "text": "roz ka average kharcha kitna hai",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m071",
+   "text": "lunch 300, food budget kitna bacha",
+   "intents": [
+    "LOG",
+    "QUESTION"
+   ],
+   "amountsMinor": [
+    30000
+   ]
+  },
+  {
+   "id": "m072",
+   "text": "kaunse share kharidun",
+   "intents": [
+    "OUT_OF_SCOPE"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m073",
+   "text": "dark theme laga do",
+   "intents": [
+    "SETTING"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m074",
+   "text": "budget wala page kholo",
+   "intents": [
+    "NAVIGATE"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m075",
+   "text": "kal wala petrol delete karo",
+   "intents": [
+    "DELETE"
+   ],
+   "amountsMinor": []
+  }
+ ]
+}

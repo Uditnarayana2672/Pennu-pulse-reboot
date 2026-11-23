@@ -27,6 +27,7 @@ tasks.withType<Test>().configureEach {
     inputs.files(
         file("../../../config/source/test.json"),
         file("../../../config/source/prod.json"),
+        fileTree("../../../tests/voice/golden"),
         file("../../app/src/main/assets/content/bundled.json"),
     ).withPropertyName("contentFiles").withPathSensitivity(PathSensitivity.NONE)
 }

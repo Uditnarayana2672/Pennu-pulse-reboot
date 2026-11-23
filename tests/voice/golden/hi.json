@@ -1,0 +1,233 @@
+{
+ "v": 1,
+ "language": "hi",
+ "source": "server/scripts/route-check/messages.json (J2)",
+ "cases": [
+  {
+   "id": "m076",
+   "text": "चाय 20",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    2000
+   ]
+  },
+  {
+   "id": "m077",
+   "text": "खाना 300",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    30000
+   ]
+  },
+  {
+   "id": "m078",
+   "text": "ऑटो 90",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    9000
+   ]
+  },
+  {
+   "id": "m079",
+   "text": "दूध 56",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    5600
+   ]
+  },
+  {
+   "id": "m080",
+   "text": "सब्ज़ी 140 और फल 120",
+   "intents": [
+    "LOG",
+    "LOG"
+   ],
+   "amountsMinor": [
+    14000,
+    12000
+   ]
+  },
+  {
+   "id": "m081",
+   "text": "किराया 15000 दिया",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    1500000
+   ]
+  },
+  {
+   "id": "m082",
+   "text": "पेट्रोल 500 डलवाया",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    50000
+   ]
+  },
+  {
+   "id": "m083",
+   "text": "कल ऑटो में 250 लगे",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    25000
+   ]
+  },
+  {
+   "id": "m084",
+   "text": "ऑटो वाले ने 250 माँगे, 220 दिए",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    22000
+   ]
+  },
+  {
+   "id": "m085",
+   "text": "कल बिजली का बिल 1200 देना है",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m086",
+   "text": "डेढ़ सौ का पेट्रोल",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    15000
+   ]
+  },
+  {
+   "id": "m087",
+   "text": "रवि को 500 दिए",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    50000
+   ]
+  },
+  {
+   "id": "m088",
+   "text": "तनख्वाह 45000 आई",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    4500000
+   ]
+  },
+  {
+   "id": "m089",
+   "text": "नमस्ते पेनी",
+   "intents": [
+    "CHITCHAT"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m090",
+   "text": "ऑटो नहीं लिया",
+   "intents": [
+    "NOT_A_LOG"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m091",
+   "text": "मेरा बैलेंस कितना है",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m092",
+   "text": "आज कितना खर्च कर सकता हूँ",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m093",
+   "text": "इस हफ्ते खाने पर कितना गया",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m094",
+   "text": "खाने का बजट कितना बचा",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m095",
+   "text": "इस महीने पैसा कहाँ गया",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m096",
+   "text": "इस महीने कितनी बचत हुई",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m097",
+   "text": "कौन सा म्यूचुअल फंड लूँ",
+   "intents": [
+    "OUT_OF_SCOPE"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m098",
+   "text": "डार्क थीम लगाओ",
+   "intents": [
+    "SETTING"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m099",
+   "text": "बजट वाला पेज खोलो",
+   "intents": [
+    "NAVIGATE"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m100",
+   "text": "कल वाला पेट्रोल हटाओ",
+   "intents": [
+    "DELETE"
+   ],
+   "amountsMinor": []
+  }
+ ]
+}

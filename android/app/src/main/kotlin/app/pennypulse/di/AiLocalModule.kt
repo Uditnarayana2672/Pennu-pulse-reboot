@@ -42,10 +42,7 @@ object AiLocalModule {
     fun runtime(voice: VoiceHost): ModelRuntime {
         val registry = RuntimeRegistry(listOf(RuleModelRuntime::reads to RuleModelRuntime))
         // Never two ONNX models resident (S8-C7, Phase 0 answer p): the voice model leaves memory before the understanding model loads.
-        return ModelRuntime { file ->
-            voice.release()
-            registry.load(file)
-        }
+        return registry.afterReleasing { voice.release() }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -72,4 +69,13 @@ object AiLocalModule {
 
     @Provides @Singleton
     fun understanders(path: LocalPath, cloud: CloudUnderstanderFactory): UnderstanderFactory = LocalFirstUnderstanders(path, cloud)
+}
+
+/** A runtime that first runs [release] (frees the voice model) and then loads, so two ONNX models are never resident together (S8-C7). */
+internal fun ModelRuntime.afterReleasing(release: suspend () -> Unit): ModelRuntime {
+    val inner = this
+    return ModelRuntime { file ->
+        release()
+        inner.load(file)
+    }
 }

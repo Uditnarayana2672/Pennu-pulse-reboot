@@ -1,0 +1,375 @@
+{
+ "v": 1,
+ "language": "en",
+ "source": "server/scripts/route-check/messages.json (J2)",
+ "cases": [
+  {
+   "id": "m001",
+   "text": "lunch 250",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    25000
+   ]
+  },
+  {
+   "id": "m002",
+   "text": "auto 80",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    8000
+   ]
+  },
+  {
+   "id": "m003",
+   "text": "coffee 120 and sandwich 180",
+   "intents": [
+    "LOG",
+    "LOG"
+   ],
+   "amountsMinor": [
+    12000,
+    18000
+   ]
+  },
+  {
+   "id": "m004",
+   "text": "paid 1,250 for groceries",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    125000
+   ]
+  },
+  {
+   "id": "m005",
+   "text": "rent 15000",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    1500000
+   ]
+  },
+  {
+   "id": "m006",
+   "text": "movie tickets 600 on HDFC",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    60000
+   ]
+  },
+  {
+   "id": "m007",
+   "text": "petrol 500 yesterday",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    50000
+   ]
+  },
+  {
+   "id": "m008",
+   "text": "5 eggs 40 rupees",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    4000
+   ]
+  },
+  {
+   "id": "m009",
+   "text": "2 coffee 150 each",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    30000
+   ]
+  },
+  {
+   "id": "m010",
+   "text": "auto 250 no sorry 200",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    20000
+   ]
+  },
+  {
+   "id": "m011",
+   "text": "bus 21A 15",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    1500
+   ]
+  },
+  {
+   "id": "m012",
+   "text": "2 kg sabzi 80",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    8000
+   ]
+  },
+  {
+   "id": "m013",
+   "text": "flat 302 rent 15000",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    1500000
+   ]
+  },
+  {
+   "id": "m014",
+   "text": "Domino's 2 for 1 pizza 400",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    40000
+   ]
+  },
+  {
+   "id": "m015",
+   "text": "dinner 600 + 60 tip",
+   "intents": [
+    "LOG",
+    "LOG"
+   ],
+   "amountsMinor": [
+    60000,
+    6000
+   ]
+  },
+  {
+   "id": "m016",
+   "text": "dinner 600 with Ravi, I paid",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    60000
+   ]
+  },
+  {
+   "id": "m017",
+   "text": "Ravi paid 600 for dinner",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m018",
+   "text": "auto driver asked 250",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m019",
+   "text": "will pay EMI 8000 tomorrow",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m020",
+   "text": "didn't pay the auto",
+   "intents": [
+    "NOT_A_LOG"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m021",
+   "text": "zomato 450",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    45000
+   ]
+  },
+  {
+   "id": "m022",
+   "text": "got salary 50000",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    5000000
+   ]
+  },
+  {
+   "id": "m023",
+   "text": "refund 300 from amazon",
+   "intents": [
+    "LOG"
+   ],
+   "amountsMinor": [
+    30000
+   ]
+  },
+  {
+   "id": "m024",
+   "text": "hi penny, auto 250",
+   "intents": [
+    "CHITCHAT",
+    "LOG"
+   ],
+   "amountsMinor": [
+    25000
+   ]
+  },
+  {
+   "id": "m025",
+   "text": "thanks!",
+   "intents": [
+    "CHITCHAT"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m026",
+   "text": "what's my balance",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m027",
+   "text": "how much can I spend today",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m028",
+   "text": "how much did I spend on food this week",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m029",
+   "text": "how much is left in my food budget",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m030",
+   "text": "compare food with last month",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m031",
+   "text": "where did my money go this month",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m032",
+   "text": "what were my biggest spends this month",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m033",
+   "text": "how much did I save this month",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m034",
+   "text": "what's my streak",
+   "intents": [
+    "QUESTION"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m035",
+   "text": "lunch 300, how much is left for food",
+   "intents": [
+    "LOG",
+    "QUESTION"
+   ],
+   "amountsMinor": [
+    30000
+   ]
+  },
+  {
+   "id": "m036",
+   "text": "which mutual fund should I buy",
+   "intents": [
+    "OUT_OF_SCOPE"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m037",
+   "text": "set theme to dark",
+   "intents": [
+    "SETTING"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m038",
+   "text": "turn on app lock",
+   "intents": [
+    "SETTING"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m039",
+   "text": "open budgets",
+   "intents": [
+    "NAVIGATE"
+   ],
+   "amountsMinor": []
+  },
+  {
+   "id": "m040",
+   "text": "delete yesterday's petrol",
+   "intents": [
+    "DELETE"
+   ],
+   "amountsMinor": []
+  }
+ ]
+}

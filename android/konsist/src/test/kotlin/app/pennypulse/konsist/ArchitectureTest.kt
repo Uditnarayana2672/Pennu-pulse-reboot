@@ -194,6 +194,39 @@ class ArchitectureTest {
 
     private fun strayBrace(pattern: String): Boolean = ALLOWED_BRACES.replace(pattern, "").any { it == '{' || it == '}' }
 
+    // Rule 2e (P14 F1, S8-C2): audio lives in memory only. Of :core:voice, only the model installer files (they write models/voice) and the
+    // device facts may touch files for writing; the speech path (recorder, session, engines, host) may not write or record to a file.
+    @Test fun audioIsNeverWrittenToDisk() {
+        val installerFiles = setOf("VoiceInstall.kt", "VoiceInstaller.kt", "VoiceSelfTest.kt", "VoiceDevice.kt", "Internals.kt")
+        val speechPath = production.filter { it.relativePath.startsWith("core/voice/") && it.relativePath.substringAfterLast('/') !in installerFiles }
+        if (speechPath.isEmpty()) fail("No speech-path files found in :core:voice: the rule would check nothing")
+        val problems = speechPath.flatMap { file ->
+            file.text.lineSequence().mapIndexedNotNull { index, line ->
+                if (!line.trimStart().startsWith("import ") &&
+                    AUDIO_TO_DISK.containsMatchIn(line)
+                ) {
+                    "${file.relativePath}:${index + 1}: ${line.trim()}"
+                } else {
+                    null
+                }
+            }
+        }
+        if (problems.isNotEmpty()) fail("Audio must stay in memory (S8-C2). Writing to a file in the speech path:\n" + problems.joinToString("\n"))
+        assertTrue(AUDIO_TO_DISK.containsMatchIn("File(dir).writeBytes(pcm)"), "the rule must spot a file write")
+        assertTrue(AUDIO_TO_DISK.containsMatchIn("val r = MediaRecorder()"), "the rule must spot a file recorder")
+        assertTrue(!AUDIO_TO_DISK.containsMatchIn(".setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)"), "the AudioRecord source constant is fine")
+    }
+
+    // Rule 2f (P14 F1, S8-C13): nothing in :core:voice can reach the network. The model download is an :app adapter (HttpModelDelivery).
+    @Test fun coreVoiceImportsNoHttpClient() {
+        val files = production.filter { it.relativePath.startsWith("core/voice/") }
+        if (files.isEmpty()) fail(":core:voice has no files: the rule would check nothing")
+        val problems = files.mapNotNull { file ->
+            file.importsAny(HTTP_CLIENTS).takeIf { it.isNotEmpty() }?.let { "${file.relativePath} imports ${it.joinToString()}" }
+        }
+        if (problems.isNotEmpty()) fail(":core:voice must not import an HTTP client (S8-C13):\n" + problems.joinToString("\n"))
+    }
+
     private companion object {
         val RAW_REGEX = Regex("Regex\\(\"\"\"(.*?)\"\"\"")
         val QUOTED_REGEX = Regex("""Regex\("((?:[^"\\]|\\.)*)"""")
@@ -230,6 +263,14 @@ class ArchitectureTest {
 
         /** `plan == "pro"`, `tier != "free"` and the like. */
         val PLAN_COMPARISON = Regex("""\b(plan|tier)\w*\s*[!=]=\s*"(free|pro|max)"""")
+
+        /** Writing audio out: file writers and streams, temp files, the file recorder. Reading models (File as a path) is fine. */
+        val AUDIO_TO_DISK =
+            Regex(
+                """\.(writeBytes|writeText|appendBytes|outputStream|bufferedWriter)\(|FileOutputStream|FileWriter|RandomAccessFile|createTempFile|openFileOutput|MediaRecorder\s*\(|Files\.write""",
+            )
+
+        val HTTP_CLIENTS = listOf("java.net", "javax.net", "okhttp3", "retrofit2", "io.ktor", "android.net.http", "org.apache.http", "com.android.volley")
 
         val SYSTEM_CLOCK = Regex("""\b(LocalDate|LocalDateTime|Instant)\.now\(\s*\)|System\.currentTimeMillis\(""")
     }
