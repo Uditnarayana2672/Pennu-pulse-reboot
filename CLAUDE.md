@@ -1,5 +1,7 @@
 # Penny Pulse — working rules
 
+The same rules, written for any coding tool, are in [AGENTS.md](AGENTS.md). Keep the two in step.
+
 ## Read first, every session
 - docs/progress.md — what is actually built
 - docs/specs.md — what to build (requirement IDs S-xx-n)
