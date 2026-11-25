@@ -40,7 +40,14 @@ import org.json.JSONObject
 
 /** The chat history in `chat.db` (LLD 11 §2). */
 @OptIn(ExperimentalCoroutinesApi::class)
-class RoomChatStore @Inject constructor(private val db: ChatDatabase, private val clock: Clock, private val ids: IdGenerator) : ChatStore {
+class RoomChatStore @Inject constructor(
+    private val db: ChatDatabase,
+    private val clock: Clock,
+    private val ids: IdGenerator,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context? = null,
+) : ChatStore {
+    private val checkpoints get() = appContext?.noBackupFilesDir?.resolve(ChatRules.AGENT_CHECKPOINT_DIRECTORY)
+
     private val dao get() = db.chatDao()
 
     override fun observeCurrent(): Flow<List<ChatMessage>> =
@@ -73,11 +80,13 @@ class RoomChatStore @Inject constructor(private val db: ChatDatabase, private va
     }
 
     override suspend fun deleteBefore(cutoff: Instant): Int = db.withTransaction {
+        checkpoints?.listFiles()?.filter { it.lastModified() < cutoff.toEpochMilli() }?.forEach { it.delete() }
         dao.deleteMessagesBefore(cutoff.toDbTime()).also { dao.deleteEmptyConversations() }
     }
 
     override suspend fun deleteAll() {
         db.withTransaction {
+            checkpoints?.deleteRecursively()
             dao.deleteAllMessages()
             dao.deleteAllConversations()
         }

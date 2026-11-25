@@ -70,6 +70,29 @@ export const BASE: Record<Channel, BaseConfig> = {
       ],
     },
     "limits": {
+      "agentLoop": {
+        "free": {
+          "turns": 3,
+          "tools": 3,
+          "asks": 1,
+          "revisions": 1,
+          "seconds": 20,
+        },
+        "pro": {
+          "turns": 5,
+          "tools": 6,
+          "asks": 2,
+          "revisions": 2,
+          "seconds": 30,
+        },
+        "max": {
+          "turns": 7,
+          "tools": 10,
+          "asks": 2,
+          "revisions": 2,
+          "seconds": 40,
+        },
+      },
       "mistakeCheck": {
         "categoryMinEntries": 3,
         "categorySharePercent": 70,
@@ -4962,6 +4985,29 @@ export const BASE: Record<Channel, BaseConfig> = {
       ],
     },
     "limits": {
+      "agentLoop": {
+        "free": {
+          "turns": 3,
+          "tools": 3,
+          "asks": 1,
+          "revisions": 1,
+          "seconds": 20,
+        },
+        "pro": {
+          "turns": 5,
+          "tools": 6,
+          "asks": 2,
+          "revisions": 2,
+          "seconds": 30,
+        },
+        "max": {
+          "turns": 7,
+          "tools": 10,
+          "asks": 2,
+          "revisions": 2,
+          "seconds": 40,
+        },
+      },
       "mistakeCheck": {
         "categoryMinEntries": 3,
         "categorySharePercent": 70,

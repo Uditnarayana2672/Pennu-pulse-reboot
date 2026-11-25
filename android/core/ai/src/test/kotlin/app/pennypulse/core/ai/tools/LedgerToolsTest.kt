@@ -182,6 +182,21 @@ class LedgerToolsTest {
         assertEquals(listOf("No entry with that id"), assertIs<PennyResult.Ok<ToolResult>>(absent).value.facts)
     }
 
+    @Test fun uuidFromLedgerRowsRoundTripsThroughGetEntry() = runTest {
+        val id = java.util.UUID.fromString("98765432-1234-4abc-8def-987654321234").toString()
+        data += entry(id, today, 100, note = "unique merchant")
+        val p = app.pennypulse.core.ai.privacy.PrivacyFloor.agentRequest(Identity(), emptyList())
+        val toolInput = p.toolInput(input("unique merchant").prepared)
+        val query = run("""{"words":"unique merchant"}""", toolInput)
+        val outbound = p.maskData(query.modelPayload()).jsonObject
+        assertIs<PennyResult.Ok<*>>(p.check(outbound))
+        val alias = outbound.getValue("data").jsonObject.getValue("rows").jsonArray.single().jsonObject.getValue("id").jsonPrimitive.content
+        val one = catalog.run("get_entry", "r10", p.localArgs(json("""{"id":"$alias"}""")), toolInput, false)
+        val result = assertIs<PennyResult.Ok<ToolResult>>(one).value
+        assertEquals(id, result.value("id"))
+        assertFalse(id in p.maskData(result.modelPayload()).toString())
+    }
+
     private fun input(text: String, refs: Map<String, Held> = emptyMap()) = ToolInput(
         Preparer.prepare(PrepareRequest(text, Language.EN, today, accounts = listOf(AccountOption("acct", "Acct Canary", true)))),
         TokenTable(),

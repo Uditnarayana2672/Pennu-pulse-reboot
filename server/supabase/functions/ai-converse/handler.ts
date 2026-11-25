@@ -10,15 +10,21 @@ import { b64url, sha256 } from "../_shared/bytes.ts";
 import type { Deps } from "../_shared/deps.ts";
 import { buildEntitlement, pickGrant } from "../_shared/entitlement.ts";
 import { AppError, readJson, requirePost, str } from "../_shared/errors.ts";
+import { BASE } from "../config-publish/base.ts";
+import { PROMPTS } from "../_shared/prompts/prompts.ts";
 import { bearer, verifySession } from "../_shared/session.ts";
 
-export const PURPOSES = ["log", "route", "workflow_explain", "open_loop"] as const;
+export const PURPOSES = ["log", "route", "workflow_explain", "open_loop", "agent_turn"] as const;
 type Purpose = typeof PURPOSES[number];
 
 /** Extra feature a purpose needs on top of the shared allowance. */
-const PURPOSE_FEATURE: Partial<Record<Purpose, string>> = { workflow_explain: "workflows", open_loop: "open_loop" };
+const PURPOSE_FEATURE: Partial<Record<Purpose, string>> = {
+  workflow_explain: "workflows",
+  open_loop: "open_loop",
+  agent_turn: "open_loop",
+};
 /** Purposes that are questions, so the question log applies (typed logging is not a question). */
-const LOGGED: Purpose[] = ["route", "workflow_explain", "open_loop"];
+const LOGGED: Purpose[] = ["route", "workflow_explain", "open_loop", "agent_turn"];
 const ALLOWANCE = "cloud_allowance";
 
 const sse = (event: string, data: unknown): Uint8Array => new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -40,7 +46,7 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   const qlog = body.qlog === true;
 
   // Cheap checks first; Google is only called for requests that could be served.
-  const state = await d.store.aiState(sid, requestId);
+  const state = await d.store.aiState(sid, requestId, purpose === "agent_turn");
   if (state.requestState === "closed") throw new AppError("RequestIdReused", "That request id was already used.");
   // A later call of a question already answered (an ask-back reply, the explanation after the route) is not a new
   // request (R21); it is bounded by the request id's own 12 calls in 10 minutes.
@@ -69,6 +75,13 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
 
   await d.verifyIntegrity(integrityToken, b64url(await sha256(`${requestId}:${purpose}`)));
 
+  const agent = purpose === "agent_turn";
+  if (
+    (agent || purpose === "open_loop") &&
+    !await d.store.rateHit(sid, agentCap(inputs.plan, masked), { requestId, promptVersion: PROMPTS.agent_turn.id })
+  ) {
+    throw new AppError("RequestIdReused", "Agent turn limit reached.");
+  }
   const relay = d.relay({ purpose, body: masked as Record<string, unknown> });
   const replies: string[] = [];
   const stream = new ReadableStream<Uint8Array>({
@@ -77,7 +90,7 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
       try {
         for await (const text of relay.chunks) {
           reply += text;
-          controller.enqueue(sse("delta", { text }));
+          if (!agent) controller.enqueue(sse("delta", { text }));
         }
       } catch (e) {
         console.error("relay failed:", e instanceof Error ? e.name : "unknown");
@@ -87,7 +100,7 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
         controller.close();
         return;
       }
-      replies.push(reply);
+      if (!agent) replies.push(reply);
       await addTokens(d, relay.tokens());
 
       // Counted only now, after success, once per requestId (PP-D48). A plain read is never counted.
@@ -97,8 +110,26 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
         const r = await d.store.countUse(sid, requestId, ALLOWANCE, purpose, limit);
         if (r.used !== null) used = r.used;
         counted = r.counted;
+        if (agent && (r.status === "over_limit" || r.status === "closed")) {
+          controller.enqueue(sse("error", { code: r.status === "closed" ? "RequestIdReused" : "QuotaExhausted" }));
+          controller.close();
+          return;
+        }
       }
-      if (qlog && LOGGED.includes(purpose)) await logQuestion(d, masked, ctx, replies, true, relay.promptVersion);
+      if (agent) {
+        controller.enqueue(sse("turn", { text: reply }));
+        let turn;
+        try {
+          turn = JSON.parse(reply);
+        } catch { /* the phone receives the malformed turn for one rewrite */ }
+        if (relay.kind() === "normal" && turn?.action === "answer" && typeof turn.answer?.text === "string") {
+          controller.enqueue(sse("delta", { text: turn.answer.text }));
+          replies.push(turn.answer.text);
+        }
+      }
+      if (qlog && LOGGED.includes(purpose) && (!agent || replies.length > 0)) {
+        await logQuestion(d, masked, ctx, replies, true, relay.promptVersion);
+      }
 
       controller.enqueue(sse("done", {
         counted,
@@ -112,6 +143,19 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   return new Response(stream, {
     headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" },
   });
+}
+
+function agentCap(plan: string, body: object): number {
+  const goals = (body as { layers?: { C7?: { goals?: unknown } } }).layers?.C7?.goals;
+  const segments = Array.isArray(goals)
+    ? new Set(
+      goals.filter((g) => g && typeof g === "object" && !g.simple && !g.localResult && Number.isInteger(g.segment)).map((g) => g.segment),
+    ).size
+    : 1;
+  const bound = plan === "max" ? 7 : plan === "pro" ? 5 : 3;
+  const configured = (BASE.prod.limits?.agentLoop as Record<string, { turns?: number }> | undefined)?.[plan]?.turns;
+  const base = configured && Number.isInteger(configured) && configured > 0 && configured <= bound ? configured : bound;
+  return base + Math.min(2, Math.max(0, segments - 1)) + 3;
 }
 
 /** Tokens feed the daily spend cap. A failure to record them never fails the answer. */
@@ -133,7 +177,8 @@ async function logQuestion(
   success: boolean,
   promptVersion: string | null,
 ): Promise<void> {
-  const question = (masked as Record<string, unknown>).question;
+  const data = masked as { question?: unknown; layers?: { C8?: { text?: unknown } } };
+  const question = data.layers?.C8?.text ?? data.question;
   if (typeof question !== "string") return;
   const text = (v: unknown, max: number): string | null => (typeof v === "string" ? v.slice(0, max) : null);
   try {

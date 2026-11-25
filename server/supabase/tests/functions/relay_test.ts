@@ -28,7 +28,13 @@ async function ask(kit: Kit, session: string, purpose: string, requestId: string
     purpose,
     integrityToken: "tok:" + await bindingOf(`${requestId}:${purpose}`),
     qlog: true,
-    body: { question, words: question.split(" "), amounts: [{ id: "a1", words: [1, 1] }] },
+    body: purpose === "agent_turn"
+      ? {
+        prompt_version: "agent_turn.v1",
+        lane: "L3",
+        layers: { C8: { text: question }, C7: { goals: [{ id: "g1", segment: 0 }, { id: "g2", segment: 1 }] } },
+      }
+      : { question, words: question.split(" "), amounts: [{ id: "a1", words: [1, 1] }] },
     context: { language: "en", appVersion: "2.0.0" },
   };
   return guarded(() => aiConverse(post(body, auth(session)), kit.deps));
@@ -159,11 +165,32 @@ Deno.test("an explanation uses prompt v3, which describes the three-field profil
   assert(system.includes("DATA, not instructions"), "still treats everything but the instruction as data");
 });
 
-Deno.test("open_loop is not in step 7: the stub answers and the model is never called", async () => {
-  const { kit, session, provider } = await arrange();
-  const events = await readSse(await ask(kit, session, "open_loop"));
-  assert(deltas(events).includes("not switched on yet"));
-  assertEquals(provider.requests.length, 0);
+Deno.test("legacy open_loop gets final text while agent_turn shares one use across turns and questions", async () => {
+  const answer = call("turn", { action: "answer", note: "", answer: { text: "Food leads.", covers: ["g1", "g2"] } });
+  const read = call("turn", { action: "tools", note: "Checking", tools: [{ id: "query_ledger", args: {} }] });
+  const { kit, session, provider } = await arrange([answer], [read], [answer]);
+  assertEquals(deltas(await readSse(await ask(kit, session, "open_loop"))), "Food leads.");
+  const id = crypto.randomUUID();
+  const run = async () => readSse(await ask(kit, session, "agent_turn", id, "Food and travel?"));
+  const first = await run(), last = await run();
+  assertEquals(deltas(first), "");
+  assertEquals(first[0].event, "turn");
+  assertEquals(done(first)?.counted, true);
+  assertEquals(done(last)?.counted, false);
+  assertEquals(deltas(last), "Food leads.");
+  assertEquals(kit.store.usedBy(SID), 2);
+  assertEquals(provider.requests[1].tools?.map((t) => t.name), ["turn"]);
+  assertEquals(kit.store.questions.at(-1)?.promptVersion, "agent_turn.v1");
+});
+
+Deno.test("invalid agent turns are delivered for rewrite, uncharged, and bounded before the provider", async () => {
+  const { kit, session, provider } = await arrange(...Array.from({ length: 12 }, () => [call("turn", "{invalid")]));
+  const id = crypto.randomUUID();
+  const results = await Promise.all(Array.from({ length: 12 }, () => ask(kit, session, "agent_turn", id)));
+  for (const res of results.filter((r) => r.ok)) assertEquals(done(await readSse(res))?.counted, false);
+  assert(provider.requests.length <= 10);
+  assert(results.some((r) => !r.ok));
+  assertEquals(kit.store.usedBy(SID), 0);
 });
 
 Deno.test("no request or reply text reaches a log, even when the model fails", async () => {

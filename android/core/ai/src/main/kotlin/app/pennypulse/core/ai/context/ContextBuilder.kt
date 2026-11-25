@@ -47,6 +47,7 @@ data class ContextInput(
     val ledger: JsonObject,
     val latest: ToolResult? = null,
     val budget: TurnBudget,
+    val includeToolIds: Boolean = false,
 )
 
 class AgentContext internal constructor(
@@ -127,6 +128,10 @@ class ContextBuilder(private val budgets: (String) -> ContextBudget, private val
     private fun question(input: ContextInput, privacy: AgentPrivacy) = buildJsonObject {
         val q = input.question
         put("text", privacy.maskQuestion(q))
+        if (input.includeToolIds) {
+            put("categories", JsonObject(q.categories.filterNot { it.archived }.associate { privacy.wireId(it.id) to JsonPrimitive(privacy.mask(it.name)) }))
+            put("accounts", JsonArray(q.accounts.map { JsonPrimitive(privacy.mask(it.name)) }))
+        }
         put("language", q.language.stored)
         put("today", q.today.toString())
         input.snapshot?.let {

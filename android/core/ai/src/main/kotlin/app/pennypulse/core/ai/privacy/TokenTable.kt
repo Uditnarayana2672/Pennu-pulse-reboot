@@ -46,6 +46,13 @@ class TokenTable {
 
     fun knows(name: String): Boolean = valueOf(name) != null
 
+    @Synchronized
+    internal fun restore(values: List<Pair<PlaceholderType, Held>>) {
+        byName.clear()
+        counters.clear()
+        values.forEach { (type, value) -> put(type, value) }
+    }
+
     @get:Synchronized
     val entries: List<Pair<Placeholder, Held>> get() = byName.values.toList()
 

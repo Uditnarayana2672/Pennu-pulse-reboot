@@ -297,7 +297,10 @@ class ChatViewModel @Inject constructor(
     private val session = SpeechSession(speech, route, viewModelScope)
 
     init {
-        viewModelScope.launch { moneySnapshot?.current() }
+        viewModelScope.launch {
+            moneySnapshot?.current()
+            harness.recovery()?.let { show(it) }
+        }
         viewModelScope.launch { local.update { it.copy(thinking = thinkingLines()) } }
         viewModelScope.launch { refreshMic() }
         viewModelScope.launch {

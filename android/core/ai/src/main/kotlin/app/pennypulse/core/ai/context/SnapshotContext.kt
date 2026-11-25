@@ -52,7 +52,7 @@ internal fun SnapshotFacts.project(privacy: AgentPrivacy, detail: Boolean, nearP
             JsonArray(
                 recent.mapIndexed { index, entry ->
                     buildJsonObject {
-                        put("id", entry.id)
+                        put("id", privacy.wireId(entry.id))
                         put("date", entry.date.toString())
                         entry.category?.let { put("category", privacy.mask(it)) }
                         entry.note?.let { put("note", privacy.mask(it)) }

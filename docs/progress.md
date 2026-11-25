@@ -1513,3 +1513,15 @@ Phase 0 is closed. **P16a next part: A** (tool cards, results and `query_ledger`
 - For custom ledger ranges, `previous_period` uses the immediately preceding equal-length window. Tool facts show both windows. Unequal windows report values without a percentage change.
 - Aligned the appended fixtures with the existing JSON indentation and restored both repository guidance files to their pre-Part-A text.
 - Verified the new date and comparison cases and passed `ktlintCheck detekt test`.
+
+### P16a part C (2026-11-25)
+
+- Added the bounded agent loop, turn validator, request-scoped task ledger, parallel reads, plan revision, coverage rewrite, resolver-backed asks and local fallback. An open-loop handoff keeps the ledger and request ID. Proposal turns return a validated review intent. Playbook-specific proposal rows belong to Part D.
+- Chat groups multiple validated question segments under one request. Single-step template questions run on the phone first. Up to three cloud questions share the turn budget and the rest become “Ask now” chips. Questions accompanying a log wait for the review form. Single-question workflow routing continues through the existing runner until Parts D and E.
+- Checkpoints live in the app’s no-backup directory. They carry the remaining budget, steps and local bindings. Chat opening checks the last user message for an interrupted request. A live request can resume under its original ID. After its deadline, the phone can show completed work and uncovered goals. Chat deletion also removes checkpoints.
+- Fixed UUIDs at the request boundary. Structured database UUIDs receive short, reversible local refs, including in the snapshot, ledger rows and entry lookups. Free text still passes through contact lint. Recognized merchant and payment names stay visible while explicit person names are masked.
+- The relay now uses the versioned Haiku turn prompt and required turn tool. Only final answer text produces text deltas. Attempt reservations enforce the server plan cap across concurrent calls, and a successful request ID counts once. The migration was exercised on local Supabase.
+- Verified UUID round trips through the real ledger and entry tools, a five-entry snapshot, merchant masking, and phone-number blocking. Fake-model tests cover parallel and repeated reads, plan edits, a forced final answer, invalid turns, resolver-backed and user-only asks, two and five questions, process restart and local money refs.
+- Passed Android ktlint, detekt, unit and architecture tests, Roborazzi verification, Debug/Internal/Release assembly, token and sample-data checks. Passed Deno checks, 102 function tests, three local integration tests and 166 database assertions. The gateway and phone walkthrough remain for the later live test. No hosted changes were deployed.
+
+**P16a next part: D** (playbooks v2 and budget proposals).

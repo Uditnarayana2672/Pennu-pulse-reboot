@@ -8,10 +8,33 @@ import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import java.math.BigDecimal
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+
+internal val UUID_PATTERN = Regex("[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}")
+
+/** Stored only beside the local ledger. Never a context layer. */
+@Serializable
+internal data class PrivateBindings(
+    val refs: Map<String, BoundValue>,
+    val tokens: List<Pair<PlaceholderType, BoundValue>>,
+    val people: List<String>,
+    val ids: Map<String, String>,
+    val core: Set<String>,
+)
+
+@Serializable
+internal data class BoundValue(val minor: Long? = null, val text: String? = null) {
+    fun held(): Held = minor?.let { Held.Amount(Money(it)) } ?: Held.Text(checkNotNull(text))
+}
+
+private fun Held.saved(): BoundValue = when (this) {
+    is Held.Amount -> BoundValue(minor = money.minor)
+    is Held.Text -> BoundValue(text = text)
+}
 
 /** One instance per question. Private bindings are local and are never part of a JSON request. */
 class AgentPrivacy internal constructor(private val identity: Identity, private val accounts: List<AccountName>, people: List<String>) {
@@ -30,6 +53,44 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
 
     fun include(result: ToolResult) {
         result.refs.forEach { (key, value) -> bind(key, value, key in result.coreRefs) }
+    }
+
+    // Opaque database ids have no meaning off-device. Only an exact structured id is aliased.
+    private val ids = linkedMapOf<String, String>()
+
+    fun wireId(value: String): String = if (UUID_PATTERN.matches(value)) ids.getOrPut(value) { "e${ids.size + 1}" } else value
+
+    fun knowsId(value: JsonElement?) = value is JsonPrimitive && value.content in ids.values
+
+    fun localArgs(args: JsonObject): JsonObject = JsonObject(
+        args.mapValues { (key, value) ->
+            if (key in setOf("id", "category", "period", "period_a", "period_b")) localId(value) else value
+        },
+    )
+
+    private fun localId(value: JsonElement): JsonElement = when (value) {
+        is JsonArray -> JsonArray(value.map(::localId))
+        is JsonPrimitive -> if (value.isString) JsonPrimitive(ids.entries.firstOrNull { it.value == value.content }?.key ?: value.content) else value
+        is JsonObject -> value
+    }
+
+    internal fun save() = PrivateBindings(
+        refs.mapValues {
+            it.value.saved()
+        },
+        tokens.entries.map { it.first.type to it.second.saved() },
+        people.keys.toList(),
+        ids.toMap(),
+        protected.toSet(),
+    )
+
+    internal fun restore(state: PrivateBindings) {
+        tokens.restore(state.tokens.map { it.first to it.second.held() })
+        people.clear()
+        state.people.forEach(::addPerson)
+        refs.putAll(state.refs.mapValues { it.value.held() })
+        protected.addAll(state.core)
+        ids.putAll(state.ids)
     }
 
     fun resolve(token: String): Held? = refs[token.removeSurrounding("{", "}")] ?: tokens.valueOf(token)
@@ -73,7 +134,9 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
     fun findPeople(question: String, labels: List<String>) {
         (PERSON_CUES.findAll(question) + REPLY_CUES.findAll(question))
             .map { it.groupValues[1] }
-            .filterNot { candidate -> isDateWord(candidate) || labels.any { it.equals(candidate, ignoreCase = true) } }
+            .filterNot { candidate ->
+                candidate.lowercase() in PAYMENT_NAMES || isDateWord(candidate) || labels.any { it.equals(candidate, ignoreCase = true) }
+            }
             .forEach(::addPerson)
     }
 
@@ -118,7 +181,11 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
     }
 
     fun maskData(value: JsonElement): JsonElement = when (value) {
-        is JsonObject -> JsonObject(value.mapValues { (_, v) -> maskData(v) })
+        is JsonObject -> JsonObject(
+            value.mapValues { (key, v) ->
+                if (key in ID_FIELDS && v is JsonPrimitive && v.isString && UUID_PATTERN.matches(v.content)) JsonPrimitive(wireId(v.content)) else maskData(v)
+            },
+        )
         is JsonArray -> JsonArray(value.map(::maskData))
         is JsonPrimitive -> if (value.isString) JsonPrimitive(mask(value.content)) else value
     }
@@ -188,6 +255,8 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
     }
 
     private companion object {
+        val ID_FIELDS = setOf("id", "key", "category_id", "period")
+        val PAYMENT_NAMES = setOf("google pay", "amazon", "amazon pay", "phonepe", "paytm", "upi", "swiggy", "zomato", "अमेज़न", "पेटीएम", "पे", "भुगतान")
         val REF = Regex("""\{(USER_NAME|P[1-9][0-9]*|(?:S|r[1-9][0-9]*)\.[a-zA-Z0-9_.]+)\}""")
         val FILL_TOKEN = Regex(REF.pattern + "|" + Unmasker.TOKEN.pattern)
         val DATE = Regex("""\b\d{4}-\d{2}-\d{2}\b""")

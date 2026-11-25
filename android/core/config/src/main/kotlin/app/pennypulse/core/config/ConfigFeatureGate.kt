@@ -46,6 +46,9 @@ class ConfigFeatureGate @Inject constructor(
     private val clock: Clock,
 ) : FeatureGate,
     AllowanceSource {
+    /** Tier for the signed agent budgets and the masked context user card. */
+    fun agentBudgetTier(): String = entitlement.view().plan
+
     override fun allowance(): AllowanceInfo? = when (val decision = canUse(FeatureKeys.OPEN_LOOP)) {
         is GateDecision.LimitReached -> AllowanceInfo.Reached(decision.used, decision.limit, decision.resetsOn)
         GateDecision.Locked -> AllowanceInfo.NotIncluded

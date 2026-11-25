@@ -107,6 +107,41 @@ class ContextBuilderTest {
         assertEquals(checkNotNull(javaClass.getResource("/context/agent-context-v1.txt")).readText(), out)
     }
 
+    @Test fun realUuidEntryIdsSurviveSnapshotLedgerAndGetEntryWithoutBypassingContactLint() {
+        val p = privacy()
+        val bad = java.util.UUID.fromString("12345678-9012-4abc-8def-123456789012").toString()
+        val ids = listOf(bad) + List(4) { java.util.UUID.randomUUID().toString() }
+        val input = request().copy(
+            snapshot = figures.copy(recent = ids.map { figures.recent.single().copy(id = it) }),
+            ledger = json("""{"id":"$bad"}"""),
+            latest = ToolResult(
+                "r1",
+                listOf("One entry"),
+                json("""{"rows":[{"key":"$bad","id":"$bad"}]}"""),
+                emptyMap(),
+            ),
+        )
+        val context = make(input, p, ContextBudget(10_000, mapOf(ContextLayer.C5 to 1500)))
+        val body = assertIs<PennyResult.Ok<JsonObject>>(TurnCodec.encode(context)).value
+        val layers = body.getValue("layers").jsonObject
+        val recent = layers.getValue("C5").jsonObject.getValue("money").jsonObject.getValue("recent").jsonArray
+        assertEquals(ids.map(p::wireId), recent.map { it.jsonObject.getValue("id").toString().trim('"') })
+        assertEquals(json("""{"id":"${p.wireId(bad)}"}"""), layers.getValue("C7"))
+        ids.forEach { assertFalse(it in body.toString()) }
+        val alias = p.wireId(bad)
+        assertTrue(alias.matches(Regex("e[1-5]")))
+        assertEquals(json("""{"id":"$bad"}"""), p.localArgs(json("""{"id":"$alias"}""")))
+        assertIs<PennyResult.Err>(p.check(json("""{"note":"call 1234567890"}""")))
+    }
+
+    @Test fun merchantAndPaymentWordsRemainVisibleWhileTypedNamesStayPrivate() {
+        val p = privacy(knownPerson = false)
+        val text = "Paid with Google Pay and with Amazon. I met Ravina. पेटीएम को और रवि को"
+        val body = assertIs<PennyResult.Ok<JsonObject>>(TurnCodec.encode(make(request(text), p))).value.toString()
+        for (public in listOf("Google Pay", "Amazon", "पेटीएम")) assertTrue(public in body)
+        for (person in listOf("Ravina", "रवि")) assertFalse(person in body)
+    }
+
     @Test fun transfersReferencesAndMasksIdentityInEveryBodyLayer() {
         val question = "I'm $userName. My salary is ₹7,38,261.91. I met $person at $bank. Contact $email or $phone."
         val input = request(question).copy(

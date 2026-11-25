@@ -29,8 +29,11 @@ export function postgrestStore(baseUrl: string, serviceKey: string, fetchFn: typ
       rpc<void>("fn_refresh_issue", { p_sid: sid, p_token_hash: tokenHash, p_family: familyId, p_expires: expires.toISOString() }),
     rotateRefresh: (oldHash, newHash, expires) =>
       rpc<RotateResult>("fn_refresh_rotate", { p_old_hash: oldHash, p_new_hash: newHash, p_expires: expires.toISOString() }),
-    rateHit: (sid, limit) => rpc<boolean>("fn_rate_hit", { p_sid: sid, p_limit: limit }),
-    aiState: (sid, requestId) => rpc<AiState>("fn_ai_state", { p_sid: sid, p_request_id: requestId }),
+    rateHit: (sid, limit, agent) =>
+      agent
+        ? rpc<boolean>("fn_reserve_agent_turn", { p_sid: sid, p_request_id: agent.requestId, p_cap: limit, p_version: agent.promptVersion })
+        : rpc<boolean>("fn_rate_hit", { p_sid: sid, p_limit: limit }),
+    aiState: (sid, requestId, agent) => rpc<AiState>(agent ? "fn_agent_state" : "fn_ai_state", { p_sid: sid, p_request_id: requestId }),
     countUse: (sid, requestId, feature, purpose, limit) =>
       rpc<CountResult>("fn_count_use", { p_sid: sid, p_request_id: requestId, p_feature: feature, p_purpose: purpose, p_limit: limit }),
     logQuestion: (row: QuestionLogRow) =>

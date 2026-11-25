@@ -42,9 +42,17 @@ class Harness(
     private val tasks: ChatTasks = ChatTasks.NOT_YET,
     private val texts: Texts = Texts(),
     private val local: LocalModelReady = LocalModelReady.NONE,
+    private val grouped: GroupedQuestions? = null,
 ) {
     val state = ConversationState(clock)
     private val mutex = Mutex()
+
+    /** An interrupted agent request belongs to the last user message, even after process recreation. */
+    suspend fun recovery(): Flow<HarnessEvent>? {
+        val group = grouped ?: return null
+        val request = mutex.withLock { group.recovery(context) } ?: return null
+        return run { group.deliver(request, this) }
+    }
 
     fun handle(message: UserMessage): Flow<HarnessEvent> = run { message(message) }
 
@@ -116,6 +124,7 @@ class Harness(
             if (state.askExpired()) parkAsks()
             if (state.waiting != null) answerWaiting()
             if (m.locked) return emit(HarnessEvent.Stopped(Stop.AppLocked))
+            if (grouped?.resumeOption(m.text, this) == true) return
             // On the phone (part I): the cloud's gates don't apply to a message the local model understands.
             val onPhone = local.ready()
             if (!onPhone) {
@@ -166,7 +175,34 @@ class Harness(
 
             // §9.2: a new log joins the batch and the ask stays open; anything else parks it.
             if (open != null && plan.any { it !is Task.AnswerAsk && it !is Task.Propose }) parkAsks()
-            for (task in plan) perform(task, input, requestId, ctx)
+            performPlan(checked, input, requestId, ctx, plan)
+        }
+
+        private suspend fun performPlan(checked: Checked, input: PreparedInput, requestId: String, ctx: ContextSnapshot, plan: List<Task>) {
+            val segments = checked.segments.filter { it.fields is SegmentFields.Question }
+            if (grouped == null || segments.size < 2) {
+                for (task in plan) perform(task, input, requestId, ctx)
+                return
+            }
+            var answered = false
+            for (task in plan) {
+                if (task !is Task.Question && task != Task.CantAnswerYet) {
+                    perform(task, input, requestId, ctx)
+                } else if (!answered) {
+                    answered = true
+                    val q = QuestionTask(
+                        segments.first().fields as SegmentFields.Question, input, requestId, 0, state.lastWorkflow,
+                        ctx.identity, ctx.accountNames, ctx.profile, segments,
+                    )
+                    val batch = state.openBatchId
+                    if (batch != null && plan.any { it is Task.Propose }) {
+                        state.waiting = WaitingQuestion(q, batch, state.now())
+                        emit(HarnessEvent.Waiting(batch))
+                    } else {
+                        answer(q)
+                    }
+                }
+            }
         }
 
         private suspend fun understand(
@@ -426,6 +462,7 @@ class Harness(
 
         /** The answerer runs the workflow and writes its own steps; the slots it used are kept for a follow-up (§8.11). */
         private suspend fun answer(q: QuestionTask) {
+            if (q.segments.isNotEmpty() && grouped != null) return grouped.answer(q, this)
             val slots = questions.answer(q, this)
             q.question.workflowId?.let { state.lastWorkflow = ConversationState.LastWorkflow(it, slots) }
         }

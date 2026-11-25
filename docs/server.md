@@ -15,7 +15,7 @@ The thin server for step 6: sign-in, plans, Play Billing, the cloud allowance, t
 | `billing-verify` | app | Checks a purchase with Google, acknowledges it, saves it, returns a new entitlement. |
 | `billing-rtdn` | Google (Pub/Sub push) | Renewals, grace, hold, cancel, refund. Replays are ignored. |
 | `refund-pack` | app | One refund per user for the model pack when the model cannot run. |
-| `ai-converse` | app | Counts the allowance, rate-limits, calls the model relay (purposes `route`, `log`, `workflow_explain`; `open_loop` stays the canned stub until step 10). |
+| `ai-converse` | app | Checks entitlement and integrity, enforces usage limits and serves `route`, `log`, `workflow_explain` and `agent_turn`. Older `open_loop` clients receive a final text answer. |
 | `account-delete` | app | Deletes the user's rows. |
 | `config-publish` | admin only | Builds `plans` from the database, signs the config, commits it to the site repo. |
 
@@ -66,12 +66,12 @@ The script asks for the admin password and the authenticator code in pop-up wind
 
 The prod channel only turns on features whose code exists; the local model pack stays hidden there until step 11. A matrix change reaches phones on their next config refresh (app open, or every 6 hours). Current payers keep their plan-matrix version until their paid period renews.
 
-## The model relay (step 7)
+## The model relay
 
 - Port `ModelProvider` in `functions/_shared/model/provider.ts`; adapters `ica_haiku.ts` (OpenAI-compatible chat completions, 20 s for the whole call, one retry on a network error, 429 or 5xx) and `fake.ts` (tests).
 - `route` and `log`: one call with the route tools (`model/route_tools.ts`, ids and word spans only). The tool calls go back to the phone as one JSON text `{"calls":[{"name","arguments"}]}` with the arguments exactly as the model wrote them; the phone validates. `workflow_explain`: one streamed call, text as written, placeholders untouched.
 - `workflow_explain` is at version 3 (it explains the three-field profile card: `encouraging_only`, `streak_days`, `months_using`).
-- System prompts live in `functions/_shared/prompts/<purpose>.v<n>.ts` (TypeScript so the Edge bundler always includes them); `prompts.ts` picks the one in force. The prompt id is written to `question_log.prompt_version`. A new prompt is a new file and a deploy. In force: `route.v1`, `log.v1`, `workflow_explain.v2` (P13 part F: names the body the phone sends, `{instruction, question, workflow, results, profile, language}`, and follows the workflow's `instruction`, which comes from signed config).
+- System prompts live in `functions/_shared/prompts/<purpose>.v<n>.ts` (TypeScript so the Edge bundler always includes them); `prompts.ts` picks the one in force. The prompt id is written to `question_log.prompt_version`. A new prompt is a new file and a deploy. In force: `route.v1`, `log.v1`, `workflow_explain.v3`, `agent_turn.v1` (P13 part F: names the body the phone sends, `{instruction, question, workflow, results, profile, language}`, and follows the workflow's `instruction`, which comes from signed config).
 - Template workflows (H6) are read from `config-publish/base.ts`, the copy of `config/source/*.json` made by `server/scripts/sync-config-base.ts`: after editing a source file, run it (then `deno fmt` the file) and deploy, or the relay counts template answers.
 - Not counted (decided by the relay from the model's own answer, never by the phone): settings, navigation, help, learned words, short replies, simple reads and template workflows (the base config's workflows with `explain.template` and no instruction).
 - Spend limits: `ai_circuit_open`, `ai_daily_cap` (counted uses a day) and `ai_daily_token_cap` (provider tokens a day across all users, default 2,000,000; table `ai_token_day`). Any of them answers `ServiceBusy`. Edit in Studio (`server_setting`, audited).
@@ -80,6 +80,14 @@ The prod channel only turns on features whose code exists; the local model pack 
 - Check the gateway from the Mac: `server/scripts/ica-check.sh` (reads the key from the environment).
 - Test accounts: `server/scripts/grant-tester.sql` gives Max-level override grants until a date, by Support ID.
 - Plan matrix v2 (migration 7): from 1 Dec 2026 (India time) the cloud allowance has no limit on any plan and the step 7 keys are on for Free, Pro and Max (step 7 is free for everyone). Moving a feature to paid later = a new matrix version in Studio, then publish config.
+
+### Agent turns
+
+The phone sends one masked context in the existing authenticated envelope for each turn. All segments, tool rounds, retries and ask replies share the original request ID. The integrity binding includes the purpose. The relay uses Haiku with thinking disabled and the single required function `turn`. It returns a whole SSE `turn` event containing the function arguments. Only final answer text produces a `delta`. The phone validates the turn and fills monetary refs locally before display.
+
+The relay reserves each attempt atomically before invoking the provider. It uses the authenticated plan and the plan limits shipped in the config source. Free, Pro and Max start at 3, 5 and 7 turns. A second and third cloud question each add one turn. The server allows three additional attempts for retries and ask handling. Reservations expire after ten minutes and record the prompt version. The first structurally valid turn shares the existing successful-use counter with routing under the same request ID. Failed model calls and malformed turn JSON consume an attempt. Subsequent agent turns consume no additional monthly uses.
+
+Apply the `agent_turn_limits` migration before deploying `ai-converse`. It provides the service-role reservation RPC and a daily retention bound for attempt metadata.
 
 ## Money rules
 

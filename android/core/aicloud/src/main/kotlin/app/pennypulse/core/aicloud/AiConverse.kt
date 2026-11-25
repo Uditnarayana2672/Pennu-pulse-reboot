@@ -1,5 +1,6 @@
 package app.pennypulse.core.aicloud
 
+import app.pennypulse.core.ai.context.TurnCodec
 import app.pennypulse.core.ai.harness.Stop
 import app.pennypulse.core.auth.AuthSession
 import app.pennypulse.core.auth.AuthState
@@ -82,7 +83,7 @@ class AiConverse(
                 is Attempt.Done -> return a.result
                 Attempt.Network -> if (++networkTries >= ATTEMPTS) return ConverseResult.Stopped(Stop.Offline) else onRetry(NO_ANSWER)
                 Attempt.Reused -> {
-                    if (renewed) return ConverseResult.Stopped(Stop.Failed(REUSED))
+                    if (renewed || purpose == TurnCodec.PURPOSE) return ConverseResult.Stopped(Stop.Failed(REUSED))
                     renewed = true
                     id = newRequestId()
                 }
@@ -123,8 +124,9 @@ class AiConverse(
                 return
             }
             when (e.event) {
+                "turn" -> if (purpose == TurnCodec.PURPOSE) (json["text"] as? JsonPrimitive)?.contentOrNull?.let(text::append)
                 "delta" -> (json["text"] as? JsonPrimitive)?.contentOrNull?.let {
-                    text.append(it)
+                    if (purpose != TurnCodec.PURPOSE) text.append(it)
                     onDelta(it)
                 }
                 "done" -> done = json

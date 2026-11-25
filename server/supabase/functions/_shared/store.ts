@@ -70,8 +70,8 @@ export interface Store {
   entitlementInputs(sid: string): Promise<EntitlementInputs | null>;
   issueRefresh(sid: string, tokenHash: string, familyId: string, expires: Date): Promise<void>;
   rotateRefresh(oldHash: string, newHash: string, expires: Date): Promise<RotateResult>;
-  rateHit(sid: string, limitPerMinute: number): Promise<boolean>;
-  aiState(sid: string, requestId: string): Promise<AiState>;
+  rateHit(sid: string, limit: number, agent?: { requestId: string; promptVersion: string }): Promise<boolean>;
+  aiState(sid: string, requestId: string, agent?: boolean): Promise<AiState>;
   countUse(sid: string, requestId: string, feature: string, purpose: string, limit: number | null): Promise<CountResult>;
   logQuestion(row: QuestionLogRow): Promise<void>;
   addTokens(tokens: number): Promise<void>;

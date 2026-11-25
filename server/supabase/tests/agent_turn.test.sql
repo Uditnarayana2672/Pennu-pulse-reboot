@@ -1,0 +1,15 @@
+begin;
+select plan(9);
+insert into app_user(sid) values ('agent-a'), ('agent-b');
+select ok(fn_reserve_agent_turn('agent-a','agent-request',2,'agent_turn.v1'), 'initial reservation');
+select ok(not fn_reserve_agent_turn('agent-b','agent-request',2,'agent_turn.v1'), 'owner isolation');
+select ok(fn_reserve_agent_turn('agent-a','agent-request',2,'agent_turn.v1'), 'second reservation');
+select ok(not fn_reserve_agent_turn('agent-a','agent-request',2,'agent_turn.v1'), 'attempts capped even without a successful call');
+select is((fn_count_use('agent-a','agent-request','cloud_allowance','agent_turn',10)->>'counted')::boolean,true,'first success counts');
+select is((fn_count_use('agent-a','agent-request','cloud_allowance','agent_turn',10)->>'counted')::boolean,false,'repeat shares the use');
+select is((select calls from usage_event where request_id='agent-request'),1,'agent repeats use a separate counter');
+update usage_event set calls=12 where request_id='agent-request';
+select is(fn_ai_state('agent-a','agent-request')->>'requestState','closed','legacy follow-up cap still applies');
+select is(fn_agent_state('agent-a','agent-request')->>'requestState','open','agent uses its own reservation bound');
+select * from finish();
+rollback;

@@ -3,7 +3,7 @@
 //                       {"calls":[{"name","arguments"}]} with each call's arguments as the raw text the model wrote.
 //                       The phone parses and validates them (S7-C7); a malformed call is passed on for it to reject.
 //   workflow_explain    one streamed model call; the text goes back as it is written, placeholders untouched.
-//   open_loop           not in step 7 (plan-then-run is step 10): the canned stub reply, no model call.
+//   agent_turn          one whole forced turn call; legacy open_loop clients receive a final text answer.
 // The relay, never the phone, decides what is free (PP-Q45, PP-D103 item 5), so the phone cannot opt out of counting.
 
 import { FREE_TOOLS, LOG_TOOLS, ROUTE_TOOLS } from "./model/route_tools.ts";
@@ -34,7 +34,7 @@ export type Relay = (req: RelayRequest) => RelayResult;
 
 const CANNED = ["Penny's cloud answers are ", "not switched on yet. ", "This is a test reply."];
 
-/** The step 6 stub, kept for `open_loop` until step 10 and for tests that do not care about the model. */
+/** Test relay for handler tests that do not need a model. */
 export const stubRelay: Relay = () => ({
   chunks: (async function* () {
     for (const c of CANNED) yield c;
@@ -61,6 +61,11 @@ export function modelRelay(o: ModelRelayOptions): Relay {
         return understand(o, PROMPTS.route, ROUTE_TOOLS, req.body);
       case "log":
         return understand(o, PROMPTS.log, LOG_TOOLS, req.body);
+      case "open_loop":
+        // Older clients can display plain text only. Offer them a final answer without tools.
+        return agentTurn(o, { ...req.body, final: true }, true);
+      case "agent_turn":
+        return agentTurn(o, req.body);
       case "workflow_explain":
         return explain(o, PROMPTS.workflow_explain, req.body);
       default:
@@ -143,4 +148,92 @@ export function templateWorkflowIds(...configs: unknown[]): Set<string> {
     }
   }
   return ids;
+}
+
+const turnTool: ModelTool = {
+  name: "turn",
+  description: "Choose exactly one action. Include its matching payload and a short visible note.",
+  parameters: {
+    type: "object",
+    required: ["action", "note"],
+    additionalProperties: false,
+    properties: {
+      action: { type: "string", enum: ["tools", "ask", "propose", "expand", "answer", "stop"] },
+      note: { type: "string" },
+      goals: { type: "array", items: { type: "string" } },
+      plan_update: { type: "object" },
+      tools: {
+        type: "array",
+        minItems: 1,
+        maxItems: 3,
+        items: { type: "object", required: ["id", "args"], properties: { id: { type: "string" }, args: { type: "object" } } },
+      },
+      ask: { type: "object", required: ["kind", "text", "options", "why_user_only", "looked_at"] },
+      propose: { type: "object", required: ["action", "args", "why"] },
+      expand: { type: "object", required: ["toolset", "why"] },
+      answer: { type: "object", required: ["text", "covers"] },
+      stop: { type: "object", required: ["reason"] },
+    },
+  },
+};
+
+function agentTurn(o: ModelRelayOptions, body: Record<string, unknown>, legacy = false): RelayResult {
+  let tokens = 0, valid = false;
+  return {
+    chunks: (async function* () {
+      const calls: string[] = [];
+      for await (
+        const e of o.provider().call({
+          system: PROMPTS.agent_turn.text + (legacy ? " This client requires action answer now; no tools, asks or proposals." : ""),
+          messages: [userMessage(body)],
+          tools: [turnTool],
+          stream: false,
+          maxTokens: 1200,
+        })
+      ) {
+        tokens += tokensOf(e);
+        if (e.type === "tool_call") calls.push(e.name === "turn" ? e.arguments : "");
+      }
+      const raw = calls.length === 1 ? calls[0] : "";
+      let legacyText = "";
+      try {
+        const turn = JSON.parse(raw);
+        valid = typeof turn.note === "string" && ["tools", "ask", "propose", "expand", "answer", "stop"].includes(turn.action) &&
+          Object.keys(turn).every((k) => ["note", "action", "goals", "plan_update", turn.action].includes(k)) &&
+          validPayload(turn.action, turn[turn.action]);
+        if (legacy && valid && turn.action === "answer") legacyText = turn.answer.text;
+        if (legacy) valid = !!legacyText;
+      } catch { /* invalid turn is free */ }
+      yield legacy ? legacyText || "I can’t answer that yet." : raw;
+    })(),
+    kind: () => valid ? "normal" : "simple_read",
+    tokens: () => tokens,
+    promptVersion: PROMPTS.agent_turn.id,
+  };
+}
+
+function validPayload(action: string, value: unknown): boolean {
+  const obj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+  const txt = (v: unknown) => typeof v === "string" && v.trim().length > 0;
+  const strings = (v: unknown) => Array.isArray(v) && v.every(txt);
+  if (action === "tools") {
+    return Array.isArray(value) && value.length >= 1 && value.length <= 3 && value.every((c) => obj(c) && txt(c.id) && obj(c.args));
+  }
+  if (!obj(value)) return false;
+  switch (action) {
+    case "ask":
+      return txt(value.kind) && txt(value.text) && txt(value.why_user_only) && strings(value.looked_at) && Array.isArray(value.options) &&
+        value.options.length >= 2 && value.options.length <= 4 && value.options.every((c) => obj(c) && txt(c.label) && txt(c.value));
+    case "answer":
+      return txt(value.text) && strings(value.covers) && (value.followups === undefined || strings(value.followups)) &&
+        (value.visual === undefined || obj(value.visual));
+    case "propose":
+      return txt(value.action) && obj(value.args) && txt(value.why);
+    case "expand":
+      return txt(value.toolset) && txt(value.why);
+    case "stop":
+      return ["wrong_playbook", "cannot_answer", "needs_user_data"].includes(String(value.reason));
+    default:
+      return false;
+  }
 }

@@ -6,6 +6,7 @@ import app.pennypulse.core.ai.privacy.AccountMasker
 import app.pennypulse.core.ai.privacy.AccountName
 import app.pennypulse.core.ai.privacy.Held
 import app.pennypulse.core.ai.privacy.IdentityScrubber
+import app.pennypulse.core.ai.privacy.UUID_PATTERN
 import app.pennypulse.domain.money.Money
 import java.time.LocalDate
 import kotlinx.serialization.json.JsonArray
@@ -159,7 +160,7 @@ internal class Projection(private val descriptor: ToolDescriptor, private val id
         value is Boolean -> JsonPrimitive(value)
         value is LocalDate -> JsonPrimitive(value.toString())
         value is String -> JsonPrimitive(
-            if (field.type == ToolType.TEXT) {
+            if (field.type == ToolType.TEXT && !(field.key == "key" && UUID_PATTERN.matches(value))) {
                 val scrubbed = IdentityScrubber.scrub(value, input.identity, nameToken = "{USER_NAME}")
                 AccountMasker.mask(if (scrubbed.kept.isEmpty()) value else scrubbed.text, input.accounts, tokens)
             } else {

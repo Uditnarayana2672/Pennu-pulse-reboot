@@ -104,6 +104,8 @@ interface ChatStore {
 }
 
 object ChatRules {
+    const val AGENT_CHECKPOINT_DIRECTORY = "agent-ledgers"
+
     /** PP-D69: chats are kept on the phone for 2 months. */
     val RETENTION: Duration = Duration.ofDays(60)
 

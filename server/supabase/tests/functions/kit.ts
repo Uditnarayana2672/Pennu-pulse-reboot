@@ -227,7 +227,15 @@ export class MemoryStore implements Store {
     this.refresh.set(newHash, { sid: t.sid, family: t.family, usedAt: null, revoked: false, expires: expires.getTime() });
     return Promise.resolve({ status: "ok", sid: t.sid });
   }
-  rateHit(sid: string, limit: number): Promise<boolean> {
+  private attempts = new Map<string, { sid: string; n: number }>();
+  private reserveAgentTurn(sid: string, id: string, cap: number): Promise<boolean> {
+    const row = this.attempts.get(id) ?? { sid, n: 0 };
+    if (row.sid !== sid || row.n >= cap) return Promise.resolve(false);
+    this.attempts.set(id, { sid, n: row.n + 1 });
+    return Promise.resolve(true);
+  }
+  rateHit(sid: string, limit: number, agent?: { requestId: string; promptVersion: string }): Promise<boolean> {
+    if (agent) return this.reserveAgentTurn(sid, agent.requestId, limit);
     const n = (this.rate.get(sid) ?? 0) + 1;
     this.rate.set(sid, n);
     return Promise.resolve(n <= limit);
@@ -235,9 +243,9 @@ export class MemoryStore implements Store {
   usedBy(sid: string): number {
     return [...this.usage.values()].filter((u) => u.sid === sid).length + (this.tombstones.get(sid) ?? 0);
   }
-  aiState(sid: string, requestId: string): Promise<AiState> {
+  aiState(sid: string, requestId: string, agent = false): Promise<AiState> {
     const ev = this.usage.get(requestId);
-    const requestState = !ev ? "new" : ev.sid === sid && ev.at > this.clock() - 600_000 && ev.calls < 12 ? "open" : "closed";
+    const requestState = !ev ? "new" : ev.sid === sid && ev.at > this.clock() - 600_000 && (agent || ev.calls < 12) ? "open" : "closed";
     return Promise.resolve({
       requestState,
       used: this.usedBy(sid),
@@ -249,13 +257,13 @@ export class MemoryStore implements Store {
       tokenCap: this.tokenCap,
     });
   }
-  countUse(sid: string, requestId: string, _feature: string, _purpose: string, limit: number | null): Promise<CountResult> {
+  countUse(sid: string, requestId: string, _feature: string, purpose: string, limit: number | null): Promise<CountResult> {
     const ev = this.usage.get(requestId);
     if (ev) {
-      if (ev.sid !== sid || ev.at <= this.clock() - 600_000 || ev.calls >= 12) {
+      if (ev.sid !== sid || ev.at <= this.clock() - 600_000 || (purpose !== "agent_turn" && ev.calls >= 12)) {
         return Promise.resolve({ counted: false, status: "closed", used: null });
       }
-      ev.calls++;
+      if (purpose !== "agent_turn") ev.calls++;
       return Promise.resolve({ counted: false, status: "repeat", used: this.usedBy(sid) });
     }
     const used = this.usedBy(sid);

@@ -2,6 +2,7 @@ package app.pennypulse.core.ai.context
 
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -9,6 +10,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
+@Serializable
 data class TurnToolCall(val id: String, val args: JsonObject)
 
 data class TurnAskOption(val label: String, val value: String, val hint: String?)
@@ -21,7 +23,7 @@ data class PlanReplace(val id: String, val step: PlanStep)
 
 data class TurnPlanUpdate(val add: List<PlanStep>, val skip: List<PlanSkip>, val replace: List<PlanReplace>, val reason: String?)
 
-data class ModelTurn(val action: TurnAction, val note: String, val planUpdate: TurnPlanUpdate?)
+data class ModelTurn(val action: TurnAction, val note: String, val planUpdate: TurnPlanUpdate?, val goals: List<String> = emptyList())
 
 sealed interface TurnAction {
     data class Tools(val calls: List<TurnToolCall>) : TurnAction
@@ -49,10 +51,10 @@ object TurnCodec {
         return try {
             val root = Reader(Json.parseToJsonElement(json).obj())
             val action = root.text("action")
-            root.only("action", "note", "plan_update", action)
+            root.only("action", "note", "plan_update", "goals", action)
             val note = root.text("note", allowBlank = true)
             val plan = root.optionalObject("plan_update")?.plan()
-            PennyResult.Ok(ModelTurn(action(root, action), note, plan))
+            PennyResult.Ok(ModelTurn(action(root, action), note, plan, root.strings("goals")))
         } catch (_: BadTurn) {
             invalid()
         } catch (_: SerializationException) {

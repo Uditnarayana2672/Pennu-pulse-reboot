@@ -1,18 +1,23 @@
 package app.pennypulse.core.aicloud
 
+import android.content.Context
 import app.pennypulse.core.actions.ActionCatalog
 import app.pennypulse.core.actions.ActionExecutor
+import app.pennypulse.core.actions.ActionKind
+import app.pennypulse.core.actions.ActionName
 import app.pennypulse.core.actions.review.ProposalIntake
 import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.actions.settings.ChatSettings
 import app.pennypulse.core.ai.context.ContextBudget
 import app.pennypulse.core.ai.context.ContextBuilder
 import app.pennypulse.core.ai.context.MoneySnapshot
+import app.pennypulse.core.ai.context.TurnCodec
 import app.pennypulse.core.ai.harness.ActionEntryDesk
 import app.pennypulse.core.ai.harness.ChatSettingsDesk
 import app.pennypulse.core.ai.harness.ChatTaskRunner
 import app.pennypulse.core.ai.harness.ContentTemplates
 import app.pennypulse.core.ai.harness.EntryDesk
+import app.pennypulse.core.ai.harness.GroupedQuestions
 import app.pennypulse.core.ai.harness.Harness
 import app.pennypulse.core.ai.harness.HarnessContext
 import app.pennypulse.core.ai.harness.HarnessVoiceIntake
@@ -24,17 +29,29 @@ import app.pennypulse.core.ai.harness.SettingsDesk
 import app.pennypulse.core.ai.harness.Texts
 import app.pennypulse.core.ai.harness.UnderstanderFactory
 import app.pennypulse.core.ai.harness.UnderstandingValidator
+import app.pennypulse.core.ai.loop.AgentLoop
+import app.pennypulse.core.ai.loop.AgentModel
+import app.pennypulse.core.ai.loop.LedgerStore
+import app.pennypulse.core.ai.loop.LoopLimits
+import app.pennypulse.core.ai.tools.ToolCatalog
+import app.pennypulse.core.ai.tools.ToolsetSelector
 import app.pennypulse.core.ai.workflow.WorkflowLibrary
 import app.pennypulse.core.ai.workflow.WorkflowRunner
 import app.pennypulse.core.auth.AuthSession
+import app.pennypulse.core.auth.AuthState
 import app.pennypulse.core.auth.IntegrityTokenSource
 import app.pennypulse.core.auth.ServerClient
+import app.pennypulse.core.config.ConfigFeatureGate
 import app.pennypulse.core.config.ConfigRepository
 import app.pennypulse.core.entitlements.UsageTracker
 import app.pennypulse.domain.ai.CloudConsent
+import app.pennypulse.domain.chat.ChatStore
 import app.pennypulse.domain.content.ContentSource
 import app.pennypulse.domain.gate.FeatureGate
+import app.pennypulse.domain.gate.FeatureKeys
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.lock.AppLockState
+import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.HomeReader
 import app.pennypulse.domain.port.LedgerReader
@@ -53,11 +70,14 @@ import app.pennypulse.domain.voice.VoiceIntake
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.time.Clock
 import java.util.UUID
 import javax.inject.Qualifier
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.JsonObject
 
 /** 32 hex characters: matches the server's `[A-Za-z0-9_-]{8,64}`. */
 internal fun newRequestId(): String = UUID.randomUUID().toString().replace("-", "")
@@ -146,6 +166,49 @@ object AiCloudModule {
         snapshot: MoneySnapshot,
     ): WorkflowRunner = WorkflowRunner(workflows, executor, catalog, periods, gate, texts, CloudExplainer(converse, version, texts), snapshot)
 
+    @Provides @Singleton
+    @Suppress("LongParameterList")
+    fun loop(
+        @ApplicationContext application: Context,
+        catalog: ToolCatalog,
+        actions: ActionCatalog,
+        selector: ToolsetSelector,
+        builder: ContextBuilder,
+        converse: AiConverse,
+        clock: Clock,
+        lock: AppLockState,
+        config: ConfigRepository,
+        profiles: ProfileReader,
+        gate: FeatureGate,
+    ): AgentLoop = AgentLoop(
+        catalog, selector, builder,
+        AgentModel { id, body ->
+            val access = gate.canUse(FeatureKeys.OPEN_LOOP)
+            if (access != GateDecision.Allowed && access !is GateDecision.LimitReached) return@AgentModel null
+            (converse.call(id, TurnCodec.PURPOSE, body, JsonObject(emptyMap())) as? ConverseResult.Answered)?.text
+        },
+        LedgerStore(application.noBackupFilesDir.resolve(app.pennypulse.domain.chat.ChatRules.AGENT_CHECKPOINT_DIRECTORY)), lock, clock,
+        { tier -> LoopLimits.from(tier, config.now().payload) }, { actions.find(ActionName(it))?.spec?.kind == ActionKind.WRITE },
+        { profiles.profile.first()?.monthlyIncomeMinor?.let(::Money) },
+    )
+
+    @Provides
+    @Suppress("LongParameterList")
+    fun grouped(
+        loop: AgentLoop,
+        workflows: WorkflowLibrary,
+        runner: WorkflowRunner,
+        selector: ToolsetSelector,
+        snapshot: MoneySnapshot,
+        chats: ChatStore,
+        gate: ConfigFeatureGate,
+        clock: Clock,
+        lock: AppLockState,
+        auth: AuthSession,
+    ) = GroupedQuestions(loop, workflows, runner, selector, snapshot, chats, {
+        gate.agentBudgetTier()
+    }, clock, lock) { (auth.state.value as? AuthState.SignedIn)?.sid }
+
     /** One harness for the one chat; its conversation state lives as long as the app process (LLD 21 §9.3). */
     // A Hilt provider: each parameter is one collaborator the harness needs; a wrapper type would only move the list.
     @Suppress("LongParameterList")
@@ -164,7 +227,8 @@ object AiCloudModule {
         settings: SettingsDesk,
         entries: EntryDesk,
         local: LocalModelReady,
-    ): Harness = buildHarness(context, understanders, gate, ids, desk, clock, workflows, runner, texts, settings, entries, local)
+        grouped: GroupedQuestions,
+    ): Harness = buildHarness(context, understanders, gate, ids, desk, clock, workflows, runner, texts, settings, entries, local, grouped)
 
     /**
      * A second harness for spoken entries from the logger and the Speak overlay (P14 E): same gates and the same understanding, but its
@@ -209,6 +273,7 @@ object AiCloudModule {
         settings: SettingsDesk,
         entries: EntryDesk,
         local: LocalModelReady,
+        grouped: GroupedQuestions? = null,
     ): Harness = Harness(
         context = context,
         understanders = understanders,
@@ -222,6 +287,7 @@ object AiCloudModule {
         tasks = ChatTaskRunner(settings, desk, ids, texts, entries),
         texts = texts,
         local = local,
+        grouped = grouped,
     )
 
     /** The chat's review form over the review service (LLD 07). */

@@ -160,6 +160,7 @@ data class QuestionTask(
     val identity: Identity = Identity(),
     val accounts: List<AccountName> = emptyList(),
     val profile: ProfileCard = ProfileCard(),
+    val segments: List<app.pennypulse.domain.ai.Segment> = emptyList(),
 )
 
 /** One step a port opened in the trace; ends once, finished or failed (S7-C11). */
