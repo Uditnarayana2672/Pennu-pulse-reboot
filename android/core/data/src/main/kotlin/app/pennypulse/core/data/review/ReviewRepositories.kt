@@ -109,8 +109,9 @@ internal object ProposalJson {
                     put("category_id", p.categoryId ?: JSONObject.NULL)
                     put("new_category", p.newCategoryName ?: JSONObject.NULL)
                     put("flags", flagsJson(p.flags))
+                    p.periodId?.let { put("period_id", it) }
                 }
-            is Proposal.CopyBudgets -> JSONObject()
+            is Proposal.CopyBudgets -> JSONObject().apply { p.periodId?.let { put("period_id", it) } }
             is Proposal.CreateAccount ->
                 JSONObject().put("name", p.name).put("type", p.type).apply { p.opening?.let { put("opening_minor", it.minor) } }
             is Proposal.EditEntry -> JSONObject().put("txn_id", p.txnId).put("before", values(p.before)).put("after", values(p.after))
@@ -131,8 +132,16 @@ internal object ProposalJson {
             ActionNames.LOG_TRANSACTION -> decodeLog(id, o)
             ActionNames.CREATE_CATEGORY -> Proposal.CreateCategory(id, o.getString("name"), o.optBoolean("income"), words, o.optBoolean("exists"))
             ActionNames.SET_BUDGET ->
-                Proposal.SetLimit(id, o.text("category_id"), o.money("amount_minor"), o.text("new_category"), words, flags(o.optJSONObject("flags")))
-            ActionNames.COPY_BUDGETS -> Proposal.CopyBudgets(id, words)
+                Proposal.SetLimit(
+                    id,
+                    o.text("category_id"),
+                    o.money("amount_minor"),
+                    o.text("new_category"),
+                    words,
+                    flags(o.optJSONObject("flags")),
+                    o.text("period_id"),
+                )
+            ActionNames.COPY_BUDGETS -> Proposal.CopyBudgets(id, words, o.text("period_id"))
             ActionNames.CREATE_ACCOUNT -> Proposal.CreateAccount(id, o.getString("name"), o.getString("type"), o.money("opening_minor"), words)
             ActionNames.EDIT_TRANSACTION ->
                 Proposal.EditEntry(id, o.getString("txn_id"), values(o.getJSONObject("before")), values(o.getJSONObject("after")), words)

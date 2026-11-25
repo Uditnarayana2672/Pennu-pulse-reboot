@@ -21,14 +21,17 @@ import app.pennypulse.core.actions.analysis.SavingsThisMonthAction
 import app.pennypulse.core.actions.analysis.SpendingByAccountAction
 import app.pennypulse.core.actions.analysis.SpendingByDayAction
 import app.pennypulse.core.actions.analysis.TopCategoriesAction
+import app.pennypulse.core.actions.budget.BudgetBasisAction
 import app.pennypulse.core.actions.budget.BudgetPaceAction
 import app.pennypulse.core.actions.budget.CopyBudgetsFromLastMonthAction
 import app.pennypulse.core.actions.budget.DaysLeftInPeriodAction
 import app.pennypulse.core.actions.budget.GetBudgetStatusAction
+import app.pennypulse.core.actions.budget.RecurringDetectorAction
 import app.pennypulse.core.actions.budget.RemoveLimitAction
 import app.pennypulse.core.actions.budget.SafeToSpendAction
 import app.pennypulse.core.actions.budget.SetBudgetAction
 import app.pennypulse.core.actions.budget.SetIncomeSplitAction
+import app.pennypulse.core.actions.budget.SuggestLimitsAction
 import app.pennypulse.core.actions.categories.ArchiveCategoryAction
 import app.pennypulse.core.actions.categories.CreateCategoryAction
 import app.pennypulse.core.actions.categories.DeleteCategoryAction
@@ -68,6 +71,7 @@ import app.pennypulse.domain.port.DataExporter
 import app.pennypulse.domain.port.HomeReader
 import app.pennypulse.domain.port.LedgerReader
 import app.pennypulse.domain.port.PeriodNavigator
+import app.pennypulse.domain.port.ProfileReader
 import app.pennypulse.domain.port.ProfileWriter
 import app.pennypulse.domain.port.RecordsReader
 import app.pennypulse.domain.port.SalaryDateChanger
@@ -218,6 +222,18 @@ abstract class ActionsModule {
         ): Action<*, *> = SearchTransactionsAction(periods, records)
 
         // Reads for the starting workflows (P13 part F).
+        @Provides @IntoSet
+        fun budgetBasis(ledger: LedgerReader, board: BudgetBoardReader, periods: PeriodNavigator, profile: ProfileReader, clock: Clock): Action<*, *> =
+            BudgetBasisAction(ledger, board, periods, profile, clock)
+
+        @Provides @IntoSet
+        fun suggestLimits(ledger: LedgerReader, board: BudgetBoardReader, periods: PeriodNavigator, profile: ProfileReader, clock: Clock): Action<*, *> =
+            SuggestLimitsAction(ledger, board, periods, profile, clock)
+
+        @Provides @IntoSet
+        fun recurringDetector(ledger: LedgerReader, board: BudgetBoardReader, periods: PeriodNavigator, profile: ProfileReader, clock: Clock): Action<*, *> =
+            RecurringDetectorAction(ledger, board, periods, profile, clock)
+
         @Provides @IntoSet
         fun queryLedger(reader: LedgerReader): Action<*, *> = QueryLedgerAction(reader)
 

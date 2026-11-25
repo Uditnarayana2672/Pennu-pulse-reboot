@@ -1,7 +1,7 @@
 {
   "meta": {
     "schemaVersion": 1,
-    "configVersion": 2,
+    "configVersion": 3,
     "channel": "test",
     "issuedAt": "2026-11-17T00:00:00Z"
   },
@@ -3580,5 +3580,424 @@
         }
       ]
     }
-  }
+  },
+  "playbooks": [
+    {
+      "format": 2,
+      "id": "overspend_why",
+      "version": 1,
+      "minAppVersion": "0.3.0",
+      "featureKey": "workflows",
+      "goal": "Explain why a category is over budget and what to do about it",
+      "returns": "The cause (a few big entries, many small ones, a weekday pattern or a trend) and one practical action",
+      "examples": [
+        "why did I overspend on food",
+        "why is my budget tight this month",
+        "food pe itna zyada kyun gaya",
+        "budget kyun tight hai",
+        "खाने पर इतना ज़्यादा क्यों गया"
+      ],
+      "slots": [
+        {
+          "name": "category",
+          "type": "Category",
+          "required": true,
+          "resolve": "over_pace_categories",
+          "ask": "ASK_WHICH_CATEGORY"
+        },
+        {
+          "name": "period",
+          "type": "Period",
+          "default": "this"
+        }
+      ],
+      "open": [
+        {
+          "id": "r1",
+          "action": "budget_pace",
+          "args": {
+            "period": "$period"
+          }
+        },
+        {
+          "id": "r2",
+          "action": "query_ledger",
+          "args": {
+            "category": "$category",
+            "period": "$period",
+            "measure": "sum",
+            "group_by": "none",
+            "top": "5"
+          }
+        },
+        {
+          "id": "r3",
+          "action": "compare_months",
+          "args": {
+            "period_a": "last",
+            "period_b": "$period",
+            "category": "$category"
+          }
+        }
+      ],
+      "agent": {
+        "mode": "investigate",
+        "extraTools": [
+          "query_ledger",
+          "category_trend",
+          "safe_to_spend"
+        ],
+        "maxExtraSteps": 3,
+        "mayAsk": true,
+        "mayPropose": [
+          "set_budget"
+        ],
+        "mayRevisePlan": true,
+        "knowledge": [],
+        "guidance": "Find the cause. End with one practical action. Offer a limit change only if the user is over pace."
+      },
+      "answer": {
+        "template": "tmpl.overspend_why",
+        "maxWords": 120,
+        "followups": [
+          "compare_last_month",
+          "plan_budget"
+        ]
+      }
+    },
+    {
+      "format": 2,
+      "id": "budget_health",
+      "version": 1,
+      "minAppVersion": "0.3.0",
+      "featureKey": "workflows",
+      "goal": "Say how this period is going against the budgets",
+      "returns": "Which categories are over pace, how saving is going as a share of income, and the logging streak",
+      "examples": [
+        "how am I doing this month",
+        "how is my budget doing",
+        "is mahine kaisa chal raha hai",
+        "budget kaisa chal raha hai",
+        "इस महीने कैसा चल रहा है"
+      ],
+      "slots": [
+        {
+          "name": "period",
+          "type": "Period",
+          "default": "this"
+        }
+      ],
+      "open": [
+        {
+          "id": "r1",
+          "action": "budget_pace",
+          "args": {
+            "period": "$period"
+          }
+        },
+        {
+          "id": "r2",
+          "action": "savings_this_month",
+          "args": {
+            "period": "$period"
+          }
+        },
+        {
+          "id": "r3",
+          "action": "streak_status",
+          "args": {}
+        }
+      ],
+      "agent": {
+        "mode": "explain",
+        "extraTools": [
+          "get_budget_status"
+        ],
+        "maxExtraSteps": 1,
+        "mayAsk": false,
+        "mayPropose": [],
+        "mayRevisePlan": false,
+        "knowledge": [],
+        "guidance": "Encouraging and practical. Use the share of income saved; the amount is private."
+      },
+      "answer": {
+        "template": "tmpl.budget_health",
+        "maxWords": 120,
+        "followups": [
+          "overspend_why",
+          "plan_budget"
+        ]
+      }
+    },
+    {
+      "format": 2,
+      "id": "month_summary",
+      "version": 1,
+      "minAppVersion": "0.3.0",
+      "featureKey": "workflows",
+      "goal": "Summarise the period in a few sentences",
+      "returns": "Where money went, saving as a share of income, budget pace and no-spend days",
+      "examples": [
+        "summarise my month",
+        "give me a summary of this month",
+        "is mahine ka summary",
+        "mahina kaisa raha",
+        "इस महीने का सारांश"
+      ],
+      "slots": [
+        {
+          "name": "period",
+          "type": "Period",
+          "default": "this"
+        }
+      ],
+      "open": [
+        {
+          "id": "r1",
+          "action": "top_categories",
+          "args": {
+            "period": "$period",
+            "count": "6"
+          }
+        },
+        {
+          "id": "r2",
+          "action": "savings_this_month",
+          "args": {
+            "period": "$period"
+          }
+        },
+        {
+          "id": "r3",
+          "action": "budget_pace",
+          "args": {
+            "period": "$period"
+          }
+        },
+        {
+          "id": "r4",
+          "action": "no_spend_days",
+          "args": {
+            "period": "$period"
+          }
+        }
+      ],
+      "agent": {
+        "mode": "explain",
+        "extraTools": [
+          "spending_by_day"
+        ],
+        "maxExtraSteps": 1,
+        "mayAsk": false,
+        "mayPropose": [],
+        "mayRevisePlan": false,
+        "knowledge": [],
+        "guidance": "Two to four sentences: where money went, saving as a share of income only, budget pace and no-spend days."
+      },
+      "answer": {
+        "template": "tmpl.month_summary",
+        "maxWords": 120,
+        "followups": [
+          "budget_health",
+          "plan_budget"
+        ]
+      }
+    },
+    {
+      "format": 2,
+      "id": "can_i_spend",
+      "version": 1,
+      "minAppVersion": "0.3.0",
+      "featureKey": "workflows",
+      "goal": "Say whether an amount fits today's safe-to-spend and the category's budget",
+      "returns": "Yes, no or tight, with the reason from the band and the category's budget",
+      "examples": [
+        "can I spend 2000 on shoes today",
+        "can I afford this today",
+        "aaj 2000 kharch kar sakta hoon kya",
+        "kya main ye le sakti hoon",
+        "क्या आज 2000 खर्च कर सकते हैं"
+      ],
+      "slots": [
+        {
+          "name": "amount",
+          "type": "Amount",
+          "required": true
+        }
+      ],
+      "open": [
+        {
+          "id": "r1",
+          "action": "safe_to_spend",
+          "args": {
+            "amount": "$amount"
+          }
+        },
+        {
+          "id": "r2",
+          "action": "get_budget_status",
+          "args": {
+            "period": "this"
+          }
+        }
+      ],
+      "agent": {
+        "mode": "explain",
+        "extraTools": [
+          "budget_pace"
+        ],
+        "maxExtraSteps": 1,
+        "mayAsk": false,
+        "mayPropose": [],
+        "mayRevisePlan": false,
+        "knowledge": [],
+        "guidance": "Use the band in the results. The safe-to-spend figures are private references: never compute with them."
+      },
+      "answer": {
+        "template": "tmpl.can_i_spend",
+        "maxWords": 120,
+        "followups": [
+          "budget_health"
+        ]
+      }
+    },
+    {
+      "format": 2,
+      "id": "compare_last_month",
+      "version": 1,
+      "minAppVersion": "0.3.0",
+      "featureKey": "workflows",
+      "goal": "Compare spending so far this period with the last one",
+      "returns": "This period's spending next to last period's, with the change",
+      "examples": [
+        "did I spend more than last month",
+        "compare with last month",
+        "compare food with last month",
+        "pichle mahine se zyada kharch hua kya",
+        "pichle mahine se compare karo",
+        "पिछले महीने से ज़्यादा खर्च हुआ क्या"
+      ],
+      "slots": [
+        {
+          "name": "category",
+          "type": "Category",
+          "required": false,
+          "default": ""
+        }
+      ],
+      "open": [
+        {
+          "id": "r1",
+          "action": "compare_months",
+          "args": {
+            "period_a": "last",
+            "period_b": "this",
+            "category": "$category"
+          }
+        }
+      ],
+      "agent": {
+        "mode": "explain",
+        "extraTools": [
+          "query_ledger"
+        ],
+        "maxExtraSteps": 2,
+        "mayAsk": false,
+        "mayPropose": [],
+        "mayRevisePlan": false,
+        "knowledge": [],
+        "guidance": "This period is not over yet: say so if it is lower, and do not predict."
+      },
+      "answer": {
+        "template": "tmpl.compare_last_month",
+        "maxWords": 120,
+        "followups": [
+          "overspend_why"
+        ]
+      }
+    },
+    {
+      "format": 2,
+      "id": "plan_budget",
+      "version": 1,
+      "minAppVersion": "0.3.0",
+      "featureKey": "workflows",
+      "goal": "Plan the budget for a period from how the last ones went",
+      "returns": "A short explanation and the proposed limits as rows to edit before saving",
+      "examples": [
+        "set my budget for next month based on this month",
+        "plan my budget for next month",
+        "make my budget so I save more",
+        "this month I overspent, fix next month",
+        "agle mahine ka budget bana do",
+        "अगले महीने का बजट बनाओ"
+      ],
+      "slots": [
+        {
+          "name": "target_period",
+          "type": "Period",
+          "required": false,
+          "default": "next"
+        },
+        {
+          "name": "basis",
+          "type": "Words",
+          "required": false,
+          "default": "this_period"
+        },
+        {
+          "name": "save_more",
+          "type": "Amount",
+          "required": false,
+          "default": ""
+        }
+      ],
+      "open": [
+        {
+          "id": "r1",
+          "action": "budget_basis",
+          "args": {
+            "basis": "$basis",
+            "target_period": "$target_period"
+          }
+        },
+        {
+          "id": "r2",
+          "action": "get_budget_status",
+          "args": {
+            "period": "$target_period"
+          }
+        },
+        {
+          "id": "r3",
+          "action": "recurring_detector",
+          "args": {}
+        }
+      ],
+      "agent": {
+        "mode": "investigate",
+        "extraTools": [
+          "query_ledger",
+          "category_trend",
+          "suggest_limits"
+        ],
+        "maxExtraSteps": 3,
+        "mayAsk": true,
+        "mayPropose": [
+          "set_budget",
+          "copy_budgets_from_last_month"
+        ],
+        "mayRevisePlan": true,
+        "knowledge": [],
+        "guidance": "Pick a strategy for suggest_limits from the facts, then propose one set_budget row per category with the suggested limit as a reference. Never write an amount. Say what was kept, trimmed or set aside, and that every row can be edited before saving."
+      },
+      "answer": {
+        "template": "tmpl.plan_budget",
+        "maxWords": 120,
+        "followups": [
+          "budget_health"
+        ]
+      }
+    }
+  ]
 }

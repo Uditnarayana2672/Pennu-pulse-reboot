@@ -15,14 +15,17 @@ import app.pennypulse.core.actions.analysis.SavingsThisMonthAction
 import app.pennypulse.core.actions.analysis.SpendingByAccountAction
 import app.pennypulse.core.actions.analysis.SpendingByDayAction
 import app.pennypulse.core.actions.analysis.TopCategoriesAction
+import app.pennypulse.core.actions.budget.BudgetBasisAction
 import app.pennypulse.core.actions.budget.BudgetPaceAction
 import app.pennypulse.core.actions.budget.CopyBudgetsFromLastMonthAction
 import app.pennypulse.core.actions.budget.DaysLeftInPeriodAction
 import app.pennypulse.core.actions.budget.GetBudgetStatusAction
+import app.pennypulse.core.actions.budget.RecurringDetectorAction
 import app.pennypulse.core.actions.budget.RemoveLimitAction
 import app.pennypulse.core.actions.budget.SafeToSpendAction
 import app.pennypulse.core.actions.budget.SetBudgetAction
 import app.pennypulse.core.actions.budget.SetIncomeSplitAction
+import app.pennypulse.core.actions.budget.SuggestLimitsAction
 import app.pennypulse.core.actions.categories.ArchiveCategoryAction
 import app.pennypulse.core.actions.categories.CreateCategoryAction
 import app.pennypulse.core.actions.categories.DeleteCategoryAction
@@ -89,6 +92,9 @@ class CatalogueTest {
             UnusualEntriesAction(unused(), unused(), unused(), unused()), LoggingGapsAction(unused(), unused(), Clock.systemUTC()),
             LastEntriesAction(unused(), unused()), NoSpendDaysAction(unused(), unused(), unused(), Clock.systemUTC()), StreakStatusAction(unused()),
             ListOpenProposalsAction(unused()), ListLearnedAction(unused(), unused(), unused()),
+            BudgetBasisAction(unused(), unused(), unused(), unused(), Clock.systemUTC()),
+            SuggestLimitsAction(unused(), unused(), unused(), unused(), Clock.systemUTC()),
+            RecurringDetectorAction(unused(), unused(), unused(), unused(), Clock.systemUTC()),
         )
     private val specs = all.map { it.spec }
     private val policy = PolicyEngine { GateDecision.Allowed }
@@ -120,6 +126,8 @@ class CatalogueTest {
                 "safe_to_spend", "days_left_in_period", "spending_by_account", "spending_by_day", "category_trend", "biggest_entries",
                 "unusual_entries", "logging_gaps", "last_entries", "no_spend_days", "streak_status", "list_open_proposals", "list_learned",
                 "query_ledger", "get_entry",
+                // P16a part D: the budget skills (LLD 22 §14.3)
+                "budget_basis", "suggest_limits", "recurring_detector",
             )
         val names = specs.map { it.name.value }
         assertEquals(names.size, names.toSet().size, "action names are unique")

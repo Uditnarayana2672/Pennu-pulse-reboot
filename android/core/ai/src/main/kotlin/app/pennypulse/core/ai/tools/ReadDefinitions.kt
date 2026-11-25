@@ -30,7 +30,8 @@ private val category = textArg("category", "Category id or name")
 private val categoryField = text("category", "Category name")
 
 internal val READ_DEFINITIONS =
-    ledgerDefinitions() + analysisDefinitions() + trendDefinitions() + budgetDefinitions() + recordsDefinitions() + catalogDefinitions()
+    ledgerDefinitions() + analysisDefinitions() + trendDefinitions() + budgetDefinitions() + recordsDefinitions() + catalogDefinitions() +
+        planDefinitions()
 
 private fun analysisDefinitions() = mapOf(
     "get_spending" to definition<SpendingReport>(

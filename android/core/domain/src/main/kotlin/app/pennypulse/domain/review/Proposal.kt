@@ -64,13 +64,15 @@ sealed interface Proposal {
         val newCategoryName: String? = null,
         override val words: String? = null,
         val flags: Map<EntryField, FieldFlag> = emptyMap(),
+        /** The period the limit is for; null is the period holding today. A budget plan for next month names it (P16a part D). */
+        val periodId: String? = null,
     ) : Proposal {
         override val actionName: String get() = ActionNames.SET_BUDGET
         override val isComplete: Boolean get() = amount != null && (categoryId != null || newCategoryName != null)
     }
 
     /** "rest same as last month": copies last period's limits; later [SetLimit] rows in the same batch override it (AI-U06). */
-    data class CopyBudgets(override val id: String, override val words: String? = null) : Proposal {
+    data class CopyBudgets(override val id: String, override val words: String? = null, val periodId: String? = null) : Proposal {
         override val actionName: String get() = ActionNames.COPY_BUDGETS
         override val isComplete: Boolean get() = true
     }

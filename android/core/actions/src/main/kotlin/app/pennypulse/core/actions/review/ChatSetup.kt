@@ -67,7 +67,7 @@ class ChatSetup(
         if (copies.isEmpty() && limits.isEmpty()) return PennyResult.Ok(Unit)
         val period = periods.prepareCurrent()
         for (row in copies) {
-            val copied = executor.execute(CopyBudgetsFromLastMonthAction.NAME, period, ctxFor(row.id))
+            val copied = executor.execute(CopyBudgetsFromLastMonthAction.NAME, periodOf(row.periodId, period), ctxFor(row.id))
             if (copied is PennyResult.Err) return copied
         }
         for (row in limits) {
@@ -77,13 +77,16 @@ class ChatSetup(
             val amount = row.amount ?: return PennyResult.Err(PennyError.Validation(mapOf(FIELD to LIMIT_NO_AMOUNT)))
             val set = executor.execute(
                 SetBudgetAction.NAME,
-                LimitChange(LimitKey(period, categoryId), amount, rollover = null, flexibility = null),
+                LimitChange(LimitKey(periodOf(row.periodId, period), categoryId), amount, rollover = null, flexibility = null),
                 ctxFor(row.id),
             )
             if (set is PennyResult.Err) return set
         }
         return PennyResult.Ok(Unit)
     }
+
+    /** A row names its own period (a plan for next month), else the one holding today. */
+    private fun periodOf(named: String?, current: String) = named ?: current
 
     private fun key(name: String) = name.trim().lowercase()
 

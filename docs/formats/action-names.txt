@@ -46,3 +46,6 @@ streak_status
 unusual_entries
 query_ledger
 get_entry
+budget_basis
+suggest_limits
+recurring_detector

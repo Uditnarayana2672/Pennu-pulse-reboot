@@ -1,0 +1,83 @@
+{
+  "format": 2,
+  "id": "plan_budget",
+  "version": 1,
+  "minAppVersion": "0.3.0",
+  "featureKey": "workflows",
+  "goal": "Plan the budget for a period from how the last ones went",
+  "returns": "A short explanation and the proposed limits as rows to edit before saving",
+  "examples": [
+    "set my budget for next month based on this month",
+    "plan my budget for next month",
+    "make my budget so I save more",
+    "this month I overspent, fix next month",
+    "agle mahine ka budget bana do",
+    "अगले महीने का बजट बनाओ"
+  ],
+  "slots": [
+    {
+      "name": "target_period",
+      "type": "Period",
+      "required": false,
+      "default": "next"
+    },
+    {
+      "name": "basis",
+      "type": "Words",
+      "required": false,
+      "default": "this_period"
+    },
+    {
+      "name": "save_more",
+      "type": "Amount",
+      "required": false,
+      "default": ""
+    }
+  ],
+  "open": [
+    {
+      "id": "r1",
+      "action": "budget_basis",
+      "args": {
+        "basis": "$basis",
+        "target_period": "$target_period"
+      }
+    },
+    {
+      "id": "r2",
+      "action": "get_budget_status",
+      "args": {
+        "period": "$target_period"
+      }
+    },
+    {
+      "id": "r3",
+      "action": "recurring_detector",
+      "args": {}
+    }
+  ],
+  "agent": {
+    "mode": "investigate",
+    "extraTools": [
+      "query_ledger",
+      "category_trend",
+      "suggest_limits"
+    ],
+    "maxExtraSteps": 3,
+    "mayAsk": true,
+    "mayPropose": [
+      "set_budget",
+      "copy_budgets_from_last_month"
+    ],
+    "mayRevisePlan": true,
+    "knowledge": [],
+    "guidance": "Pick a strategy for suggest_limits from the facts, then propose one set_budget row per category with the suggested limit as a reference. Never write an amount. Say what was kept, trimmed or set aside, and that every row can be edited before saving."
+  },
+  "answer": {
+    "template": "tmpl.plan_budget",
+    "maxWords": 120,
+    "followups": [
+      "budget_health"
+    ]
+  }
+}

@@ -64,7 +64,7 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
 
     fun localArgs(args: JsonObject): JsonObject = JsonObject(
         args.mapValues { (key, value) ->
-            if (key in setOf("id", "category", "period", "period_a", "period_b")) localId(value) else value
+            if (key in setOf("id", "category", "period", "period_a", "period_b", "keep", "cut_category")) localId(value) else value
         },
     )
 

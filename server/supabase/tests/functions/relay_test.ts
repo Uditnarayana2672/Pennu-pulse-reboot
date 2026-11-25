@@ -183,6 +183,26 @@ Deno.test("legacy open_loop gets final text while agent_turn shares one use acro
   assertEquals(kit.store.questions.at(-1)?.promptVersion, "agent_turn.v1");
 });
 
+Deno.test("a budget plan proposes many rows in one turn; a turn with both args and rows, or none, is uncounted", async () => {
+  const rows = Array.from({ length: 8 }, (_, i) => ({ category: `c${i}`, amount: `{r4.row${i}.limit}` }));
+  const plan = call("turn", { action: "propose", note: "", propose: { action: "set_budget", rows, why: "Kept rent." } });
+  const both = call("turn", { action: "propose", note: "", propose: { action: "set_budget", args: {}, rows, why: "both" } });
+  const none = call("turn", { action: "propose", note: "", propose: { action: "set_budget", why: "neither" } });
+  const many = call("turn", {
+    action: "propose",
+    note: "",
+    propose: { action: "set_budget", rows: Array.from({ length: 21 }, () => ({})), why: "too many" },
+  });
+  const { kit, session } = await arrange([plan], [both], [none], [many]);
+  const good = await readSse(await ask(kit, session, "agent_turn", crypto.randomUUID(), "Plan next month"));
+  assertEquals(done(good)?.counted, true);
+  assertEquals(JSON.parse(String(good[0].data.text)).propose.rows.length, 8);
+  for (const _ of [both, none, many]) {
+    assertEquals(done(await readSse(await ask(kit, session, "agent_turn", crypto.randomUUID(), "Plan again")))?.counted, false);
+  }
+  assertEquals(kit.store.usedBy(SID), 1);
+});
+
 Deno.test("invalid agent turns are delivered for rewrite, uncharged, and bounded before the provider", async () => {
   const { kit, session, provider } = await arrange(...Array.from({ length: 12 }, () => [call("turn", "{invalid")]));
   const id = crypto.randomUUID();

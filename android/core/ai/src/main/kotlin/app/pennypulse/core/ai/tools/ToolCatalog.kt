@@ -98,6 +98,8 @@ data class ToolDescriptor(
     val cost: Int = 1,
     val minAppVersion: String,
     val tags: Set<String>,
+    /** Rows a result may carry; LLD 22 §8.1 says 10, the budget skills raise it so every category has a row. */
+    val maxRows: Int = 10,
 ) {
     val id get() = spec.name.value
     val kind get() = spec.kind
@@ -162,7 +164,7 @@ object ToolCard {
         appendLine("  facts: ${tool.returns.facts.joinToString(" | ")}")
         val sections = listOf(
             "fields" to tool.returns.fields,
-            "rows (≤10)" to tool.returns.rows,
+            "rows (≤${tool.maxRows})" to tool.returns.rows,
             "compare" to tool.returns.comparison,
             "meta" to tool.returns.meta,
         )

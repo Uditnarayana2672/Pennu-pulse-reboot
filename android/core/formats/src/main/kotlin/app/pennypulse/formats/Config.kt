@@ -49,6 +49,8 @@ data class ConfigPayload(
     val campaigns: JsonElement? = null,
     val content: JsonElement? = null,
     val workflows: JsonElement? = null,
+    /** Playbooks, workflow format v2 (P16a part D). A phone from before v2 ignores the key and keeps the v1 files in [workflows]. */
+    val playbooks: JsonElement? = null,
     val smsTemplates: JsonElement? = null,
     val ads: JsonElement? = null,
     val cfoPacks: JsonElement? = null,
@@ -92,6 +94,7 @@ object ConfigPayloadParser {
                 campaigns = root["campaigns"],
                 content = root["content"],
                 workflows = root["workflows"],
+                playbooks = root["playbooks"],
                 smsTemplates = root["smsTemplates"],
                 ads = root["ads"],
                 cfoPacks = root["cfoPacks"],

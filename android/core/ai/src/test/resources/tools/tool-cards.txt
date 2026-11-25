@@ -6,6 +6,15 @@ biggest_entries — Largest expenses in one budget period
   empty: No entries match · rows=[]
   money: resolve refs on this phone
 
+budget_basis — What each category spent in the basis period, its average, one-offs, fixed or flexible, plus income and data depth
+  args: {"type":"object","additionalProperties":false,"properties":{"basis":{"description":"What to base it on: this_period (projected if unfinished), last_period, or avg_3 (mean of the last three finished periods)","type":"string","default":"this_period","enum":["this_period","last_period","avg_3"]},"target_period":{"description":"The period the plan is for","type":"string","default":"next","enum":["this","next"]}},"required":[]}
+  facts: Basis: {days_used} of {days_total} days
+  fields: basis (text) The basis used; days_used (count) Days of the basis period that have passed; days_total (count) Days in the basis period; projected (flag) The basis period is unfinished and was projected to its full length; total_spent (money, INR minor units, ref) Total of the category spend; income (money, INR minor units, ref) Income for the period, none when unknown; savings (money, INR minor units, ref) Income minus total spend, none when income is unknown; days_of_data (count) Days with at least one entry; periods_of_data (count) Periods that have entries; thin_data (flag) Fewer than 10 days of data: ask before planning; target_starts_on (date) First day of the period being planned; target_ends_on (date) Last day of the period being planned; target_has_limits (flag) The period being planned already has limits: ask whether to replace or adjust
+  rows (≤20): category (text) Expense category; category_id (id) Category id to use when proposing a limit; spent (money, INR minor units, ref) Spend in the basis, spikes left out and projected when unfinished; average_3 (money, INR minor units, ref) Average spend over the last three finished periods; current_limit (money, INR minor units, ref) Limit now, none when absent; fixed (flag) A fixed cost: committed or a recurring bill; rollover (text) Rollover mode: none, carry or carry_capped; trend (text) up, down or same against the three-period average; spike_count (count) One-off entries set aside (more than three times the median); spike_total (money, INR minor units, ref) Total of those one-offs
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No spending to base a plan on · rows=[]
+  money: resolve refs on this phone
+
 budget_pace — Budget pace and over-pace categories
   args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"}},"required":[]}
   facts: Pace checked across {count} limits
@@ -149,6 +158,14 @@ query_ledger — Totals, counts or top entries for dates, weekdays, categories, 
   empty: No entries match · rows=[] · meta: dates used and exclusions when available
   money: resolve refs on this phone
 
+recurring_detector — Bills that come back every period: same category and wording, a similar amount, in at least two periods
+  args: {"type":"object","additionalProperties":false,"properties":{},"required":[]}
+  facts: {count} recurring bills found
+  rows (≤20): category (text) Expense category; label (text) What the bill is called; typical (money, INR minor units, ref) Typical amount; periods_seen (count) Periods the bill appeared in
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No recurring bills found · rows=[]
+  money: resolve refs on this phone
+
 safe_to_spend — Safe-to-spend today, with an optional affordability check
   args: {"type":"object","additionalProperties":false,"properties":{"amount":{"description":"Amount candidate id or money ref","type":"string"}},"required":[]}
   facts: Safe-to-spend left today is {left_today}
@@ -193,6 +210,15 @@ streak_status — Current streak and freezes remaining
   facts: Current streak is {current} days
   fields: current (count) Current streak in days; longest (count) Longest streak in days; freezes_left (count) Available automatic freezes; logged_today (flag) Manual entry logged today
   empty: No data
+  money: resolve refs on this phone
+
+suggest_limits — Computed limits for the next plan: one per category, rounded, never below what is already spent, within income
+  args: {"type":"object","additionalProperties":false,"properties":{"strategy":{"description":"same_as_basis, trim_overspend (over-limit categories back to their limit), save_more or average","type":"string","default":"same_as_basis","enum":["same_as_basis","trim_overspend","save_more","average"]},"basis":{"description":"What to base it on: this_period (projected if unfinished), last_period, or avg_3 (mean of the last three finished periods)","type":"string","default":"this_period","enum":["this_period","last_period","avg_3"]},"target_period":{"description":"The period the plan is for","type":"string","default":"next","enum":["this","next"]},"save_more":{"description":"Amount candidate id or money ref to free up, for save_more","type":"string"},"savings_goal":{"description":"Amount candidate id or money ref to keep out of the limits","type":"string"},"cut_category":{"description":"Category ids to cut by cut_percent","type":"array","items":{"type":"string"}},"cut_percent":{"description":"Percent to cut those categories","type":"integer","default":0,"minimum":0,"maximum":100},"keep":{"description":"Category ids that keep their current limit","type":"array","items":{"type":"string"}},"include_spikes":{"description":"Count one-offs as part of the basis","type":"boolean","default":false}},"required":[]}
+  facts: {count} limits suggested, total {total}
+  fields: total (money, INR minor units, ref) Sum of the suggested limits; ceiling (money, INR minor units, ref) Income minus the savings goal, none when income is unknown; scaled_to_income (flag) Flexible limits were scaled down to fit income; freed (money, INR minor units, ref) What the cuts freed, for save_more; shortfall (money, INR minor units, ref) The part of the ask the cuts could not free; no_history (text) Categories with no history, given no limit
+  rows (≤20): category (text) Expense category; category_id (id) Category id to use when proposing; limit (money, INR minor units, ref) Suggested limit; propose it as a reference; change (percent, basis points, 10000 = 100%) Change against the basis spend; reason (text) Why: basis, average, trimmed, cut, save_more, kept, fixed, rollover_kept, scaled_to_income, spent_floor, includes_spike
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No limits to suggest · rows=[]
   money: resolve refs on this phone
 
 top_categories — Top expense categories by amount in a budget period

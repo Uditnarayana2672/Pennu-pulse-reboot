@@ -1,0 +1,242 @@
+package app.pennypulse.core.ai.playbook
+
+import app.pennypulse.core.ai.context.AgentLane
+import app.pennypulse.core.ai.context.ContextInput
+import app.pennypulse.core.ai.context.TurnAction
+import app.pennypulse.core.ai.context.TurnToolCall
+import app.pennypulse.core.ai.harness.HarnessEvent
+import app.pennypulse.core.ai.harness.ProposalDesk
+import app.pennypulse.core.ai.harness.RunTrace
+import app.pennypulse.core.ai.harness.Stop
+import app.pennypulse.core.ai.harness.Texts
+import app.pennypulse.core.ai.loop.AgentLoop
+import app.pennypulse.core.ai.loop.AgentRequest
+import app.pennypulse.core.ai.loop.LedgerStep
+import app.pennypulse.core.ai.loop.LoopGoal
+import app.pennypulse.core.ai.loop.LoopOutcome
+import app.pennypulse.core.ai.loop.ProposalFields
+import app.pennypulse.core.ai.loop.TurnValidator
+import app.pennypulse.core.ai.privacy.AgentPrivacy
+import app.pennypulse.core.ai.privacy.Held
+import app.pennypulse.core.ai.tools.ToolCatalog
+import app.pennypulse.core.ai.tools.ToolResult
+import app.pennypulse.core.ai.tools.ToolsetSelector
+import app.pennypulse.domain.lock.AppLockState
+import app.pennypulse.domain.port.PeriodNavigator
+import app.pennypulse.domain.repo.IdGenerator
+import app.pennypulse.domain.result.getOrNull
+import app.pennypulse.domain.review.Proposal
+import app.pennypulse.formats.PlaybookFile
+import app.pennypulse.formats.PlaybookSlot
+import app.pennypulse.formats.Playbooks
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** One question handed to a playbook. [slots] are what the understanding step filled; the runner resolves the rest (LLD 22 §7.4). */
+data class PlaybookRequest(
+    val id: String,
+    val context: ContextInput,
+    val privacy: AgentPrivacy,
+    val goals: List<LoopGoal>,
+    val slots: Map<String, String> = emptyMap(),
+    val owner: String? = null,
+)
+
+sealed interface PlaybookOutcome {
+    /** The answer, or the template, was shown. */
+    data object Done : PlaybookOutcome
+
+    /** A required slot no resolver could fill: the caller asks the question the slot names (the playbook's `ask`). */
+    data class NeedsSlot(val slot: PlaybookSlot) : PlaybookOutcome
+
+    /** The model asked something only the user knows; the caller shows the ask card and calls [PlaybookRunner.run] again with the reply. */
+    data class Ask(val ask: TurnAction.Ask) : PlaybookOutcome
+
+    /** Rows are waiting in the review form. */
+    data class Proposed(val batchIds: List<String>, val rows: Int) : PlaybookOutcome
+
+    data object Locked : PlaybookOutcome
+}
+
+/**
+ * Runs a v2 playbook (LLD 22 §6.2): slots by resolver before any ask, the opening steps on the phone (together, since they only read
+ * and never depend on each other), then the agent loop with the playbook card. A proposal becomes review rows filled from the
+ * references, so the model never writes an amount. When the cloud cannot answer, the loop shows the template and the facts; for a
+ * budget plan that also puts "copy last month's budget" in the form, free (BG-10).
+ */
+class PlaybookRunner(
+    private val tools: ToolCatalog,
+    private val selector: ToolsetSelector,
+    private val loop: AgentLoop,
+    private val desk: ProposalDesk,
+    private val ids: IdGenerator,
+    private val resolver: SlotResolver,
+    private val periods: PeriodNavigator,
+    private val texts: Texts,
+    private val lock: AppLockState,
+) {
+    suspend fun run(file: PlaybookFile, request: PlaybookRequest, trace: RunTrace, askReply: String? = null): PlaybookOutcome {
+        if (lock.isLocked() || request.context.question.locked) {
+            trace.emit(HarnessEvent.Stopped(Stop.AppLocked))
+            return PlaybookOutcome.Locked
+        }
+        val slots = HashMap<String, String>()
+        for (slot in file.slots) {
+            val value = request.slots[slot.name]?.takeIf { it.isNotBlank() }
+                ?: slot.resolve?.let { resolver.resolve(it, request.context.question) }?.takeIf { it.isNotBlank() }
+                ?: slot.default.orEmpty()
+            if (value.isBlank() && slot.required) return PlaybookOutcome.NeedsSlot(slot)
+            slots[slot.name] = value
+        }
+        val language = request.context.question.language
+        val template = file.answer.template?.let { texts.line(it, language) } ?: BUILT_IN_TEMPLATES[file.id]
+        val opening = openingSteps(file, slots, request)
+        if (file.agent.mode == Playbooks.MODE_NONE) {
+            val facts = opening.steps.filter { it.status == "done" }.joinToString("\n") { it.result }
+            trace.emit(HarnessEvent.Replied(listOfNotNull(template, facts.takeIf { it.isNotBlank() }).joinToString("\n")))
+            return PlaybookOutcome.Done
+        }
+        val toolIds = (file.open.map { it.action } + file.agent.extraTools).toSet()
+        val context = request.context.copy(
+            lane = AgentLane.L2,
+            playbook = card(file, slots),
+            offered = selector.select(false, extraTools = toolIds).offered,
+            playbookTools = toolIds,
+            latest = opening.last ?: request.context.latest,
+        )
+        val agent = AgentRequest(
+            id = request.id,
+            context = context,
+            goals = request.goals,
+            privacy = request.privacy,
+            opening = opening.steps,
+            mayRevisePlan = file.agent.mayRevisePlan,
+            mayAsk = if (file.agent.mayAsk) TurnValidator.ASK_KINDS else emptySet(),
+            mayPropose = proposals(file),
+            template = template,
+            owner = request.owner,
+            maxCalls = file.agent.maxExtraSteps,
+        )
+        val target = slots["target_period"]?.takeIf { it == NEXT }?.let { periods.nextPeriodId(periods.prepareCurrent()) }
+        return when (val outcome = loop.run(agent, trace, askReply)) {
+            is LoopOutcome.Ask -> PlaybookOutcome.Ask(outcome.ask)
+            LoopOutcome.Locked -> {
+                trace.emit(HarnessEvent.Stopped(Stop.AppLocked))
+                PlaybookOutcome.Locked
+            }
+            is LoopOutcome.Proposal -> propose(outcome.proposal, request, target, trace)
+            is LoopOutcome.Reply -> {
+                if (outcome.degraded != null && COPY_LAST in file.agent.mayPropose) copyInstead(request, target, trace) else PlaybookOutcome.Done
+            }
+        }
+    }
+
+    private class Opening(val steps: List<LedgerStep>, val last: ToolResult?)
+
+    private suspend fun openingSteps(file: PlaybookFile, slots: Map<String, String>, request: PlaybookRequest): Opening {
+        val input = request.privacy.toolInput(request.context.question)
+        val results = coroutineScope {
+            file.open.map { step ->
+                async {
+                    val args = args(step.action, step.args.mapValues { (_, v) -> if (v.startsWith("$")) slots[v.drop(1)].orEmpty() else v })
+                    args to tools.run(step.action, step.id, args, input, lock.isLocked())
+                }
+            }.awaitAll()
+        }
+        val steps = results.mapIndexed { index, (args, result) ->
+            val step = file.open[index]
+            val value = result.getOrNull()
+            value?.let(request.privacy::include)
+            val empty = value?.facts?.firstOrNull() == tools.find(step.action)?.returns?.empty
+            LedgerStep(
+                step.id,
+                TurnToolCall(step.action, args),
+                if (value == null || empty) "failed" else "done",
+                value?.facts?.joinToString(" ") ?: "Could not check ${step.action}",
+            )
+        }
+        return Opening(steps, results.mapNotNull { it.second.getOrNull() }.lastOrNull())
+    }
+
+    /** Argument values are text in the file; the tool's schema says which are numbers, flags or lists. Blank values are left out. */
+    private fun args(tool: String, raw: Map<String, String>): JsonObject {
+        val schema = tools.find(tool)?.args.orEmpty().associateBy { it.name }
+        return buildJsonObject {
+            for ((key, value) in raw) {
+                if (value.isBlank()) continue
+                when (schema[key]?.type) {
+                    "integer" -> value.toIntOrNull()?.let { put(key, it) }
+                    "boolean" -> value.toBooleanStrictOrNull()?.let { put(key, it) }
+                    "ids" -> put(key, JsonArray(listOf(JsonPrimitive(value))))
+                    else -> put(key, value)
+                }
+            }
+        }
+    }
+
+    private fun card(file: PlaybookFile, slots: Map<String, String>) = buildJsonObject {
+        put("id", file.id)
+        put("goal", file.goal)
+        put("returns", file.returns)
+        put("mode", file.agent.mode)
+        if (file.agent.guidance.isNotBlank()) put("guidance", file.agent.guidance)
+        put("max_words", file.answer.maxWords)
+        put("slots", JsonObject(slots.filterValues { it.isNotBlank() && !it.all(Char::isDigit) }.mapValues { JsonPrimitive(it.value) }))
+    }
+
+    private fun proposals(file: PlaybookFile): Map<String, ProposalFields> = file.agent.mayPropose.associateWith { action ->
+        if (action == SET_BUDGET) ProposalFields(setOf("category", "amount"), setOf("amount")) else ProposalFields(emptySet(), emptySet())
+    }
+
+    private suspend fun propose(
+        proposal: TurnAction.Propose,
+        request: PlaybookRequest,
+        target: String?,
+        trace: RunTrace,
+    ): PlaybookOutcome {
+        val question = request.context.question
+        val rows: List<Proposal> = when (proposal.action) {
+            SET_BUDGET -> proposal.rows.mapNotNull { row ->
+                val local = request.privacy.localArgs(row)
+                val category = (local["category"] as? JsonPrimitive)?.content
+                val amount = (request.privacy.resolve((row["amount"] as? JsonPrimitive)?.content.orEmpty()) as? Held.Amount)?.money
+                val real = category != null && question.categories.any { it.id == category && !it.income && !it.archived }
+                if (real && amount != null && amount.minor > 0) Proposal.SetLimit(ids.newId(), category, amount, periodId = target) else null
+            }
+            COPY_LAST -> listOf(Proposal.CopyBudgets(ids.newId(), periodId = target))
+            else -> emptyList()
+        }
+        val language = question.language
+        if (rows.isEmpty()) {
+            trace.emit(HarnessEvent.Replied(texts.template(language, app.pennypulse.core.ai.harness.TemplateKind.EXPLAIN_UNAVAILABLE)))
+            return PlaybookOutcome.Done
+        }
+        val batches = desk.propose(question.text, rows, null)
+        trace.emit(HarnessEvent.Proposed(batches, rows.size, joined = false))
+        trace.emit(HarnessEvent.Replied("${request.privacy.fill(proposal.why).text} $EDIT_ROWS"))
+        return PlaybookOutcome.Proposed(batches, rows.size)
+    }
+
+    /** BG-10: with no answer from the cloud, "copy last month's budget" is one free row to check and save. */
+    private suspend fun copyInstead(request: PlaybookRequest, target: String?, trace: RunTrace): PlaybookOutcome {
+        val batches = desk.propose(request.context.question.text, listOf(Proposal.CopyBudgets(ids.newId(), periodId = target)), null)
+        trace.emit(HarnessEvent.Proposed(batches, 1, joined = false))
+        return PlaybookOutcome.Proposed(batches, 1)
+    }
+
+    private companion object {
+        const val SET_BUDGET = "set_budget"
+        const val COPY_LAST = "copy_budgets_from_last_month"
+        const val NEXT = "next"
+        const val EDIT_ROWS = "Edit any row before saving."
+
+        /** English lines for playbooks whose content-library template is not in the signed config yet. */
+        val BUILT_IN_TEMPLATES = mapOf("plan_budget" to "I can't plan this right now. Copy last month's budget? Check the row and save.")
+    }
+}

@@ -1,0 +1,83 @@
+{
+  "format": 2,
+  "id": "overspend_why",
+  "version": 1,
+  "minAppVersion": "0.3.0",
+  "featureKey": "workflows",
+  "goal": "Explain why a category is over budget and what to do about it",
+  "returns": "The cause (a few big entries, many small ones, a weekday pattern or a trend) and one practical action",
+  "examples": [
+    "why did I overspend on food",
+    "why is my budget tight this month",
+    "food pe itna zyada kyun gaya",
+    "budget kyun tight hai",
+    "खाने पर इतना ज़्यादा क्यों गया"
+  ],
+  "slots": [
+    {
+      "name": "category",
+      "type": "Category",
+      "required": true,
+      "resolve": "over_pace_categories",
+      "ask": "ASK_WHICH_CATEGORY"
+    },
+    {
+      "name": "period",
+      "type": "Period",
+      "default": "this"
+    }
+  ],
+  "open": [
+    {
+      "id": "r1",
+      "action": "budget_pace",
+      "args": {
+        "period": "$period"
+      }
+    },
+    {
+      "id": "r2",
+      "action": "query_ledger",
+      "args": {
+        "category": "$category",
+        "period": "$period",
+        "measure": "sum",
+        "group_by": "none",
+        "top": "5"
+      }
+    },
+    {
+      "id": "r3",
+      "action": "compare_months",
+      "args": {
+        "period_a": "last",
+        "period_b": "$period",
+        "category": "$category"
+      }
+    }
+  ],
+  "agent": {
+    "mode": "investigate",
+    "extraTools": [
+      "query_ledger",
+      "category_trend",
+      "safe_to_spend"
+    ],
+    "maxExtraSteps": 3,
+    "mayAsk": true,
+    "mayPropose": [
+      "set_budget"
+    ],
+    "mayRevisePlan": true,
+    "knowledge": [],
+    "guidance": "Find the cause. End with one practical action. Offer a limit change only if the user is over pace."
+  },
+  "answer": {
+    "template": "tmpl.overspend_why",
+    "maxWords": 120,
+    "followups": [
+      "compare_last_month",
+      "plan_budget"
+    ]
+  }
+}

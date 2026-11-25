@@ -55,10 +55,16 @@ data class AgentRequest(
     val intentTags: Set<String> = emptySet(),
     val template: String? = null,
     val owner: String? = null,
+    /** A playbook's `maxExtraSteps`: reads the agent may add on top of the opening steps. Null leaves the plan's tool budget as it is. */
+    val maxCalls: Int? = null,
 )
 
 sealed interface LoopOutcome {
-    data class Reply(val text: String, val chips: List<Chip>, val visual: JsonObject? = null) : LoopOutcome
+    /**
+     * [degraded] says why no written answer came (cloud, privacy, invalid, budget, needs_user_data, cannot_answer):
+     * the text is then the template and the facts.
+     */
+    data class Reply(val text: String, val chips: List<Chip>, val visual: JsonObject? = null, val degraded: String? = null) : LoopOutcome
     data class Ask(val ask: TurnAction.Ask) : LoopOutcome
     data class Proposal(val proposal: TurnAction.Propose) : LoopOutcome
     data object Locked : LoopOutcome
@@ -93,7 +99,7 @@ class AgentLoop(
         private val validator = TurnValidator(context, privacy)
         private val cloudSegments = req.goals.filter { it.simple == null && it.localResult == null }.map { it.segment }.distinct()
         private val deferred = req.goals.filter { it.simple == null && it.localResult == null && it.segment in cloudSegments.drop(3) }
-        private val base = limits(context.user.plan)
+        private val base = limits(context.user.plan).let { l -> req.maxCalls?.let { l.copy(tools = minOf(l.tools, it)) } ?: l }
         private val extra = (cloudSegments.size.coerceAtMost(3) - 1).coerceAtLeast(0)
         private val ledger = saved?.ledger ?: TaskLedger(
             (req.goals - deferred.toSet()).toMutableList(),
@@ -414,7 +420,7 @@ class AgentLoop(
             val filled = privacy.fill(text).text
             val visuals = answer?.visual?.toString()?.takeIf { app.pennypulse.formats.VisualCodec.decode(it) != null }
             trace.emit(HarnessEvent.Replied(filled, chips, listOfNotNull(visuals)))
-            return LoopOutcome.Reply(filled, chips, answer?.visual)
+            return LoopOutcome.Reply(filled, chips, answer?.visual, degraded = value.takeIf { answer == null && it != "local" })
         }
     }
 }

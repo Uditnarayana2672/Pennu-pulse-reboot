@@ -30,7 +30,10 @@ sealed interface TurnAction {
 
     data class Ask(val kind: String, val text: String, val options: List<TurnAskOption>, val whyUserOnly: String, val lookedAt: List<String>) : TurnAction
 
-    data class Propose(val action: String, val args: JsonObject, val why: String) : TurnAction
+    /** One proposed write, or several of the same action in [more] (a budget plan is one row per category; at most [MAX_ROWS] in all). */
+    data class Propose(val action: String, val args: JsonObject, val why: String, val more: List<JsonObject> = emptyList()) : TurnAction {
+        val rows: List<JsonObject> get() = listOf(args) + more
+    }
 
     data class Expand(val toolset: String, val why: String) : TurnAction
 
@@ -67,10 +70,7 @@ object TurnCodec {
         val body = root.objectAt(name)
         return when (name) {
             "ask" -> ask(body)
-            "propose" -> {
-                body.only("action", "args", "why")
-                TurnAction.Propose(body.text("action"), body.objectAt("args").value, body.text("why"))
-            }
+            "propose" -> propose(body)
             "expand" -> {
                 body.only("toolset", "why")
                 TurnAction.Expand(body.text("toolset"), body.text("why"))
@@ -85,6 +85,17 @@ object TurnCodec {
             }
             else -> throw BadTurn()
         }
+    }
+
+    private fun propose(body: Reader): TurnAction.Propose {
+        body.only("action", "args", "rows", "why")
+        val rows = when {
+            "args" in body.value && "rows" !in body.value -> listOf(body.objectAt("args").value)
+            "rows" in body.value && "args" !in body.value -> body.array("rows").map { it.obj() }
+            else -> emptyList()
+        }
+        if (rows.isEmpty() || rows.size > MAX_ROWS) throw BadTurn()
+        return TurnAction.Propose(body.text("action"), rows.first(), body.text("why"), rows.drop(1))
     }
 
     private fun ask(body: Reader): TurnAction.Ask {
@@ -134,6 +145,7 @@ object TurnCodec {
     private fun invalid() = PennyResult.Err(PennyError.Validation(mapOf("turn" to "invalid_agent_turn")))
 
     private const val MAX_REPLY_CHARS = 24_000
+    const val MAX_ROWS = 20
 }
 
 private class BadTurn : IllegalArgumentException()

@@ -26,6 +26,7 @@ internal data class ToolDefinition(
     val comparison: List<ToolField>,
     val fact: String,
     val empty: String,
+    val maxRows: Int = 10,
     val project: Projection.(Any?) -> Unit,
 ) {
     fun descriptor(spec: ActionSpec): ToolDescriptor {
@@ -45,6 +46,7 @@ internal data class ToolDefinition(
             toolset,
             minAppVersion = "0.3.0",
             tags = setOf(toolset.name.lowercase(), spec.name.value) + toolset.tags(),
+            maxRows = maxRows,
         )
     }
 
@@ -74,8 +76,9 @@ internal inline fun <reified T> definition(
     comparison: List<ToolField> = emptyList(),
     fact: String = "Found {count} rows",
     empty: String = "No data",
+    maxRows: Int = 10,
     crossinline project: Projection.(T) -> Unit,
-) = ToolDefinition(set, purpose, args, fields, rows, meta, comparison, fact, empty, { value -> project(value as T) })
+) = ToolDefinition(set, purpose, args, fields, rows, meta, comparison, fact, empty, maxRows, { value -> project(value as T) })
 
 internal data class AccountValue(val name: String, val id: String? = null)
 
@@ -100,7 +103,7 @@ internal class Projection(private val descriptor: ToolDescriptor, private val id
 
     fun row(vararg pairs: Pair<String, Any?>) {
         rowCount++
-        if (rows.size >= MAX_ROWS) return
+        if (rows.size >= descriptor.maxRows) return
         val row = linkedMapOf<String, JsonElement>()
         project(row, descriptor.returns.rows, "row$rowCount.", pairs)
         rows += JsonObject(row)
@@ -178,6 +181,5 @@ internal class Projection(private val descriptor: ToolDescriptor, private val id
 
     companion object {
         private val PLACEHOLDER = Regex("""\{([a-z_]+)\}""")
-        private const val MAX_ROWS = 10
     }
 }

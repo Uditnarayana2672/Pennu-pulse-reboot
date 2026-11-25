@@ -51,6 +51,25 @@ class TurnCodecTest {
         invalid.forEach { assertIs<PennyResult.Err>(TurnCodec.decode(it), it) }
     }
 
+    @Test fun aProposalCarriesOneRowInArgsOrSeveralInRowsButNeverBoth() {
+        val several =
+            decode(
+                "propose",
+                """{"action":"set_budget","rows":[{"category":"a","amount":"{r1.row1.limit}"},{"category":"b","amount":"{r1.row2.limit}"}],"why":"Plan"}""",
+            )
+        val propose = assertIs<TurnAction.Propose>(several.action)
+        assertEquals(listOf("a", "b"), propose.rows.map { (it.getValue("category") as kotlinx.serialization.json.JsonPrimitive).content })
+        val one = assertIs<TurnAction.Propose>(decode("propose", """{"action":"set_budget","args":{"category":"a"},"why":"One"}""").action)
+        assertEquals(1, one.rows.size)
+        val invalid = listOf(
+            """{"action":"propose","note":"","propose":{"action":"set_budget","args":{},"rows":[{}],"why":"both"}}""",
+            """{"action":"propose","note":"","propose":{"action":"set_budget","why":"neither"}}""",
+            """{"action":"propose","note":"","propose":{"action":"set_budget","rows":[],"why":"none"}}""",
+            """{"action":"propose","note":"","propose":{"action":"set_budget","rows":[${(1..21).joinToString { "{}" }}],"why":"too many"}}""",
+        )
+        invalid.forEach { assertIs<PennyResult.Err>(TurnCodec.decode(it), it) }
+    }
+
     private fun decode(action: String, payload: String) =
         assertIs<PennyResult.Ok<ModelTurn>>(TurnCodec.decode("""{"action":"$action","note":"Visible note","$action":$payload}""")).value
 }

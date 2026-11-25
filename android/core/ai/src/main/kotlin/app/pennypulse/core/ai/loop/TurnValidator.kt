@@ -60,10 +60,12 @@ internal class TurnValidator(val input: ContextInput, val privacy: AgentPrivacy)
 
     fun proposal(action: TurnAction.Propose, fields: ProposalFields?): Boolean =
         fields != null &&
-            action.args.keys == fields.keys &&
-            fields.money.all { key ->
-                val ref = (action.args[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
-                ref != null && (privacy.resolve(ref) is Held.Amount || input.question.amounts.any { it.id == ref })
+            action.rows.all { row ->
+                row.keys == fields.keys &&
+                    fields.money.all { key ->
+                        val ref = (row[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                        ref != null && (privacy.resolve(ref) is Held.Amount || input.question.amounts.any { it.id == ref })
+                    }
             }
 
     fun note(text: String): String? {

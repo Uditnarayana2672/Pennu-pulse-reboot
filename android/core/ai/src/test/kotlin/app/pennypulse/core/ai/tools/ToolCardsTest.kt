@@ -29,6 +29,7 @@ import app.pennypulse.core.actions.analysis.SpendingByDayAction
 import app.pennypulse.core.actions.analysis.SpendingReport
 import app.pennypulse.core.actions.analysis.TopCategoriesAction
 import app.pennypulse.core.actions.analysis.Trend
+import app.pennypulse.core.actions.budget.BudgetBasisAction
 import app.pennypulse.core.actions.budget.BudgetPaceAction
 import app.pennypulse.core.actions.budget.BudgetPaceReport
 import app.pennypulse.core.actions.budget.BudgetStatusReport
@@ -37,9 +38,14 @@ import app.pennypulse.core.actions.budget.CategoryPace
 import app.pennypulse.core.actions.budget.DaysLeftInPeriodAction
 import app.pennypulse.core.actions.budget.DaysLeftReport
 import app.pennypulse.core.actions.budget.GetBudgetStatusAction
+import app.pennypulse.core.actions.budget.PlanningFacts
+import app.pennypulse.core.actions.budget.RecurringDetectorAction
+import app.pennypulse.core.actions.budget.RecurringReport
 import app.pennypulse.core.actions.budget.SafeToSpendAction
 import app.pennypulse.core.actions.budget.SafeToSpendReport
 import app.pennypulse.core.actions.budget.SpendBand
+import app.pennypulse.core.actions.budget.SuggestLimitsAction
+import app.pennypulse.core.actions.budget.SuggestResult
 import app.pennypulse.core.actions.categories.ListCategoriesAction
 import app.pennypulse.core.actions.records.BiggestEntriesAction
 import app.pennypulse.core.actions.records.GetEntryAction
@@ -71,6 +77,14 @@ import app.pennypulse.domain.ai.PreparedInput
 import app.pennypulse.domain.budget.BudgetStatus
 import app.pennypulse.domain.budget.Percent
 import app.pennypulse.domain.budget.RecordTxn
+import app.pennypulse.domain.budget.RolloverMode
+import app.pennypulse.domain.budget.plan.BasisChoice
+import app.pennypulse.domain.budget.plan.BudgetBasis
+import app.pennypulse.domain.budget.plan.LimitSuggester
+import app.pennypulse.domain.budget.plan.PlanCategory
+import app.pennypulse.domain.budget.plan.PlanEntry
+import app.pennypulse.domain.budget.plan.RecurringItem
+import app.pennypulse.domain.budget.plan.Strategy
 import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.Category
@@ -78,6 +92,7 @@ import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.model.CategoryStats
 import app.pennypulse.domain.model.CategoryWithStats
 import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.period.PeriodSpan
 import app.pennypulse.domain.port.LedgerEntry
 import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.review.PreferenceKind
@@ -108,6 +123,24 @@ class ToolCardsTest {
         ),
         "period",
         false,
+    )
+
+    private val period = PeriodSpan("p", today.minusDays(17), today.plusDays(13))
+    private val category = PlanCategory("food", "Food", Bucket.NEEDS, RolloverMode.CARRY, canaryAmount, false, canaryAmount)
+    private val facts = PlanningFacts(
+        BudgetBasis.compute(
+            BasisChoice.THIS_PERIOD,
+            today,
+            listOf(period),
+            (1..4).map { PlanEntry("e$it", "food", today.minusDays(it.toLong()), canaryAmount, "lunch") },
+            listOf(category),
+            canaryAmount,
+        ),
+        listOf(category),
+        period,
+        emptyList(),
+        true,
+        mapOf("food" to "Food"),
     )
 
     private val fixtures: Map<Action<*, *>, Any> = mapOf(
@@ -143,6 +176,13 @@ class ToolCardsTest {
         StreakStatusAction(port()) to StreakStatus(1, 3, 2, true),
         ExportDataAction(port()) to File("/tmp/Sensitive Export File.csv"),
         GetEntryAction(port()) to entry,
+        BudgetBasisAction(port(), port(), port(), port(), clock) to facts,
+        SuggestLimitsAction(port(), port(), port(), port(), clock) to SuggestResult(
+            facts,
+            LimitSuggester.suggest(Strategy.SAME_AS_BASIS, emptyList(), facts.basis, facts.categories),
+        ),
+        RecurringDetectorAction(port(), port(), port(), port(), clock) to
+            RecurringReport(listOf(RecurringItem("food", "rent", canaryAmount, 3)), mapOf("food" to "Food")),
         QueryLedgerAction(port()) to LedgerReport(
             LedgerValue(amount = canaryAmount), 1, emptyList(), null, LedgerRange(today, today), null, 0, 0, LedgerGroup.NONE, false,
         ),
@@ -201,6 +241,7 @@ class ToolCardsTest {
     @Test fun cardsAndCapabilityMapMatchSnapshot() {
         val snapshot = catalog.descriptors.joinToString("\n\n", transform = ToolCard::render) +
             "\n\n" + ToolsetSelector(catalog, policy).capabilityMap().joinToString("\n") + "\n"
+        System.getenv("UPDATE_TOOL_CARDS")?.let { File(it).writeText(snapshot) }
         val expected = checkNotNull(javaClass.getResource("/tools/tool-cards.txt")).readText()
         assertEquals(expected, snapshot)
     }

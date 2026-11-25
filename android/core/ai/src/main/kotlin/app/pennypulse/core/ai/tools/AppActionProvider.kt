@@ -11,10 +11,16 @@ import app.pennypulse.core.actions.analysis.CompareQuery
 import app.pennypulse.core.actions.analysis.SpendingQuery
 import app.pennypulse.core.actions.analysis.TopCategoriesQuery
 import app.pennypulse.core.actions.analysis.TrendQuery
+import app.pennypulse.core.actions.budget.BasisQuery
+import app.pennypulse.core.actions.budget.PlanTarget
 import app.pennypulse.core.actions.budget.SafeToSpendQuery
+import app.pennypulse.core.actions.budget.SuggestQuery
 import app.pennypulse.core.actions.records.BiggestQuery
 import app.pennypulse.core.actions.records.SearchQuery
 import app.pennypulse.core.ai.privacy.Held
+import app.pennypulse.domain.budget.plan.Adjustment
+import app.pennypulse.domain.budget.plan.BasisChoice
+import app.pennypulse.domain.budget.plan.Strategy
 import app.pennypulse.domain.gate.Channel
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.Money
@@ -92,7 +98,9 @@ private suspend fun Arguments.bind(tool: String, ledger: LedgerReader): Any? = w
     "last_entries" -> int("count")
     "list_categories" -> enum<CategoryKind>("kind")
     "get_balance" -> accountId(requireText("account"), "account")
-    "list_accounts", "list_open_proposals", "list_learned", "streak_status" -> Unit
+    "budget_basis" -> BasisQuery(enum("basis"), planTarget())
+    "suggest_limits" -> suggestQuery()
+    "list_accounts", "list_open_proposals", "list_learned", "streak_status", "recurring_detector" -> Unit
     else -> error("No argument binding for $tool")
 }
 
@@ -153,6 +161,25 @@ internal class Arguments(descriptor: ToolDescriptor, args: JsonObject, val input
             else -> periods.firstOrNull { it.id == candidate.removePrefix("period:") }
         }
         return period?.id ?: throw NoPeriod()
+    }
+
+    fun planTarget(): PlanTarget = enum("target_period")
+
+    fun suggestQuery(): SuggestQuery {
+        val adjustments = buildList {
+            amount("save_more")?.let { add(Adjustment.SaveMore(it)) }
+            val cut = int("cut_percent")
+            if (cut > 0) ids("cut_category").forEach { add(Adjustment.Cut(it, cut)) }
+            ids("keep").forEach { add(Adjustment.Keep(it)) }
+        }
+        return SuggestQuery(
+            enum<BasisChoice>("basis"),
+            planTarget(),
+            enum<Strategy>("strategy"),
+            adjustments,
+            amount("savings_goal"),
+            bool("include_spikes"),
+        )
     }
 
     private companion object {

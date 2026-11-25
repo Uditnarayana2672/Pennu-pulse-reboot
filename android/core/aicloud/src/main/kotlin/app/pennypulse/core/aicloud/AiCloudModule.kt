@@ -33,6 +33,10 @@ import app.pennypulse.core.ai.loop.AgentLoop
 import app.pennypulse.core.ai.loop.AgentModel
 import app.pennypulse.core.ai.loop.LedgerStore
 import app.pennypulse.core.ai.loop.LoopLimits
+import app.pennypulse.core.ai.playbook.PlaybookLibrary
+import app.pennypulse.core.ai.playbook.PlaybookRunner
+import app.pennypulse.core.ai.playbook.SlotResolver
+import app.pennypulse.core.ai.playbook.SnapshotSlotResolver
 import app.pennypulse.core.ai.tools.ToolCatalog
 import app.pennypulse.core.ai.tools.ToolsetSelector
 import app.pennypulse.core.ai.workflow.WorkflowLibrary
@@ -132,6 +136,28 @@ object AiCloudModule {
     @Provides @Singleton
     fun workflows(config: ConfigRepository, catalog: ActionCatalog, version: AppVersion): WorkflowLibrary =
         WorkflowLibrary(ConfigWorkflows(config), catalog, version.name)
+
+    /** The v2 playbooks from the signed config this app can run (P16a part D). Not asked for by the chat until the lane selector (part E). */
+    @Provides @Singleton
+    fun playbooks(config: ConfigRepository, tools: ToolCatalog, version: AppVersion): PlaybookLibrary =
+        PlaybookLibrary(ConfigPlaybooks(config), tools, version.name)
+
+    @Provides @Singleton
+    fun slotResolver(snapshot: MoneySnapshot, profile: ProfileReader): SlotResolver = SnapshotSlotResolver(snapshot, profile)
+
+    @Provides
+    @Suppress("LongParameterList")
+    fun playbookRunner(
+        tools: ToolCatalog,
+        selector: ToolsetSelector,
+        loop: AgentLoop,
+        desk: ProposalDesk,
+        ids: IdGenerator,
+        resolver: SlotResolver,
+        periods: PeriodNavigator,
+        texts: Texts,
+        lock: AppLockState,
+    ): PlaybookRunner = PlaybookRunner(tools, selector, loop, desk, ids, resolver, periods, texts, lock)
 
     /** Penny's fixed lines from the content library, with the built-in lines as the last fallback. */
     @Provides @Singleton

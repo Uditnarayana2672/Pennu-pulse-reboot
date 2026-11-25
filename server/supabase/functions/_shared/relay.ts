@@ -169,7 +169,7 @@ const turnTool: ModelTool = {
         items: { type: "object", required: ["id", "args"], properties: { id: { type: "string" }, args: { type: "object" } } },
       },
       ask: { type: "object", required: ["kind", "text", "options", "why_user_only", "looked_at"] },
-      propose: { type: "object", required: ["action", "args", "why"] },
+      propose: { type: "object", required: ["action", "why"] },
       expand: { type: "object", required: ["toolset", "why"] },
       answer: { type: "object", required: ["text", "covers"] },
       stop: { type: "object", required: ["reason"] },
@@ -227,8 +227,12 @@ function validPayload(action: string, value: unknown): boolean {
     case "answer":
       return txt(value.text) && strings(value.covers) && (value.followups === undefined || strings(value.followups)) &&
         (value.visual === undefined || obj(value.visual));
-    case "propose":
-      return txt(value.action) && obj(value.args) && txt(value.why);
+    case "propose": {
+      // One row in `args`, or several rows of the same action in `rows` (a budget plan), never both.
+      const rows = value.rows;
+      const several = Array.isArray(rows) && rows.length >= 1 && rows.length <= 20 && rows.every(obj);
+      return txt(value.action) && txt(value.why) && (obj(value.args) !== several) && (rows === undefined || several);
+    }
     case "expand":
       return txt(value.toolset) && txt(value.why);
     case "stop":

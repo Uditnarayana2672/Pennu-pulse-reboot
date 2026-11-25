@@ -1,0 +1,95 @@
+package app.pennypulse.core.ai.playbook
+
+import app.pennypulse.core.actions.Action
+import app.pennypulse.core.actions.ActionExecutor
+import app.pennypulse.core.actions.PolicyEngine
+import app.pennypulse.core.actions.SetActionCatalog
+import app.pennypulse.core.actions.analysis.CategoryTrendAction
+import app.pennypulse.core.actions.analysis.CompareMonthsAction
+import app.pennypulse.core.actions.analysis.SavingsThisMonthAction
+import app.pennypulse.core.actions.analysis.SpendingByDayAction
+import app.pennypulse.core.actions.analysis.TopCategoriesAction
+import app.pennypulse.core.actions.budget.BudgetBasisAction
+import app.pennypulse.core.actions.budget.BudgetPaceAction
+import app.pennypulse.core.actions.budget.GetBudgetStatusAction
+import app.pennypulse.core.actions.budget.RecurringDetectorAction
+import app.pennypulse.core.actions.budget.SafeToSpendAction
+import app.pennypulse.core.actions.budget.SuggestLimitsAction
+import app.pennypulse.core.actions.records.QueryLedgerAction
+import app.pennypulse.core.actions.review.NoSpendDaysAction
+import app.pennypulse.core.actions.review.StreakStatusAction
+import app.pennypulse.core.ai.tools.AppActionProvider
+import app.pennypulse.core.ai.tools.ToolCatalog
+import app.pennypulse.domain.gate.GateDecision
+import app.pennypulse.formats.ConfigPayloadParser
+import app.pennypulse.formats.FormatJson
+import app.pennypulse.formats.PlaybookFile
+import app.pennypulse.formats.WorkflowFile
+import java.io.File
+import java.lang.reflect.Proxy
+import java.time.Clock
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonArray
+
+/** The playbooks that ship in config/source/test.json, checked against the real tool cards: every step, argument and proposal is real. */
+class ShippedPlaybooksTest {
+    private val clock = Clock.systemUTC()
+    private val reads: List<Action<*, *>> = listOf(
+        BudgetPaceAction(port()), QueryLedgerAction(port()), CompareMonthsAction(port()), CategoryTrendAction(port(), port()),
+        SafeToSpendAction(port()), SavingsThisMonthAction(port()), StreakStatusAction(port()), TopCategoriesAction(port()),
+        NoSpendDaysAction(port(), port(), port(), clock), GetBudgetStatusAction(port()), SpendingByDayAction(port(), clock),
+        BudgetBasisAction(port(), port(), port(), port(), clock), RecurringDetectorAction(port(), port(), port(), port(), clock),
+        SuggestLimitsAction(port(), port(), port(), port(), clock),
+    )
+    private val policy = PolicyEngine { GateDecision.Allowed }
+    private val actions = SetActionCatalog(reads.toSet())
+    private val catalog = ToolCatalog(AppActionProvider(actions, ActionExecutor(actions, policy) { _, _, _ -> error("No writes") }, port(), policy))
+    private val payload = (ConfigPayloadParser.parse(File("../../../config/source/test.json").readBytes()) as app.pennypulse.domain.result.PennyResult.Ok).value
+    private val playbooks = (payload.playbooks as JsonArray).map { FormatJson.decodeFromJsonElement(PlaybookFile.serializer(), it) }
+    private val v1 = (payload.workflows as JsonArray).map { FormatJson.decodeFromJsonElement(WorkflowFile.serializer(), it) }
+    private fun library(version: String = "0.3.0") = PlaybookLibrary({ playbooks }, catalog, version)
+
+    @Test fun everyShippedPlaybookRunsAgainstTheRealToolCards() {
+        assertEquals(playbooks.map { it.id }, library().runnable().map { it.id })
+    }
+
+    @Test fun aNewerAppVersionIsRequiredWhenTheFileSaysSo() {
+        assertTrue(library("0.2.9").runnable().isEmpty())
+    }
+
+    @Test fun aStepWithAnArgumentTheToolDoesNotTakeIsNotRunnable() {
+        val file = playbooks.first { it.id == "budget_health" }
+        val bad = file.copy(open = listOf(file.open.first().copy(args = mapOf("category" to "x"))) + file.open.drop(1))
+        assertNull(PlaybookLibrary({ listOf(bad) }, catalog, "0.3.0").runnable("budget_health"))
+        assertNotNull(PlaybookLibrary({ listOf(file) }, catalog, "0.3.0").runnable("budget_health"))
+    }
+
+    @Test fun aFirstFileWithTheSameIdWins() {
+        val first = playbooks.first { it.id == "month_summary" }
+        val twin = first.copy(goal = "other")
+        assertEquals(first.goal, PlaybookLibrary({ listOf(first, twin) }, catalog, "0.3.0").runnable("month_summary")?.goal)
+    }
+
+    @Test fun theFiveConvertedPlaybooksKeepTheirV1FilesAndTheOtherTwentyOneStayV1() {
+        val converted = playbooks.map { it.id }.filter { it != "plan_budget" }
+        assertEquals(listOf("overspend_why", "budget_health", "month_summary", "can_i_spend", "compare_last_month"), converted)
+        assertEquals(26, v1.size)
+        assertEquals(21, v1.count { it.id !in converted })
+        converted.forEach { id -> assertTrue(v1.first { it.id == id }.steps.isNotEmpty(), "$id v1 file still has its steps") }
+    }
+
+    @Test fun planBudgetMayProposeOnlyLimitsAndOpensOnTheBudgetSkills() {
+        val plan = playbooks.first { it.id == "plan_budget" }
+        assertEquals(listOf("set_budget", "copy_budgets_from_last_month"), plan.agent.mayPropose)
+        assertEquals(listOf("budget_basis", "get_budget_status", "recurring_detector"), plan.open.map { it.action })
+        assertTrue("suggest_limits" in plan.agent.extraTools)
+        playbooks.filter { it.id != "plan_budget" && it.id != "overspend_why" }.forEach { assertEquals(emptyList(), it.agent.mayPropose, it.id) }
+    }
+
+    private inline fun <reified T : Any> port(): T =
+        Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, _, _ -> error("Unexpected read") } as T
+}
