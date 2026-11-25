@@ -31,3 +31,7 @@ dates, an optional `weekdays` list (uppercase day names), or a `period` of `THIS
 The preparer assigns range ids `r1`, `r2`, and so on in message order. Dates by name, such as “Saturdays in October”,
 refer to calendar dates. “This month” and “last month” follow the app’s budget periods. “Last 10 days” includes today.
 The existing `dN` candidates, including ambiguous “kal”, keep their original meanings. “Diwali week” generates no range.
+
+Ambiguous month words such as “May”, “March” and “August” need a date cue, as in “in May”, “12 March” or “August 2025”.
+A day and month without a year, such as “12/11” or “12 Nov”, falls back to the previous year if the date would
+otherwise be in the future. Dates with an explicit year retain it.

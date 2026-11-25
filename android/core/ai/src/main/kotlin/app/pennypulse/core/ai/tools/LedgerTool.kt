@@ -39,7 +39,12 @@ internal fun ledgerDefinitions(): Map<String, ToolDefinition> {
             count("excluded_transfers", "Matching transfers omitted unless requested"),
             count("excluded_review", "Matching To review entries omitted unless included"),
         ),
-        comparison = rangeFields + listOf(measure("previous", "Same measure in baseline period"), percent("change", "Change relative to baseline")),
+        comparison =
+        rangeFields +
+            listOf(
+                measure("previous", "Same measure in baseline period"),
+                percent("change", "Change relative to baseline when the windows have equal length"),
+            ),
         fact = "Measured {total} across {count} entries",
         empty = "No entries match",
     ) { report ->
@@ -109,7 +114,11 @@ private fun ledgerArgs() = listOf(
     enumArg("group_by", "Group entries by this dimension. Week keys are Mondays; period keys are budget period ids", LedgerGroup.NONE),
     enumArg("measure", "Measure to aggregate: avg rounds down to a minor unit; share is the fraction of the matching total", LedgerMeasure.SUM),
     integerArg("top", "Maximum number of returned rows", 10, 1, 10),
-    enumArg("compare", "Compare with a budget period. Budget periods run from salary day through the day before the next salary day", LedgerCompare.NONE),
+    enumArg(
+        "compare",
+        "Budget periods run from salary day through the day before the next salary day. For custom dates, previous_period uses the prior equal-length range",
+        LedgerCompare.NONE,
+    ),
     ToolArgument("include_review", "boolean", "Include saved entries marked To review", JsonPrimitive(false)),
 )
 
@@ -127,6 +136,11 @@ private fun Int?.asShare(): JsonPrimitive? =
 private fun rangeFact(report: LedgerReport): String = buildString {
     val range = report.range
     if (range != null) append("Dates used: ${range.from} through ${range.to}.")
+    report.comparison?.let {
+        if (isNotEmpty()) append(' ')
+        append("Comparison dates: ${it.range.from} through ${it.range.to}.")
+        if (range?.durationDays != it.range.durationDays) append(" The windows have different lengths.")
+    }
     report.historyStarts?.let {
         if (isNotEmpty()) append(' ')
         append("History starts $it.")

@@ -1,6 +1,6 @@
 # Penny Pulse — working rules for any coding tool
 
-Keep AGENTS.md and CLAUDE.md in sync in the same commit. These rules apply to every coding tool.
+Same rules as [CLAUDE.md](CLAUDE.md). If the two ever differ, fix both in the same commit. Nothing here is specific to one tool.
 
 ## Read first, every session
 - docs/progress.md — what is actually built, and "P15 next part: X" style hand-offs

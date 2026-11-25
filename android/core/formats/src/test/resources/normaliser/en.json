@@ -939,16 +939,189 @@
    ],
    "note": "FC-168"
   },
-    {"text": "What did I spend on 12 Nov?", "today": "2026-11-25", "dateRanges": [{"from": "2026-11-12", "to": "2026-11-12"}], "amounts": [1200]},
-    {"text": "Show my spending on 2026-11-12", "today": "2026-11-25", "dateRanges": [{"from": "2026-11-12", "to": "2026-11-12"}]},
-    {"text": "Between 5 and 12 Nov", "today": "2026-11-25", "dateRanges": [{"from": "2026-11-05", "to": "2026-11-12"}], "amounts": [500, 1200]},
-    {"text": "Saturdays in October", "today": "2026-11-25", "dateRanges": [{"from": "2026-10-01", "to": "2026-10-31", "weekdays": ["SATURDAY"]}]},
-    {"text": "Last 10 days of spending", "today": "2026-11-25", "dateRanges": [{"from": "2026-11-16", "to": "2026-11-25"}], "amounts": [1000]},
-    {"text": "Show me spending 3 days ago", "today": "2026-11-25", "dateRanges": [{"from": "2026-11-22", "to": "2026-11-22"}], "amounts": [300]},
-    {"text": "What did I spend last week?", "today": "2026-11-25", "dateRanges": [{"from": "2026-11-16", "to": "2026-11-22"}]},
-    {"text": "Weekend purchases this period", "today": "2026-11-25", "dateRanges": [{"weekdays": ["SATURDAY", "SUNDAY"]}, {"period": "THIS"}]},
-    {"text": "Anything recorded on 12/11?", "today": "2026-11-25", "dateRanges": [{"from": "2026-11-12", "to": "2026-11-12"}]},
-    {"text": "Show me entries on the 12th", "today": "2026-11-25", "dateRanges": [{"from": "2026-11-12", "to": "2026-11-12"}]},
-    {"text": "Show expenses in Diwali week", "today": "2026-11-25", "dateRanges": []}
-  ]
+  {
+   "text": "What did I spend on 12 Nov?",
+   "today": "2026-11-25",
+   "dateRanges": [
+    {
+     "from": "2026-11-12",
+     "to": "2026-11-12"
+    }
+   ],
+   "amounts": [
+    1200
+   ]
+  },
+  {
+   "text": "Show my spending on 2026-11-12",
+   "today": "2026-11-25",
+   "dateRanges": [
+    {
+     "from": "2026-11-12",
+     "to": "2026-11-12"
+    }
+   ]
+  },
+  {
+   "text": "Between 5 and 12 Nov",
+   "today": "2026-11-25",
+   "dateRanges": [
+    {
+     "from": "2026-11-05",
+     "to": "2026-11-12"
+    }
+   ],
+   "amounts": [
+    500,
+    1200
+   ]
+  },
+  {
+   "text": "Saturdays in October",
+   "today": "2026-11-25",
+   "dateRanges": [
+    {
+     "from": "2026-10-01",
+     "to": "2026-10-31",
+     "weekdays": [
+      "SATURDAY"
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Last 10 days of spending",
+   "today": "2026-11-25",
+   "dateRanges": [
+    {
+     "from": "2026-11-16",
+     "to": "2026-11-25"
+    }
+   ],
+   "amounts": [
+    1000
+   ]
+  },
+  {
+   "text": "Show me spending 3 days ago",
+   "today": "2026-11-25",
+   "dateRanges": [
+    {
+     "from": "2026-11-22",
+     "to": "2026-11-22"
+    }
+   ],
+   "amounts": [
+    300
+   ]
+  },
+  {
+   "text": "What did I spend last week?",
+   "today": "2026-11-25",
+   "dateRanges": [
+    {
+     "from": "2026-11-16",
+     "to": "2026-11-22"
+    }
+   ]
+  },
+  {
+   "text": "Weekend purchases this period",
+   "today": "2026-11-25",
+   "dateRanges": [
+    {
+     "weekdays": [
+      "SATURDAY",
+      "SUNDAY"
+     ]
+    },
+    {
+     "period": "THIS"
+    }
+   ]
+  },
+  {
+   "text": "Anything recorded on 12/11?",
+   "today": "2026-11-25",
+   "dateRanges": [
+    {
+     "from": "2026-11-12",
+     "to": "2026-11-12"
+    }
+   ]
+  },
+  {
+   "text": "Show me entries on the 12th",
+   "today": "2026-11-25",
+   "dateRanges": [
+    {
+     "from": "2026-11-12",
+     "to": "2026-11-12"
+    }
+   ]
+  },
+  {
+   "text": "Show expenses in Diwali week",
+   "today": "2026-11-25",
+   "dateRanges": []
+  },
+  {
+   "text": "I may spend less this time",
+   "today": "2026-11-05",
+   "dateRanges": []
+  },
+  {
+   "text": "We march to the shop",
+   "today": "2026-11-05",
+   "dateRanges": []
+  },
+  {
+   "text": "An august guest bought lunch",
+   "today": "2026-11-05",
+   "dateRanges": []
+  },
+  {
+   "text": "Show spending in May",
+   "today": "2026-11-05",
+   "dateRanges": [
+    {
+     "from": "2026-05-01",
+     "to": "2026-05-31"
+    }
+   ]
+  },
+  {
+   "text": "Show March 2024 totals",
+   "today": "2026-11-05",
+   "dateRanges": [
+    {
+     "from": "2024-03-01",
+     "to": "2024-03-31"
+    }
+   ],
+   "amounts": [
+    202400
+   ]
+  },
+  {
+   "text": "What did I spend on 12/11?",
+   "today": "2026-11-05",
+   "dateRanges": [
+    {
+     "from": "2025-11-12",
+     "to": "2025-11-12"
+    }
+   ]
+  },
+  {
+   "text": "Show 12/11/2026",
+   "today": "2026-11-05",
+   "dateRanges": [
+    {
+     "from": "2026-11-12",
+     "to": "2026-11-12"
+    }
+   ]
+  }
+ ]
 }

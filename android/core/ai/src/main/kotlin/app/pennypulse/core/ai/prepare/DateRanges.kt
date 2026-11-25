@@ -20,7 +20,12 @@ internal object DateRanges {
         var start = 0
         while (start < tokens.size) {
             val match = (minOf(tokens.size, start + MAX_WORDS) downTo start + 1).firstNotNullOfOrNull { end ->
-                parse(tokens.subList(start, end).joinToString(" "), today)?.copy(words = start until end)
+                val ambiguousMonth = end == start + 1 && tokens[start] in AMBIGUOUS_MONTHS
+                if (ambiguousMonth && tokens.getOrNull(start - 1) !in MONTH_CUES) {
+                    null
+                } else {
+                    parse(tokens.subList(start, end).joinToString(" "), today)?.copy(words = start until end)
+                }
             }
             if (match == null) {
                 start++
@@ -94,14 +99,13 @@ internal object DateRanges {
         if (numeric != null) {
             val (d, m, y) = numeric.destructured
             val month = Month.of(m.toInt().takeIf { it in 1..12 } ?: return null)
-            return validDate(resolveMonth(month, y, anchor), d.toInt())
+            return resolveDay(month, y, d.toInt(), anchor)
         }
         val named = NAMED.matchEntire(text)
         if (named != null) {
             val (d, m, y) = named.destructured
             val month = MONTHS[m] ?: return null
-            val date = validDate(resolveMonth(month, y, anchor), d.toInt()) ?: return null
-            return if (y.isEmpty() && date > anchor) date.minusYears(1) else date
+            return resolveDay(month, y, d.toInt(), anchor)
         }
         val ordinal = ORDINAL.matchEntire(text) ?: return null
         val month = YearMonth.from(anchor)
@@ -114,6 +118,12 @@ internal object DateRanges {
         val month = MONTHS[m] ?: return null
         val resolved = resolveMonth(month, y, today)
         return candidate(resolved.atDay(1), resolved.atEndOfMonth())
+    }
+
+    private fun resolveDay(month: Month, year: String, day: Int, anchor: LocalDate): LocalDate? {
+        val resolved = resolveMonth(month, year, anchor)
+        val date = validDate(resolved, day) ?: return null
+        return if (year.isEmpty() && date > anchor) validDate(resolved.minusYears(1), day) else date
     }
 
     private fun resolveMonth(month: Month, year: String, today: LocalDate): YearMonth {
@@ -137,6 +147,8 @@ internal object DateRanges {
     private val RELATIVE = Regex("""(?:(last|past) )?([0-9]{1,4}) (day|days|months)( ago)?""")
     private val RANGE_SEPARATOR = Regex(""" (?:to|through|until|and|से) |[–—]""")
     private val WEEKDAY = Regex("""(mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays|weekends?|weekdays)(?: in (.+))?""")
+    private val AMBIGUOUS_MONTHS = setOf("may", "march", "august")
+    private val MONTH_CUES = setOf("in", "during", "for", "since")
     private val MONTHS = Month.entries.flatMap { month ->
         val name = month.name.lowercase()
         listOf(name to month, name.take(3) to month)

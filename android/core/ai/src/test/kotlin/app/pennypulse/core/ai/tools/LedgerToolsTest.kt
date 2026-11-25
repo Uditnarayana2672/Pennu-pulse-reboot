@@ -114,6 +114,35 @@ class LedgerToolsTest {
         assertEquals("5", cross.value("total"))
     }
 
+    @Test fun previousPeriodUsesTheImmediatelyPrecedingWindowForCustomDates() = runTest {
+        data += entry("one day before", day("2026-11-11"), 10_000)
+        val oneDay = run("""{"date":"r1","compare":"previous_period","measure":"count"}""", input("12 Nov"))
+        val firstCompare = oneDay.data.getValue("compare").jsonObject
+        assertEquals("2026-11-11", firstCompare.getValue("from").jsonPrimitive.content)
+        assertEquals("2026-11-11", firstCompare.getValue("to").jsonPrimitive.content)
+        assertEquals("1", firstCompare.getValue("previous").jsonPrimitive.content)
+        assertEquals("0", firstCompare.getValue("change").jsonPrimitive.content)
+
+        val custom = run("""{"date":"r1","compare":"previous_period"}""", input("12 to 14 Nov"))
+        val secondCompare = custom.data.getValue("compare").jsonObject
+        assertEquals("2026-11-09", secondCompare.getValue("from").jsonPrimitive.content)
+        assertEquals("2026-11-11", secondCompare.getValue("to").jsonPrimitive.content)
+        assertEquals(Held.Amount(Money(10_000)), custom.refs["r9.compare.previous"])
+        assertTrue(custom.facts.any { "Comparison dates: 2026-11-09 through 2026-11-11." in it })
+    }
+
+    @Test fun aBaselineClippedByAvailableHistoryOmitsPercentChange() = runTest {
+        data.removeAll { it.txn.id == "year" }
+        data += entry("recent", day("2026-09-07"), 150)
+        val report = run("""{"date":"r1","compare":"previous_period"}""", input("5 to 7 Sep"))
+        val compare = report.data.getValue("compare").jsonObject
+        assertEquals("2026-09-03", compare.getValue("from").jsonPrimitive.content)
+        assertEquals("2026-09-04", compare.getValue("to").jsonPrimitive.content)
+        assertEquals(Held.Amount(Money(100)), report.refs["r9.compare.previous"])
+        assertNull(compare["change"])
+        assertTrue(report.facts.any { "The windows have different lengths." in it })
+    }
+
     @Test fun emptyRangesAndHistoryClampTellTheTruth() = runTest {
         data.removeAll { it.txn.id == "year" }
         val empty = run("""{"date":"r1"}""", input("1 Sep"))

@@ -1506,3 +1506,10 @@ Phase 0 is closed. **P16a next part: A** (tool cards, results and `query_ledger`
 - Passed `ktlintCheck detekt test verifyRoborazziDebug`, the token and sample-data guards, and Debug, Internal and Release assembly. Tests cover 12 lane and language combinations, compaction, outbound privacy canaries, all six turn actions and cache invalidation. The chat note test now waits for the expected note to appear.
 
 **P16a next part: C** (agent loop, task ledger, turn validation, and the relay).
+
+### P16a part A review follow-up (2026-11-25)
+
+- Guarded bare “May”, “March” and “August” candidates with date cues and aligned yearless numeric dates with named dates.
+- For custom ledger ranges, `previous_period` uses the immediately preceding equal-length window. Tool facts show both windows. Unequal windows report values without a percentage change.
+- Aligned the appended fixtures with the existing JSON indentation and restored both repository guidance files to their pre-Part-A text.
+- Verified the new date and comparison cases and passed `ktlintCheck detekt test`.

@@ -25,6 +25,8 @@ data class LedgerRange(val from: LocalDate, val to: LocalDate) {
     init {
         require(from <= to)
     }
+
+    val durationDays: Long get() = ChronoUnit.DAYS.between(from, to) + 1
 }
 
 sealed interface LedgerDate {
@@ -137,7 +139,8 @@ class QueryLedgerAction(private val reader: LedgerReader) : Action<LedgerQuery, 
                 null
             } else {
                 val previous = measure(entries, input.measure, entries.sumOf { entry -> entry.txn.amount.minor })
-                LedgerComparison(it, previous, change(total, previous))
+                val percentChange = if (range?.durationDays == it.durationDays) change(total, previous) else null
+                LedgerComparison(it, previous, percentChange)
             }
         }
         return PennyResult.Ok(
@@ -219,6 +222,9 @@ class QueryLedgerAction(private val reader: LedgerReader) : Action<LedgerQuery, 
 
     private fun comparisonRange(range: LedgerRange, periods: List<PeriodSpan>, query: LedgerQuery): LedgerRange? {
         if (query.compare == LedgerCompare.NONE) return null
+        if (query.compare == LedgerCompare.PREVIOUS_PERIOD && periods.none { it.range() == range }) {
+            return LedgerRange(range.from.minusDays(range.durationDays), range.from.minusDays(1))
+        }
         val anchorDate = minOf(range.to, query.today)
         val anchor = periods.firstOrNull { anchorDate in it } ?: return null
         val prior = periods.lastOrNull { it.endsOn < anchor.startsOn }
