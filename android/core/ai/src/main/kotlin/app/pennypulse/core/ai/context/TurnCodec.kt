@@ -11,7 +11,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 @Serializable
-data class TurnToolCall(val id: String, val args: JsonObject)
+data class TurnToolCall(val id: String, val args: JsonObject, val goal: String? = null)
+
+data class AnswerPart(val goal: String, val text: String, val visual: JsonObject?, val followups: List<String>)
 
 data class TurnAskOption(val label: String, val value: String, val hint: String?)
 
@@ -37,7 +39,13 @@ sealed interface TurnAction {
 
     data class Expand(val toolset: String, val why: String) : TurnAction
 
-    data class Answer(val text: String, val covers: List<String>, val visual: JsonObject?, val followups: List<String>) : TurnAction
+    data class Answer(
+        val text: String,
+        val covers: List<String>,
+        val visual: JsonObject?,
+        val followups: List<String>,
+        val sections: List<AnswerPart> = emptyList(),
+    ) : TurnAction
 
     data class Stop(val reason: String, val goal: String?) : TurnAction
 }
@@ -76,8 +84,21 @@ object TurnCodec {
                 TurnAction.Expand(body.text("toolset"), body.text("why"))
             }
             "answer" -> {
-                body.only("text", "covers", "visual", "followups")
-                TurnAction.Answer(body.text("text"), body.array("covers").map { it.text() }, body.optionalObject("visual")?.value, body.strings("followups"))
+                body.only("text", "covers", "visual", "followups", "sections")
+                val sections = body.optionalArray("sections").map { item ->
+                    val s = Reader(item.obj())
+                    s.only("goal", "text", "visual", "followups")
+                    AnswerPart(s.text("goal"), s.text("text"), s.optionalObject("visual")?.value, s.strings("followups"))
+                }
+                TurnAction.Answer(
+                    body.text("text"),
+                    body.array("covers").map {
+                        it.text()
+                    },
+                    body.optionalObject("visual")?.value,
+                    body.strings("followups"),
+                    sections,
+                )
             }
             "stop" -> {
                 body.only("reason", "goal")
@@ -115,8 +136,8 @@ object TurnCodec {
 
     private fun tool(element: JsonElement): TurnToolCall {
         val tool = Reader(element.obj())
-        tool.only("id", "args")
-        return TurnToolCall(tool.text("id"), tool.objectAt("args").value)
+        tool.only("id", "args", "goal")
+        return TurnToolCall(tool.text("id"), tool.objectAt("args").value, tool.optionalText("goal"))
     }
 
     private fun Reader.plan(): TurnPlanUpdate {

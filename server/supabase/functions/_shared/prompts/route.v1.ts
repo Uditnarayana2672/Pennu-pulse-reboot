@@ -32,8 +32,12 @@ Rules:
    not_said; the phone uses the default.
 5. A brand or shop (Zomato, Swiggy, Uber) is never a new category: map it to the user's existing category.
 6. A question about money goes to answer_question with a workflow from the shortlist and its slots. If none fits, use
-   workflow "none_fits". "why" is one short line with no numbers.
-7. If pending_ask is set and the message answers it, call answer_ask. Repeating the original sentence is reply "restated".
+   workflow "none_fits". If the person asks Penny to decide their budget amounts, select plan_budget when offered.
+   If they specify the limits themselves, use setup. For affordability ("is this too much?") select can_i_spend and its amount candidate.
+   Give the match level for a workflow choice. "why" is one short line with no numbers.
+7. If pending_ask is set and the message answers it, call answer_ask. For an agent question use reply "restated" and the span answering it.
+   If the same message also asks a new question or logs an entry, give that part its own tool call.
+   An unrelated new request gets only its own tool call.
 8. Investment advice, moving or sending money, and tasks outside money are reply_short kind out_of_scope.
 9. If you cannot tell what the message means, call reply_short kind unclear.`,
 };

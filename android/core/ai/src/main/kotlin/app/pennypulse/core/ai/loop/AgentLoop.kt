@@ -14,6 +14,8 @@ import app.pennypulse.core.ai.harness.HarnessEvent
 import app.pennypulse.core.ai.harness.RunTrace
 import app.pennypulse.core.ai.harness.StepName
 import app.pennypulse.core.ai.harness.Where
+import app.pennypulse.core.ai.prepare.PrepareRequest
+import app.pennypulse.core.ai.prepare.Preparer
 import app.pennypulse.core.ai.privacy.AgentPrivacy
 import app.pennypulse.core.ai.tools.ToolCard
 import app.pennypulse.core.ai.tools.ToolCatalog
@@ -21,10 +23,12 @@ import app.pennypulse.core.ai.tools.ToolDescriptor
 import app.pennypulse.core.ai.tools.ToolResult
 import app.pennypulse.core.ai.tools.Toolset
 import app.pennypulse.core.ai.tools.ToolsetSelector
+import app.pennypulse.domain.chat.AnswerSection
 import app.pennypulse.domain.lock.AppLockState
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.result.getOrNull
+import app.pennypulse.formats.VisualCodec
 import java.time.Clock
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -87,10 +91,29 @@ class AgentLoop(
 
     internal suspend fun recover(messageId: String, owner: String?, liveMessages: Set<String>) = store.forMessage(messageId, owner, liveMessages)
 
-    suspend fun run(request: AgentRequest, trace: RunTrace, askReply: String? = null): LoopOutcome =
+    internal suspend fun previousResult(id: String, owner: String?, live: Set<String>, privacy: AgentPrivacy): ToolResult? {
+        val saved = store.load(id)?.takeIf { it.owner == owner && it.messageId in live && it.finished != null } ?: return null
+        val latest = saved.latest ?: return null
+        privacy.restore(saved.bindings)
+        return ToolResult(
+            (latest.getValue("id") as JsonPrimitive).content,
+            (latest.getValue("facts") as JsonArray).map { (it as JsonPrimitive).content },
+            latest.getValue("data").jsonObject,
+            emptyMap(),
+        )
+    }
+
+    suspend fun run(request: AgentRequest, trace: RunTrace, askReply: String? = null, reopen: Boolean = false): LoopOutcome =
         locks[request.id.hashCode().ushr(1) % locks.size].withLock {
             if (lock.isLocked() || request.context.question.locked) return@withLock LoopOutcome.Locked
-            Session(request, trace, store.load(request.id)).run(askReply)
+            val saved = store.load(request.id)
+            if (reopen && saved?.finished != null && saved.owner == request.owner) {
+                request.privacy.restore(saved.bindings)
+                val prior = saved.ledger.plan.filter { it.status == "done" }
+                Session(request.copy(opening = prior), trace, null).run(null)
+            } else {
+                Session(request, trace, saved).run(askReply)
+            }
         }
 
     private inner class Session(private val req: AgentRequest, private val trace: RunTrace, private val saved: Checkpoint?) {
@@ -124,7 +147,17 @@ class AgentLoop(
             saved?.waiting?.let { pending ->
                 if (reply == null) return terminal(pending)
                 ledger.open.removeLastOrNull()
-                ledger.feedback = "User answered: ${privacy.mask(reply)}"
+                val ask = TurnCodec.decode(pending).getOrNull()?.action as? TurnAction.Ask
+                val parsed = Preparer.prepare(
+                    PrepareRequest(reply, context.question.language, context.question.today),
+                )
+                privacy.findPeople(reply, context.question.categories.map { it.name })
+                val value = if (ask?.kind in setOf("income_amount", "unlogged_spend") && parsed.amounts.size == 1) {
+                    privacy.ref("ask.${ledger.asks}.amount", parsed.amounts.single().value, core = true)
+                } else {
+                    privacy.maskAnswer(privacy.maskQuestion(parsed))
+                }
+                ledger.feedback = "User answered: $value"
                 deadline = clock.millis() + base.seconds * 1000L
                 checkpoint()
             }
@@ -223,11 +256,14 @@ class AgentLoop(
             )
         }
 
+        private fun allowedCall(call: TurnToolCall) =
+            validator.allowed(call, offered) && (call.goal == null || ledger.goals.any { it.id == call.goal })
+
         private fun invalid(action: TurnAction, final: Boolean, body: JsonObject): String? = when {
             final && action !is TurnAction.Answer -> "Final turn: answer from the completed steps"
             action is TurnAction.Tools &&
                 (
-                    !action.calls.all { validator.allowed(it, offered) } ||
+                    !action.calls.all(::allowedCall) ||
                         action.calls.distinct().count { call -> ledger.plan.none { it.call == call && it.status == "done" } } >
                         ledger.budget.tools - ledger.calls
                     ) ->
@@ -272,7 +308,7 @@ class AgentLoop(
                 val changes =
                     update.skip.map { "skipped ${it.id}: ${it.why}" } + update.replace.map { "replaced ${it.id} with ${it.step.tool}" } +
                         update.add.map { "added ${it.tool}" }
-                trace.emit(HarnessEvent.Reasoning("Changed plan: ${changes.joinToString()}"))
+                trace.emit(HarnessEvent.Reasoning("Changed plan: ${changes.joinToString()}", onPhone = true))
             }
         }
 
@@ -293,7 +329,7 @@ class AgentLoop(
                     ledger.switched = true
                     ledger.expanded = null
                     ledger.feedback = "Switched to open loop: ${action.goal.orEmpty()}"
-                    trace.emit(HarnessEvent.Reasoning("Changed plan: investigating without the playbook"))
+                    trace.emit(HarnessEvent.Reasoning("Changed plan: investigating without the playbook", onPhone = true))
                 }
                 is TurnAction.Expand -> {
                     val set = Toolset.valueOf(action.toolset.uppercase())
@@ -312,7 +348,7 @@ class AgentLoop(
                             ledger.change(step.id) { it.copy(status = "done", result = privacy.mask(fact)) }
                         }
                         ledger.feedback = "answered from your data"
-                        trace.emit(HarnessEvent.Reasoning("Found it in your data"))
+                        trace.emit(HarnessEvent.Reasoning("Found it in your data", onPhone = true))
                     } else if (ledger.asks < ledger.budget.asks) {
                         ledger.asks++
                         ledger.open += action.text
@@ -338,7 +374,11 @@ class AgentLoop(
             }
             if (charge) ledger.calls += work.size
             val input = privacy.toolInput(context.question)
-            val steps = work.map { trace.begin(StepName.RUN, Where.PHONE, it.call.id) }
+            val steps = work.map { step ->
+                if (ledger.goals.size > 1) trace.emit(HarnessEvent.Goal(req.goals.find { it.id == step.call.goal }?.text))
+                trace.begin(StepName.RUN, Where.PHONE, step.call.id)
+            }
+            trace.emit(HarnessEvent.Goal(null))
             val results = coroutineScope {
                 work.map { step ->
                     async {
@@ -373,7 +413,7 @@ class AgentLoop(
         private suspend fun checkpoint(waiting: String? = null, finished: String? = null) {
             val state = Checkpoint(
                 ledger, privacy.save(), latest?.modelPayload(), deadline, waiting, finished, failures,
-                context.currentMessageId, req.owner, deferred, context.offered.map { it.id }.toSet(),
+                context.currentMessageId, req.owner, deferred, context.offered.map { it.id }.toSet(), context.playbook,
             )
             store.save(req.id, state)
         }
@@ -384,12 +424,26 @@ class AgentLoop(
             return terminal(value)
         }
 
+        private fun sections(answer: TurnAction.Answer?): List<AnswerSection> {
+            if (ledger.goals.size <= 1) return emptyList()
+            if (answer != null && answer.sections.isEmpty() && answer.covers.size > 1) return emptyList()
+            return ledger.goals.map { goal ->
+                val part = answer?.sections?.find { it.goal == goal.id }
+                val sole = answer?.takeIf { it.covers.singleOrNull() == goal.id }
+                val title = req.goals.find { it.id == goal.id }?.text ?: goal.text
+                val line = goal.localResult ?: part?.text ?: sole?.text ?: "I couldn’t finish checking this."
+                val visual = (part?.visual ?: sole?.visual)?.toString()?.takeIf { VisualCodec.decode(it) != null }
+                AnswerSection(title, privacy.fill(line).text, visual, (part?.followups ?: sole?.followups).orEmpty().map { privacy.fill(it).text })
+            }
+        }
+
         private suspend fun terminal(value: String): LoopOutcome {
             val action = TurnCodec.decode(value).getOrNull()?.action
             if (action is TurnAction.Ask) return LoopOutcome.Ask(action)
             if (action is TurnAction.Propose) return LoopOutcome.Proposal(action)
             val answer = action as? TurnAction.Answer
-            if (value == "budget") trace.emit(HarnessEvent.Reasoning("Stopped after ${ledger.plan.size} steps"))
+            if (value == "cloud") trace.emit(HarnessEvent.RetryDraft(context.question.text))
+            if (value == "budget") trace.emit(HarnessEvent.Reasoning("Stopped after ${ledger.plan.size} steps", onPhone = true))
             val facts = ledger.plan.filter { it.status == "done" }.joinToString("\n") { it.result }
             val text = buildList {
                 ledger.goals.mapNotNull { it.localResult }.forEach(::add)
@@ -418,8 +472,10 @@ class AgentLoop(
                 missing().map { Chip("Ask this next · ${it.text}", ChipAction.Say(it.text)) } +
                 answer?.followups.orEmpty().map { Chip(privacy.fill(it).text, ChipAction.Say(privacy.fill(it).text)) }
             val filled = privacy.fill(text).text
-            val visuals = answer?.visual?.toString()?.takeIf { app.pennypulse.formats.VisualCodec.decode(it) != null }
-            trace.emit(HarnessEvent.Replied(filled, chips, listOfNotNull(visuals)))
+            val visuals = answer?.visual?.toString()?.takeIf { VisualCodec.decode(it) != null }
+            val sections = sections(answer)
+            val display = if (sections.isEmpty()) filled else sections.joinToString("\n\n") { "${it.title}\n${it.text}" }
+            trace.emit(HarnessEvent.Replied(display, chips, listOfNotNull(visuals), sections = sections))
             return LoopOutcome.Reply(filled, chips, answer?.visual, degraded = value.takeIf { answer == null && it != "local" })
         }
     }

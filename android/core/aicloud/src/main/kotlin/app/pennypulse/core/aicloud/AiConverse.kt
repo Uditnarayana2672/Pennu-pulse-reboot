@@ -2,6 +2,8 @@ package app.pennypulse.core.aicloud
 
 import app.pennypulse.core.ai.context.TurnCodec
 import app.pennypulse.core.ai.harness.Stop
+import app.pennypulse.core.ai.models.ModelRouter
+import app.pennypulse.core.ai.models.ModelTask
 import app.pennypulse.core.auth.AuthSession
 import app.pennypulse.core.auth.AuthState
 import app.pennypulse.core.auth.IntegrityBinding
@@ -13,6 +15,9 @@ import app.pennypulse.core.auth.ServerResult
 import app.pennypulse.core.entitlements.USAGE_ZONE
 import app.pennypulse.core.entitlements.UsageTracker
 import app.pennypulse.domain.ai.CloudConsent
+import app.pennypulse.domain.gate.FeatureGate
+import app.pennypulse.domain.gate.FeatureKeys
+import app.pennypulse.domain.gate.GateDecision
 import java.time.Clock
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
@@ -51,7 +56,19 @@ class AiConverse(
     private val clock: Clock,
     private val newRequestId: () -> String,
     private val consent: CloudConsent? = null,
+    private val router: ModelRouter = ModelRouter(),
+    private val gate: FeatureGate? = null,
 ) {
+    // Server remains authoritative after process death. Only a previously counted call may use the last allowance again.
+    private val counted = java.util.Collections.synchronizedMap(object : LinkedHashMap<Pair<String, String>, Boolean>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String, String>, Boolean>?) = size > 64
+    })
+
+    fun alreadyCounted(id: String): Boolean {
+        val sid = (auth.state.value as? AuthState.SignedIn)?.sid ?: return false
+        return counted[sid to id] == true
+    }
+
     private sealed interface Attempt {
         data class Done(val result: ConverseResult) : Attempt
 
@@ -70,9 +87,16 @@ class AiConverse(
         body: JsonObject,
         context: JsonObject,
         onDelta: suspend (String) -> Unit = {},
+        keepId: Boolean = false,
         onRetry: suspend (String) -> Unit = {},
     ): ConverseResult {
-        if (auth.state.value !is AuthState.SignedIn) return ConverseResult.Stopped(Stop.NeedsSignIn)
+        val sid = (auth.state.value as? AuthState.SignedIn)?.sid ?: return ConverseResult.Stopped(Stop.NeedsSignIn)
+        val task = when (purpose) {
+            TurnCodec.PURPOSE, "open_loop" -> ModelTask.LOOP
+            "workflow_explain" -> ModelTask.EXPLAIN
+            else -> if (body["pending_ask"] is JsonObject) ModelTask.ASK_REPLY else ModelTask.UNDERSTAND
+        }
+        unavailable(task, sid, requestId)?.let { return ConverseResult.Stopped(it) }
         // Gate 6 also here: a message the local model handed on to the cloud (part I) did not pass the harness's cloud gates.
         if (consent != null && !consent.noticeSeen.first()) return ConverseResult.Stopped(Stop.NeedsCloudNotice)
         var id = requestId
@@ -80,16 +104,31 @@ class AiConverse(
         var renewed = false
         while (true) {
             when (val a = attempt(id, purpose, body, context, onDelta)) {
-                is Attempt.Done -> return a.result
+                is Attempt.Done -> {
+                    val result = a.result
+                    if (result is ConverseResult.Answered && result.allowance.counted) counted[sid to id] = true
+                    if (result == ConverseResult.Stopped(Stop.Busy)) router.busy()
+                    return result
+                }
                 Attempt.Network -> if (++networkTries >= ATTEMPTS) return ConverseResult.Stopped(Stop.Offline) else onRetry(NO_ANSWER)
                 Attempt.Reused -> {
-                    if (renewed || purpose == TurnCodec.PURPOSE) return ConverseResult.Stopped(Stop.Failed(REUSED))
+                    if (renewed || keepId || task != ModelTask.UNDERSTAND) return ConverseResult.Stopped(Stop.Failed(REUSED))
                     renewed = true
                     id = newRequestId()
                 }
             }
         }
     }
+
+    private fun unavailable(task: ModelTask, sid: String, requestId: String): Stop? = when (val access = gate?.canUse(FeatureKeys.CLOUD_ALLOWANCE)) {
+        null, GateDecision.Allowed -> null
+        is GateDecision.LimitReached -> if (counted[sid to requestId] == true || task == ModelTask.ASK_REPLY || task == ModelTask.LOOP) {
+            null
+        } else {
+            Stop.LimitReached(access.used, access.limit, access.resetsOn)
+        }
+        else -> Stop.Locked()
+    } ?: if ("cloud.small" !in router.chain(task, false, false, true)) Stop.Offline else null
 
     private suspend fun attempt(
         requestId: String,

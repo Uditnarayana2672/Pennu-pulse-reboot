@@ -9,6 +9,25 @@ export const BASE: Record<Channel, BaseConfig> = {
       "channel": "test",
       "issuedAt": "2026-11-17T00:00:00Z",
     },
+    "modelPolicy": {
+      "default": {
+        "understand": [
+          "local.understand",
+          "cloud.small",
+        ],
+        "ask_reply": [
+          "code",
+          "local.understand",
+          "cloud.small",
+        ],
+        "loop_turn": [
+          "cloud.small",
+        ],
+        "explain": [
+          "cloud.small",
+        ],
+      },
+    },
     "killSwitches": {},
     "features": {
       "screens_all": [
@@ -5385,6 +5404,25 @@ export const BASE: Record<Channel, BaseConfig> = {
       "configVersion": 2,
       "channel": "prod",
       "issuedAt": "2026-11-17T00:00:00Z",
+    },
+    "modelPolicy": {
+      "default": {
+        "understand": [
+          "local.understand",
+          "cloud.small",
+        ],
+        "ask_reply": [
+          "code",
+          "local.understand",
+          "cloud.small",
+        ],
+        "loop_turn": [
+          "cloud.small",
+        ],
+        "explain": [
+          "cloud.small",
+        ],
+      },
     },
     "killSwitches": {},
     "features": {

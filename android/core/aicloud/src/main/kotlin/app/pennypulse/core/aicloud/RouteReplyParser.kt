@@ -6,6 +6,7 @@ import app.pennypulse.domain.ai.AskBack
 import app.pennypulse.domain.ai.AskReply
 import app.pennypulse.domain.ai.AskTemplate
 import app.pennypulse.domain.ai.CategoryChoice
+import app.pennypulse.domain.ai.Confidence
 import app.pennypulse.domain.ai.DateChoice
 import app.pennypulse.domain.ai.DeleteKind
 import app.pennypulse.domain.ai.Direction
@@ -220,6 +221,12 @@ object RouteReplyParser {
             }
             (a["slot_words"] as? JsonObject)?.forEach { (k, v) -> slots[k] = SlotValue.Words(RouteReplyParser.span(v) ?: bad()) }
             return SegmentFields.Question(
+                matchConfidence = when (str("match")) {
+                    "high" -> Confidence(950)
+                    "medium" -> Confidence(650)
+                    "low" -> Confidence(250)
+                    else -> null
+                },
                 workflowId = need("workflow").takeIf { it != "none_fits" },
                 slots = slots,
                 simpleRead = bool("simple_read"),

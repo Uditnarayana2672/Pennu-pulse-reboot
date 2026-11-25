@@ -32,11 +32,13 @@ object TraceRecorder {
         val steps = mutableListOf<TraceStep>()
         private val ids = mutableListOf<Int>()
         private var pending: CloudDetail? = null
+        private var goal: String? = null
         private var retrying = false
 
         fun take(e: HarnessEvent) {
             when (e) {
                 is HarnessEvent.StepStarted -> start(e)
+                is HarnessEvent.Goal -> goal = e.title
                 HarnessEvent.Retrying -> retrying = true
                 is HarnessEvent.StepFinished -> update(ids.indexOf(e.stepId)) { it.copy(status = StepStatus.DONE, result = e.result, ms = e.elapsedMs) }
                 is HarnessEvent.StepFailed -> update(ids.indexOf(e.stepId)) { it.copy(status = StepStatus.FAILED, result = e.reason, ms = e.elapsedMs) }
@@ -46,7 +48,16 @@ object TraceRecorder {
                 is HarnessEvent.CloudReply -> updateCloud { it.copy(reply = e.text) }
                 is HarnessEvent.Swapped -> updateCloud { it.copy(swaps = it.swaps + e.rows) }
                 is HarnessEvent.Guarded -> updateCloud { it.copy(checked = e.checked, invented = e.invented) }
-                is HarnessEvent.Reasoning -> update(lastCloud().takeIf { it >= 0 } ?: steps.lastIndex) { it.copy(reasoning = it.reasoning + e.text) }
+                is HarnessEvent.Reasoning -> update(lastCloud().takeIf { it >= 0 } ?: steps.lastIndex) {
+                    if (e.onPhone) {
+                        it.copy(notes = it.notes + e.text)
+                    } else {
+                        it.copy(
+                            reasoning =
+                            it.reasoning + e.text,
+                        )
+                    }
+                }
                 else -> Unit
             }
         }
@@ -72,6 +83,7 @@ object TraceRecorder {
                 status = StepStatus.RUNNING,
                 cloud = detail,
                 retry = retry,
+                goal = goal,
             )
         }
 

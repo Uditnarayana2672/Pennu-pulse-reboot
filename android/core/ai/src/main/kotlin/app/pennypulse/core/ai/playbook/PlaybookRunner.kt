@@ -81,7 +81,7 @@ class PlaybookRunner(
     private val texts: Texts,
     private val lock: AppLockState,
 ) {
-    suspend fun run(file: PlaybookFile, request: PlaybookRequest, trace: RunTrace, askReply: String? = null): PlaybookOutcome {
+    suspend fun run(file: PlaybookFile, request: PlaybookRequest, trace: RunTrace, askReply: String? = null, restored: Boolean = false): PlaybookOutcome {
         if (lock.isLocked() || request.context.question.locked) {
             trace.emit(HarnessEvent.Stopped(Stop.AppLocked))
             return PlaybookOutcome.Locked
@@ -96,7 +96,7 @@ class PlaybookRunner(
         }
         val language = request.context.question.language
         val template = file.answer.template?.let { texts.line(it, language) } ?: BUILT_IN_TEMPLATES[file.id]
-        val opening = openingSteps(file, slots, request)
+        val opening = if (askReply == null && !restored) openingSteps(file, slots, request) else Opening(emptyList(), null)
         if (file.agent.mode == Playbooks.MODE_NONE) {
             val facts = opening.steps.filter { it.status == "done" }.joinToString("\n") { it.result }
             trace.emit(HarnessEvent.Replied(listOfNotNull(template, facts.takeIf { it.isNotBlank() }).joinToString("\n")))

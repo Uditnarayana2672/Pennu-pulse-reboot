@@ -51,7 +51,14 @@ internal class TurnValidator(val input: ContextInput, val privacy: AgentPrivacy)
 
     fun answer(action: TurnAction.Answer, ledger: TaskLedger, body: JsonObject): Boolean =
         action.covers.all { id -> ledger.goals.any { it.id == id } } &&
-            (listOf(action.text) + action.followups + strings(action.visual)).all { text ->
+            action.sections.map { it.goal }.distinct().size == action.sections.size &&
+            action.sections.all { it.goal in action.covers } &&
+            (action.sections.isEmpty() || action.sections.map { it.goal }.toSet() == action.covers.toSet()) &&
+            (
+                listOf(action.text) + action.followups + strings(action.visual) + action.sections.flatMap {
+                    listOf(it.text) + it.followups + strings(it.visual)
+                }
+                ).all { text ->
                 privacy.fill(text).unknown.isEmpty() &&
                     REF.findAll(text).all { privacy.resolve(it.value) != null } &&
                     !CASH.containsMatchIn(text) &&

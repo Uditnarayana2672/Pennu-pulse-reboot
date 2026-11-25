@@ -183,6 +183,17 @@ Deno.test("legacy open_loop gets final text while agent_turn shares one use acro
   assertEquals(kit.store.questions.at(-1)?.promptVersion, "agent_turn.v1");
 });
 
+Deno.test("Tell me more uses one allowance and rejecting its playbook answer keeps that use", async () => {
+  const template = call("answer_question", { words: [0, 3], workflow: "balance_all", simple_read: true });
+  const answer = call("turn", { action: "answer", note: "", answer: { text: "Done.", covers: ["g1"] } });
+  const { kit, session } = await arrange([template], [answer], [answer]);
+  const id = crypto.randomUUID();
+  assertEquals(done(await readSse(await ask(kit, session, "route", id)))?.counted, false);
+  assertEquals(done(await readSse(await ask(kit, session, "agent_turn", id, "Tell me more")))?.counted, true);
+  assertEquals(done(await readSse(await ask(kit, session, "agent_turn", id, "No")))?.counted, false);
+  assertEquals(kit.store.usedBy(SID), 1);
+});
+
 Deno.test("a budget plan proposes many rows in one turn; a turn with both args and rows, or none, is uncounted", async () => {
   const rows = Array.from({ length: 8 }, (_, i) => ({ category: `c${i}`, amount: `{r4.row${i}.limit}` }));
   const plan = call("turn", { action: "propose", note: "", propose: { action: "set_budget", rows, why: "Kept rent." } });

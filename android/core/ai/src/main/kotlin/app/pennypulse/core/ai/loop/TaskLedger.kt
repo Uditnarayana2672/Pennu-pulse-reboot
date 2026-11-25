@@ -105,6 +105,7 @@ internal data class Checkpoint(
     val owner: String? = null,
     val deferred: List<LoopGoal> = emptyList(),
     val offered: Set<String> = emptySet(),
+    val playbook: JsonObject? = null,
 )
 
 /** One atomic, app-private checkpoint per message. The app supplies a no-backup directory. */

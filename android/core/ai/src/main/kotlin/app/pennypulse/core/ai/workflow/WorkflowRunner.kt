@@ -79,7 +79,7 @@ class WorkflowRunner(
             trace.emit(HarnessEvent.Replied(texts.template(lang, TemplateKind.CANT_ANSWER_YET), texts.suggestions(lang).map { Chip(it, ChipAction.Say(it)) }))
             return emptyMap()
         }
-        if (gate.canUse(file.featureKey) != GateDecision.Allowed) {
+        if (!canRun(file, task)) {
             trace.emit(HarnessEvent.Stopped(Stop.Locked(file.featureKey)))
             return emptyMap()
         }
@@ -145,6 +145,12 @@ class WorkflowRunner(
         }
         trace.emit(HarnessEvent.Replied(text, visuals = visuals))
         return slots
+    }
+
+    private fun canRun(file: WorkflowFile, task: QuestionTask): Boolean = when (gate.canUse(file.featureKey)) {
+        GateDecision.Allowed -> true
+        is GateDecision.LimitReached -> task.alreadyCounted
+        else -> false
     }
 
     private suspend fun snapshotFor(file: WorkflowFile, task: QuestionTask) =

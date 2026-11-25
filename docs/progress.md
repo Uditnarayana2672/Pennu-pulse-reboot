@@ -1537,3 +1537,13 @@ Phase 0 is closed. **P16a next part: A** (tool cards, results and `query_ledger`
 - **Deviations and open items.** (1) Nothing calls the runner yet: `GroupedQuestions` still routes questions through the v1 `WorkflowRunner`; the lane selector in part E hands L2 questions to `PlaybookRunner`. (2) The playbook's visual is not built (the model's answer may carry one); `answer.visual` is read but unused. (3) New English lines, for approval: "Edit any row before saving." and, for `plan_budget` only, "I can't plan this right now. Copy last month's budget? Check the row and save." (built into the runner; no content-library key yet, since the content library must be identical in both source files and the bundled copy). (4) `agent_turn.v1` text was amended in place (it has not shipped). (5) Part A items still open from my review: `query_ledger` counts entries marked "excluded from budget" that `get_spending` leaves out. (The other item I raised, tools offered without the feature gate, was wrong: `ToolsetSelector` goes through `PolicyEngine`, which asks the gate.)
 
 **P16a next part: E** (lane selector, open loop, ModelRouter).
+
+### P16a part E · 2026-11-25
+
+Chat now sends validated question segments to the template runner, a signed v2 playbook, or the open loop. Direct operations still use Router. A question accompanying a log waits for the review form. An affordability question can select `can_i_spend`, and budget setup that asks Penny to choose the amounts can select `plan_budget`. Policy-only questions offer a screen link. A medium-confidence playbook answer can reopen as an investigation under its original request ID. “Tell me more” runs a template in agent mode.
+
+The signed config source now includes worker chains for understanding, ask replies, agent turns and explanation. The device checks installation, self-test, warmth, power saver, thermal state, connectivity and lock state. The cloud path also checks entitlement, consent and a five-minute server-busy cooldown. A relay regression exercises a free template followed by a counted explanation and a same-ID correction. The local-model regression now requires a marginal model to be skipped even when offline.
+
+`query_ledger` omits excluded expenses from the requested window and its comparison window. A regression checks the row count and both monetary totals. Explicit transfer reads and direct entry lookup remain available.
+
+P16a next part: F.

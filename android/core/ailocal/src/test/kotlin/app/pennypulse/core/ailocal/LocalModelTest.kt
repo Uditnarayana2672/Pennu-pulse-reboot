@@ -433,12 +433,12 @@ class LocalModelTest {
         assertEquals(1, cloudCalls)
     }
 
-    @Test fun aMarginalModelPrefersTheCloudButIsUsedWithoutOne() = runTest {
+    @Test fun aMarginalModelIsSkippedEvenWithoutCloud() = runTest {
         val marginal = ready.copy(state = InstallState.MARGINAL)
         understand(marginal, gate(GateDecision.Allowed, GateDecision.Allowed))
         assertEquals(1, cloudCalls)
         val (out, _) = understand(marginal, gate(GateDecision.Allowed, GateDecision.LimitReached(10, 10, today)))
-        assertTrue((out as PennyResult.Ok).value.modelId.startsWith("local model"))
+        assertIs<PennyResult.Err>(out)
         assertEquals(1, cloudCalls)
     }
 

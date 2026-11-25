@@ -1,0 +1,38 @@
+package app.pennypulse.core.ai.models
+
+import java.time.Clock
+
+enum class ModelTask(val key: String, val defaults: List<String>) {
+    UNDERSTAND("understand", listOf("local.understand", "cloud.small")),
+    ASK_REPLY("ask_reply", listOf("code", "local.understand", "cloud.small")),
+    LOOP("loop_turn", listOf("cloud.small")),
+    EXPLAIN("explain", listOf("cloud.small")),
+}
+
+data class DeviceState(val online: Boolean = true, val locked: Boolean = false, val hot: Boolean = false, val saver: Boolean = false)
+
+/** Policy can reorder or disable capable workers. Live filters are evaluated before each dispatch. */
+class ModelRouter(
+    private val policy: () -> Map<String, List<String>> = { emptyMap() },
+    private val device: () -> DeviceState = { DeviceState() },
+    private val clock: Clock = Clock.systemUTC(),
+) {
+    @Volatile private var busyUntil = Long.MIN_VALUE
+
+    fun busy() {
+        busyUntil = clock.millis() + 300_000
+    }
+
+    fun chain(task: ModelTask, ready: Boolean, warm: Boolean, cloudAllowed: Boolean): List<String> {
+        val state = device()
+        return (policy()[task.key] ?: task.defaults).distinct().filter { worker ->
+            worker in task.defaults &&
+                when (worker) {
+                    "code" -> true
+                    "local.understand" -> ready && (warm || !(state.hot || state.saver))
+                    "cloud.small" -> !state.locked && state.online && cloudAllowed && clock.millis() >= busyUntil
+                    else -> false
+                }
+        }
+    }
+}

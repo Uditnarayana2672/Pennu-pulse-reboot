@@ -56,6 +56,12 @@ data class Checked(val understanding: Understanding, val flags: List<Flag>, val 
  * same code runs whichever adapter understood the message (S7-C7).
  */
 class UnderstandingValidator(private val workflows: WorkflowCatalog, private val gate: FeatureGate) {
+    /** A counted route can use its last allowance for the rest of the same question. All feature and kill-switch checks still apply. */
+    fun forCountedRequest(): UnderstandingValidator = UnderstandingValidator(workflows) { key ->
+        val access = gate.canUse(key)
+        if (key == app.pennypulse.domain.gate.FeatureKeys.WORKFLOWS && access is GateDecision.LimitReached) GateDecision.Allowed else access
+    }
+
     fun check(
         u: Understanding,
         input: PreparedInput,

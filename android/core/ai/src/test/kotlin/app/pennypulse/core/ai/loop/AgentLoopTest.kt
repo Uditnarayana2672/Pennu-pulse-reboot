@@ -131,6 +131,37 @@ class AgentLoopTest {
         """{"action":"answer","note":"","answer":{"text":"$text","covers":[${goals.joinToString { "\"" + it + "\"" }}]}}"""
     private fun layer(index: Int, name: String) = bodies[index].getValue("layers").jsonObject.getValue(name).toString()
 
+    @Test fun sectionsStayInQuestionOrderAndRejectForeignGoals() = runTest {
+        val wrong = """{"action":"answer","note":"","answer":{"text":"Done","covers":["g1","g2"],"sections":[{"goal":"unknown","text":"Travel"}]}}"""
+        val right = """{"action":"answer","note":"","answer":{"text":"Done","covers":["g1","g2"],
+            "sections":[{"goal":"g2","text":"Travel","followups":["Show trips"]},{"goal":"g1","text":"Food"}]}}"""
+        loop(wrong, right).run(request(2), trace)
+        val out = events.filterIsInstance<HarnessEvent.Replied>().single().sections
+        assertEquals(listOf("Food", "Travel"), out.map { it.text })
+        assertEquals(listOf("Show trips"), out.last().followups)
+    }
+
+    @Test fun rejectingFinishedPlaybookReopensWithSameIdAndRetainsFacts() = runTest {
+        val runner = loop(tools("read"), answer("g1"), answer("g1", text = "Travel"))
+        val initial = request()
+        runner.run(initial, trace)
+        runner.run(initial.copy(context = initial.context.copy(lane = AgentLane.L3)), trace, reopen = true)
+        assertEquals(3, bodies.size)
+        assertTrue("read" in layer(2, "C7"))
+        assertEquals("Travel", events.filterIsInstance<HarnessEvent.Replied>().last().text)
+    }
+
+    @Test fun al05LastAnswerFactsAreAvailableOnlyInTheirConversationAndAccount() = runTest {
+        val runner = loop(tools("read"), answer("g1"))
+        val initial = request().let { it.copy(owner = "owner", context = it.context.copy(currentMessageId = "message")) }
+        runner.run(initial, trace)
+        val next = PrivacyFloor.agentRequest(Identity(), emptyList())
+        assertEquals(null, runner.previousResult(initial.id, "other", setOf("message"), next))
+        assertEquals(null, runner.previousResult(initial.id, "owner", emptySet(), next))
+        assertTrue(runner.previousResult(initial.id, "owner", setOf("message"), next) != null)
+        assertEquals(Held.Amount(Money(62950)), next.resolve("{r1.total}"))
+    }
+
     @Test fun investigateInThreeTurnsAndReuseTheOriginalResult() = runTest {
         val result = loop(tools("read"), tools("read"), answer("g1", text = "Spent {r1.total}")).run(request(), trace)
         assertEquals(1, executions)
@@ -159,7 +190,7 @@ class AgentLoopTest {
           "options":[{"label":"This","value":"this"},{"label":"Last","value":"last"}],"why_user_only":"ambiguous","looked_at":[]}"""
         val result = loop("""{"action":"ask","note":"","ask":$ask}""", null).run(request(), trace)
         assertTrue("answered from your data" in layer(1, "C7"))
-        assertTrue(events.contains(HarnessEvent.Reasoning("Found it in your data")))
+        assertTrue(events.contains(HarnessEvent.Reasoning("Found it in your data", onPhone = true)))
         assertTrue("Template" in assertIs<LoopOutcome.Reply>(result).text)
     }
 

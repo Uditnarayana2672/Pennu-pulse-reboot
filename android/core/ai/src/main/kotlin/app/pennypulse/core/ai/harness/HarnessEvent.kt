@@ -1,6 +1,8 @@
 package app.pennypulse.core.ai.harness
 
+import app.pennypulse.core.ai.context.TurnAction
 import app.pennypulse.core.ai.privacy.KeptItem
+import app.pennypulse.domain.chat.AnswerSection
 import app.pennypulse.domain.chat.DataRow
 import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.money.Money
@@ -66,6 +68,11 @@ sealed interface Stop {
 
 /** What a chip does when tapped. */
 sealed interface ChipAction {
+    data class AnswerOption(val id: String, val question: String, val value: String) : ChipAction
+
+    data class Escalate(val requestId: String) : ChipAction
+    data class Resume(val requestId: String) : ChipAction
+
     data class Paid(val amount: Money) : ChipAction
 
     data object PaidDifferent : ChipAction
@@ -95,6 +102,8 @@ data class AskCard(val batchId: String, val rowId: String, val text: String?, va
  * clock, never made up. [StepStarted.stepId] ties a step's start to its end.
  */
 sealed interface HarnessEvent {
+    data class Goal(val title: String?) : HarnessEvent
+
     data class StepStarted(val stepId: Int, val name: StepName, val where: Where, val tool: String) : HarnessEvent
 
     /** The cloud call that just failed is sent once more under the same request id (so it can't be counted twice): the next step is it. */
@@ -123,7 +132,7 @@ sealed interface HarnessEvent {
     data class Guarded(val checked: Int, val invented: List<String>) : HarnessEvent
 
     /** A reason line the model returned as a field; never written by the app. */
-    data class Reasoning(val text: String) : HarnessEvent
+    data class Reasoning(val text: String, val onPhone: Boolean = false) : HarnessEvent
 
     /** Rows went into the review form; [joined] when they joined the chat's open batch (R9). */
     data class Proposed(val batchIds: List<String>, val rows: Int, val joined: Boolean) : HarnessEvent
@@ -136,7 +145,17 @@ sealed interface HarnessEvent {
     /** The chat opens a screen for the person: navigation, and every account-level action (H9). Nothing runs from chat. */
     data class OpenScreen(val screenId: String, val periodId: String? = null, val categoryId: String? = null) : HarnessEvent
 
-    data class Replied(val text: String, val chips: List<Chip> = emptyList(), val visuals: List<String> = emptyList()) : HarnessEvent
+    data class RetryDraft(val text: String) : HarnessEvent
+
+    data class AgentAsked(val ask: TurnAction.Ask) : HarnessEvent
+
+    data class Replied(
+        val text: String,
+        val chips: List<Chip> = emptyList(),
+        val visuals: List<String> = emptyList(),
+        val feedbackId: String? = null,
+        val sections: List<AnswerSection> = emptyList(),
+    ) : HarnessEvent
 
     /** A question waits until the form [batchId] is saved or discarded, at most two minutes (R8). */
     data class Waiting(val batchId: String) : HarnessEvent

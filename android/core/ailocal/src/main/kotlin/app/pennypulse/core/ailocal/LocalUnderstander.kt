@@ -3,6 +3,7 @@ package app.pennypulse.core.ailocal
 import app.pennypulse.domain.ai.AccountChoice
 import app.pennypulse.domain.ai.AmountChoice
 import app.pennypulse.domain.ai.AskBack
+import app.pennypulse.domain.ai.AskReply
 import app.pennypulse.domain.ai.AskTemplate
 import app.pennypulse.domain.ai.CategoryChoice
 import app.pennypulse.domain.ai.Confidence
@@ -124,6 +125,7 @@ class LocalUnderstander(private val model: LoadedModel, private val thresholds: 
                 val id = workflow?.id?.takeIf { it != NONE && sure >= thresholds.workflow }
                 Segment(r, Intent.QUESTION, SegmentFields.Question(id, simpleRead = pick("simple_read").first?.id == "yes"))
             }
+            Intent.ANSWER_TO_ASK -> Segment(r, intent, SegmentFields.AnswerToAsk(AskReply.RESTATED))
             Intent.UNDO, Intent.CHITCHAT, Intent.NOT_A_LOG -> Segment(r, intent, SegmentFields.None)
             else -> Segment(r, Intent.UNCLEAR, SegmentFields.None)
         }
@@ -173,6 +175,9 @@ class LocalUnderstander(private val model: LoadedModel, private val thresholds: 
         /** What a model reads: language, words by index, and where amount and date candidates sit (values never; the phone has them). */
         fun state(input: PreparedInput): String =
             buildString {
+                input.pendingAsk?.let {
+                    appendLine("pending_ask ${it.agentKind ?: it.template.name} ${it.question.orEmpty()} ${it.candidateIds.joinToString()}")
+                }
                 appendLine("lang ${input.language.stored}")
                 input.words.forEachIndexed { i, w -> appendLine("w $i ${w.text}") }
                 input.amounts.forEach { appendLine("a ${it.id} ${it.words.first} ${it.words.last}") }

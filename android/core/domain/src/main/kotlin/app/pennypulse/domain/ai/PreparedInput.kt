@@ -93,4 +93,11 @@ data class EntryOption(val id: String, val amount: Money, val categoryId: String
 data class WorkflowOption(val id: String, val examples: List<String>)
 
 /** Penny's open question, so a reply can be read as its answer (LLD 21 §9.2). [asked] counts the asks so far (at most two). */
-data class PendingAsk(val template: AskTemplate, val proposalId: String, val candidateIds: List<String>, val asked: Int)
+data class PendingAsk(
+    val template: AskTemplate,
+    val proposalId: String,
+    val candidateIds: List<String>,
+    val asked: Int,
+    val agentKind: String? = null,
+    val question: String? = null,
+)

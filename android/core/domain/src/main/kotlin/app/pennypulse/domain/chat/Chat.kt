@@ -49,13 +49,23 @@ data class TraceStep(
     val cloud: CloudDetail? = null,
     val reasoning: List<String> = emptyList(),
     val retry: Boolean = false,
+    val goal: String? = null,
+    val notes: List<String> = emptyList(),
 )
 
 /**
  * The trace between a question and its answer (PP-D68). [sent] is the last text that left the phone, placeholders included
  * (`{food_pct}`, `ACCOUNT_1`); null means nothing left the phone. [kept] names what stayed on the phone.
  */
-data class Trace(val steps: List<TraceStep>, val durationMs: Long, val sent: String? = null, val kept: List<String> = emptyList()) {
+data class AnswerSection(val title: String, val text: String, val visual: String? = null, val followups: List<String> = emptyList())
+
+data class Trace(
+    val steps: List<TraceStep>,
+    val durationMs: Long,
+    val sent: String? = null,
+    val kept: List<String> = emptyList(),
+    val sections: List<AnswerSection> = emptyList(),
+) {
     val leftPhone: Boolean get() = sent != null || steps.any { it.place == StepPlace.CLOUD }
 
     /** Cloud calls that really happened: cloud steps that finished or failed, a retry counted as its own call. */

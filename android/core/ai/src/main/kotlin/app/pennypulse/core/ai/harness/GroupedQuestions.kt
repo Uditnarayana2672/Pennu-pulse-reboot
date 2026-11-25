@@ -10,20 +10,28 @@ import app.pennypulse.core.ai.loop.AgentLoop
 import app.pennypulse.core.ai.loop.AgentRequest
 import app.pennypulse.core.ai.loop.LoopGoal
 import app.pennypulse.core.ai.loop.LoopOutcome
+import app.pennypulse.core.ai.playbook.*
 import app.pennypulse.core.ai.prepare.PrepareRequest
 import app.pennypulse.core.ai.prepare.Preparer
 import app.pennypulse.core.ai.privacy.PrivacyFloor
 import app.pennypulse.core.ai.tools.ToolsetSelector
 import app.pennypulse.core.ai.workflow.WorkflowLibrary
 import app.pennypulse.core.ai.workflow.WorkflowRunner
+import app.pennypulse.domain.ai.Intent
 import app.pennypulse.domain.ai.SegmentFields
+import app.pennypulse.domain.ai.SlotValue
 import app.pennypulse.domain.chat.ChatRole
 import app.pennypulse.domain.chat.ChatStore
+import app.pennypulse.domain.gate.FeatureGate
+import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.lock.AppLockState
 import app.pennypulse.domain.result.getOrNull
+import app.pennypulse.formats.PlaybookFile
+import app.pennypulse.formats.Playbooks
 import java.time.Clock
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** HL29 uses the validated segment spans, including two segments that selected the same workflow. */
 class GroupedQuestions(
@@ -36,11 +44,69 @@ class GroupedQuestions(
     private val plan: () -> String,
     private val clock: Clock,
     private val lock: AppLockState,
+    private val books: PlaybookLibrary,
+    private val play: PlaybookRunner,
+    private val gate: FeatureGate,
+    val alreadyCounted: (String) -> Boolean,
     private val owner: () -> String?,
 ) {
-    private var pending: Pair<AgentRequest, TurnAction.Ask>? = null
+    private data class Waiting(
+        val id: String,
+        val owner: String?,
+        val ask: TurnAction.Ask,
+        val resume: suspend (String, RunTrace) -> Unit,
+        var repeats: Int = 0,
+    )
+    private var pending: Waiting? = null
+    private var previousId: String? = null
+    private var parked: Waiting? = null
+    private var escalation: Pair<String, suspend (RunTrace) -> Unit>? = null
+    val activeId get() = pending?.takeIf { it.owner == owner() }?.id
+    val optionsOnly get() = (pending?.repeats ?: 0) > 0
+    val parkedId get() = parked?.takeIf { it.owner == owner() }?.id
+    val activeAsk get() = pending?.takeIf { it.owner == owner() }?.ask
+    fun clear() {
+        pending = null
+        parked = null
+        escalation = null
+        previousId = null
+    }
 
-    suspend fun recovery(context: HarnessContext): AgentRequest? {
+    suspend fun escalate(id: String, trace: RunTrace) {
+        val action = escalation?.takeIf { it.first == id } ?: return
+        escalation = null
+        if (!lock.isLocked()) action.second(trace)
+    }
+
+    suspend fun resumeParked(id: String, trace: RunTrace) {
+        val item = parked?.takeIf { it.id == id && it.owner == owner() && !lock.isLocked() } ?: return
+        parked = pending
+        pending = item
+        trace.emit(HarnessEvent.AgentAsked(item.ask))
+    }
+
+    suspend fun park(trace: RunTrace) {
+        val item = pending ?: return
+        parked = item
+        pending = null
+        trace.emit(HarnessEvent.Replied("Your earlier question is paused.", listOf(Chip("Resume", ChipAction.Resume(item.id)))))
+    }
+
+    suspend fun unclear(trace: RunTrace) {
+        val item = pending ?: return
+        if (item.ask.options.isNotEmpty() && item.repeats++ == 0) trace.emit(HarnessEvent.AgentAsked(item.ask)) else park(trace)
+    }
+
+    suspend fun accept(text: String, trace: RunTrace) {
+        val item = pending ?: return
+        pending = null
+        if (item.owner == owner() && !lock.isLocked()) item.resume(text, trace)
+    }
+
+    private fun waitFor(request: AgentRequest, ask: TurnAction.Ask) =
+        Waiting(request.id, request.owner, ask, { reply, trace -> deliver(request, trace, reply) })
+
+    suspend fun recovery(context: HarnessContext): (suspend (RunTrace) -> Unit)? {
         if (lock.isLocked()) return null
         val messages = chats.observeCurrent().first()
         val message = messages.lastOrNull { it.role == ChatRole.USER }
@@ -73,36 +139,82 @@ class GroupedQuestions(
             mayRevisePlan = true,
             owner = sid,
         )
+        val card = saved.playbook
+        if (card != null) {
+            val bookId = (card["id"] as? JsonPrimitive)?.content ?: return null
+            val file = books.runnable(bookId) ?: workflows.runnable(bookId)?.let(Playbooks::fromV1) ?: return null
+            // A template may have entered explain mode via its one-shot follow-up.
+            val restored = if (file.agent.mode == Playbooks.MODE_NONE) file.copy(agent = file.agent.copy(mode = Playbooks.MODE_EXPLAIN)) else file
+            val slots = (card["slots"] as? JsonObject).orEmpty().mapNotNull { (name, value) ->
+                (value as? JsonPrimitive)?.content?.let { name to it }
+            }.toMap()
+            val playRequest = PlaybookRequest(id, turn, request.privacy, request.goals, slots, sid)
+            return { trace -> play(restored, playRequest, trace, restored = true) }
+        }
         if (messages.last() != message) {
             val ask = saved.waiting?.let { app.pennypulse.core.ai.context.TurnCodec.decode(it).getOrNull()?.action as? TurnAction.Ask }
-            if (ask != null) pending = request to ask
+            if (ask != null) pending = waitFor(request, ask)
             return null
         }
-        return request
+        return { trace -> deliver(request, trace) }
     }
 
     suspend fun resumeOption(text: String, trace: RunTrace): Boolean {
-        val (request, ask) = pending ?: return false
-        pending = null
-        if (request.owner != owner()) return false
-        val option = ask.options.find { it.label.equals(text.trim(), true) || it.value == text.trim() } ?: return false
-        deliver(request, trace, option.label)
+        val ask = activeAsk ?: return false
+        val answer = AskResolver.option(ask, text) ?: return false
+        trace.begin(StepName.CHECK, Where.PHONE, "AskResolver.option").finish("Matched an option")
+        accept(answer, trace)
         return true
     }
 
-    suspend fun answer(task: QuestionTask, trace: RunTrace) {
+    private fun lane(question: SegmentFields.Question, text: String, confidence: Int?): AgentLane {
+        val legacy = question.workflowId?.let(workflows::runnable)
+        val book = question.workflowId?.let(books::runnable)
+        val simple = question.simpleRead && legacy?.steps?.size == 1 && legacy.explain.instruction == null && !LaneSelector.affordability(text)
+        val agent = book?.let { it.agent.mode != Playbooks.MODE_NONE } ?: (legacy?.explain?.instruction != null)
+        return LaneSelector.select(
+            Intent.QUESTION,
+            agent && !simple,
+            legacy != null || book != null,
+            confidence,
+            question.workflowId == null && POLICY.containsMatchIn(text) && !PERSONAL.containsMatchIn(text),
+        )
+    }
+
+    suspend fun answer(task: QuestionTask, trace: RunTrace, keepSlots: (Map<String, String>) -> Unit) {
         if (lock.isLocked()) return trace.emit(HarnessEvent.Stopped(Stop.AppLocked))
         val privacy = PrivacyFloor.agentRequest(task.identity, task.accounts)
         val input = task.input
         privacy.findPeople(input.text, input.categories.map { it.name })
         val tools = mutableSetOf("query_ledger", "get_entry")
+        val single = task.segments.size <= 1
+        val question = task.question
+        val id = question.workflowId
+        val book = id?.let(books::runnable)
+        val legacy = id?.let(workflows::runnable)
+        val file = book ?: legacy?.let(Playbooks::fromV1)
+        val lane = lane(question, input.text, task.confidence)
+        if (single && lane == AgentLane.L0) {
+            val plans = Regex("""plan|refund|subscription|pricing""", RegexOption.IGNORE_CASE).containsMatchIn(input.text)
+            val link = if (plans) Chip("Open plans", ChipAction.Open("plans")) else Chip("Open Settings", ChipAction.Open("settings"))
+            trace.emit(HarnessEvent.Replied("I can’t answer that yet.", listOf(link)))
+            return
+        }
+        if (file != null && !allowed(file.featureKey, task.requestId)) return trace.emit(HarnessEvent.Stopped(Stop.Locked(file.featureKey)))
         val goals = task.segments.mapIndexed { index, segment ->
             val q = segment.fields as SegmentFields.Question
+            val text = segment.words.joinToString(" ") { input.words[it].text }
+            val segmentLane = lane(q, text, task.segmentConfidence[index])
+            q.workflowId?.let(books::runnable)?.let { candidate ->
+                tools += candidate.open.map { it.action }
+                tools += candidate.agent.extraTools
+            }
             val file = q.workflowId?.let(workflows::runnable)
             file?.steps?.forEach { tools += it.action }
-            var result: String? = null
-            if (file != null && file.steps.size == 1 && file.explain.instruction == null) {
+            var result: String? = if (segmentLane == AgentLane.L0) "Check the app policy in Settings." else null
+            if (!single && file != null && segmentLane == AgentLane.L1) {
                 if (lock.isLocked()) return trace.emit(HarnessEvent.Stopped(Stop.AppLocked))
+                trace.emit(HarnessEvent.Goal(segment.words.joinToString(" ") { input.words[it].text }))
                 runner.answer(
                     task.copy(question = q),
                     object : RunTrace by trace {
@@ -112,9 +224,16 @@ class GroupedQuestions(
                     },
                 )
             }
+            trace.emit(HarnessEvent.Goal(null))
             LoopGoal("g${index + 1}", index, segment.words.joinToString(" ") { input.words[it].text }, localResult = result)
         }
+        val tags = input.words.map { it.text.lowercase().trimEnd('?') }.toSet()
+        val openTools = selector.select(false, intentTags = tags).offered
         val messages = chats.observeCurrent().first()
+        val previous = previousId?.takeIf { REFERENCE.containsMatchIn(input.text) }?.let {
+            loop.previousResult(it, owner(), messages.map { m -> m.id }.toSet(), privacy)
+        }
+        previousId = task.requestId
         val context = ContextInput(
             AgentLane.L3, input,
             AgentUserCard(
@@ -122,23 +241,103 @@ class GroupedQuestions(
                 plan = plan(),
                 monthsUsing = task.profile.monthsUsing,
             ),
-            clock.zone, selector.capabilityMap(), selector.select(false, tools).offered,
-            snapshot = snapshot.current().getOrNull(), conversation = messages,
+            clock.zone, selector.capabilityMap(), (openTools + selector.select(false, tools).offered).distinctBy { it.id },
+            snapshot = snapshot.current().getOrNull(), conversation = messages, latest = previous,
             currentMessageId = messages.lastOrNull { it.role == ChatRole.USER && it.text == input.text }?.id,
             ledger = JsonObject(emptyMap()), budget = TurnBudget(0, 0, 0, 0, false),
         )
-        deliver(AgentRequest(task.requestId, context, goals, privacy, mayRevisePlan = true, owner = owner()), trace)
+        val allGoals = goals.ifEmpty { listOf(LoopGoal("g1", 0, input.text)) }
+        val request = AgentRequest(task.requestId, context, allGoals, privacy, mayRevisePlan = true, owner = owner(), intentTags = tags)
+        escalation = null
+        if (!single || file == null || lane == AgentLane.L3) return deliver(request, trace)
+        val slots = slots(task, file)
+        val playRequest = PlaybookRequest(task.requestId, context, privacy, allGoals, slots, request.owner)
+        val wrapped = object : RunTrace by trace {
+            override suspend fun emit(e: HarnessEvent) {
+                if (e !is HarnessEvent.Replied) return trace.emit(e)
+                if (lane == AgentLane.L1) {
+                    escalation = task.requestId to { next ->
+                        if (request.owner == owner()) play(file.copy(agent = file.agent.copy(mode = Playbooks.MODE_EXPLAIN)), playRequest, next)
+                    }
+                    trace.emit(e.copy(chips = e.chips + Chip("Tell me more", ChipAction.Escalate(task.requestId))))
+                } else if (task.confidence != null && task.confidence < LaneSelector.HIGH) {
+                    escalation = task.requestId to { next ->
+                        if (request.owner == owner()) deliver(request, next, reopen = true)
+                    }
+                    trace.emit(e.copy(feedbackId = task.requestId))
+                } else {
+                    trace.emit(e)
+                }
+            }
+        }
+        if (legacy != null && (lane == AgentLane.L1 || book == null)) {
+            keepSlots(runner.answer(task.copy(alreadyCounted = alreadyCounted(task.requestId)), wrapped))
+        } else {
+            keepSlots(slots)
+            play(file, playRequest, wrapped)
+        }
     }
 
-    internal suspend fun deliver(request: AgentRequest, trace: RunTrace, reply: String? = null) {
-        when (val result = loop.run(request, trace, reply)) {
+    private fun slots(task: QuestionTask, file: PlaybookFile): Map<String, String> {
+        val input = task.input
+        val priorSlots = task.last?.takeIf { it.id == file.id }?.slots.orEmpty().filterKeys { name ->
+            file.slots.none { it.name == name && it.type.equals("amount", true) }
+        }
+        return priorSlots + task.question.slots.mapNotNull { (name, value) ->
+            val resolved = when (value) {
+                is SlotValue.Id -> value.id
+                is SlotValue.Words -> value.words.joinToString(" ") { input.words[it].text }
+                SlotValue.SameAsLast -> task.last?.slots?.get(name)
+            }
+            resolved?.let { name to it }
+        }.toMap()
+    }
+
+    private fun allowed(key: String, requestId: String): Boolean = when (gate.canUse(key)) {
+        GateDecision.Allowed -> true
+        is GateDecision.LimitReached -> alreadyCounted(requestId)
+        else -> false
+    }
+
+    private suspend fun play(file: PlaybookFile, request: PlaybookRequest, trace: RunTrace, reply: String? = null, restored: Boolean = false) {
+        if (!allowed(file.featureKey, request.id)) return trace.emit(HarnessEvent.Stopped(Stop.Locked(file.featureKey)))
+        val waiting = when (val result = play.run(file, request, trace, reply, restored)) {
+            is PlaybookOutcome.Ask -> Waiting(request.id, request.owner, result.ask, { answer, next -> play(file, request, next, answer) })
+            is PlaybookOutcome.NeedsSlot -> {
+                val slot = result.slot
+                val ask = TurnAction.Ask(slot.type.lowercase(), slot.ask ?: "Which ${slot.name.replace('_', ' ')} should I use?", emptyList(), "", emptyList())
+                Waiting(request.id, request.owner, ask, { answer, next ->
+                    val q = request.context.question
+                    val parsed = Preparer.prepare(PrepareRequest(answer, q.language, q.today, q.categories, q.accounts))
+                    val value = when (ask.kind) {
+                        "amount" -> parsed.amounts.singleOrNull()?.let { request.privacy.ref("ask.${slot.name}", it.value, core = true) }
+                        "category" -> q.categories.find { !it.archived && it.name.equals(answer, true) }?.id
+                        "account" -> q.accounts.find { it.name.equals(answer, true) }?.id
+                        else -> answer
+                    }
+                    play(file, request.copy(slots = if (value == null) request.slots else request.slots + (slot.name to value)), next)
+                })
+            }
+            else -> return
+        }
+        pending = waiting
+        trace.emit(HarnessEvent.AgentAsked(waiting.ask))
+    }
+
+    internal suspend fun deliver(request: AgentRequest, trace: RunTrace, reply: String? = null, reopen: Boolean = false) {
+        when (val result = loop.run(request, trace, reply, reopen)) {
             is LoopOutcome.Ask -> {
-                pending = request to result.ask
-                trace.emit(HarnessEvent.Replied(result.ask.text, result.ask.options.map { Chip(it.label, ChipAction.Say(it.label)) }))
+                pending = waitFor(request, result.ask)
+                trace.emit(HarnessEvent.AgentAsked(result.ask))
             }
             LoopOutcome.Locked -> trace.emit(HarnessEvent.Stopped(Stop.AppLocked))
             is LoopOutcome.Reply -> Unit
             is LoopOutcome.Proposal -> error("Open questions do not offer write actions")
         }
+    }
+    private companion object {
+        val REFERENCE = Regex("""\b(that|those|that order|same entry|last month)\b""", RegexOption.IGNORE_CASE)
+        val POLICY = Regex("""\b(privacy|refunds?|subscription|pricing|paid plan|free plan|pro plan)\b""", RegexOption.IGNORE_CASE)
+        val PERSONAL = Regex("""\b(spending|spent|budget|balance|income)\b""", RegexOption.IGNORE_CASE)
     }
 }

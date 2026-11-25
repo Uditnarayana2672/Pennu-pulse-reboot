@@ -88,6 +88,13 @@ class CloudUnderstanderTest {
 
     private fun ok(r: PennyResult<Understanding>) = assertIs<PennyResult.Ok<Understanding>>(r).value
 
+    @Test fun al03CloudMatchConfidenceFollowsItsQuestionSegment() = runTest {
+        val reply = calls("answer_question" to """{"words":[0,2],"workflow":"overspend_why","match":"medium"}""")
+        val (result, _) = understand("why so much", reply)
+        val question = assertIs<SegmentFields.Question>(ok(result).segments.single().fields)
+        assertEquals(650, question.matchConfidence?.permille)
+    }
+
     // ------------------------------------------------------------------ the request
     @Test fun theRouteBodyCarriesIdsAndSpansNeverValuesOrNames() = runTest {
         val sink = RecordingSink()

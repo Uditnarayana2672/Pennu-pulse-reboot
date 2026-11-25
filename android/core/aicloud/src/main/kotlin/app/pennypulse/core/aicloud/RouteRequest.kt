@@ -39,6 +39,23 @@ object RouteRequest {
         val leaks: List<String>,
     )
 
+    private fun kotlinx.serialization.json.JsonObjectBuilder.pending(input: PreparedInput, call: CloudCall) {
+        val pending = input.pendingAsk
+        if (pending == null) {
+            put("pending_ask", JsonNull)
+        } else {
+            putJsonObject("pending_ask") {
+                put("template", pending.agentKind ?: pending.template.name)
+                put("asked", pending.asked)
+                if (pending.agentKind != null) {
+                    val privacy = PrivacyFloor.agentRequest(call.identity, call.accounts)
+                    pending.question?.let { put("question", privacy.maskAnswer(it)) }
+                    putJsonArray("options") { pending.candidateIds.forEach { add(privacy.maskAnswer(it)) } }
+                }
+            }
+        }
+    }
+
     fun build(
         input: PreparedInput,
         call: CloudCall,
@@ -140,15 +157,7 @@ object RouteRequest {
                     }
                 }
             }
-            val pending = input.pendingAsk
-            if (pending == null) {
-                put("pending_ask", JsonNull)
-            } else {
-                putJsonObject("pending_ask") {
-                    put("template", pending.template.name)
-                    put("asked", pending.asked)
-                }
-            }
+            pending(input, call)
             putJsonArray("turns") { shaped.history.forEach { add(it) } }
             put("language", input.language.stored)
         }

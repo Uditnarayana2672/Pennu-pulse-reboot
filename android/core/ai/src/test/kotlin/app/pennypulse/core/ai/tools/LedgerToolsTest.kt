@@ -114,6 +114,17 @@ class LedgerToolsTest {
         assertEquals("5", cross.value("total"))
     }
 
+    @Test fun excludedExpensesDoNotContributeToEitherPeriod() = runTest {
+        for (id in listOf("coffee", "prior")) {
+            val original = data.single { it.txn.id == id }
+            data += original.copy(txn = original.txn.copy(id = "excluded-$id", isExcluded = true))
+        }
+        val report = run("""{"compare":"previous_period"}""")
+        assertEquals("3", report.value("count"))
+        assertEquals(Held.Amount(Money(80_123)), report.refs["r9.total"])
+        assertEquals(Held.Amount(Money(20_000)), report.refs["r9.compare.previous"])
+    }
+
     @Test fun previousPeriodUsesTheImmediatelyPrecedingWindowForCustomDates() = runTest {
         data += entry("one day before", day("2026-11-11"), 10_000)
         val oneDay = run("""{"date":"r1","compare":"previous_period","measure":"count"}""", input("12 Nov"))

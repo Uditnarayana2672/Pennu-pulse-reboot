@@ -153,7 +153,7 @@ class QueryLedgerAction(private val reader: LedgerReader) : Action<LedgerQuery, 
     }
 
     private suspend fun select(range: LedgerRange, query: LedgerQuery): Selection {
-        val scoped = reader.entries(range.from, range.to).filter { matches(it, query) }
+        val scoped = reader.entries(range.from, range.to).filter { (it.txn.direction != "out" || !it.txn.isExcluded) && matches(it, query) }
         val matchingDirection = scoped.filter { includes(it.txn.direction, query.direction) }
         val excludedReview = if (query.includeReview) 0 else matchingDirection.count { it.needsReview }
         return Selection(

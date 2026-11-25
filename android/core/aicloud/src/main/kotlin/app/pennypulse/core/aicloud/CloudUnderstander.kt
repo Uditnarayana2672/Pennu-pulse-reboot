@@ -35,7 +35,16 @@ class CloudUnderstander(
             return PennyResult.Err(errorFor(Stop.PrivacyBlocked))
         }
         call.sink.shaped(built.payload, built.shaped.text, built.kept, start, end)
-        return when (val r = converse.call(call.requestId, purpose, built.body, built.context, onRetry = call.sink::retried)) {
+        return when (
+            val r = converse.call(
+                call.requestId,
+                purpose,
+                built.body,
+                built.context,
+                onRetry = call.sink::retried,
+                keepId = input.pendingAsk != null || purpose == ROUTE,
+            )
+        ) {
             is ConverseResult.Answered -> {
                 call.sink.replied(r.text)
                 PennyResult.Ok(RouteReplyParser.parse(r.text, input, built.shaped.accountTokens))

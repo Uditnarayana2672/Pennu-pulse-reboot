@@ -79,6 +79,10 @@ export const ROUTE_TOOLS: ModelTool[] = [
   tool("undo", "Undo the last save.", {}, []),
   tool("answer_question", "A question about the user's money: pick the workflow from the shortlist and fill its slots.", {
     workflow: id("a workflow id from the shortlist, or none_fits"),
+    match: {
+      enum: ["high", "medium", "low"],
+      description: "How well the chosen workflow fits. Use medium for a plausible but ambiguous match.",
+    },
     slots: { type: "object", additionalProperties: id("an id from the slot's options, or same_as_last") },
     slot_words: { type: "object", additionalProperties: span },
     simple_read: { type: "boolean", description: "true when one plain read answers it (a balance, a total)" },

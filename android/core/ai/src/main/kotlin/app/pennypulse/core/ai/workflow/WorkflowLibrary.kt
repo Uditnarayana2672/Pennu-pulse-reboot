@@ -3,6 +3,7 @@ package app.pennypulse.core.ai.workflow
 import app.pennypulse.core.actions.ActionCatalog
 import app.pennypulse.core.ai.harness.WorkflowCatalog
 import app.pennypulse.core.ai.harness.WorkflowInfo
+import app.pennypulse.core.ai.playbook.PlaybookLibrary
 import app.pennypulse.core.ai.prepare.WorkflowCard
 import app.pennypulse.formats.WorkflowFile
 import app.pennypulse.formats.WorkflowValidator
@@ -21,7 +22,12 @@ fun interface WorkflowSource {
  * newer than this app, every step's action exists in the catalogue and has a binding here, and it says how it answers. Anything
  * else is skipped, so the question goes to "I can't answer that yet" (R11 later sends it to planning). A repeated id keeps the first.
  */
-class WorkflowLibrary(private val source: WorkflowSource, private val catalog: ActionCatalog, private val appVersion: String) : WorkflowCatalog {
+class WorkflowLibrary(
+    private val source: WorkflowSource,
+    private val catalog: ActionCatalog,
+    private val appVersion: String,
+    private val playbooks: PlaybookLibrary? = null,
+) : WorkflowCatalog {
     fun all(): List<WorkflowFile> = source.files().distinctBy { it.id }
 
     fun runnable(): List<WorkflowFile> = all().filter(::canRun)
@@ -29,9 +35,14 @@ class WorkflowLibrary(private val source: WorkflowSource, private val catalog: A
     fun runnable(id: String): WorkflowFile? = all().firstOrNull { it.id == id }?.takeIf(::canRun)
 
     /** The shortlist's input (LLD 21 §10.2): every runnable workflow with its example questions in every language. */
-    fun cards(): List<WorkflowCard> = runnable().map { WorkflowCard(it.id, it.examples) }
+    fun cards(): List<WorkflowCard> = (
+        playbooks?.runnable().orEmpty().map { WorkflowCard(it.id, it.examples) } +
+            runnable().map { WorkflowCard(it.id, it.examples) }
+        ).distinctBy { it.id }
 
-    override fun find(id: String): WorkflowInfo? = all().firstOrNull { it.id == id }?.let { WorkflowInfo(it.id, it.featureKey, canRun(it)) }
+    override fun find(id: String): WorkflowInfo? =
+        playbooks?.runnable(id)?.let { WorkflowInfo(id, it.featureKey, true) }
+            ?: all().firstOrNull { it.id == id }?.let { WorkflowInfo(it.id, it.featureKey, canRun(it)) }
 
     fun canRun(file: WorkflowFile): Boolean {
         val known = catalog.all().flatMap { spec -> listOf(spec.name.value) + spec.aliases.map { it.value } }.toSet()

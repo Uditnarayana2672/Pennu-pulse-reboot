@@ -226,7 +226,13 @@ function validPayload(action: string, value: unknown): boolean {
         value.options.length >= 2 && value.options.length <= 4 && value.options.every((c) => obj(c) && txt(c.label) && txt(c.value));
     case "answer":
       return txt(value.text) && strings(value.covers) && (value.followups === undefined || strings(value.followups)) &&
-        (value.visual === undefined || obj(value.visual));
+        (value.visual === undefined || obj(value.visual)) &&
+        (value.sections === undefined ||
+          (Array.isArray(value.sections) &&
+            value.sections.every((s) =>
+              obj(s) && txt(s.goal) && txt(s.text) && (s.visual === undefined || obj(s.visual)) &&
+              (s.followups === undefined || strings(s.followups))
+            )));
     case "propose": {
       // One row in `args`, or several rows of the same action in `rows` (a budget plan), never both.
       const rows = value.rows;

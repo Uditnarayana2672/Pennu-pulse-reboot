@@ -5,9 +5,11 @@ import app.pennypulse.core.ai.harness.ConversationState.WaitingQuestion
 import app.pennypulse.core.ai.prepare.PrepareRequest
 import app.pennypulse.core.ai.prepare.Preparer
 import app.pennypulse.core.ai.privacy.KeptItem
+import app.pennypulse.domain.ai.AskTemplate
 import app.pennypulse.domain.ai.Intent
 import app.pennypulse.domain.ai.PendingAsk
 import app.pennypulse.domain.ai.PreparedInput
+import app.pennypulse.domain.ai.Segment
 import app.pennypulse.domain.ai.SegmentFields
 import app.pennypulse.domain.ai.Understanding
 import app.pennypulse.domain.gate.FeatureGate
@@ -44,6 +46,17 @@ class Harness(
     private val local: LocalModelReady = LocalModelReady.NONE,
     private val grouped: GroupedQuestions? = null,
 ) {
+    val usesLegacyQuestions get() = grouped == null
+    val parkedAgentId get() = grouped?.parkedId
+    val agentId get() = grouped?.activeId
+    val optionsOnly get() = grouped?.optionsOnly == true
+    val agentAsk get() = grouped?.activeAsk
+    fun leaveWithAsk(): Flow<HarnessEvent> = run { grouped?.park(this) }
+    suspend fun newSession() = mutex.withLock {
+        state.clear()
+        grouped?.clear()
+    }
+
     val state = ConversationState(clock)
     private val mutex = Mutex()
 
@@ -51,7 +64,7 @@ class Harness(
     suspend fun recovery(): Flow<HarnessEvent>? {
         val group = grouped ?: return null
         val request = mutex.withLock { group.recovery(context) } ?: return null
-        return run { group.deliver(request, this) }
+        return run { request(this) }
     }
 
     fun handle(message: UserMessage): Flow<HarnessEvent> = run { message(message) }
@@ -124,25 +137,18 @@ class Harness(
             if (state.askExpired()) parkAsks()
             if (state.waiting != null) answerWaiting()
             if (m.locked) return emit(HarnessEvent.Stopped(Stop.AppLocked))
+            val agentId = grouped?.activeId
             if (grouped?.resumeOption(m.text, this) == true) return
             // On the phone (part I): the cloud's gates don't apply to a message the local model understands.
-            val onPhone = local.ready()
-            if (!onPhone) {
-                when (val g = gate.canUse(FeatureKeys.CLOUD_ALLOWANCE)) {
-                    GateDecision.Allowed -> Unit
-                    is GateDecision.LimitReached -> return emit(HarnessEvent.Stopped(Stop.LimitReached(g.used, g.limit, g.resetsOn)))
-                    GateDecision.Locked, GateDecision.Hidden, GateDecision.Unsupported -> return emit(HarnessEvent.Stopped(Stop.Locked()))
-                }
-            }
             val ctx = context.snapshot()
-            // Gates 5 and 6 come before anything is prepared or shaped, so a stop here has nothing in its trace that did not happen.
-            if (!onPhone) {
-                when (ctx.cloud) {
-                    CloudReadiness.NEEDS_SIGN_IN -> return emit(HarnessEvent.Stopped(Stop.NeedsSignIn))
-                    CloudReadiness.NEEDS_NOTICE -> return emit(HarnessEvent.Stopped(Stop.NeedsCloudNotice))
-                    CloudReadiness.READY -> Unit
+            grouped?.activeAsk?.let { ask ->
+                val parsed = Preparer.prepare(PrepareRequest(m.text, ctx.language, ctx.today, ctx.categories, ctx.accounts))
+                AskResolver.parse(ask, parsed)?.let {
+                    begin(StepName.CHECK, Where.PHONE, "AskResolver.parse").finish("Matched ${ask.kind}")
+                    return grouped.accept(it, this)
                 }
             }
+            if (!local.ready()) cloudStop(ctx, agentId)?.let { return emit(HarnessEvent.Stopped(it)) }
             val open = state.openAsk
             val prepare = begin(StepName.PREPARE, Where.PHONE, "Preparer.prepare")
             val input = Preparer.prepare(
@@ -155,17 +161,23 @@ class Harness(
                     learned = ctx.learned,
                     recentEntries = ctx.recentEntries,
                     workflows = ctx.workflows,
-                    pendingAsk = open?.let { PendingAsk(it.template, it.rowId, emptyList(), it.asked) },
+                    pendingAsk =
+                    grouped?.activeAsk?.let { PendingAsk(AskTemplate.ASK_WHICH_ENTRY, "", it.options.map { option -> option.label }, 1, it.kind, it.text) }
+                        ?: open?.let { PendingAsk(it.template, it.rowId, emptyList(), it.asked) },
                 ),
             )
             prepare.finish("${input.words.size} words · ${input.amounts.size} amounts · ${input.dates.size} dates")
 
             // An ask-back reply belongs to the same question: same request id, so it is never counted again (PP-D48, R4).
-            val requestId = open?.requestId ?: newRequestId()
+            val requestId = agentId ?: open?.requestId ?: newRequestId()
             val u = understand(input, requestId, ctx) ?: return
 
             val check = begin(StepName.CHECK, Where.PHONE, "UnderstandingValidator.check")
-            val checked = validator.check(u, input)
+            val resolved = if (grouped == null) u else u.copy(segments = u.segments.map { LaneSelector.resolve(it, input, state.lastWorkflow?.id) })
+            val currentValidator = if (grouped?.alreadyCounted?.invoke(requestId) == true) validator.forCountedRequest() else validator
+            val validated = currentValidator.check(resolved, input)
+            val checked = if (agentId == null) validated else remainingAfterAsk(validated, input, grouped, check) ?: return
+            val executionId = if (agentId == null) requestId else newRequestId()
             check.finish("${checked.segments.size} parts · ${checked.flags.size} fixed · ${checked.dropped} dropped")
             checked.segments.mapNotNull { (it.fields as? SegmentFields.Question)?.reasoning }.forEach { emit(HarnessEvent.Reasoning(it)) }
 
@@ -175,12 +187,54 @@ class Harness(
 
             // §9.2: a new log joins the batch and the ask stays open; anything else parks it.
             if (open != null && plan.any { it !is Task.AnswerAsk && it !is Task.Propose }) parkAsks()
-            performPlan(checked, input, requestId, ctx, plan)
+            performPlan(checked, input, executionId, ctx, plan)
+        }
+
+        private fun cloudStop(ctx: ContextSnapshot, agentId: String?): Stop? {
+            when (val g = gate.canUse(FeatureKeys.CLOUD_ALLOWANCE)) {
+                GateDecision.Allowed -> Unit
+                is GateDecision.LimitReached -> if (agentId == null) return Stop.LimitReached(g.used, g.limit, g.resetsOn)
+                else -> return Stop.Locked()
+            }
+            return when (ctx.cloud) {
+                CloudReadiness.NEEDS_SIGN_IN -> Stop.NeedsSignIn
+                CloudReadiness.NEEDS_NOTICE -> Stop.NeedsCloudNotice
+                CloudReadiness.READY -> null
+            }
+        }
+
+        private suspend fun remainingAfterAsk(checked: Checked, input: PreparedInput, group: GroupedQuestions, check: RunStep): Checked? {
+            val outcome = AskResolver.classify(checked.segments.map { it.intent })
+            when (outcome) {
+                AskResolver.Outcome.ANSWER, AskResolver.Outcome.BOTH -> {
+                    val reply = checked.segments.filter { it.intent == Intent.ANSWER_TO_ASK }.joinToString(" ") {
+                        input.text.substring(input.words[it.words.first].start, input.words[it.words.last].end)
+                    }
+                    if (outcome == AskResolver.Outcome.ANSWER) check.finish("ask answered")
+                    group.accept(reply, this)
+                    if (outcome == AskResolver.Outcome.ANSWER) return null
+                    if (group.activeAsk != null) group.park(this)
+                }
+                AskResolver.Outcome.UNCLEAR -> {
+                    check.finish("unclear reply")
+                    group.unclear(this)
+                    return null
+                }
+                AskResolver.Outcome.NEW_REQUEST -> group.park(this)
+            }
+            val rest = checked.segments.filter { it.intent != Intent.ANSWER_TO_ASK && it.intent != Intent.UNCLEAR }
+            return checked.copy(understanding = checked.understanding.copy(segments = rest))
+        }
+
+        private fun confidence(checked: Checked, segment: Segment): Int? {
+            (segment.fields as? SegmentFields.Question)?.matchConfidence?.let { return it.permille }
+            val i = checked.segments.indexOf(segment)
+            return (checked.understanding.confidence["workflow[$i]"] ?: checked.understanding.confidence["intent[$i]"])?.permille
         }
 
         private suspend fun performPlan(checked: Checked, input: PreparedInput, requestId: String, ctx: ContextSnapshot, plan: List<Task>) {
             val segments = checked.segments.filter { it.fields is SegmentFields.Question }
-            if (grouped == null || segments.size < 2) {
+            if (grouped == null || segments.isEmpty() || checked.flags.any { it.reason == FlagReason.NOT_ALLOWED }) {
                 for (task in plan) perform(task, input, requestId, ctx)
                 return
             }
@@ -193,6 +247,8 @@ class Harness(
                     val q = QuestionTask(
                         segments.first().fields as SegmentFields.Question, input, requestId, 0, state.lastWorkflow,
                         ctx.identity, ctx.accountNames, ctx.profile, segments,
+                        confidence = confidence(checked, segments.first()),
+                        segmentConfidence = segments.mapIndexedNotNull { i, s -> confidence(checked, s)?.let { i to it } }.toMap(),
                     )
                     val batch = state.openBatchId
                     if (batch != null && plan.any { it is Task.Propose }) {
@@ -257,7 +313,14 @@ class Harness(
                 }
             }
             val before = clock.millis()
-            val result = understanders.forQuestion(CloudCall(requestId, state.turns, ctx.identity, ctx.accountNames, sink)).understand(input)
+            var routedLocal = false
+            val call = CloudCall(requestId, state.turns, ctx.identity, ctx.accountNames, sink) {
+                routedLocal = true
+                cloudStep?.fail("Trying the phone model")
+                cloudStep = null
+                begin(StepName.UNDERSTAND, Where.PHONE, if (input.pendingAsk == null) "local.understand" else "local.understand · ask reply")
+            }
+            val result = understanders.forQuestion(call).understand(input)
             val step = cloudStep
             return when (result) {
                 is PennyResult.Ok -> {
@@ -266,7 +329,7 @@ class Harness(
                     val summary = u.segments.joinToString(" · ") { it.intent.stored }.ifEmpty { "nothing" }
                     if (step != null) {
                         step.finish(summary)
-                    } else {
+                    } else if (!routedLocal) {
                         // An adapter that never left the phone (the local model, part I; a fake in tests).
                         val id = ++lastStep
                         emit(HarnessEvent.StepStarted(id, StepName.UNDERSTAND, Where.PHONE, u.modelId))
@@ -413,6 +476,11 @@ class Harness(
             label: String,
         ) {
             when (action) {
+                is ChipAction.AnswerOption -> if (grouped?.activeId == action.id && grouped.activeAsk?.text == action.question) {
+                    grouped.resumeOption(action.value, this)
+                }
+                is ChipAction.Escalate -> grouped?.escalate(action.requestId, this)
+                is ChipAction.Resume -> grouped?.resumeParked(action.requestId, this)
                 is ChipAction.Paid -> state.openAsk?.let { settle(AskBack.Outcome.Filled(action.amount), it) }
                 ChipAction.NotPaid -> state.openAsk?.let { settle(AskBack.Outcome.NotPaid, it) }
                 is ChipAction.RunWorkflow -> runWorkflow(action.workflowId, label)
@@ -462,7 +530,11 @@ class Harness(
 
         /** The answerer runs the workflow and writes its own steps; the slots it used are kept for a follow-up (§8.11). */
         private suspend fun answer(q: QuestionTask) {
-            if (q.segments.isNotEmpty() && grouped != null) return grouped.answer(q, this)
+            if (grouped !=
+                null
+            ) {
+                return grouped.answer(q, this) { slots -> q.question.workflowId?.let { state.lastWorkflow = ConversationState.LastWorkflow(it, slots) } }
+            }
             val slots = questions.answer(q, this)
             q.question.workflowId?.let { state.lastWorkflow = ConversationState.LastWorkflow(it, slots) }
         }

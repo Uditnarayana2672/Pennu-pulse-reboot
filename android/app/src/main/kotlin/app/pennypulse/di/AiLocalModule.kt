@@ -5,6 +5,7 @@ import app.pennypulse.ailocal.AndroidModelStorage
 import app.pennypulse.ailocal.FileLocalModelStore
 import app.pennypulse.core.ai.harness.LocalModelReady
 import app.pennypulse.core.ai.harness.UnderstanderFactory
+import app.pennypulse.core.ai.models.ModelRouter
 import app.pennypulse.core.aicloud.CloudUnderstanderFactory
 import app.pennypulse.core.ailocal.LocalFirstUnderstanders
 import app.pennypulse.core.ailocal.LocalModelInstaller
@@ -62,7 +63,7 @@ object AiLocalModule {
         LocalModelInstaller(store, storage, runtime, host, SelfTest(clock))
 
     @Provides @Singleton
-    fun localPath(store: LocalModelStore, host: ModelHost, gate: FeatureGate): LocalPath = LocalPath(store, host, gate)
+    fun localPath(store: LocalModelStore, host: ModelHost, gate: FeatureGate, router: ModelRouter): LocalPath = LocalPath(store, host, gate, router = router)
 
     @Provides @Singleton
     fun localReady(path: LocalPath): LocalModelReady = path

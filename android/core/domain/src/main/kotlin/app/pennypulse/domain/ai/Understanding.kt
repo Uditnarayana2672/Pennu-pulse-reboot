@@ -97,6 +97,7 @@ sealed interface SegmentFields {
         val slots: Map<String, SlotValue> = emptyMap(),
         val simpleRead: Boolean = false,
         val reasoning: String? = null,
+        val matchConfidence: Confidence? = null,
     ) : SegmentFields
 
     /** [Intent.SETTING]: a key from the settings list and one of its value ids (or a candidate id). */

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.actions.review.SavedBatch
 import app.pennypulse.core.ai.context.MoneySnapshot
+import app.pennypulse.core.ai.context.TurnAction
 import app.pennypulse.core.ai.harness.Chip
 import app.pennypulse.core.ai.harness.ChipAction
 import app.pennypulse.core.ai.harness.EntryDesk
@@ -151,6 +152,9 @@ data class ChatPicker(val batchId: String, val rowId: String, val account: Boole
 data class Suggestion(val label: String, val workflowId: String)
 
 data class ChatUiState(
+    val agentId: String? = null,
+    val optionsOnly: Boolean = false,
+    val agentAsk: TurnAction.Ask? = null,
     val items: List<ChatItem> = emptyList(),
     val input: String = "",
     val background: ChatBackground = ChatBackground.TRANSLUCENT,
@@ -274,6 +278,9 @@ class ChatViewModel @Inject constructor(
 
     val state = combine(chat.observeCurrent(), proposals.observeOpen(), looks.background, lookups, local) { messages, open, background, l, x ->
         ChatUiState(
+            agentAsk = harness.agentAsk,
+            agentId = harness.agentId,
+            optionsOnly = harness.optionsOnly,
             deleteAsk = x.deleteAsk,
             items = items(messages, open.associateBy { it.id }, l, x),
             input = x.input,
@@ -300,6 +307,7 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             moneySnapshot?.current()
             harness.recovery()?.let { show(it) }
+            tick()
         }
         viewModelScope.launch { local.update { it.copy(thinking = thinkingLines()) } }
         viewModelScope.launch { refreshMic() }
@@ -387,7 +395,11 @@ class ChatViewModel @Inject constructor(
                     m.text,
                     m.trace,
                     m.visuals.mapNotNull(VisualCodec::decode),
-                    chips = x.chips[m.id].orEmpty(),
+                    chips = if (m.text == "Your earlier question is paused." && messages.lastOrNull { it.text == m.text }?.id == m.id) {
+                        harness.parkedAgentId?.let { listOf(Chip("Resume", ChipAction.Resume(it))) }.orEmpty()
+                    } else {
+                        x.chips[m.id].orEmpty()
+                    },
                     askFeedback = m.id in x.feedback,
                 )
                 ChatRole.NOTE -> ChatItem.Note(m.id, m.text)
@@ -444,6 +456,7 @@ class ChatViewModel @Inject constructor(
         local.update { it.copy(chips = emptyMap()) }
         when (val a = chip.action) {
             is ChipAction.Say -> send(a.text)
+            is ChipAction.AnswerOption, is ChipAction.Escalate, is ChipAction.Resume -> runChip(chip.label, a)
             is ChipAction.Paid, ChipAction.NotPaid, is ChipAction.RunWorkflow -> runChip(chip.label, a)
             // "Paid a different amount": the ask stays open and the person types the amount.
             ChipAction.PaidDifferent -> Unit
@@ -465,12 +478,20 @@ class ChatViewModel @Inject constructor(
     }
 
     /** "Did I get that right?" Yes: the line goes. No: a note, until step 10 can do something with it. */
+    private var feedbackRequest: Pair<String, String>? = null
+
     fun feedback(
         key: String,
         right: Boolean,
     ) {
         local.update { it.copy(feedback = it.feedback - key) }
-        if (!right) viewModelScope.launch { chat.append(ChatRole.NOTE, FEEDBACK_NO) }
+        val request = feedbackRequest?.takeIf { it.first == key }?.second
+        feedbackRequest = null
+        if (!right && request != null) {
+            runChip("No", ChipAction.Escalate(request))
+        } else if (!right) {
+            viewModelScope.launch { chat.append(ChatRole.NOTE, FEEDBACK_NO) }
+        }
     }
 
     private suspend fun ask(message: String, channel: app.pennypulse.domain.gate.Channel = Channel_CHAT) {
@@ -513,6 +534,7 @@ class ChatViewModel @Inject constructor(
         var lastReply: String? = null
         for (e in events) {
             when (e) {
+                is HarnessEvent.RetryDraft -> local.update { if (it.input.isBlank()) it.copy(input = e.text) else it }
                 is HarnessEvent.Proposed -> e.batchIds.filter { !e.joined || it != e.batchIds.first() }.forEach {
                     chat.append(ChatRole.ASSISTANT, "", traceOnce(), proposalBatchId = it)
                 }
@@ -521,12 +543,7 @@ class ChatViewModel @Inject constructor(
                     chips[m.id] = e.card.chips
                 }
                 is HarnessEvent.Replied -> {
-                    val m = chat.append(ChatRole.ASSISTANT, e.text, traceOnce(), visuals = e.visuals)
-                    if (e.chips.isNotEmpty()) chips[m.id] = e.chips
-                    lastReply = m.id
-                    // A setting applied at once also says so in a toast with its Undo (the chip stays under the answer too).
-                    e.chips.firstNotNullOfOrNull { c -> (c.action as? ChipAction.UndoSetting)?.let { c.label to it.undoId } }
-                        ?.let { (label, id) -> effects.send(ChatEffect.SettingApplied(e.text, label, id)) }
+                    lastReply = writeReply(e, traceOnce(), chips)
                 }
                 is HarnessEvent.OpenScreen -> effects.send(ChatEffect.OpenScreen(e.screenId, e.periodId, e.categoryId))
                 is HarnessEvent.ConfirmDelete -> local.update { it.copy(deleteAsk = DeleteAsk(e.entryId, titleOf(e.entry), e.entry.amount, e.entry.date)) }
@@ -543,10 +560,22 @@ class ChatViewModel @Inject constructor(
             }
         }
         // A workflow ran (a phone step read the records): its answer asks whether it was right.
-        val workflow = trace?.steps?.any { it.name == "run" && it.place == StepPlace.PHONE } == true
+        val workflow = harness.usesLegacyQuestions && trace?.steps?.any { it.name == "run" && it.place == StepPlace.PHONE } == true
         local.update { x ->
-            x.copy(chips = chips, feedback = if (workflow) setOfNotNull(lastReply) else emptySet())
+            x.copy(chips = chips, feedback = if (workflow || feedbackRequest?.first == lastReply) setOfNotNull(lastReply) else emptySet())
         }
+    }
+
+    private suspend fun writeReply(e: HarnessEvent.Replied, folded: Trace?, chips: MutableMap<String, List<Chip>>): String {
+        val detail = if (e.sections.isEmpty()) folded else (folded ?: Trace(emptyList(), 0)).copy(sections = e.sections)
+        val m = chat.append(ChatRole.ASSISTANT, e.text, detail, visuals = e.visuals)
+        if (e.chips.isNotEmpty()) chips[m.id] = e.chips
+        e.feedbackId?.let { feedbackRequest = m.id to it }
+
+        // A setting applied at once also says so in a toast with its Undo (the chip stays under the answer too).
+        e.chips.firstNotNullOfOrNull { c -> (c.action as? ChipAction.UndoSetting)?.let { c.label to it.undoId } }
+            ?.let { (label, id) -> effects.send(ChatEffect.SettingApplied(e.text, label, id)) }
+        return m.id
     }
 
     private suspend fun stopped(stop: Stop) {
@@ -565,7 +594,10 @@ class ChatViewModel @Inject constructor(
             Stop.RateLimited -> RATE_LIMITED
             Stop.Busy -> BUSY
             Stop.DeviceNotVerified -> DEVICE
-            Stop.Offline -> OFFLINE
+            Stop.Offline -> {
+                local.update { if (it.input.isBlank()) it.copy(input = lastAsked.orEmpty()) else it }
+                OFFLINE
+            }
             Stop.PrivacyBlocked -> PRIVACY
             Stop.AppLocked -> APP_LOCKED
             Stop.LocalUnavailable -> LOCAL_UNAVAILABLE
@@ -638,9 +670,21 @@ class ChatViewModel @Inject constructor(
     /** For the host: the sign-in itself (needs an Activity), kept out of this class. */
     val authSession: AuthSession get() = auth
 
+    fun leaveChat() {
+        if (harness.agentAsk != null) {
+            viewModelScope.launch {
+                show(harness.leaveWithAsk())
+                tick()
+            }
+        }
+    }
+
     fun newChat() {
         local.update { it.copy(chips = emptyMap(), feedback = emptySet(), notice = null) }
-        viewModelScope.launch { chat.startNew() }
+        viewModelScope.launch {
+            harness.newSession()
+            chat.startNew()
+        }
     }
 
     fun toggleTrace(key: String) {

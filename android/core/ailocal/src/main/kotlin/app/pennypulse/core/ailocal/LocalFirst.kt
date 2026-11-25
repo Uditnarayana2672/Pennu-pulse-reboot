@@ -4,6 +4,8 @@ import app.pennypulse.core.ai.harness.CloudCall
 import app.pennypulse.core.ai.harness.LocalModelReady
 import app.pennypulse.core.ai.harness.Stop
 import app.pennypulse.core.ai.harness.UnderstanderFactory
+import app.pennypulse.core.ai.models.ModelRouter
+import app.pennypulse.core.ai.models.ModelTask
 import app.pennypulse.domain.ai.Intent
 import app.pennypulse.domain.ai.PreparedInput
 import app.pennypulse.domain.ai.Understander
@@ -11,26 +13,30 @@ import app.pennypulse.domain.ai.Understanding
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.gate.GateDecision
+import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import java.io.File
 
-/** Which way a message goes: on the phone, to the cloud first (a MARGINAL model while the plan has cloud), or no local model at all. */
-enum class LocalRoute { LOCAL, CLOUD_FIRST, NONE }
+enum class LocalRoute { LOCAL, NONE }
 
-/**
- * The local model as the harness sees it (S7-C13): usable only when one is installed and READY or MARGINAL and the plan allows
- * `slm_logging` (only canUse decides, S7-C14). A MARGINAL model is kept but the cloud is preferred when the plan has it (LLD 15 §1).
- */
+/** Supplies installation, self-test and residency information to the per-task model policy. */
 class LocalPath(
     private val store: LocalModelStore,
     private val host: ModelHost,
     private val gate: FeatureGate,
     private val thresholds: LocalThresholds = LocalThresholds(),
+    private val router: ModelRouter = ModelRouter(),
 ) : LocalModelReady {
-    suspend fun route(): LocalRoute {
+    suspend fun chain(task: ModelTask): List<String> {
         val model = store.read().settled()
-        if (!model.usable || gate.canUse(FeatureKeys.SLM_LOGGING) != GateDecision.Allowed) return LocalRoute.NONE
-        return if (model.state == InstallState.MARGINAL && cloudAllowed()) LocalRoute.CLOUD_FIRST else LocalRoute.LOCAL
+        val ready = model.state == InstallState.READY && model.usable && gate.canUse(FeatureKeys.SLM_LOGGING) == GateDecision.Allowed
+        val admitted = cloudAllowed() || (task == ModelTask.ASK_REPLY && gate.canUse(FeatureKeys.CLOUD_ALLOWANCE) is GateDecision.LimitReached)
+        return router.chain(task, ready, host.isLoaded, admitted).filterNot { it == "code" }
+    }
+
+    suspend fun route(): LocalRoute {
+        val candidates = chain(ModelTask.UNDERSTAND)
+        return if (candidates.firstOrNull() == "local.understand") LocalRoute.LOCAL else LocalRoute.NONE
     }
 
     override suspend fun ready(): Boolean = route() == LocalRoute.LOCAL
@@ -50,21 +56,23 @@ class LocalPath(
 class LocalFirstUnderstanders(private val local: LocalPath, private val cloud: UnderstanderFactory) : UnderstanderFactory {
     override fun forQuestion(call: CloudCall): Understander =
         Understander { input ->
-            if (local.route() != LocalRoute.LOCAL) return@Understander cloud.forQuestion(call).understand(input)
-            when (val r = local.understand(input)) {
-                is PennyResult.Ok ->
-                    if (r.value.segments.any { it.intent == Intent.UNCLEAR } && local.cloudAllowed()) {
-                        cloud.forQuestion(call).understand(input)
-                    } else {
-                        r
+            val task = if (input.pendingAsk != null) ModelTask.ASK_REPLY else ModelTask.UNDERSTAND
+            var last: PennyResult<Understanding> = PennyResult.Err(PennyError.Unavailable(retryable = true))
+            val chain = local.chain(task)
+            for ((index, worker) in chain.withIndex()) {
+                val step = if (worker == "local.understand") call.localStep() else null
+                last = if (worker == "local.understand") local.understand(input) else cloud.forQuestion(call).understand(input)
+                when (last) {
+                    is PennyResult.Err -> step?.fail("Could not understand")
+                    is PennyResult.Ok -> {
+                        val uncertain = last.value.segments.any { it.intent == Intent.UNCLEAR } ||
+                            last.value.confidence.any { (key, value) -> key.startsWith("workflow[") && value.permille < 500 }
+                        step?.finish(if (uncertain) "Low confidence" else last.value.modelId)
+                        if (!uncertain || index == chain.lastIndex) break
                     }
-                is PennyResult.Err ->
-                    if (local.cloudAllowed()) {
-                        cloud.forQuestion(call).understand(input)
-                    } else {
-                        call.sink.stopped(Stop.LocalUnavailable)
-                        r
-                    }
+                }
             }
+            if (last is PennyResult.Err && "cloud.small" !in chain) call.sink.stopped(Stop.LocalUnavailable)
+            last
         }
 }

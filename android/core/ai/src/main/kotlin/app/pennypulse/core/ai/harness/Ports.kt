@@ -104,7 +104,14 @@ interface CloudSink {
 }
 
 /** One question's cloud context: one [requestId] for the question and every ask-back reply to it (PP-D48, R4). */
-data class CloudCall(val requestId: String, val turns: List<String>, val identity: Identity, val accounts: List<AccountName>, val sink: CloudSink)
+data class CloudCall(
+    val requestId: String,
+    val turns: List<String>,
+    val identity: Identity,
+    val accounts: List<AccountName>,
+    val sink: CloudSink,
+    val localStep: suspend () -> RunStep? = { null },
+)
 
 /**
  * Port: whether this message is understood on the phone (P13 part I, S7-C13): a local model is installed and usable and the plan
@@ -161,6 +168,9 @@ data class QuestionTask(
     val accounts: List<AccountName> = emptyList(),
     val profile: ProfileCard = ProfileCard(),
     val segments: List<app.pennypulse.domain.ai.Segment> = emptyList(),
+    val confidence: Int? = null,
+    val segmentConfidence: Map<Int, Int> = emptyMap(),
+    val alreadyCounted: Boolean = false,
 )
 
 /** One step a port opened in the trace; ends once, finished or failed (S7-C11). */

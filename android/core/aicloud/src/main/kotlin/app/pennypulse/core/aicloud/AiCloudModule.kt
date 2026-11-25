@@ -33,6 +33,8 @@ import app.pennypulse.core.ai.loop.AgentLoop
 import app.pennypulse.core.ai.loop.AgentModel
 import app.pennypulse.core.ai.loop.LedgerStore
 import app.pennypulse.core.ai.loop.LoopLimits
+import app.pennypulse.core.ai.models.DeviceState
+import app.pennypulse.core.ai.models.ModelRouter
 import app.pennypulse.core.ai.playbook.PlaybookLibrary
 import app.pennypulse.core.ai.playbook.PlaybookRunner
 import app.pennypulse.core.ai.playbook.SlotResolver
@@ -95,6 +97,19 @@ annotation class VoiceHarness
 @InstallIn(SingletonComponent::class)
 object AiCloudModule {
     @Provides @Singleton
+    fun modelRouter(@ApplicationContext app: Context, config: ConfigRepository, gate: ConfigFeatureGate, lock: AppLockState, clock: Clock): ModelRouter {
+        val power = app.getSystemService(android.os.PowerManager::class.java)
+        val net = app.getSystemService(android.net.ConnectivityManager::class.java)
+        return ModelRouter({
+            val policy = config.now().payload.modelPolicy
+            policy["default"].orEmpty() + policy[gate.agentBudgetTier()].orEmpty()
+        }, {
+            val hot = android.os.Build.VERSION.SDK_INT >= 29 && power.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_SEVERE
+            DeviceState(net.activeNetwork != null, lock.isLocked(), hot, power.isPowerSaveMode)
+        }, clock)
+    }
+
+    @Provides @Singleton
     fun converse(
         auth: AuthSession,
         client: ServerClient,
@@ -102,8 +117,10 @@ object AiCloudModule {
         usage: UsageTracker,
         clock: Clock,
         consent: CloudConsent,
+        router: ModelRouter,
+        gate: FeatureGate,
     ): AiConverse =
-        AiConverse(auth, client, integrity, usage, clock, ::newRequestId, consent)
+        AiConverse(auth, client, integrity, usage, clock, ::newRequestId, consent, router, gate)
 
     /** The cloud adapter; :app puts the local model in front of it (P13 part I, `LocalFirstUnderstanders`). */
     @Provides @Singleton
@@ -134,8 +151,8 @@ object AiCloudModule {
 
     /** The workflows from the signed config this app can run (P13 part F). */
     @Provides @Singleton
-    fun workflows(config: ConfigRepository, catalog: ActionCatalog, version: AppVersion): WorkflowLibrary =
-        WorkflowLibrary(ConfigWorkflows(config), catalog, version.name)
+    fun workflows(config: ConfigRepository, catalog: ActionCatalog, version: AppVersion, playbooks: PlaybookLibrary): WorkflowLibrary =
+        WorkflowLibrary(ConfigWorkflows(config), catalog, version.name, playbooks)
 
     /** The v2 playbooks from the signed config this app can run (P16a part D). Not asked for by the chat until the lane selector (part E). */
     @Provides @Singleton
@@ -231,9 +248,12 @@ object AiCloudModule {
         clock: Clock,
         lock: AppLockState,
         auth: AuthSession,
+        books: PlaybookLibrary,
+        play: PlaybookRunner,
+        converse: AiConverse,
     ) = GroupedQuestions(loop, workflows, runner, selector, snapshot, chats, {
         gate.agentBudgetTier()
-    }, clock, lock) { (auth.state.value as? AuthState.SignedIn)?.sid }
+    }, clock, lock, books, play, gate, converse::alreadyCounted) { (auth.state.value as? AuthState.SignedIn)?.sid }
 
     /** One harness for the one chat; its conversation state lives as long as the app process (LLD 21 §9.3). */
     // A Hilt provider: each parameter is one collaborator the harness needs; a wrapper type would only move the list.
