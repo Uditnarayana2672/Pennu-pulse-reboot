@@ -1464,3 +1464,21 @@ Gives single-date candidates only (`FoundDate(value, words, tense)`, ids d1, d2.
  7. People-name masking `{P1}` needs a list of known names: memory is 10b, so in 10a only names the user typed in the same message and contacts the scrubber already finds can be masked. Say if that is enough.
 
 STOP. Waiting for Udit. (Nothing outside docs/progress.md was changed.)
+
+### P16a Phase 0: Udit's answers and decisions (2026-11-25)
+- **Q1 approved:** LLD 22 HL1-HL29 and §24 #1-#9, #12. The Decision Log (vault) still has no entry, so Udit should paste this as **PP-D107**: *"LLD 22 v2.1 is approved: HL1-HL29, people-name masking, budgets per plan §7.3 + HL29, playbook format v2 (ships beside v1), Room changes for 10b, session and history rules, reflection rules, summaries and reflection uncounted with a 20/day cap, step 10 split into 10a and 10b. Festival calendar later. Ask card follows the Claude phone app's question card."*
+- **Q2 ok:** playbook format v2 as proposed: new key `format: 2` (the file's own `version` keeps its meaning); a v2 playbook ships **beside** a v1 file with the same id and a higher `minAppVersion`, so old apps keep running v1. Convert `overspend_why`, `budget_health`, `month_summary`, `can_i_spend`, `compare_last_month`; add `plan_budget`. Config stays schema 1.
+- **Q3 ok:** budgets as LLD 22 §7.3 and HL29, in signed config.
+- **Q4 ok:** Haiku via the IBM gateway, thinking off, one forced tool `turn`, prompt `agent_turn.v1`.
+- **Q5:** the ask card looks like the Claude phone app's question card: docked above the composer; the question on top; 2-4 options as full-width tappable rows (label, optional one-line hint); a last row "Something else…" that focuses the composer; collapses to one line when scrolled away. Built only from existing `core:ui` tokens and rows; part F renders it with Roborazzi for Udit's sign-off before it counts as done.
+- **Q6:** festival calendar later. In 10a "Diwali week" is an unresolved date: the model gets no candidate and says so or asks.
+- **Q7, decided by me (Udit delegated), tell me if any is wrong:**
+  1. 46 actions, no kind `A`. "D or A are never offered" is enforced as "D (and anything not READ)". Docs say 46.
+  2. Dates: add a **new** `DateRangeCandidate` (ids r1, r2..) beside the unchanged `DateCandidate`, for day-month, ISO, N days ago, last N days, this/last week/month/period, plural weekdays and month names. Additive only; new cases go in `normaliser-fixtures.md`; no existing fixture changes.
+  3. Locked app: the money snapshot is not built or read while locked; locked questions answer "Unlock to see that" (preflight P4). No change to `lockSafe`.
+  4. Server: `agent_turn` is outside the 12-calls-per-10-minutes bound and has its own cap = the plan's turn budget + 3; still one use per request id, counted on the first successful turn only.
+  5. `export_data` and every non-READ action are excluded by `ToolsetSelector` through a fixed deny list in `:core:ai`; no change to a shared port.
+  6. The real loop counts one use per message (the stub did too). All plans are unlimited from 1 Dec, so there is no user-visible cost change.
+  7. Names masked as `{Pn}` in 10a: contacts the scrubber already finds plus names typed in the same message; remembered people come with memory in 10b.
+
+Phase 0 is closed. **P16a next part: A** (tool cards, results and `query_ledger`). Reminder: P15 (sign-in, backup, restore) is still open; it is not on this branch.
