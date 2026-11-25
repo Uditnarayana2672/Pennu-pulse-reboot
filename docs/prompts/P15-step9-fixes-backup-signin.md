@@ -1,7 +1,7 @@
 # Prompt 15 — Fixes before step 10: Google sign-in, Drive backup and restore, step 9 flaws
 
 Branch: `Penny-Pulse-Phase-2-Step-9-Fixes`, cut from `Penny-Pulse-Phase-2-Step-8` at "step 9 done" (`deb5dcea`).
-Step 10 (P16) starts only after this prompt's part F is committed.
+Step 10 (P16a, then P16b) starts only after this prompt's part F is committed.
 
 **Tool-neutral.** Written to run in Codex, Antigravity or Claude Code.
 - Where it says "in parallel", tools with subagents may run them at once; others run them one after another.
@@ -140,7 +140,7 @@ PART F — Docs and close
   - docs/progress.md: what was fixed, the causes found, tests, open items.
   - docs/drive-setup.md, docs/data-safety.md if anything changed.
   - Vault notes for Udit to update (list only, never edit the vault).
-  - Write "P15 done. Next: P16 Phase 0" in docs/progress.md.
+  - Write "P15 done. Next: P16a Phase 0" in docs/progress.md.
 
 DEFINITION OF DONE
   - Every bug in the Phase 0 report has a named passing test or a recorded phone result.
