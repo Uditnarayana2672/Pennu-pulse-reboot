@@ -49,6 +49,7 @@ import app.pennypulse.core.actions.review.NoSpendDaysAction
 import app.pennypulse.core.actions.review.OpenProposals
 import app.pennypulse.core.actions.review.StreakStatus
 import app.pennypulse.core.actions.review.StreakStatusAction
+import app.pennypulse.core.ai.context.MoneySnapshot
 import app.pennypulse.core.ai.harness.ConversationState
 import app.pennypulse.core.ai.harness.HarnessEvent
 import app.pennypulse.core.ai.harness.HarnessTexts
@@ -77,10 +78,16 @@ import app.pennypulse.domain.content.ContentType
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.period.PeriodSpan
+import app.pennypulse.domain.port.LedgerEntry
+import app.pennypulse.domain.port.LedgerHistory
+import app.pennypulse.domain.port.LedgerReader
 import app.pennypulse.domain.port.PeriodNavigator
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.review.PreferenceKind
+import app.pennypulse.domain.review.ReviewMarks
+import app.pennypulse.domain.review.ReviewReason
 import app.pennypulse.formats.ContentParser
 import app.pennypulse.formats.FormatJson
 import app.pennypulse.formats.VisualCodec
@@ -90,10 +97,12 @@ import java.io.File
 import java.lang.reflect.Proxy
 import java.time.LocalDate
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.jsonObject
@@ -509,6 +518,35 @@ class WorkflowRunnerTest {
         assertEquals("You spent ₹2,700 on Food.", run(task("spend_in_period", slots = mapOf("category" to SlotValue.Id(food.id)))).replies.single().text)
         assertEquals("Aaj aap abhi ₹500 aur kharch kar sakte hain.", run(task("safe_to_spend_today", Language.HINGLISH)).replies.single().text)
         assertEquals(false, asked)
+    }
+
+    @Test fun al09_aWarmSnapshotAnswersSimpleReadsWithoutAnActionCall() = runTest {
+        val clock = java.time.Clock.fixed(today.atStartOfDay(java.time.ZoneOffset.UTC).toInstant(), java.time.ZoneOffset.UTC)
+        val ledger = object : LedgerReader {
+            override suspend fun history() = LedgerHistory(
+                listOf(PeriodSpan("jul", today.withDayOfMonth(1), today.withDayOfMonth(31))),
+                today,
+            )
+
+            override suspend fun entries(from: LocalDate, to: LocalDate) = emptyList<LedgerEntry>()
+
+            override suspend fun entry(id: String): LedgerEntry? = null
+        }
+        val marks = object : ReviewMarks {
+            override fun observe() = flowOf(emptyMap<String, ReviewReason>())
+
+            override suspend fun mark(txnId: String, reason: ReviewReason) = error("Unexpected write")
+
+            override suspend fun clear(txnId: String) = error("Unexpected write")
+        }
+        val cached = MoneySnapshot(executor, ledger, periods, marks, clock) { false }
+        assertIs<PennyResult.Ok<*>>(cached.current())
+        inputs.clear()
+        val trace = Recorder()
+        WorkflowRunner(workflows, executor, catalog, periods, gate, texts, explainer, cached).answer(task("streak"), trace)
+        assertTrue(inputs.isEmpty())
+        assertEquals("Money snapshot", trace.steps.single().third)
+        assertTrue(trace.replies.single().text.contains("5"))
     }
 
     @Test fun anExplanationIsShownWithTheChartAndCoreResultsAreMarkedCore() = runTest {

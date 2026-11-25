@@ -85,6 +85,7 @@ internal class Projection(private val descriptor: ToolDescriptor, private val id
     private val meta = linkedMapOf<String, JsonElement>()
     private val comparison = linkedMapOf<String, JsonElement>()
     private val refs = linkedMapOf<String, Held>()
+    private val coreRefs = mutableSetOf<String>()
     private val extraFacts = mutableListOf<String>()
     private var rowCount = 0
     var empty = false
@@ -129,7 +130,7 @@ internal class Projection(private val descriptor: ToolDescriptor, private val id
             }
             if (meta.isNotEmpty()) put("meta", JsonObject(meta))
         }
-        return ToolResult(id, listOf(fact) + extraFacts, data, refs.toMap())
+        return ToolResult(id, listOf(fact) + extraFacts, data, refs.toMap(), coreRefs.toSet())
     }
 
     private fun project(
@@ -148,18 +149,18 @@ internal class Projection(private val descriptor: ToolDescriptor, private val id
 
     private fun projectValue(key: String, field: ToolField, value: Any): JsonElement? = when {
         field.sensitivity == Sensitivity.IDENTITY -> null
-        value is Money -> ref(key, Held.Amount(value))
+        value is Money -> ref(key, Held.Amount(value), field.sensitivity == Sensitivity.CORE)
         value is AccountValue -> JsonPrimitive(AccountMasker.tokenFor(AccountName(value.id.orEmpty(), value.name), tokens))
         // MEASURE numeric values are also used for CORE ledger amounts. Only derived counts and shares are literal.
         field.sensitivity == Sensitivity.CORE && !(field.type == ToolType.MEASURE && value is JsonPrimitive && !value.isString) ->
-            ref(key, Held.Text(value.toString()))
+            ref(key, Held.Text(value.toString()), core = true)
         value is JsonPrimitive -> value
         value is Number -> JsonPrimitive(value)
         value is Boolean -> JsonPrimitive(value)
         value is LocalDate -> JsonPrimitive(value.toString())
         value is String -> JsonPrimitive(
             if (field.type == ToolType.TEXT) {
-                val scrubbed = IdentityScrubber.scrub(value, input.identity)
+                val scrubbed = IdentityScrubber.scrub(value, input.identity, nameToken = "{USER_NAME}")
                 AccountMasker.mask(if (scrubbed.kept.isEmpty()) value else scrubbed.text, input.accounts, tokens)
             } else {
                 value
@@ -168,7 +169,8 @@ internal class Projection(private val descriptor: ToolDescriptor, private val id
         else -> error("Unsupported tool field ${field.key}")
     }
 
-    private fun ref(key: String, held: Held): JsonPrimitive {
+    private fun ref(key: String, held: Held, core: Boolean): JsonPrimitive {
+        if (core) coreRefs += key
         refs[key] = held
         return JsonPrimitive("{$key}")
     }

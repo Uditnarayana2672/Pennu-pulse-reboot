@@ -50,6 +50,7 @@ object IdentityScrubber {
     fun scrub(
         text: String,
         identity: Identity,
+        nameToken: String = "[name]",
     ): Result {
         val kept = mutableSetOf<KeptItem>()
         var out = Numbers.asciiDigits(text)
@@ -66,7 +67,7 @@ object IdentityScrubber {
             if (m.value.count(Char::isDigit) >= MIN_DIGITS) "[number]".also { kept += KeptItem.CONTACT_DETAILS } else m.value
         }
         for (name in identity.names.filter { it.length >= 2 }.sortedByDescending { it.length }) {
-            swap(wordRegex(name), "[name]", KeptItem.YOUR_NAME)
+            swap(wordRegex(name), nameToken, KeptItem.YOUR_NAME)
         }
         identity.supportId?.takeIf { it.isNotBlank() }?.let { swap(Regex(Regex.escape(it), RegexOption.IGNORE_CASE), "[id]", KeptItem.CONTACT_DETAILS) }
         return Result(out, kept)
@@ -125,12 +126,13 @@ object CoreMasker {
         text: String,
         incomeWords: Set<String>,
         table: TokenTable,
+        type: PlaceholderType = PlaceholderType.INCOME,
     ): String {
         var out = text
         for (word in incomeWords) {
             for (m in wordRegex(word).findAll(out).toList().asReversed()) {
                 val hit = incomeAmountNear(out, m.range) ?: continue
-                val token = table.put(PlaceholderType.INCOME, Held.Text(hit.text)).token
+                val token = table.put(type, Held.Text(hit.text)).token
                 out = out.replaceRange(hit.range, token)
             }
         }

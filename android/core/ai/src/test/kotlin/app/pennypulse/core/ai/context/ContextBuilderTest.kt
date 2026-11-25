@@ -1,0 +1,253 @@
+package app.pennypulse.core.ai.context
+
+import app.pennypulse.core.actions.ActionKind
+import app.pennypulse.core.actions.ActionName
+import app.pennypulse.core.actions.ActionSpec
+import app.pennypulse.core.actions.FeatureKey
+import app.pennypulse.core.actions.analysis.IncomeReport
+import app.pennypulse.core.actions.analysis.RankedCategory
+import app.pennypulse.core.actions.analysis.SpendingReport
+import app.pennypulse.core.actions.budget.BudgetPaceReport
+import app.pennypulse.core.actions.budget.CategoryPace
+import app.pennypulse.core.actions.budget.DaysLeftReport
+import app.pennypulse.core.actions.budget.SafeToSpendReport
+import app.pennypulse.core.actions.records.TransactionHit
+import app.pennypulse.core.actions.review.StreakStatus
+import app.pennypulse.core.ai.prepare.PrepareRequest
+import app.pennypulse.core.ai.prepare.Preparer
+import app.pennypulse.core.ai.privacy.AccountName
+import app.pennypulse.core.ai.privacy.AgentPrivacy
+import app.pennypulse.core.ai.privacy.Held
+import app.pennypulse.core.ai.privacy.Identity
+import app.pennypulse.core.ai.privacy.PrivacyFloor
+import app.pennypulse.core.ai.tools.ToolDescriptor
+import app.pennypulse.core.ai.tools.ToolResult
+import app.pennypulse.core.ai.tools.ToolReturns
+import app.pennypulse.core.ai.tools.Toolset
+import app.pennypulse.domain.ai.AccountOption
+import app.pennypulse.domain.ai.CategoryOption
+import app.pennypulse.domain.ai.Language
+import app.pennypulse.domain.ai.LearnedHint
+import app.pennypulse.domain.budget.BudgetStatus
+import app.pennypulse.domain.budget.Percent
+import app.pennypulse.domain.chat.ChatMessage
+import app.pennypulse.domain.chat.ChatRole
+import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.period.PeriodSpan
+import app.pennypulse.domain.result.PennyError
+import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.formats.ConfigMeta
+import app.pennypulse.formats.ConfigPayload
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+
+class ContextBuilderTest {
+    private val day = LocalDate.parse("2026-11-25")
+    private val now = Instant.parse("2026-11-25T04:30:00Z")
+    private val period = PeriodSpan("now", day.minusDays(12), day.plusDays(17))
+    private val salary = Money(73_826_191)
+    private val bank = "Private Vault Bank"
+    private val userName = "Owner Canary"
+    private val person = "Ravina"
+    private val email = "careful@example.test"
+    private val phone = "9876543210"
+    private val figures = SnapshotFacts(
+        now, period,
+        DaysLeftReport(period.startsOn, period.endsOn, 30, 13, 18, Money(57_500), Money(3194)),
+        SpendingReport(null, Money(192_518)), 1200,
+        IncomeReport(salary, emptyList()), SafeToSpendReport(Money(30_710), Money(20_747), Money(9963), Money.ZERO, null),
+        BudgetPaceReport(Percent(400), listOf(CategoryPace("Food", BudgetStatus.Breached, Percent(1100)))),
+        2, listOf(RankedCategory("Food", Money(150_200), 7801)),
+        listOf(TransactionHit("recent", day, "out", Money(615), "Food", "lunch with Ravina at $bank", bank)),
+        StreakStatus(9, 13, 1, true), 2, 3,
+    )
+    private val latest = ToolResult(
+        "r2",
+        listOf("Recorded income {r2.total}"),
+        buildJsonObject { put("note", "note from Ravina, email $email") },
+        mapOf("r2.total" to Held.Amount(salary)),
+    )
+
+    @Test fun contextGoldensForEveryLaneAndLanguage() {
+        val requestText = mapOf(
+            Language.EN to "Food spending last week",
+            Language.HINGLISH to "Food ka kharcha pichle hafte",
+            Language.HI to "पिछले हफ्ते खाने का खर्च",
+        )
+        val out = AgentLane.entries.flatMap { lane ->
+            Language.entries.map { language ->
+                val p = privacy()
+                val input = request(text = requestText.getValue(language), language = language).copy(
+                    lane = lane,
+                    offered = if (lane == AgentLane.L2 || lane == AgentLane.L3) cards(2) else emptyList(),
+                    snapshot = if (lane == AgentLane.L0) null else figures,
+                    playbook = if (lane == AgentLane.L2) json("""{"id":"budget_health","returns":"Budget pace"}""") else null,
+                    latest = if (lane == AgentLane.L2 || lane == AgentLane.L3) latest else null,
+                )
+                val context = make(input, p)
+                assertEquals(ContextLayer.entries, context.layers.keys.toList())
+                val body = assertIs<PennyResult.Ok<JsonObject>>(TurnCodec.encode(context)).value
+                assertEquals(ContextLayer.entries.drop(1).map { it.name }, body.getValue("layers").jsonObject.keys.toList())
+                "${lane.name} ${language.stored}\n$body"
+            }
+        }.joinToString("\n\n", postfix = "\n")
+        assertEquals(checkNotNull(javaClass.getResource("/context/agent-context-v1.txt")).readText(), out)
+    }
+
+    @Test fun transfersReferencesAndMasksIdentityInEveryBodyLayer() {
+        val question = "I'm $userName. My salary is ₹7,38,261.91. I met $person at $bank. Contact $email or $phone."
+        val input = request(question).copy(
+            ledger = buildJsonObject { put("goal", "$person asked $userName about salary ₹738261.91.") },
+            conversation = listOf(
+                turn("yesterday", ChatRole.USER, "excluded past day", now.minusSeconds(50_000)),
+                turn("assistant", ChatRole.ASSISTANT, "Your balance at $bank was ₹845,297.75.", now.minusSeconds(30)),
+                turn("trace", ChatRole.NOTE, "private tool result", now.minusSeconds(20)),
+                turn("current", ChatRole.USER, question, now),
+            ),
+            currentMessageId = "current",
+            latest = latest,
+        )
+        val p = privacy(knownPerson = false)
+        val result = assertIs<PennyResult.Ok<JsonObject>>(TurnCodec.encode(make(input, p))).value.toString()
+        for (raw in listOf(
+            userName, person, bank, email, phone, "738261.91", "7,38,261.91", "73826191", "845,297.75",
+            "excluded past day", "private tool result", "\"refs\"",
+        )) {
+            assertFalse(raw in result, raw)
+        }
+        assertTrue("{USER_NAME}" in result)
+        assertTrue("{P1}" in result)
+        assertTrue("{ACCOUNT_1}" in result)
+        assertEquals(Held.Amount(salary), p.resolve("{S.income}"))
+        assertEquals(Held.Amount(salary), p.resolve("{r2.total}"))
+        assertEquals("$userName told $person", p.fill("{USER_NAME} told {P1}").text)
+        assertEquals(listOf("r99.total"), p.fill("{r99.total}").unknown)
+        assertNull(PrivacyFloor.agentRequest(Identity(), emptyList()).resolve("S.income"))
+    }
+
+    @Test fun writtenOutIncomeIsMaskedWhileTypedExpenseIsRetained() {
+        val p = privacy()
+        val ask = request("my salary is one lakh and coffee was ₹90")
+        val body = assertIs<PennyResult.Ok<JsonObject>>(TurnCodec.encode(make(ask, p))).value.toString()
+        assertFalse("one lakh" in body)
+        assertTrue("{INCOME_1}" in body)
+        assertTrue("₹90" in body)
+        assertEquals(Held.Amount(Money(10_000_000)), p.resolve("INCOME_1"))
+    }
+
+    @Test fun outboundLintRejectsUnmaskedCoreIdentityAndDigitRuns() {
+        val p = privacy()
+        p.include(latest)
+        for (raw in listOf(userName, person, bank, email, phone, "73 826 191", "73,826,191", "738261.91", "73826191", "0000-1234-5678")) {
+            assertEquals(PennyResult.Err(PennyError.NotAllowed("agent_privacy_blocked")), p.check(buildJsonObject { put("unsafe", raw) }), raw)
+        }
+        assertIs<PennyResult.Ok<JsonObject>>(p.check(json("""{"from":"2026-11-12","to":"2026-11-25","note":"coffee for ₹82"}""")))
+    }
+
+    @Test fun trimsInOrderAndKeepsProtectedLayersVerbatim() {
+        val input = request().copy(
+            offered = cards(6),
+            playbookTools = setOf("read_5"),
+            snapshot = figures.copy(recent = figures.recent.map { it.copy(note = "note ".repeat(90)) }),
+            latest = ToolResult("r2", listOf("short fact"), buildJsonObject { put("note", "scratch ".repeat(200)) }, emptyMap()),
+            conversation = (1..5).map { turn("turn$it", ChatRole.USER, "history$it ".repeat(25), now) },
+        )
+        val layers = ContextLayer.entries.associateWith { 10_000 }.toMutableMap().apply { put(ContextLayer.C1, 100) }
+        fun build(inputTokens: Int, sectionLimits: Map<ContextLayer, Int> = layers) = make(input, privacy(), ContextBudget(inputTokens, sectionLimits))
+        val full = build(50_000)
+        val trimScratch = build(full.estimate - 1)
+        assertEquals(setOf(ContextLayer.C9), changed(full, trimScratch))
+        val trimCards = build(trimScratch.estimate - 1)
+        assertEquals(setOf(ContextLayer.C2, ContextLayer.C9), changed(full, trimCards))
+        val trimmedCards = trimCards.layers.getValue(ContextLayer.C2).jsonObject
+        assertEquals(4, trimmedCards.getValue("cards").jsonArray.size)
+        assertTrue(trimmedCards.toString().contains("read_5"))
+        assertEquals(full.layers.getValue(ContextLayer.C2).jsonObject["capabilities"], trimmedCards["capabilities"])
+
+        val local = build(50_000, layers + mapOf(ContextLayer.C4 to 58, ContextLayer.C6 to 105, ContextLayer.C5 to 220))
+        assertEquals(5, local.layers.getValue(ContextLayer.C4).jsonArray.size)
+        assertEquals(1, local.layers.getValue(ContextLayer.C6).jsonArray.size)
+        assertTrue("history5" in local.layers.getValue(ContextLayer.C6).toString())
+        val money = local.layers.getValue(ContextLayer.C5).jsonObject.getValue("money").jsonObject
+        assertEquals(null, money["recent"])
+        assertEquals(null, money["habits"])
+        for (layer in setOf(ContextLayer.C1, ContextLayer.C3, ContextLayer.C7, ContextLayer.C8, ContextLayer.C11)) {
+            assertEquals(full.layers.getValue(layer), local.layers.getValue(layer), layer.name)
+        }
+        assertIs<PennyResult.Err>(ContextBuilder({ ContextBudget(100, layers) }).build(input, privacy()))
+    }
+
+    @Test fun readsContextLimitsFromVerifiedConfigWithPerPlanFallbacks() {
+        val payload = ConfigPayload(
+            ConfigMeta(1, 1, "test", "today"),
+            limits = mapOf(
+                "agentContext" to json("""{"inputTokens":{"pro":7777,"free":"7000"},"layerTokens":{"C2":1200,"C4":0}}"""),
+            ),
+        )
+        assertEquals(7777, ContextBudget.from(payload, "pro").input)
+        assertEquals(6000, ContextBudget.from(payload, "free").input)
+        assertEquals(10000, ContextBudget.from(payload, "max").input)
+        assertEquals(1200, ContextBudget.from(payload, "max").forLayer(ContextLayer.C2))
+        assertEquals(300, ContextBudget.from(payload, "max").forLayer(ContextLayer.C4))
+    }
+
+    private fun changed(a: AgentContext, b: AgentContext) = ContextLayer.entries.filter { a.layers[it] != b.layers[it] }.toSet()
+
+    private fun make(input: ContextInput, privacy: AgentPrivacy, budget: ContextBudget = ContextBudget(10_000)) =
+        assertIs<PennyResult.Ok<AgentContext>>(ContextBuilder({ budget }).build(input, privacy)).value
+
+    private fun request(text: String = "Food first", language: Language = Language.EN): ContextInput {
+        val prepared = Preparer.prepare(
+            PrepareRequest(text, language, day, listOf(CategoryOption("food", "Food", false)), listOf(AccountOption("bank", bank, false))),
+        ).copy(learned = (1..10).map { LearnedHint("h$it", "food") })
+        return ContextInput(
+            AgentLane.L2, prepared, AgentUserCard("encouraging", plan = "pro", monthsUsing = 5), ZoneId.of("Asia/Kolkata"),
+            listOf("Records — find entries"), cards(1), snapshot = figures,
+            ledger = json("""{"goals":[{"id":"g1","text":"Explain food spending"}]}"""),
+            budget = TurnBudget(3, 3, 0, 0, true),
+        )
+    }
+
+    private fun privacy(knownPerson: Boolean = true) =
+        PrivacyFloor.agentRequest(
+            Identity(listOf(userName), listOf(email), listOf(phone)),
+            listOf(AccountName("bank", bank)),
+            if (knownPerson) listOf(person) else emptyList(),
+        )
+
+    private fun turn(id: String, role: ChatRole, text: String, at: Instant) = ChatMessage(id, "chat", role, text, at)
+
+    private fun cards(count: Int) = (1..count).map {
+        ToolDescriptor(
+            ActionSpec(ActionName("read_$it"), ActionKind.READ, FeatureKey.READS_BASIC, false, emptyList()),
+            "Read entries for question type $it",
+            emptyList(),
+            ToolReturns(
+                listOf("Found rows"),
+                emptyList(),
+                emptyList(),
+                emptyList(),
+                emptyList(),
+                "No entries",
+            ),
+            Toolset.RECORDS,
+            minAppVersion = "0.3.0",
+            tags = emptySet(),
+        )
+    }
+
+    private fun json(text: String) = Json.parseToJsonElement(text).jsonObject
+}

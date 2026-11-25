@@ -97,3 +97,19 @@ The voice model manifest, read by `ConfigVoiceManifest` and parsed by `VoiceMode
 ## Public keys
 `dev-1`: `MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBrQrFFzZxpLpftGQ/MGlzaUN9wKUNLfjpng12vUxYN7RBknd/dV2sLqsEzCAbsxvZl7UIW9VukRp/rItsr8JLQ==`
 `prod-1`: `MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE2ZrBsuMsxQ5IWW7OM7G9fWBFqvEOHbEOL7S/uObtQgQ3fG9Bom8uKVO0j8EyBcPHkhh9RlHzLFhZiBTcPg5Gog==`
+
+## Agent context budgets (P16a part B)
+
+Optional `limits.agentContext.inputTokens` maps `free`, `pro`, and `max` to per-turn totals. The app uses
+6,000, 8,000, and 10,000 respectively when an override is absent or invalid. Optional
+`limits.agentContext.layerTokens` uses the layer ids in LLD 22 §9.2. Values must be JSON integers from 1 through 100,000.
+The schema stays at 1. The app reads these overrides from the verified config.
+
+The estimate is the serialized JSON character count divided by four, rounded up, plus the C1 reservation for the
+server prompt. The phone compacts C9, C2, C4, C6 and C5 in that order when the total is too large. C1, C3, C7, C8
+and C11 retain their content. C6 keeps the newest complete turns from the current local day. P16b introduces rolling
+summaries. An oversized body after compaction returns `agent_context_budget`.
+
+The Part B encoder produces `prompt_version`, `lane` and `layers` with C2 through C11 in order, skipping C10.
+Part C supplies the server prompt and connects the relay. The phone checks the encoded body for sensitive values before
+returning it. The reference table stays on the phone.

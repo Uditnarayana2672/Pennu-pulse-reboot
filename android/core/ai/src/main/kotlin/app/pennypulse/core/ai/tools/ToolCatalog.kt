@@ -116,7 +116,7 @@ data class ToolDescriptor(
 }
 
 /** Safe structured values and facts are separate from the values held on the phone. */
-class ToolResult(val id: String, val facts: List<String>, val data: JsonObject, val refs: Map<String, Held>) {
+class ToolResult(val id: String, val facts: List<String>, val data: JsonObject, val refs: Map<String, Held>, val coreRefs: Set<String> = refs.keys) {
     fun modelPayload(): JsonObject = buildJsonObject {
         put("id", id)
         put("facts", JsonArray(facts.map(::JsonPrimitive)))

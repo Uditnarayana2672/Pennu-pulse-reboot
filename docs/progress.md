@@ -1494,3 +1494,15 @@ Phase 0 is closed. **P16a next part: A** (tool cards, results and `query_ledger`
 - Passed `ktlintCheck detekt test verifyRoborazziDebug`, Debug/Internal/Release APK assembly, and the token and sample-data guards. The broader Android `check` task reported existing lint errors in voice, auth, plans and analysis.
 
 **P16a next part: B** (context layers, money snapshot, turn codec and request privacy).
+
+### P16a part B (2026-11-25)
+
+- Chat opens with a local money snapshot built from existing reads. The cache refreshes after executor writes and at the local day boundary, including budget rollover. Confirmed review batches keep the cache unavailable until their outer transaction ends. A locked app cannot warm or serve the snapshot.
+- Existing single-step templates can use snapshot-backed spending, safe-to-spend, pace, days-left and streak results. AL-09 is verified by a warm-snapshot workflow test with zero action calls.
+- Added ordered C1–C9 and C11 context, verified-config budget overrides, and shape validation for the six turn actions. C6 includes conversation messages from the current local day. Budget compaction drops the oldest turns until P16b supplies summaries.
+- Request refs live only on the phone. The new encoder masks identities and clear person mentions, including financial values typed in digits or written out, then lints the serialized body. Agent requests are prepared locally in this part. Part C connects the relay.
+- Snapshot coverage uses the app's current data and read actions. Upcoming recurring items and goal progress depend on the recurring and goal features. The vault stayed read-only.
+
+- Passed `ktlintCheck detekt test verifyRoborazziDebug`, the token and sample-data guards, and Debug, Internal and Release assembly. Tests cover 12 lane and language combinations, compaction, outbound privacy canaries, all six turn actions and cache invalidation. The chat note test now waits for the expected note to appear.
+
+**P16a next part: C** (agent loop, task ledger, turn validation, and the relay).

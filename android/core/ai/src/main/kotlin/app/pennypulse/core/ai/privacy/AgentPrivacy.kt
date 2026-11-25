@@ -1,0 +1,209 @@
+package app.pennypulse.core.ai.privacy
+
+import app.pennypulse.core.ai.tools.ToolInput
+import app.pennypulse.core.ai.tools.ToolResult
+import app.pennypulse.domain.ai.PreparedInput
+import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.money.MoneyFormatter
+import app.pennypulse.domain.result.PennyError
+import app.pennypulse.domain.result.PennyResult
+import java.math.BigDecimal
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/** One instance per question. Private bindings are local and are never part of a JSON request. */
+class AgentPrivacy internal constructor(private val identity: Identity, private val accounts: List<AccountName>, people: List<String>) {
+    val tokens = TokenTable()
+    private val refs = linkedMapOf<String, Held>()
+    private val protected = mutableSetOf<String>()
+    private val people = linkedMapOf<String, String>()
+
+    init {
+        accounts.forEach { AccountMasker.tokenFor(it, tokens) }
+        people.forEach(::addPerson)
+        identity.names.firstOrNull { it.isNotBlank() }?.let { bind("USER_NAME", Held.Text(it), core = true) }
+    }
+
+    fun ref(key: String, amount: Money, core: Boolean): String = bind(key, Held.Amount(amount), core)
+
+    fun include(result: ToolResult) {
+        result.refs.forEach { (key, value) -> bind(key, value, key in result.coreRefs) }
+    }
+
+    fun resolve(token: String): Held? = refs[token.removeSurrounding("{", "}")] ?: tokens.valueOf(token)
+
+    /** The tool argument adapter uses this copy to resolve amount references on the phone. */
+    fun localRefs(): Map<String, Held> = refs.toMap()
+
+    fun toolInput(prepared: PreparedInput): ToolInput = ToolInput(prepared, tokens, localRefs(), identity)
+
+    /** Written-out amounts already resolved by the preparer need the same protection as digit amounts. */
+    fun maskQuestion(input: PreparedInput): String {
+        var text = input.text
+        val spans = input.amounts.filterNot { it.computed }.mapNotNull { amount ->
+            val first = input.words.getOrNull(amount.words.first) ?: return@mapNotNull null
+            val last = input.words.getOrNull(amount.words.last) ?: return@mapNotNull null
+            val span = first.start until last.end
+            val written = input.text.substring(span)
+            val cue = WRITTEN_AMOUNT_CUE.find(input.text.substring(0, span.first)) ?: return@mapNotNull null
+            if (Numbers.find(written).isNotEmpty()) return@mapNotNull null
+            val type = if (cue.groupValues[1].isNotEmpty()) PlaceholderType.INCOME else PlaceholderType.BALANCE
+            span to tokens.put(type, Held.Amount(amount.value)).token
+        }.distinctBy { (span, _) -> span }
+        spans.sortedByDescending { (span, _) -> span.first }.forEach { (span, token) -> text = text.replaceRange(span, token) }
+        return mask(text)
+    }
+
+    fun fill(text: String): Filled {
+        val unknown = mutableListOf<String>()
+        val filled = FILL_TOKEN.replace(text) { match ->
+            val key = match.value.removeSurrounding("{", "}")
+            when (val held = resolve(key)) {
+                is Held.Amount -> MoneyFormatter.format(held.money)
+                is Held.Text -> held.text
+                null -> match.value.also { unknown += key }
+            }
+        }
+        return Filled(filled, unknown.distinct())
+    }
+
+    /** Recognise explicit person mentions in the current message. Callers may also supply grounded names above. */
+    fun findPeople(question: String, labels: List<String>) {
+        (PERSON_CUES.findAll(question) + REPLY_CUES.findAll(question))
+            .map { it.groupValues[1] }
+            .filterNot { candidate -> isDateWord(candidate) || labels.any { it.equals(candidate, ignoreCase = true) } }
+            .forEach(::addPerson)
+    }
+
+    private fun isDateWord(text: String): Boolean {
+        val word = text.lowercase()
+        return word in HINDI_DAYS ||
+            java.time.Month.entries.any { word == it.name.lowercase() || word == it.name.take(3).lowercase() } ||
+            java.time.DayOfWeek.entries.any { word == it.name.lowercase() || word == it.name.take(3).lowercase() }
+    }
+
+    fun mask(text: String): String {
+        val scrubbed = IdentityScrubber.scrub(text, identity.copy(names = emptyList()))
+        val clean = if (scrubbed.kept.isEmpty()) text else scrubbed.text
+        val names = identity.names.filter(String::isNotBlank).associateWith { "{USER_NAME}" } + people
+        // One pass preserves tokens and handles longer names before their component names.
+        val projected = if (names.isEmpty()) {
+            clean
+        } else {
+            val patterns = names.keys.sortedByDescending(String::length).joinToString("|", transform = Regex::escape)
+            val namesPattern = """(?<![\p{L}\p{M}\d_])(?:$patterns)(?![\p{L}\p{M}\d_])"""
+            val matcher = Regex(FILL_TOKEN.pattern + "|" + namesPattern, RegexOption.IGNORE_CASE)
+            matcher.replace(clean) { hit -> names.entries.firstOrNull { it.key.equals(hit.value, ignoreCase = true) }?.value ?: hit.value }
+        }
+        val withAccounts = AccountMasker.mask(projected, accounts, tokens)
+        val withoutIncome = CoreMasker.maskIncome(withAccounts, CoreMasker.DEFAULT_INCOME_WORDS, tokens)
+        val withoutBalances = CoreMasker.maskIncome(withoutIncome, BALANCE_CUES, tokens, PlaceholderType.BALANCE)
+        val withoutHoldings = CoreMasker.maskIncome(withoutBalances, HOLDING_CUES, tokens, PlaceholderType.HOLDING)
+        return CoreMasker.maskIncome(withoutHoldings, WEALTH_CUES, tokens, PlaceholderType.NETWORTH)
+    }
+
+    /** Legacy final answers were stored with amounts filled. Preserve prose while moving their currency values back to refs. */
+    fun maskAnswer(text: String): String {
+        var safe = mask(text)
+        for (amount in Numbers.find(safe).asReversed()) {
+            val prefix = safe.substring(0, amount.range.first)
+            if (CURRENCY_SUFFIX.containsMatchIn(prefix)) {
+                val token = tokens.put(PlaceholderType.RESULT, Held.Text(amount.text)).token
+                safe = safe.replaceRange(amount.range, token)
+            }
+        }
+        return safe
+    }
+
+    fun maskData(value: JsonElement): JsonElement = when (value) {
+        is JsonObject -> JsonObject(value.mapValues { (_, v) -> maskData(v) })
+        is JsonArray -> JsonArray(value.map(::maskData))
+        is JsonPrimitive -> if (value.isString) JsonPrimitive(mask(value.content)) else value
+    }
+
+    /** Lint the final body after trimming. Match decoded JSON strings so escaping cannot hide a canary. */
+    fun check(body: JsonObject): PennyResult<JsonObject> {
+        val leaves = stringsIn(body)
+        val payload = leaves.joinToString("\n")
+        val leaks = OutboundLint.leaks(payload, tokens, identity).toMutableList()
+        val maskedAmounts = tokens.entries.mapNotNull { (token, held) ->
+            (held as? Held.Text)?.takeIf { token.type != PlaceholderType.ACCOUNT }?.text?.let { Numbers.find(it).singleOrNull()?.value }
+        }
+        if (maskedAmounts.isNotEmpty() &&
+            leaves.any { leaf ->
+                Numbers.find(DATE.replace(leaf, " ")).any { written -> maskedAmounts.any { it.compareTo(written.value) == 0 } }
+            }
+        ) {
+            leaks += "core_amount"
+        }
+        for (key in protected) {
+            val held = refs.getValue(key)
+            val leaked = when (held) {
+                is Held.Amount -> leaves.any { hasCoreAmount(it, held.money) }
+                is Held.Text -> wordRegex(held.text).containsMatchIn(payload)
+            }
+            if (leaked) leaks += key
+        }
+        if (leaves.any { value ->
+                val digits = Numbers.asciiDigits(value)
+                val withoutDates = DATE.replace(digits, " ")
+                IdentityScrubber.EMAIL_OR_UPI.containsMatchIn(digits) ||
+                    IdentityScrubber.LONG_DIGITS.findAll(withoutDates).any { match ->
+                        match.value.count(Char::isDigit) >= IdentityScrubber.MIN_DIGITS
+                    }
+            }
+        ) {
+            leaks += "contact"
+        }
+        return if (leaks.isEmpty()) PennyResult.Ok(body) else PennyResult.Err(PennyError.NotAllowed("agent_privacy_blocked"))
+    }
+
+    private fun addPerson(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty() || (identity.names + accounts.map { it.name } + people.keys).any { it.equals(clean, ignoreCase = true) }) return
+        people[clean] = bind("P${people.size + 1}", Held.Text(clean), core = true)
+    }
+
+    private fun bind(key: String, value: Held, core: Boolean): String {
+        refs[key] = value
+        if (core) protected += key
+        return "{$key}"
+    }
+
+    private fun hasCoreAmount(text: String, amount: Money): Boolean {
+        val magnitude = BigDecimal.valueOf(amount.minor).abs()
+        if (magnitude.signum() == 0) return false
+        val numeric = GROUP_SPACE.replace(DATE.replace(text, " "), "")
+        return Numbers.find(numeric).any {
+            it.value.compareTo(magnitude.movePointLeft(2)) == 0 || it.value.compareTo(magnitude) == 0
+        }
+    }
+
+    private fun stringsIn(element: JsonElement): List<String> = when (element) {
+        is JsonObject -> element.keys.toList() + element.values.flatMap(::stringsIn)
+        is JsonArray -> element.flatMap(::stringsIn)
+        is JsonPrimitive -> listOf(element.content)
+    }
+
+    private companion object {
+        val REF = Regex("""\{(USER_NAME|P[1-9][0-9]*|(?:S|r[1-9][0-9]*)\.[a-zA-Z0-9_.]+)\}""")
+        val FILL_TOKEN = Regex(REF.pattern + "|" + Unmasker.TOKEN.pattern)
+        val DATE = Regex("""\b\d{4}-\d{2}-\d{2}\b""")
+        val GROUP_SPACE = Regex("""(?<=\d)[ \u00a0\u202f](?=\d{2,3}(?!\d))""")
+        val HINDI_DAYS = setOf("आज", "कल", "परसों", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार", "रविवार")
+        val BALANCE_CUES = setOf("balance", "balances", "bakaya", "बैलेंस", "शेष")
+        val HOLDING_CUES = setOf("holdings", "portfolio value", "होल्डिंग")
+        val WEALTH_CUES = setOf("net worth", "कुल संपत्ति")
+        val WRITTEN_AMOUNT_CUE = Regex(
+            """(?<![\p{L}\p{M}])(?:(salary|income|ctc|pagaar|pagar|वेतन|सैलरी)|balance|बैलेंस)(?:[ :]+(?:is|was|hai|है))?[ :]+$""",
+            RegexOption.IGNORE_CASE,
+        )
+        val CURRENCY_SUFFIX = Regex("""(?:₹|\brs\.?|\bINR)\s*$""", RegexOption.IGNORE_CASE)
+        val PERSON_CUES = Regex(
+            """(?i:\b(?:my friend|my colleague|friend|colleague|with|met) )([\p{Lu}][\p{L}\p{M}'’-]+(?: [\p{Lu}][\p{L}\p{M}'’-]+){0,2})""",
+        )
+        val REPLY_CUES = Regex("""(?<![\p{L}])([\p{Lu}][\p{L}\p{M}]+|[\u0900-\u097f]+) (?:said\b|paid\b|owes\b|shared\b|ko\b|को)""")
+    }
+}

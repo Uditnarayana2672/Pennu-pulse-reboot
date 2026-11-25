@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.actions.review.SavedBatch
+import app.pennypulse.core.ai.context.MoneySnapshot
 import app.pennypulse.core.ai.harness.Chip
 import app.pennypulse.core.ai.harness.ChipAction
 import app.pennypulse.core.ai.harness.EntryDesk
@@ -225,6 +226,7 @@ class ChatViewModel @Inject constructor(
     speech: SpeechInput = NoSpeech,
     private val route: SpeechRoute = NoSpeech,
     private val voiceGate: FeatureGate = FeatureGate { GateDecision.Hidden },
+    private val moneySnapshot: MoneySnapshot? = null,
 ) : ViewModel() {
     private data class Local(
         val input: String = "",
@@ -295,6 +297,7 @@ class ChatViewModel @Inject constructor(
     private val session = SpeechSession(speech, route, viewModelScope)
 
     init {
+        viewModelScope.launch { moneySnapshot?.current() }
         viewModelScope.launch { local.update { it.copy(thinking = thinkingLines()) } }
         viewModelScope.launch { refreshMic() }
         viewModelScope.launch {

@@ -21,7 +21,12 @@ enum class EmptyReason { NO_DATA, NO_BUDGET }
  * A workflow step's arguments after `$slot` substitution (LLD 21 §10.3). Periods are `this`, `last`, `last_2` or a period id;
  * categories arrive as ids and go to the action by name, so an action that finds no spending still says the user's word.
  */
-class StepArgs(private val raw: Map<String, String>, private val periods: PeriodNavigator, private val categoryNames: Map<String, String>) {
+class StepArgs(
+    private val raw: Map<String, String>,
+    private val periods: PeriodNavigator,
+    private val categoryNames: Map<String, String>,
+    private val currentPeriodId: String? = null,
+) {
     fun text(key: String): String? = raw[key]?.trim()?.takeIf { it.isNotEmpty() }
 
     fun int(
@@ -35,7 +40,7 @@ class StepArgs(private val raw: Map<String, String>, private val periods: Period
 
     /** The period id, or null when it does not exist (no period before the first one). */
     suspend fun period(key: String = "period"): String? {
-        val current = periods.prepareCurrent()
+        val current = currentPeriodId ?: periods.prepareCurrent()
         return when (val p = text(key) ?: THIS) {
             THIS -> current
             LAST -> periods.previousPeriodId(current)

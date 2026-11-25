@@ -34,6 +34,8 @@ data class ShapedRequest(
  * The caller builds the final payload (JSON) from a [ShapedRequest] and MUST pass it through [OutboundLint] before sending.
  */
 object PrivacyFloor {
+    fun agentRequest(identity: Identity, accounts: List<AccountName>, people: List<String> = emptyList()): AgentPrivacy =
+        AgentPrivacy(identity, accounts, people)
     fun shapeOutbound(parts: OutboundParts): ShapedRequest {
         val table = TokenTable()
         // Every account gets its placeholder in list order, so the same accounts always number the same way.

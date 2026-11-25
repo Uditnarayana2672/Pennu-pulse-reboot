@@ -5,6 +5,9 @@ import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.review.ProposalIntake
 import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.actions.settings.ChatSettings
+import app.pennypulse.core.ai.context.ContextBudget
+import app.pennypulse.core.ai.context.ContextBuilder
+import app.pennypulse.core.ai.context.MoneySnapshot
 import app.pennypulse.core.ai.harness.ActionEntryDesk
 import app.pennypulse.core.ai.harness.ChatSettingsDesk
 import app.pennypulse.core.ai.harness.ChatTaskRunner
@@ -34,6 +37,7 @@ import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.lock.AppLockState
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.HomeReader
+import app.pennypulse.domain.port.LedgerReader
 import app.pennypulse.domain.port.PeriodNavigator
 import app.pennypulse.domain.port.ProfileReader
 import app.pennypulse.domain.port.RecordsReader
@@ -42,7 +46,9 @@ import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.review.LearnedPreferences
 import app.pennypulse.domain.review.ProposalOrigin
+import app.pennypulse.domain.review.ReviewMarks
 import app.pennypulse.domain.rules.AfterLogPreferences
+import app.pennypulse.domain.rules.BudgetWarningLimits
 import app.pennypulse.domain.voice.VoiceIntake
 import dagger.Module
 import dagger.Provides
@@ -112,6 +118,22 @@ object AiCloudModule {
     fun texts(content: ContentSource): Texts = Texts(ContentTemplates(content))
 
     @Provides @Singleton
+    fun moneySnapshot(
+        executor: ActionExecutor,
+        ledger: LedgerReader,
+        periods: PeriodNavigator,
+        review: ReviewMarks,
+        clock: Clock,
+        lock: AppLockState,
+    ): MoneySnapshot = MoneySnapshot(executor, ledger, periods, review, clock, lock)
+
+    @Provides
+    fun contextBuilder(config: ConfigRepository, warnings: BudgetWarningLimits): ContextBuilder = ContextBuilder(
+        { plan -> ContextBudget.from(config.now().payload, plan) },
+        { warnings.thresholds().firstOrNull { it in 1..99 } ?: BudgetWarningLimits.DEFAULT.first() },
+    )
+
+    @Provides
     fun runner(
         workflows: WorkflowLibrary,
         executor: ActionExecutor,
@@ -121,7 +143,8 @@ object AiCloudModule {
         texts: Texts,
         converse: AiConverse,
         version: AppVersion,
-    ): WorkflowRunner = WorkflowRunner(workflows, executor, catalog, periods, gate, texts, CloudExplainer(converse, version, texts))
+        snapshot: MoneySnapshot,
+    ): WorkflowRunner = WorkflowRunner(workflows, executor, catalog, periods, gate, texts, CloudExplainer(converse, version, texts), snapshot)
 
     /** One harness for the one chat; its conversation state lives as long as the app process (LLD 21 §9.3). */
     // A Hilt provider: each parameter is one collaborator the harness needs; a wrapper type would only move the list.

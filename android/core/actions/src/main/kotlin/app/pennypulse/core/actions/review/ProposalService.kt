@@ -137,13 +137,15 @@ class ProposalService(
             return PennyResult.Err(PennyError.NotAllowed(KIND_NOT_SAVABLE))
         }
         val ctxFor = { id: String -> ActionContext(ProposalIntake.channelOf(batch.origin), locked = false, confirmedBy = Confirmation.Proposal(id)) }
-        val saved = atomic.run {
-            val setupSaved = setup?.takeIf { setupRows.isNotEmpty() }?.save(setupRows, ctxFor) ?: PennyResult.Ok(Unit)
-            if (setupSaved is PennyResult.Err) return@run setupSaved
-            val logsSaved = saveRows(ready, ctxFor)
-            if (logsSaved is PennyResult.Err) return@run logsSaved
-            val settingsSaved = saveSettings(changes)
-            if (settingsSaved is PennyResult.Err) settingsSaved else saveEdits(edits, ctxFor)
+        val saved = executor.trackWrite {
+            atomic.run {
+                val setupSaved = setup?.takeIf { setupRows.isNotEmpty() }?.save(setupRows, ctxFor) ?: PennyResult.Ok(Unit)
+                if (setupSaved is PennyResult.Err) return@run setupSaved
+                val logsSaved = saveRows(ready, ctxFor)
+                if (logsSaved is PennyResult.Err) return@run logsSaved
+                val settingsSaved = saveSettings(changes)
+                if (settingsSaved is PennyResult.Err) settingsSaved else saveEdits(edits, ctxFor)
+            }
         }
         if (saved is PennyResult.Err) {
             store.replaceProposals(batchId, checked)
@@ -169,13 +171,15 @@ class ProposalService(
         if (batch.status != BatchStatus.CONFIRMED) return PennyResult.Err(PennyError.Conflict(BATCH_CLOSED))
         // Only logged entries can be taken back: an edit, a setting or a setup row would be left as it is while the toast said it was undone.
         if (batch.proposals.any { it !is Proposal.Log }) return PennyResult.Err(PennyError.Conflict(NOT_UNDOABLE))
-        val result = atomic.run {
-            for (entry in batch.logs.filter { it.isComplete }) {
-                val ctx = ActionContext(ProposalIntake.channelOf(batch.origin), locked = false, confirmedBy = Confirmation.Proposal(entry.id))
-                val deleted = executor.execute(DeleteTransactionAction.NAME, entry.id, ctx)
-                if (deleted is PennyResult.Err && deleted.error != PennyError.NotFound) return@run deleted
+        val result = executor.trackWrite {
+            atomic.run {
+                for (entry in batch.logs.filter { it.isComplete }) {
+                    val ctx = ActionContext(ProposalIntake.channelOf(batch.origin), locked = false, confirmedBy = Confirmation.Proposal(entry.id))
+                    val deleted = executor.execute(DeleteTransactionAction.NAME, entry.id, ctx)
+                    if (deleted is PennyResult.Err && deleted.error != PennyError.NotFound) return@run deleted
+                }
+                PennyResult.Ok(Unit)
             }
-            PennyResult.Ok(Unit)
         }
         if (result is PennyResult.Ok) store.close(batchId, BatchStatus.UNDONE)
         return result

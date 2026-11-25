@@ -4,6 +4,7 @@ import app.pennypulse.core.actions.ActionCatalog
 import app.pennypulse.core.actions.ActionContext
 import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.ActionName
+import app.pennypulse.core.ai.context.MoneySnapshot
 import app.pennypulse.core.ai.harness.Chip
 import app.pennypulse.core.ai.harness.ChipAction
 import app.pennypulse.core.ai.harness.HarnessEvent
@@ -24,6 +25,7 @@ import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.port.PeriodNavigator
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.result.getOrNull
 import app.pennypulse.formats.SlotType
 import app.pennypulse.formats.WorkflowFile
 
@@ -65,6 +67,7 @@ class WorkflowRunner(
     private val gate: FeatureGate,
     private val texts: Texts,
     private val explainer: Explainer = Explainer.NONE,
+    private val snapshot: MoneySnapshot? = null,
 ) : QuestionAnswerer {
     override suspend fun answer(
         task: QuestionTask,
@@ -82,19 +85,27 @@ class WorkflowRunner(
         }
         val slots = slots(file, task)
         val categoryNames = task.input.categories.associate { it.id to it.name }
+        val localSnapshot = snapshotFor(file, task)
         val outputs = mutableListOf<StepOutput>()
         for ((i, step) in file.steps.withIndex()) {
             val binding = WorkflowBindings.of(step.action) ?: return slots
-            val args = StepArgs(step.args.mapValues { (_, v) -> if (v.startsWith("$")) slots[v.drop(1)].orEmpty() else v }, periods, categoryNames)
-            val running = trace.begin(StepName.RUN, Where.PHONE, "${step.action}($args)")
+            val args = StepArgs(
+                step.args.mapValues { (_, v) -> if (v.startsWith("$")) slots[v.drop(1)].orEmpty() else v },
+                periods,
+                categoryNames,
+                localSnapshot?.period?.id,
+            )
             val call = binding.call(args)
+            val cached = localSnapshot?.read(ActionName(step.action), call?.input)
+            val running = trace.begin(StepName.RUN, Where.PHONE, if (cached != null) "Money snapshot" else "${step.action}($args)")
             if (call == null) {
                 running.finish("no such period")
                 outputs += StepOutput(emptyMap(), emptyList(), emptyMap(), null, EmptyReason.NO_DATA, "")
                 continue
             }
             val spec = catalog.find(ActionName(step.action))?.spec ?: return slots
-            when (val r = executor.execute(spec.name, call.input, ActionContext(Channel.AGENT, locked = false))) {
+            val result = if (cached != null) PennyResult.Ok(cached) else executor.execute(spec.name, call.input, ActionContext(Channel.AGENT, locked = false))
+            when (val r = result) {
                 is PennyResult.Ok -> {
                     val out = OutputBuilder(spec, i + 1).also { binding.output(r.value, call.extra, it) }.build()
                     outputs += out
@@ -136,6 +147,11 @@ class WorkflowRunner(
         return slots
     }
 
+    private suspend fun snapshotFor(file: WorkflowFile, task: QuestionTask) =
+        file.steps.singleOrNull()?.takeIf {
+            file.explain.instruction == null && it.action in SNAPSHOT_ACTIONS && !task.input.locked
+        }?.let { snapshot?.current()?.getOrNull() }
+
     /** Each slot's raw value: the question's (checked against its type), else the last answer's for the same workflow, else the default. */
     private fun slots(
         file: WorkflowFile,
@@ -176,6 +192,7 @@ class WorkflowRunner(
     }
 
     private companion object {
+        val SNAPSHOT_ACTIONS = setOf("streak_status", "safe_to_spend", "days_left_in_period", "get_spending", "budget_pace")
         val STEP_KEY = Regex("""s\d+\..*""")
         const val PAISE = 100L
         const val MAX_COUNT = 20L

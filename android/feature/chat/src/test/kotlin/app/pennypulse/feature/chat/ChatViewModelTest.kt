@@ -276,7 +276,10 @@ class ChatViewModelTest {
     /** The thread once the run has ended (P13 part H: while it runs, the thread also shows the live trace). */
     private suspend fun ChatViewModel.thread(count: Int) = await { !it.working && it.items.size >= count }.items
 
-    private suspend fun ChatViewModel.note(count: Int) = thread(count).filterIsInstance<ChatItem.Note>().last().text
+    private suspend fun ChatViewModel.note(count: Int): String {
+        val state = await { !it.working && it.items.size >= count && it.items.lastOrNull() is ChatItem.Note }
+        return assertIs<ChatItem.Note>(state.items.last()).text
+    }
 
     @Test fun aTypedLogLandsInTheFormAndNothingIsSavedUntilSave() = runBlocking<Unit> {
         val food = foodId()

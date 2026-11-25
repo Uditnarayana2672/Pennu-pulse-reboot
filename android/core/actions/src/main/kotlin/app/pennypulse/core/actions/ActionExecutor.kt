@@ -3,12 +3,28 @@ package app.pennypulse.core.actions
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.result.map
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The one way in for every action call (LLD 04 §3). Unknown names are never guessed.
  * The caller passes the input type the named action expects; JSON decoding arrives with the harness.
  */
 class ActionExecutor(private val catalog: ActionCatalog, private val policy: PolicyEngine, private val reviewSink: ReviewSink) {
+    data class WriteState(val revision: Long = 0, val active: Int = 0)
+
+    private val writes = AtomicReference(WriteState())
+    val writeState: WriteState get() = writes.get()
+
+    /** Include the outer transaction when actions are nested in a reviewed batch. */
+    internal suspend fun <T> trackWrite(block: suspend () -> T): T {
+        writes.updateAndGet { WriteState(it.revision + 1, it.active + 1) }
+        return try {
+            block()
+        } finally {
+            writes.updateAndGet { WriteState(it.revision + 1, it.active - 1) }
+        }
+    }
+
     suspend fun execute(
         name: ActionName,
         input: Any?,
@@ -24,7 +40,12 @@ class ActionExecutor(private val catalog: ActionCatalog, private val policy: Pol
             PolicyDecision.ToReview -> reviewSink.propose(action.spec.name, input, ctx).map { Proposed }
             PolicyDecision.Run -> {
                 @Suppress("UNCHECKED_CAST")
-                (action as Action<Any?, Any?>).run(input, ctx)
+                val typed = action as Action<Any?, Any?>
+                if (action.spec.kind == ActionKind.WRITE || action.spec.kind == ActionKind.DESTRUCTIVE) {
+                    trackWrite { typed.run(input, ctx) }
+                } else {
+                    typed.run(input, ctx)
+                }
             }
         }
     }

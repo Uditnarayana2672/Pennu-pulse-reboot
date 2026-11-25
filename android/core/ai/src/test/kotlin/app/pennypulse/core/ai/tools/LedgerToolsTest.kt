@@ -75,7 +75,7 @@ class LedgerToolsTest {
         assertEquals("{r9.total}", result.value("total"))
         assertEquals(Held.Amount(Money(45_123)), result.refs["r9.total"])
         val outbound = result.modelPayload().toString()
-        assertTrue(outbound.contains("coffee from {ACCOUNT_1} by [name] [phone]"))
+        assertTrue(outbound.contains("coffee from {ACCOUNT_1} by {USER_NAME} [phone]"))
         for (private in listOf("45123", "Acct Canary", "Name Canary", "9123456789", "\"refs\"")) {
             assertFalse(outbound.contains(private), private)
         }

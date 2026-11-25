@@ -15,7 +15,7 @@ object Numbers {
     private val NUMBER = Regex(
         """(?<![\d.,])(\d{1,3}(?:,\d{2,3})+|\d+)(\.\d+)?(?:\s?(k|K|lakhs?|lacs?|L|cr|crores?)(?![\p{L}\d]))?""",
     )
-    private val PLACEHOLDER = Regex("""\{[A-Z]+_\d+\}|\b[A-Z]+_\d+\b""")
+    private val PLACEHOLDER = Regex("""\{(?:[A-Z]+_\d+|USER_NAME|P[1-9]\d*|(?:S|r[1-9]\d*)\.[a-zA-Z0-9_.]+)\}|\b[A-Z]+_\d+\b""")
     private val THOUSAND = BigDecimal(1_000)
     private val LAKH = BigDecimal(100_000)
     private val CRORE = BigDecimal(10_000_000)
