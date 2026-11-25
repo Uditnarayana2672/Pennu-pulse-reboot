@@ -23,3 +23,11 @@ reuses these files, so the format only grows: new fields are optional, nothing i
 | `note` | why the case exists (an FC number, a rule) |
 
 Candidates say what a message COULD mean; which one is right is the model's choice (by id) or an ask-back, never the normaliser's.
+
+P16a part A adds optional `dateRanges` fixture expectations at v1. Each range has optional inclusive ISO `from` and `to`
+dates, an optional `weekdays` list (uppercase day names), or a `period` of `THIS` or `LAST`. Omitted
+`dateRanges` leaves the original fixture assertions in place. An empty list asserts that no range was recognised.
+
+The preparer assigns range ids `r1`, `r2`, and so on in message order. Dates by name, such as “Saturdays in October”,
+refer to calendar dates. “This month” and “last month” follow the app’s budget periods. “Last 10 days” includes today.
+The existing `dN` candidates, including ambiguous “kal”, keep their original meanings. “Diwali week” generates no range.

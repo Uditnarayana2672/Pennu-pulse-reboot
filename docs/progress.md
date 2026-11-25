@@ -1482,3 +1482,15 @@ STOP. Waiting for Udit. (Nothing outside docs/progress.md was changed.)
   7. Names masked as `{Pn}` in 10a: contacts the scrubber already finds plus names typed in the same message; remembered people come with memory in 10b.
 
 Phase 0 is closed. **P16a next part: A** (tool cards, results and `query_ledger`). Reminder: P15 (sign-in, backup, restore) is still open; it is not on this branch.
+
+### P16a part A (2026-11-25)
+
+- Added app tool cards and projected results for all 27 READ actions. The selector applies the gate and lock policy, supports one toolset expansion, and excludes export and non-reads. Money refs and account placeholder values stay on the phone.
+- Registered `query_ledger` and `get_entry` through `ActionExecutor`. Ledger reads use saved budget periods, cap results at 10 rows with an uncapped count, and report the date range used and exclusions. Transfers appear once when included. “To review” refers to saved transactions marked for review.
+- Added date-range candidates and English, Hinglish, and Hindi fixtures. “This month” and “last month” use budget periods. Named months use calendar dates. Festival phrases remain unresolved per Phase 0.
+- Verified the tool-card snapshot, every read projection, candidate-only arguments, ledger filters and comparisons, and a Room-backed test for transfers, review marks and soft deletes. The existing fast-path action outputs are preserved.
+- Kept `AGENTS.md` and `CLAUDE.md` in sync. The vault was consulted read-only.
+
+- Passed `ktlintCheck detekt test verifyRoborazziDebug`, Debug/Internal/Release APK assembly, and the token and sample-data guards. The broader Android `check` task reported existing lint errors in voice, auth, plans and analysis.
+
+**P16a next part: B** (context layers, money snapshot, turn codec and request privacy).

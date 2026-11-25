@@ -1,6 +1,7 @@
 package app.pennypulse.core.ai.prepare
 
 import app.pennypulse.domain.ai.Language
+import app.pennypulse.formats.NormaliserDateRange
 import app.pennypulse.formats.NormaliserFixtures
 import java.io.File
 import java.time.LocalDate
@@ -32,7 +33,16 @@ class NormaliserFixturesTest {
                 "strong" to plain.filter { it.strong }.map { it.value.minor },
             )
             val want = mapOf("amounts" to c.amounts, "computed" to c.computed, "dates" to c.dates, "times" to c.times, "strong" to c.strong)
-            if (got == want) null else "'${c.text}'\n   want $want\n   got  $got"
+            val ranges = p.dateRanges.map {
+                NormaliserDateRange(it.from?.toString(), it.to?.toString(), it.weekdays.map { day -> day.name }, it.period?.name)
+            }
+            if (c.dateRanges != null && c.dateRanges != ranges) {
+                "'${c.text}' expected ${c.dateRanges}, got $ranges"
+            } else if (got == want) {
+                null
+            } else {
+                "'${c.text}'\n   want $want\n   got  $got"
+            }
         }
         if (problems.isNotEmpty()) fail("$file: ${problems.size} of ${fixtures.cases.size} wrong\n" + problems.joinToString("\n"))
     }

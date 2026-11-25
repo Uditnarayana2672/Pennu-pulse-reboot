@@ -39,9 +39,11 @@ import app.pennypulse.core.actions.categories.RestoreCategoryAction
 import app.pennypulse.core.actions.records.BiggestEntriesAction
 import app.pennypulse.core.actions.records.DeleteTransactionAction
 import app.pennypulse.core.actions.records.EditTransactionAction
+import app.pennypulse.core.actions.records.GetEntryAction
 import app.pennypulse.core.actions.records.LastEntriesAction
 import app.pennypulse.core.actions.records.LogTransactionAction
 import app.pennypulse.core.actions.records.LoggingGapsAction
+import app.pennypulse.core.actions.records.QueryLedgerAction
 import app.pennypulse.core.actions.records.SearchTransactionsAction
 import app.pennypulse.core.actions.records.UnusualEntriesAction
 import app.pennypulse.core.actions.review.ListLearnedAction
@@ -64,6 +66,7 @@ import app.pennypulse.domain.port.BudgetWriter
 import app.pennypulse.domain.port.DataEraser
 import app.pennypulse.domain.port.DataExporter
 import app.pennypulse.domain.port.HomeReader
+import app.pennypulse.domain.port.LedgerReader
 import app.pennypulse.domain.port.PeriodNavigator
 import app.pennypulse.domain.port.ProfileWriter
 import app.pennypulse.domain.port.RecordsReader
@@ -215,6 +218,12 @@ abstract class ActionsModule {
         ): Action<*, *> = SearchTransactionsAction(periods, records)
 
         // Reads for the starting workflows (P13 part F).
+        @Provides @IntoSet
+        fun queryLedger(reader: LedgerReader): Action<*, *> = QueryLedgerAction(reader)
+
+        @Provides @IntoSet
+        fun getEntry(reader: LedgerReader): Action<*, *> = GetEntryAction(reader)
+
         @Provides @IntoSet
         fun safeToSpend(home: HomeReader): Action<*, *> = SafeToSpendAction(home)
 

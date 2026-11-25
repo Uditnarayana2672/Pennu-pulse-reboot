@@ -280,6 +280,9 @@ interface TxnDao {
     @Query("SELECT * FROM txn WHERE id = :id")
     suspend fun get(id: String): TxnEntity?
 
+    @Query("SELECT MIN(occurred_on_local) FROM txn WHERE deleted_at IS NULL")
+    suspend fun firstLiveDate(): String?
+
     /** Spend per category in one period: transfers and excluded rows never count (S-G-6). Uses txn_period_category. */
     @Query(
         """

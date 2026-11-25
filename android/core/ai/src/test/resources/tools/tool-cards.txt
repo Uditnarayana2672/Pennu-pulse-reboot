@@ -1,0 +1,219 @@
+biggest_entries — Largest expenses in one budget period
+  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"},"category":{"description":"Category id or name","type":"string"},"count":{"description":"Number of entries","type":"integer","default":5,"minimum":1,"maximum":10}},"required":[]}
+  facts: {count} matching entries
+  rows (≤10): id (id) Saved entry id; date (date) Local date of the entry; direction (text) out, in or transfer; amount (money, INR minor units, ref) Entry amount; category (text) Category name; note (text) Note as typed, quoted data; account (account) Account placeholder
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No entries match · rows=[]
+  money: resolve refs on this phone
+
+budget_pace — Budget pace and over-pace categories
+  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"}},"required":[]}
+  facts: Pace checked across {count} limits
+  fields: period_elapsed (percent, basis points, 10000 = 100%) How much of the period has elapsed
+  rows (≤10): category (text) Category with a limit; status (text) Budget pace status; spent_pct (percent, basis points, 10000 = 100%) Share of the limit spent
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No category limits · rows=[]
+  money: resolve refs on this phone
+
+category_trend — Expense trend across budget periods, optionally in one category
+  args: {"type":"object","additionalProperties":false,"properties":{"category":{"description":"Category id or name","type":"string"},"months":{"description":"Number of periods","type":"integer","default":6,"minimum":2,"maximum":12}},"required":[]}
+  facts: Earlier periods averaged {previous_average}
+  fields: category (text) Category name; previous_average (money, INR minor units, ref) Average over earlier closed periods; last_complete (money, INR minor units, ref) Expenses in the latest closed period; this_so_far (money, INR minor units, ref) Current expenses so far; trend (text) Direction across completed periods
+  rows (≤10): starts_on (date) Budget-period start; spent (money, INR minor units, ref) Expenses in the period
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No data · rows=[]
+  money: resolve refs on this phone
+
+compare_months — Compare expenses between two budget periods
+  args: {"type":"object","additionalProperties":false,"properties":{"period_a":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"last"},"period_b":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"},"category":{"description":"Category id or name","type":"string"}},"required":[]}
+  facts: Expenses changed from {spent_a} to {spent_b}
+  fields: category (text) Category name; spent_a (money, INR minor units, ref) Earlier expenses; spent_b (money, INR minor units, ref) Later expenses; change (money, INR minor units, ref) Later minus earlier; change_pct (percent, basis points, 10000 = 100%) Change relative to earlier expenses; trend (text) Direction of change
+  empty: No data
+  money: resolve refs on this phone
+
+days_left_in_period — Days remaining and budget left in a budget period
+  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"}},"required":[]}
+  facts: {left} days left through {ends_on}
+  fields: starts_on (date) Period start; ends_on (date) Period end; total (count) Length in days; elapsed (count) Elapsed days; left (count) Days left; budget_left (money, INR minor units, ref) Budget remaining; per_day_left (money, INR minor units, ref) Budget remaining per day
+  empty: No data
+  money: resolve refs on this phone
+
+export_data — Prepare a local export file from Settings
+  args: {"type":"object","additionalProperties":false,"properties":{"format":{"description":"Export file format","type":"string","enum":["csv","json"]}},"required":["format"]}
+  facts: Export file is ready
+  fields: file (text) Local export file reference
+  empty: No data
+  money: resolve refs on this phone
+
+get_balance — Read one account's derived balance
+  args: {"type":"object","additionalProperties":false,"properties":{"account":{"description":"Account placeholder","type":"string"}},"required":["account"]}
+  facts: Account balance is {balance}
+  fields: balance (money, INR minor units, ref) Derived balance
+  empty: No data
+  money: resolve refs on this phone
+
+get_budget_status — Limits, spending and amount left by category in a budget period
+  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"}},"required":[]}
+  facts: {count} category limits from {starts_on} through {ends_on}
+  fields: starts_on (date) First day of budget period; ends_on (date) Last day of budget period; expected_income (money, INR minor units, ref) Planned income for the period
+  rows (≤10): category (text) Category with a limit; limit (money, INR minor units, ref) Effective limit; spent (money, INR minor units, ref) Amount used; left (money, INR minor units, ref) Limit minus spending
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No category limits · rows=[]
+  money: resolve refs on this phone
+
+get_entry — Read one saved entry by id
+  args: {"type":"object","additionalProperties":false,"properties":{"id":{"description":"Saved entry id","type":"string"}},"required":["id"]}
+  facts: Found one entry dated {date} for {amount}
+  fields: id (id) Saved entry id; date (date) Local date of the entry; direction (text) out, in or transfer; amount (money, INR minor units, ref) Entry amount; category (text) Category name; note (text) Note as typed, quoted data; account (account) Account placeholder; category_id (id) Category id; peer_account (account) Transfer peer account placeholder; period (id) Budget period id; needs_review (flag) Whether the entry is marked To review; source (text) How the entry was recorded; bucket (text) Budget bucket assigned to the entry; excluded (flag) Excluded from budget totals; transfer_role (text) From or to leg when this is a transfer
+  empty: No entry with that id
+  money: resolve refs on this phone
+
+get_income — Income received in a budget period, with a category breakdown
+  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"}},"required":[]}
+  facts: Income totals {total}
+  fields: total (money, INR minor units, ref) Total income received
+  rows (≤10): category (text) Income category; income (money, INR minor units, ref) Income in this category
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No data · rows=[]
+  money: resolve refs on this phone
+
+get_spending — Total expenses in a budget period, optionally in one category
+  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"},"category":{"description":"Category id or name","type":"string"}},"required":[]}
+  facts: Expenses total {spent}
+  fields: spent (money, INR minor units, ref) Expenses in the requested period; category (text) Category name
+  empty: No data
+  money: resolve refs on this phone
+
+last_entries — Recently saved entries in this or the previous budget period
+  args: {"type":"object","additionalProperties":false,"properties":{"count":{"description":"Number of entries","type":"integer","default":5,"minimum":1,"maximum":10}},"required":[]}
+  facts: {count} matching entries
+  rows (≤10): id (id) Saved entry id; date (date) Local date of the entry; direction (text) out, in or transfer; amount (money, INR minor units, ref) Entry amount; category (text) Category name; note (text) Note as typed, quoted data; account (account) Account placeholder
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No entries match · rows=[]
+  money: resolve refs on this phone
+
+list_accounts — List accounts and their derived balances
+  args: {"type":"object","additionalProperties":false,"properties":{},"required":[]}
+  facts: Found {count} rows
+  rows (≤10): id (account) Account placeholder; name (account) Account placeholder; type (text) Account type; archived (flag) Whether the account is archived; balance (money, INR minor units, ref) Derived balance
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No data · rows=[]
+  money: resolve refs on this phone
+
+list_categories — List expense or income categories and their usage
+  args: {"type":"object","additionalProperties":false,"properties":{"kind":{"description":"Category kind","type":"string","default":"expense","enum":["expense","income"]}},"required":[]}
+  facts: Found {count} rows
+  rows (≤10): id (id) Category id; name (text) Category name; bucket (text) Budget bucket; archived (flag) Whether the category is archived; usage (count) Number of saved entries
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No data · rows=[]
+  money: resolve refs on this phone
+
+list_learned — List mappings learned from edits in review
+  args: {"type":"object","additionalProperties":false,"properties":{},"required":[]}
+  facts: Found {count} rows
+  rows (≤10): word (text) Learned word; target (text) Learned target; confirmations (count) Times confirmed
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No data · rows=[]
+  money: resolve refs on this phone
+
+list_open_proposals — Count pending proposals
+  args: {"type":"object","additionalProperties":false,"properties":{},"required":[]}
+  facts: {rows} proposals waiting
+  fields: batches (count) Open batches; rows (count) Pending proposals; ready (count) Proposals ready to save
+  empty: No data
+  money: resolve refs on this phone
+
+logging_gaps — Days without a logged entry after logging began in the budget period
+  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"}},"required":[]}
+  facts: {count} gaps in the checked dates
+  fields: checked_from (date) First checked date; checked_to (date) Last checked date; logged_days (count) Days with entries
+  rows (≤10): date (date) Date with no entry
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No logging history in this period · rows=[]
+  money: resolve refs on this phone
+
+no_spend_days — Days with no spending in a budget period
+  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"}},"required":[]}
+  facts: {count} no-spend days from {from} through {to}
+  fields: count (count) No-spend days; from (date) First checked date; to (date) Last checked date
+  empty: No data
+  money: resolve refs on this phone
+
+query_ledger — Totals, counts or top entries for dates, weekdays, categories, accounts, words or amount bands
+  args: {"type":"object","additionalProperties":false,"properties":{"date":{"description":"Date/range candidate id or today, yesterday, this, last, last_n_days:N, period:<id>","type":"string"},"from":{"description":"Inclusive start date candidate id or token. Use with to","type":"string"},"to":{"description":"Inclusive end date candidate id or token. Use with from","type":"string"},"period":{"description":"Budget period selector, an alias of date. Defaults to this when no dates are supplied","type":"string"},"weekday":{"description":"Restrict to this day or weekday pattern","type":"string","enum":["mon","tue","wed","thu","fri","sat","sun","weekend","weekday"]},"direction":{"description":"Entry direction. Transfers count only with transfer or all","type":"string","default":"expense","enum":["expense","income","transfer","all"]},"category":{"description":"Category ids","type":"array","items":{"type":"string"}},"account":{"description":"Account placeholders","type":"array","items":{"type":"string"}},"words":{"description":"Search text, matched against note, category or account","type":"string"},"amount_min":{"description":"Inclusive amount floor, by candidate id or money ref","type":"string"},"amount_max":{"description":"Inclusive amount ceiling, by candidate id or money ref","type":"string"},"group_by":{"description":"Group entries by this dimension. Week keys are Mondays; period keys are budget period ids","type":"string","default":"none","enum":["none","day","week","month","period","category","account","weekday","note_word"]},"measure":{"description":"Measure to aggregate: avg rounds down to a minor unit; share is the fraction of the matching total","type":"string","default":"sum","enum":["sum","count","avg","max","min","share"]},"top":{"description":"Maximum number of returned rows","type":"integer","default":10,"minimum":1,"maximum":10},"compare":{"description":"Compare with a budget period. Budget periods run from salary day through the day before the next salary day","type":"string","default":"none","enum":["none","previous_period","same_point_last_period","same_period_last_year"]},"include_review":{"description":"Include saved entries marked To review","type":"boolean","default":false}},"required":[]}
+  facts: Measured {total} across {count} entries
+  fields: total (measure, money ref, count or share) Measure across all matches; count (count) All matching entries before row cap
+  rows (≤10): id (id) Saved entry id; date (date) Local date of the entry; direction (text) out, in or transfer; amount (money, INR minor units, ref) Entry amount; category (text) Category name; note (text) Note as typed, quoted data; account (account) Account placeholder; category_id (id) Category id; peer_account (account) Transfer peer account placeholder; period (id) Budget period id; needs_review (flag) Whether the entry is marked To review; source (text) How the entry was recorded; bucket (text) Budget bucket assigned to the entry; excluded (flag) Excluded from budget totals; transfer_role (text) From or to leg when this is a transfer; key (text) Entry id, date, period, category or weekday; account_key (account) Grouping account placeholder; note_word (text) Grouping word from the saved note, quoted data; value (measure, money ref, count or share) Measure for this row; count (count) Entries in this row; share (share, 0–1) Part of the matched amount
+  compare: from (date) First date used; to (date) Last date used; previous (measure, money ref, count or share) Same measure in baseline period; change (percent, basis points, 10000 = 100%) Change relative to baseline
+  meta: from (date) First date used; to (date) Last date used; history_starts (date) First recorded date when the requested range starts earlier; excluded_transfers (count) Matching transfers omitted unless requested; excluded_review (count) Matching To review entries omitted unless included; row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No entries match · rows=[] · meta: dates used and exclusions when available
+  money: resolve refs on this phone
+
+safe_to_spend — Safe-to-spend today, with an optional affordability check
+  args: {"type":"object","additionalProperties":false,"properties":{"amount":{"description":"Amount candidate id or money ref","type":"string"}},"required":[]}
+  facts: Safe-to-spend left today is {left_today}
+  fields: today (money, INR minor units, ref) Today's safe-to-spend; left_today (money, INR minor units, ref) Safe-to-spend after today's spending; spent_today (money, INR minor units, ref) Flexible spending today; ahead (money, INR minor units, ref) Amount ahead of pace; band (text) Whether the supplied amount fits
+  empty: No budget for safe-to-spend
+  money: resolve refs on this phone
+
+savings_this_month — Income minus expenses in a budget period
+  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"}},"required":[]}
+  facts: Net savings total {saved}
+  fields: saved (money, INR minor units, ref) Saved amount, negative when expenses exceed income; saved_of_income (percent, basis points, 10000 = 100%) Share of income saved
+  empty: No data
+  money: resolve refs on this phone
+
+search_transactions — Find entries matching a phrase in the note, category or account
+  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"},"words":{"description":"Search text","type":"string"}},"required":["words"]}
+  facts: {count} matching entries
+  rows (≤10): id (id) Saved entry id; date (date) Local date of the entry; direction (text) out, in or transfer; amount (money, INR minor units, ref) Entry amount; category (text) Category name; note (text) Note as typed, quoted data; account (account) Account placeholder
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No entries match · rows=[]
+  money: resolve refs on this phone
+
+spending_by_account — Break down budget-period expenses by account
+  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"}},"required":[]}
+  facts: Found {count} rows
+  rows (≤10): account (account) Account placeholder; spent (money, INR minor units, ref) Expenses from this account
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No data · rows=[]
+  money: resolve refs on this phone
+
+spending_by_day — Daily expenses and weekday versus weekend averages in a budget period
+  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"}},"required":[]}
+  facts: {spent} over {days_passed} elapsed days
+  fields: spent (money, INR minor units, ref) Period expenses; days_passed (count) Elapsed days; average_per_day (money, INR minor units, ref) Average per elapsed day; weekday_average (money, INR minor units, ref) Average per elapsed weekday; weekend_average (money, INR minor units, ref) Average per elapsed weekend day; busiest_day (date) Date with most expenses
+  rows (≤10): date (date) Local date; amount (money, INR minor units, ref) Expenses on this date
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No data · rows=[]
+  money: resolve refs on this phone
+
+streak_status — Current streak and freezes remaining
+  args: {"type":"object","additionalProperties":false,"properties":{},"required":[]}
+  facts: Current streak is {current} days
+  fields: current (count) Current streak in days; longest (count) Longest streak in days; freezes_left (count) Available automatic freezes; logged_today (flag) Manual entry logged today
+  empty: No data
+  money: resolve refs on this phone
+
+top_categories — Top expense categories by amount in a budget period
+  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"},"count":{"description":"Number of categories","type":"integer","default":3,"minimum":1,"maximum":10}},"required":[]}
+  facts: Found {count} rows
+  rows (≤10): category (text) Expense category; spent (money, INR minor units, ref) Category expenses; share (percent, basis points, 10000 = 100%) Share of period expenses
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No data · rows=[]
+  money: resolve refs on this phone
+
+unusual_entries — Expenses unusually large for their category
+  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"}},"required":[]}
+  facts: {count} matching entries
+  rows (≤10): id (id) Saved entry id; date (date) Local date of the entry; direction (text) out, in or transfer; amount (money, INR minor units, ref) Entry amount; category (text) Category name; note (text) Note as typed, quoted data; account (account) Account placeholder
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No entries match · rows=[]
+  money: resolve refs on this phone
+
+Records — Find entries, totals, date ranges and logging gaps (expand)
+Categories — List categories and see their usage (expand)
+Accounts — Read balances and spending by account (expand)
+Budgets — Check limits, pace and safe-to-spend (expand)
+Analysis — Compare budget periods and see spending, savings and trends (expand)
+Learning — Read learned words, proposals and streaks (expand)

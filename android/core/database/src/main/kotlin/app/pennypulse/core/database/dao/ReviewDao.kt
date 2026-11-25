@@ -74,6 +74,9 @@ interface ReviewDao {
     @Query("SELECT r.* FROM txn_review r JOIN txn t ON t.id = r.txn_id WHERE t.deleted_at IS NULL")
     fun observeMarks(): Flow<List<TxnReviewEntity>>
 
+    @Query("SELECT r.txn_id FROM txn_review r JOIN txn t ON t.id = r.txn_id WHERE t.deleted_at IS NULL")
+    suspend fun markedIds(): List<String>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun mark(row: TxnReviewEntity)
 

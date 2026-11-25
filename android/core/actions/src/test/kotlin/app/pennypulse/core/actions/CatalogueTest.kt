@@ -33,9 +33,11 @@ import app.pennypulse.core.actions.categories.RestoreCategoryAction
 import app.pennypulse.core.actions.records.BiggestEntriesAction
 import app.pennypulse.core.actions.records.DeleteTransactionAction
 import app.pennypulse.core.actions.records.EditTransactionAction
+import app.pennypulse.core.actions.records.GetEntryAction
 import app.pennypulse.core.actions.records.LastEntriesAction
 import app.pennypulse.core.actions.records.LogTransactionAction
 import app.pennypulse.core.actions.records.LoggingGapsAction
+import app.pennypulse.core.actions.records.QueryLedgerAction
 import app.pennypulse.core.actions.records.SearchTransactionsAction
 import app.pennypulse.core.actions.records.UnusualEntriesAction
 import app.pennypulse.core.actions.review.ListLearnedAction
@@ -71,7 +73,7 @@ class CatalogueTest {
     private val all: List<Action<*, *>> =
         listOf(
             DeleteTransactionAction(unused()), LogTransactionAction(unused()), EditTransactionAction(unused()),
-            SearchTransactionsAction(unused(), unused()),
+            SearchTransactionsAction(unused(), unused()), QueryLedgerAction(unused()), GetEntryAction(unused()),
             SetBudgetAction(unused()), RemoveLimitAction(unused()), CopyBudgetsFromLastMonthAction(unused()), SetIncomeSplitAction(unused()),
             GetBudgetStatusAction(unused()), BudgetPaceAction(unused()),
             CreateAccountAction(unused()), UpdateAccountAction(unused()), ArchiveAccountAction(unused()), RestoreAccountAction(unused()),
@@ -117,6 +119,7 @@ class CatalogueTest {
                 // P13 part F: the reads the starting workflows need (LLD 21 §7.1)
                 "safe_to_spend", "days_left_in_period", "spending_by_account", "spending_by_day", "category_trend", "biggest_entries",
                 "unusual_entries", "logging_gaps", "last_entries", "no_spend_days", "streak_status", "list_open_proposals", "list_learned",
+                "query_ledger", "get_entry",
             )
         val names = specs.map { it.name.value }
         assertEquals(names.size, names.toSet().size, "action names are unique")

@@ -27,6 +27,7 @@ class TokenTable {
     private val byName = linkedMapOf<String, Pair<Placeholder, Held>>()
     private val counters = mutableMapOf<PlaceholderType, Int>()
 
+    @Synchronized
     fun put(
         type: PlaceholderType,
         value: Held,
@@ -40,11 +41,14 @@ class TokenTable {
     }
 
     /** By name, with or without braces: `ACCOUNT_1` or `{ACCOUNT_1}`. */
+    @Synchronized
     fun valueOf(name: String): Held? = byName[name.removePrefix("{").removeSuffix("}")]?.second
 
     fun knows(name: String): Boolean = valueOf(name) != null
 
+    @get:Synchronized
     val entries: List<Pair<Placeholder, Held>> get() = byName.values.toList()
 
+    @get:Synchronized
     val isEmpty: Boolean get() = byName.isEmpty()
 }

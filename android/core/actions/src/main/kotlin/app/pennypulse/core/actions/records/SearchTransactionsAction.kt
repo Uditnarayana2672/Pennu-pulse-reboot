@@ -8,6 +8,7 @@ import app.pennypulse.core.actions.ActionSpec
 import app.pennypulse.core.actions.FeatureKey
 import app.pennypulse.core.actions.OutputField
 import app.pennypulse.core.actions.Sensitivity
+import app.pennypulse.domain.budget.RecordTxn
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.port.PeriodNavigator
 import app.pennypulse.domain.port.RecordsReader
@@ -64,7 +65,7 @@ class SearchTransactionsAction(private val periods: PeriodNavigator, private val
         val view = records.observe(periodId).first() ?: return PennyResult.Err(PennyError.NotFound)
         val hits =
             view.model.days.flatMap { it.rows }.map { it.txn }.filter { t ->
-                listOfNotNull(t.note, t.categoryName, t.accountName, t.peerAccountName).any { it.contains(needle, ignoreCase = true) }
+                t.matchesSearch(needle)
             }.map { TransactionHit(it.id, it.occurredOn, it.direction, it.amount, it.categoryName, it.note, it.accountName) }
         return PennyResult.Ok(hits)
     }
@@ -73,3 +74,6 @@ class SearchTransactionsAction(private val periods: PeriodNavigator, private val
         val NAME = ActionName("search_transactions")
     }
 }
+
+internal fun RecordTxn.matchesSearch(needle: String): Boolean =
+    listOfNotNull(note, categoryName, accountName, peerAccountName).any { it.contains(needle, ignoreCase = true) }

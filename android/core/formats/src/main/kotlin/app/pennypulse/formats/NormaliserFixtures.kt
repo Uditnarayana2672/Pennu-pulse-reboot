@@ -23,7 +23,11 @@ data class NormaliserCase(
     val times: List<String> = emptyList(),
     val strong: List<Long> = emptyList(),
     val note: String = "",
+    val dateRanges: List<NormaliserDateRange>? = null,
 )
+
+@Serializable
+data class NormaliserDateRange(val from: String? = null, val to: String? = null, val weekdays: List<String> = emptyList(), val period: String? = null)
 
 object NormaliserFixtures {
     const val VERSION = 1

@@ -2,6 +2,9 @@ package app.pennypulse.core.data.budget
 
 import androidx.room.withTransaction
 import app.pennypulse.core.database.PennyDatabase
+import app.pennypulse.core.database.entity.AccountEntity
+import app.pennypulse.core.database.entity.CategoryEntity
+import app.pennypulse.core.database.entity.TxnEntity
 import app.pennypulse.domain.budget.RecordTxn
 import app.pennypulse.domain.budget.RecordsBoard
 import app.pennypulse.domain.budget.RecordsView
@@ -33,19 +36,7 @@ class RecordsRepository @Inject constructor(private val db: PennyDatabase, priva
         val rows = db.txnDao().livePeriod(periodId)
         val byId = rows.associateBy { it.id }
         val txns = rows.map { t ->
-            val category = t.categoryId?.let { categories[it] }
-            RecordTxn(
-                id = t.id, direction = t.direction, transferRole = t.transferRole, amount = Money(t.amountMinor),
-                occurredOn = LocalDate.parse(t.occurredOnLocal), occurredAt = Instant.parse(t.occurredAt),
-                createdOn = LocalDate.parse(t.createdOnLocal), createdAt = Instant.parse(t.createdAt), source = t.source,
-                isExcluded = t.isExcluded, categoryId = t.categoryId, categoryName = category?.name, categoryIcon = category?.icon,
-                bucket = t.bucket, note = t.note, accountId = t.accountId,
-                accountName = t.accountId?.let {
-                    accounts[it]?.name
-                },
-                peerAccountName = t.transferPeerTxnId?.let { byId[it]?.accountId }?.let { accounts[it]?.name },
-                version = t.version,
-            )
+            t.toRecordTxn(categories[t.categoryId], accounts[t.accountId], accounts[byId[t.transferPeerTxnId]?.accountId])
         }
         val today = LocalDate.now(clock)
         return RecordsView(
@@ -57,3 +48,13 @@ class RecordsRepository @Inject constructor(private val db: PennyDatabase, priva
         )
     }
 }
+
+internal fun TxnEntity.toRecordTxn(category: CategoryEntity?, account: AccountEntity?, peer: AccountEntity?): RecordTxn =
+    RecordTxn(
+        id = id, direction = direction, transferRole = transferRole, amount = Money(amountMinor),
+        occurredOn = LocalDate.parse(occurredOnLocal), occurredAt = Instant.parse(occurredAt),
+        createdOn = LocalDate.parse(createdOnLocal), createdAt = Instant.parse(createdAt), source = source,
+        isExcluded = isExcluded, categoryId = categoryId, categoryName = category?.name, categoryIcon = category?.icon,
+        bucket = bucket, note = note, accountId = accountId, accountName = account?.name,
+        peerAccountName = peer?.name, version = version,
+    )

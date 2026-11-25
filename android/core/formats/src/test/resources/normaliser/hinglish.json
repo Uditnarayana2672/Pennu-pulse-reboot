@@ -923,6 +923,8 @@
     1000000
    ],
    "note": "'dus' before a multiplier"
-  }
- ]
+  },
+    {"text": "Pichle mahine ka kharcha", "today": "2026-11-25", "dateRanges": [{"period": "LAST"}]},
+    {"text": "12 Nov ko kharcha kitna tha", "today": "2026-11-25", "dateRanges": [{"from": "2026-11-12", "to": "2026-11-12"}], "amounts": [1200]}
+  ]
 }

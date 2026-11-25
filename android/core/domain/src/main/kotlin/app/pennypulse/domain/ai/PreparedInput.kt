@@ -2,6 +2,7 @@ package app.pennypulse.domain.ai
 
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.result.PennyResult
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -45,6 +46,7 @@ data class PreparedInput(
     val workflows: List<WorkflowOption> = emptyList(),
     val pendingAsk: PendingAsk? = null,
     val locked: Boolean = false,
+    val dateRanges: List<DateRangeCandidate> = emptyList(),
 )
 
 /** A word of the message and its character span in [PreparedInput.text] (end exclusive). */
@@ -60,6 +62,18 @@ enum class Tense { PAST, FUTURE, UNKNOWN }
 
 /** "kal" is yesterday or tomorrow by tense ([tense]); FC-143. */
 data class DateCandidate(val id: String, val value: LocalDate, val words: IntRange, val tense: Tense = Tense.UNKNOWN)
+
+enum class BudgetDate { THIS, LAST }
+
+/** An inclusive calendar range, a weekday pattern, or a budget period resolved against the ledger on the phone. */
+data class DateRangeCandidate(
+    val id: String,
+    val words: IntRange,
+    val from: LocalDate? = null,
+    val to: LocalDate? = null,
+    val weekdays: Set<DayOfWeek> = emptySet(),
+    val period: BudgetDate? = null,
+)
 
 data class TimeCandidate(val id: String, val value: LocalTime, val words: IntRange)
 

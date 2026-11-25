@@ -9,6 +9,7 @@ import app.pennypulse.core.data.accounts.AccountRepository
 import app.pennypulse.core.data.analysis.AnalysisRepository
 import app.pennypulse.core.data.budget.BudgetRepository
 import app.pennypulse.core.data.budget.HomeRepository
+import app.pennypulse.core.data.budget.LedgerRepository
 import app.pennypulse.core.data.budget.RecordsRepository
 import app.pennypulse.core.data.budget.StreakService
 import app.pennypulse.core.data.budget.TransactionRepository
@@ -38,6 +39,7 @@ import app.pennypulse.domain.port.AnalysisReader
 import app.pennypulse.domain.port.BudgetBoardReader
 import app.pennypulse.domain.port.BudgetWriter
 import app.pennypulse.domain.port.HomeReader
+import app.pennypulse.domain.port.LedgerReader
 import app.pennypulse.domain.port.PeriodNavigator
 import app.pennypulse.domain.port.ProfileReader
 import app.pennypulse.domain.port.ProfileWriter
@@ -97,6 +99,8 @@ abstract class DataBindings {
     @Binds abstract fun icons(impl: RoomIconCatalogRepository): IconCatalogRepository
 
     // Phase 2 ports (P8): the existing repositories implement them (S1-C4).
+    @Binds abstract fun ledger(impl: LedgerRepository): LedgerReader
+
     @Binds abstract fun periods(impl: BudgetRepository): PeriodNavigator
 
     @Binds abstract fun records(impl: RecordsRepository): RecordsReader

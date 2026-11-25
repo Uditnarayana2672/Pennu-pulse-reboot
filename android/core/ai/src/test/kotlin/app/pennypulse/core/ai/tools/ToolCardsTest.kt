@@ -1,0 +1,220 @@
+package app.pennypulse.core.ai.tools
+
+import app.pennypulse.core.actions.Action
+import app.pennypulse.core.actions.ActionContext
+import app.pennypulse.core.actions.ActionExecutor
+import app.pennypulse.core.actions.ActionKind
+import app.pennypulse.core.actions.ActionName
+import app.pennypulse.core.actions.ActionSpec
+import app.pennypulse.core.actions.FeatureKey
+import app.pennypulse.core.actions.PolicyEngine
+import app.pennypulse.core.actions.Sensitivity
+import app.pennypulse.core.actions.SetActionCatalog
+import app.pennypulse.core.actions.accounts.GetBalanceAction
+import app.pennypulse.core.actions.accounts.ListAccountsAction
+import app.pennypulse.core.actions.analysis.AccountSpend
+import app.pennypulse.core.actions.analysis.CategoryTrend
+import app.pennypulse.core.actions.analysis.CategoryTrendAction
+import app.pennypulse.core.actions.analysis.CompareMonthsAction
+import app.pennypulse.core.actions.analysis.Comparison
+import app.pennypulse.core.actions.analysis.DaySpending
+import app.pennypulse.core.actions.analysis.GetIncomeAction
+import app.pennypulse.core.actions.analysis.GetSpendingAction
+import app.pennypulse.core.actions.analysis.IncomeReport
+import app.pennypulse.core.actions.analysis.RankedCategory
+import app.pennypulse.core.actions.analysis.SavingsReport
+import app.pennypulse.core.actions.analysis.SavingsThisMonthAction
+import app.pennypulse.core.actions.analysis.SpendingByAccountAction
+import app.pennypulse.core.actions.analysis.SpendingByDayAction
+import app.pennypulse.core.actions.analysis.SpendingReport
+import app.pennypulse.core.actions.analysis.TopCategoriesAction
+import app.pennypulse.core.actions.analysis.Trend
+import app.pennypulse.core.actions.budget.BudgetPaceAction
+import app.pennypulse.core.actions.budget.BudgetPaceReport
+import app.pennypulse.core.actions.budget.BudgetStatusReport
+import app.pennypulse.core.actions.budget.CategoryBudgetStatus
+import app.pennypulse.core.actions.budget.CategoryPace
+import app.pennypulse.core.actions.budget.DaysLeftInPeriodAction
+import app.pennypulse.core.actions.budget.DaysLeftReport
+import app.pennypulse.core.actions.budget.GetBudgetStatusAction
+import app.pennypulse.core.actions.budget.SafeToSpendAction
+import app.pennypulse.core.actions.budget.SafeToSpendReport
+import app.pennypulse.core.actions.budget.SpendBand
+import app.pennypulse.core.actions.categories.ListCategoriesAction
+import app.pennypulse.core.actions.records.BiggestEntriesAction
+import app.pennypulse.core.actions.records.GetEntryAction
+import app.pennypulse.core.actions.records.LastEntriesAction
+import app.pennypulse.core.actions.records.LedgerGroup
+import app.pennypulse.core.actions.records.LedgerRange
+import app.pennypulse.core.actions.records.LedgerReport
+import app.pennypulse.core.actions.records.LedgerValue
+import app.pennypulse.core.actions.records.LoggingGaps
+import app.pennypulse.core.actions.records.LoggingGapsAction
+import app.pennypulse.core.actions.records.QueryLedgerAction
+import app.pennypulse.core.actions.records.SearchTransactionsAction
+import app.pennypulse.core.actions.records.TransactionHit
+import app.pennypulse.core.actions.records.UnusualEntriesAction
+import app.pennypulse.core.actions.review.LearnedItem
+import app.pennypulse.core.actions.review.ListLearnedAction
+import app.pennypulse.core.actions.review.ListOpenProposalsAction
+import app.pennypulse.core.actions.review.NoSpendDays
+import app.pennypulse.core.actions.review.NoSpendDaysAction
+import app.pennypulse.core.actions.review.OpenProposals
+import app.pennypulse.core.actions.review.StreakStatus
+import app.pennypulse.core.actions.review.StreakStatusAction
+import app.pennypulse.core.actions.settings.ExportDataAction
+import app.pennypulse.core.ai.privacy.TokenTable
+import app.pennypulse.domain.accounts.Account
+import app.pennypulse.domain.accounts.AccountWithBalance
+import app.pennypulse.domain.ai.Language
+import app.pennypulse.domain.ai.PreparedInput
+import app.pennypulse.domain.budget.BudgetStatus
+import app.pennypulse.domain.budget.Percent
+import app.pennypulse.domain.budget.RecordTxn
+import app.pennypulse.domain.gate.GateDecision
+import app.pennypulse.domain.model.Bucket
+import app.pennypulse.domain.model.Category
+import app.pennypulse.domain.model.CategoryKind
+import app.pennypulse.domain.model.CategoryStats
+import app.pennypulse.domain.model.CategoryWithStats
+import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.port.LedgerEntry
+import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.review.PreferenceKind
+import java.io.File
+import java.lang.reflect.Proxy
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+
+class ToolCardsTest {
+    private val today = LocalDate.parse("2026-01-18")
+    private val canaryAmount = Money(857_397_911)
+    private val canaryName = "Sensitive Ledger Account"
+    private val canaryTarget = "Sensitive Learned Target"
+    private val clock = Clock.systemUTC()
+    private val hit = TransactionHit("entry", today, "out", canaryAmount, "Food", "lunch", canaryName)
+    private val entry = LedgerEntry(
+        RecordTxn(
+            "entry", "out", null, canaryAmount, today, Instant.EPOCH, today, Instant.EPOCH, "manual",
+            false, "food", "Food", null, "flex", "lunch", "bank", canaryName, "Sensitive Peer Account", 1,
+        ),
+        "period",
+        false,
+    )
+
+    private val fixtures: Map<Action<*, *>, Any> = mapOf(
+        GetSpendingAction(port()) to SpendingReport("Food", canaryAmount),
+        GetIncomeAction(port()) to IncomeReport(canaryAmount, listOf("Pay" to canaryAmount)),
+        TopCategoriesAction(port()) to listOf(RankedCategory("Food", canaryAmount, 10_000)),
+        CompareMonthsAction(port()) to Comparison("Food", canaryAmount, Money.ZERO, -canaryAmount, -1000, Trend.DOWN),
+        SavingsThisMonthAction(port()) to SavingsReport(canaryAmount, Percent(10)),
+        SpendingByAccountAction(port()) to listOf(AccountSpend(canaryName, canaryAmount)),
+        SpendingByDayAction(port(), clock) to DaySpending(listOf(today to canaryAmount), canaryAmount, 1, canaryAmount, canaryAmount, Money.ZERO, today),
+        CategoryTrendAction(port(), port()) to CategoryTrend("Food", listOf(today to canaryAmount), canaryAmount, Trend.UP, canaryAmount, canaryAmount),
+        GetBudgetStatusAction(port()) to
+            BudgetStatusReport(today, today, canaryAmount, listOf(CategoryBudgetStatus("Food", canaryAmount, canaryAmount, Money.ZERO))),
+        BudgetPaceAction(port()) to BudgetPaceReport(Percent(10), listOf(CategoryPace("Food", BudgetStatus.OverPace, Percent(80)))),
+        SafeToSpendAction(port()) to SafeToSpendReport(canaryAmount, canaryAmount, canaryAmount, canaryAmount, SpendBand.WITHIN_TODAY),
+        DaysLeftInPeriodAction(port(), port(), clock) to DaysLeftReport(today, today, 1, 1, 1, canaryAmount, canaryAmount),
+        SearchTransactionsAction(port(), port()) to listOf(hit),
+        BiggestEntriesAction(port(), port()) to listOf(hit),
+        LastEntriesAction(port(), port()) to listOf(hit),
+        UnusualEntriesAction(port(), port(), port(), port()) to listOf(hit),
+        LoggingGapsAction(port(), port(), clock) to LoggingGaps(listOf(today), today, today, 1),
+        NoSpendDaysAction(port(), port(), port(), clock) to NoSpendDays(1, today, today),
+        ListCategoriesAction(port()) to listOf(
+            CategoryWithStats(
+                Category("food", "Food", null, "tabler:dots", "grey", CategoryKind.EXPENSE, Bucket.NEEDS, 3, false, false, false),
+                CategoryStats(1, canaryAmount, today),
+            ),
+        ),
+        ListAccountsAction(port()) to listOf(AccountWithBalance(Account("bank", canaryName, "bank", null, false), canaryAmount.minor, 1)),
+        GetBalanceAction(port()) to canaryAmount.minor,
+        ListOpenProposalsAction(port()) to OpenProposals(1, 2, 1),
+        ListLearnedAction(port(), port(), port()) to listOf(LearnedItem("reward", PreferenceKind.WORD_TO_CATEGORY, canaryTarget, 3)),
+        StreakStatusAction(port()) to StreakStatus(1, 3, 2, true),
+        ExportDataAction(port()) to File("/tmp/Sensitive Export File.csv"),
+        GetEntryAction(port()) to entry,
+        QueryLedgerAction(port()) to LedgerReport(
+            LedgerValue(amount = canaryAmount), 1, emptyList(), null, LedgerRange(today, today), null, 0, 0, LedgerGroup.NONE, false,
+        ),
+    )
+    private val policy = PolicyEngine { GateDecision.Allowed }
+    private val actions = SetActionCatalog(fixtures.keys + setOf(nonRead(ActionKind.WRITE), nonRead(ActionKind.NAVIGATE), nonRead(ActionKind.DESTRUCTIVE)))
+    private val executor = ActionExecutor(actions, policy) { _, _, _ -> error("No writes") }
+    private val provider = AppActionProvider(actions, executor, port(), policy)
+    private val catalog = ToolCatalog(provider)
+
+    @Test fun everyReadHasACompleteCardAndRendersFactsWithCoreProjection() {
+        assertEquals(fixtures.keys.map { it.spec.name.value }.toSet(), catalog.descriptors.map { it.id }.toSet())
+        for ((action, raw) in fixtures) {
+            val name = action.spec.name.value
+            val tool = checkNotNull(catalog.find(name))
+            assertEquals(action.spec.featureKey, tool.featureKey)
+            assertEquals(action.spec.lockSafe, tool.lockSafe)
+            assertEquals(ActionKind.READ, tool.kind)
+            val represented = (tool.returns.fields + tool.returns.rows + tool.returns.meta + tool.returns.comparison).map { it.source }.toSet()
+            assertTrue(action.spec.outputFields.all { it.key in represented }, name)
+            val result = provider.project(name, "r1", input(), raw)
+            assertTrue(result.facts.isNotEmpty() && result.facts.none { "unavailable" in it }, "$name ${result.facts}")
+            val payload = result.modelPayload().toString()
+            for (value in listOf(canaryName, canaryTarget, canaryAmount.minor.toString(), "Sensitive Export File", "Sensitive Peer Account")) {
+                assertFalse(value in payload, "$name leaked $value")
+            }
+            val fields = tool.returns.fields + tool.returns.rows + tool.returns.meta + tool.returns.comparison
+            for (field in action.spec.outputFields.filter { it.sensitivity == Sensitivity.CORE }) {
+                assertTrue(fields.any { it.source == field.key && it.sensitivity == Sensitivity.CORE }, "$name ${field.key} lost its sensitivity")
+            }
+            assertTrue(tool.returns.empty.isNotEmpty(), name)
+        }
+    }
+
+    @Test fun selectorOnlyOffersAllowedReadsAndCanExpandOneToolset() = runTest {
+        val selector = ToolsetSelector(catalog, policy)
+        val allIds = actions.all().map { it.name.value }.toSet()
+        val initial = selector.select(false, allIds)
+        assertEquals(fixtures.size - 1, initial.offered.size)
+        assertFalse(initial.offered.any { it.id == "export_data" || it.kind != ActionKind.READ })
+        assertTrue(selector.select(true, allIds).offered.isEmpty())
+        val deniedPolicy = PolicyEngine { GateDecision.Hidden }
+        assertTrue(ToolsetSelector(catalog, deniedPolicy).select(false, allIds).offered.isEmpty())
+        assertEquals(setOf("list_accounts", "get_balance", "spending_by_account"), selector.select(false, intentTags = setOf("balance")).offered.ids())
+        val one = selector.select(false, setOf("get_balance"))
+        val added = selector.expand(one, Toolset.BUDGETS, false)
+        assertTrue(added.offered.ids().containsAll(setOf("get_balance", "budget_pace")))
+        assertTrue(added.expanded)
+        assertEquals(added, selector.expand(added, Toolset.RECORDS, false))
+        assertTrue(selector.capabilityMap().any { it.startsWith("Analysis") })
+        assertIs<PennyResult.Err>(catalog.run("export_data", "r1", JsonObject(emptyMap()), input(), false))
+        val deniedProvider = AppActionProvider(actions, executor, port(), deniedPolicy)
+        assertIs<PennyResult.Err>(deniedProvider.run("get_spending", "r1", JsonObject(emptyMap()), input(), false))
+    }
+
+    @Test fun cardsAndCapabilityMapMatchSnapshot() {
+        val snapshot = catalog.descriptors.joinToString("\n\n", transform = ToolCard::render) +
+            "\n\n" + ToolsetSelector(catalog, policy).capabilityMap().joinToString("\n") + "\n"
+        val expected = checkNotNull(javaClass.getResource("/tools/tool-cards.txt")).readText()
+        assertEquals(expected, snapshot)
+    }
+
+    private fun List<ToolDescriptor>.ids() = map { it.id }.toSet()
+
+    private fun input() = ToolInput(PreparedInput("Question", Language.EN, emptyList(), today), TokenTable())
+
+    private fun nonRead(kind: ActionKind): Action<Unit, Unit> = object : Action<Unit, Unit> {
+        override val spec = ActionSpec(ActionName(kind.name.lowercase()), kind, FeatureKey.READS_BASIC, false, emptyList())
+
+        override suspend fun run(input: Unit, ctx: ActionContext): PennyResult<Unit> = error("Unexpected non-read tool")
+    }
+
+    private inline fun <reified T : Any> port(): T =
+        Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, _, _ -> error("Unexpected read") } as T
+}

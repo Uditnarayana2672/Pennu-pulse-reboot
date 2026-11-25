@@ -44,3 +44,5 @@ spending_by_account
 spending_by_day
 streak_status
 unusual_entries
+query_ledger
+get_entry

@@ -67,6 +67,7 @@ object Preparer {
             workflows = shortlist(words, req.workflows),
             pendingAsk = req.pendingAsk,
             locked = req.locked,
+            dateRanges = DateRanges.find(words, req.today),
         )
     }
 
