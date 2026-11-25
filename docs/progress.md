@@ -1350,3 +1350,117 @@ A: `SignInMessageTest` (every `GoogleIdResult`/`SignInResult` case, cancel = nul
 5. **Decision** on the integrity options above, and **yes/no** on writing `version` + phone model to Drive file properties.
 
 STOP. Waiting for Udit.
+
+## P16a Phase 0 (2026-11-25) — research and report, nothing in the app or server changed
+Branch `Penny-Pulse-Phase-2-Step-10`, cut from `Penny-Pulse-Phase-2-Step-9-Fixes` (`d4fc855e`). **Gate note:** the prompt says "if progress does not show P15 done, STOP". It does not: P15 stopped after its Phase 0. Udit chose to do step 10 first, so this Phase 0 went ahead. The P15 fixes (sign-in, backup, restore) are not on this branch. Read for this report: LLD 22 (all), LLD 21 §2-§11 by section, Decision Log (latest entries), the code named below.
+
+**Q1 first, because the prompt says STOP on it.** LLD 22 is `status: proposed` and its §24 asks Udit to approve HL1-HL29 and 14 open decisions. The Decision Log's last entry is PP-D106 (Haiku via the IBM gateway); **there is no entry approving LLD 22**, HL1-HL29, people-name masking, playbook v2, or the 10a/10b split. Nothing below may be built until that entry exists.
+
+### a. LLD 22 §22 against the code
+| LLD 22 says | Today | What changes in 10a |
+|---|---|---|
+| `harness/Harness.kt` adds `LaneSelector`, hands L2-L4 to `AgentLoop` | `Harness` (460 lines) does preflight gates, prepare, understand, `Router.route`, then `perform` per `Task`. `Task.Question` runs `QuestionAnswerer` (the `WorkflowRunner`); `Task.CantAnswerYet` is the only "no workflow" outcome | New `LaneSelector` between `Router` and `perform`; `CantAnswerYet` becomes L3 for questions with the loop on |
+| `ConversationState.kt` becomes `SessionState` | In-memory: last 3 masked turns, one open row ask, queued asks, waiting question, 6-hour idle reset | **10b.** In 10a it only gains the loop's open ask, snapshot and last refs; the 6-hour rule stays (S10-C8: C6 = today's turns) |
+| `AskBack.kt` + `AskResolver` | `AskBack` handles money asks on log rows only (`AskTemplate`, `RowAsk`, `AskCard` with chips, max 2 per row) | New `AskResolver` and a loop ask type beside it; `RowAsk` untouched |
+| `Router.kt` emits `Task.Investigate/Open/RenameChat` | `Router.route` maps segments to `Task`; question with `workflowId == null` is `CantAnswerYet` | Add `Task.Open`; `RenameChat` is 10b. `Intent` has no `RENAME_CHAT` (domain `Understanding.kt`), 10b |
+| `WorkflowRunner` becomes `PlaybookRunner` (v1+v2) | Runs linear `steps` through `ActionExecutor` (channel AGENT), then template or one `workflow_explain` call | New `PlaybookRunner`; v1 path stays byte for byte (S10-C2) |
+| new `loop/`, `context/`, `tools/`, `models/` | None exist | New packages in `:core:ai` (it already depends on `:core:actions`; `:core:domain` stays pure for the budget maths) |
+| `models/ModelRouter` + `modelPolicy` config | `LocalFirstUnderstanders` (`:core:ailocal`) is the only routing: local first, else cloud, for *understanding only* | `ModelRouter` generalises it to four tasks. Config has no `modelPolicy` key (sections are `meta, killSwitches, features, limits, content, workflows, models`) |
+| new actions `query_ledger`, `get_entry`; skills | None. Reads take a period id or `this/last` | Part A / D |
+| `ai-converse` adds `agent_turn` (`summarise`, `reflect` are 10b) | `PURPOSES = log, route, workflow_explain, open_loop`; `open_loop` is the canned stub (`relay.ts`, `stubRelay`) | Part C |
+| feature chat: ask card | Chat has `ChatItem.Answer/Live/Form/Note/Thinking/Notice`, `TracePanel`, `ActionChip`; the row ask appears as chips under a message | Part F; history screen / rename / new chat are 10b |
+| `chat_conversation` columns, `penny_memory`, `penny_advice` | **Room changes: all 10b.** 10a changes no Room schema (CLAUDE.md stop-and-ask not triggered) | none |
+
+### b. The actions (46 in code, not 47)
+`docs/formats/action-names.txt`, `CatalogueTest.everyFrozenActionNameStillResolves` and the frozen-formats table all say **46**; I counted 46 `ActionName(...)` in `:core:actions` and none elsewhere. The prompt says 47. Also the code's `ActionKind` is `READ, NAVIGATE, WRITE, DESTRUCTIVE`: there is **no kind `A`** and no action of kind NAVIGATE (navigation is an intent, `HarnessEvent.OpenScreen`). LLD 22's "R · N · W · D · A" does not match the code.
+
+Totals: **25 READ** (24 loop-safe + `export_data`, which makes a file and must never be offered), **17 WRITE**, **4 DESTRUCTIVE**. **Only `log_transaction` is `lockSafe`**; every read is `lockSafe = false`, so while locked no read runs (PolicyEngine `READ` + locked = deny). That matters for the snapshot (see Q7-3).
+
+| Read | Output fields (sensitivity) | Can exceed 10 rows | Fixed periods only |
+|---|---|---|---|
+| `get_spending` | category P, spent P | no | period id + one category |
+| `get_income` | total C, categories C | yes (categories) | period |
+| `top_categories` | categories P | no (count clamped 1..MAX_TOP) | period |
+| `compare_months` | category, spent_a/b, change, change_pct, trend: all P | no | two periods |
+| `savings_this_month` | saved C, saved_of_income P | no | period |
+| `spending_by_account` | account C, spent P | yes | period |
+| `spending_by_day` | days, spent, days_passed, averages, busiest_day: P | yes (up to ~31 days) | period |
+| `category_trend` | category, points, previous_average, last_complete, trend: P | yes (points) | N periods |
+| `get_budget_status` | starts_on, ends_on P, expected_income C, categories P | yes | period |
+| `budget_pace` | period_elapsed, categories P | yes | period |
+| `safe_to_spend` | today C, left_today C, spent_today P, ahead C, band P | no | today |
+| `days_left_in_period` | starts_on, ends_on, total, elapsed, left, budget_left, per_day_left: P | no | period |
+| `biggest_entries` | id, date, direction, amount, category P, note NOTE, account C | yes (max 20) | period + category |
+| `last_entries` | same row fields | yes (max 20) | current period |
+| `unusual_entries` | same row fields | maybe (rule limits) | current period |
+| `search_transactions` | same row fields | **yes, no cap** | period (optional) + words |
+| `logging_gaps` | gaps, checked_from/to, logged_days: P | yes (gaps) | period |
+| `no_spend_days` | count, from, to: P | no | period |
+| `streak_status` | current, longest, freezes_left, logged_today: P | no | none |
+| `list_accounts` | id P, name C, type P, archived P, balance C | yes | none |
+| `get_balance` | balance C | no | none |
+| `list_categories` | id, name, bucket, archived, usage: P | yes | kind |
+| `list_open_proposals` | batches, rows, ready: P | no | none |
+| `list_learned` | word NOTE, target C, confirmations P | yes | none |
+| `export_data` | file C | n/a | not for the loop |
+
+No read declares an `IDENTITY` field today. P = PUBLIC, C = CORE, NOTE = NOTE. **`query_ledger` candidates** (fixed period, one filter): `get_spending`, `get_income`, `top_categories`, `spending_by_account`, `spending_by_day`, `biggest_entries`, `last_entries`, `search_transactions`, `no_spend_days`, `logging_gaps`. They stay (they carry business rules or are the fast path), `query_ledger` sits beside them. The 10-row cap (LLD 22 §8.1) is not applied by any existing read, so the descriptor layer must clamp or mark `rows_truncated`.
+
+### c. The normaliser's dates (`prepare/DateNormaliser.kt`)
+Gives single-date candidates only (`FoundDate(value, words, tense)`, ids d1, d2...).
+| Phrase | Today |
+|---|---|
+| today / aaj / aj / आज / tonight, yesterday, tomorrow (tmrw), day before yesterday, day after tomorrow | resolved |
+| kal / कल, parso / परसों | resolved by the message's verb tense; with no verb **both** past and future are offered |
+| weekday names (en, Hinglish, Hindi), "last Tuesday", "next Friday", pichle/agle + weekday | resolved to ONE date (most recent, today included; `last` = strictly before) |
+| "12 Nov", "12/11", "2026-11-12", "12th" | **missing** (no day-month, no ISO, no ordinals) |
+| "last 10 days", "N days ago", "past week" | **missing** |
+| "this week", "last week", "this month", "last month", "last 3 months" | **missing** as dates (the router picks `this/last` period slots through the model, not the normaliser) |
+| "weekends", "Saturdays", "Saturdays in October" | **missing** (singular weekday only; no plural; no month names at all) |
+| ranges ("from 5 to 12 Nov") | **missing** (`DateCandidate` has no `to`) |
+| "Diwali week" and festivals | **missing**, needs a calendar in signed config (Q6) |
+| times ("9 pm", "raat 9 baje") | resolved (not needed by the loop) |
+
+`query_ledger` needs: day-month and ISO dates; N-days-ago and last-N-days; week/month/period ranges; plural weekdays; month names; a range candidate type with `from`/`to` and tense-free resolution; budget-period awareness. This is an addition to `DateCandidate` (a domain type used by the understanding contract and the normaliser fixtures): a new field or a second candidate class, plus entries in `docs/formats/normaliser-fixtures.md`, which is a frozen format. **Needs Udit's approval (Q7-5).**
+
+### d. The relay
+`ai-converse/handler.ts` + `_shared/relay.ts`.
+- **Purposes:** `log`, `route` (one non-streamed call with tools, replies one JSON `{calls:[...]}`), `workflow_explain` (one streamed call), `open_loop` (stub: three canned chunks, no model call, feature key `open_loop`, kind `normal`, so it counts a use today).
+- **Order:** session -> body (max 64 KB) -> request id state (closed = reused) -> per-user rate limit (new questions only, 10/min) -> circuit breaker, daily use cap, daily token cap -> feature and allowance -> Play Integrity (bound to `requestId:purpose`) -> relay -> tokens -> count once per request id on success only -> optional anonymous question log -> `done` event.
+- **Counting:** `relay.kind()`: `simple_read` is free (settings, navigation, help, a template workflow, `simple_read: true`); otherwise one use per request id (`countUse`, idempotent by id). Later calls of the same id are not new requests; they are bounded by **12 calls in 10 minutes per request id**.
+- **Limits that will bite:** (1) 12 calls per id: a Max loop is 1 understand + up to 9 turns + ask replies + explain; tight. (2) 64 KB body: a 10k-token turn is ~40 KB of masked JSON, fine alone, close with long history. (3) Provider thinking is **already disabled** in `ica_haiku.ts` (matches S10-C10). (4) Step 7 allowance: from 1 Dec 2026 **no plan has a limit** (`docs/server.md`), so "budget hit on Free" is a turn/tool budget, not an allowance.
+- **What `agent_turn` needs:** a new purpose (and `PURPOSE_FEATURE`); a `agent_turn.v1` prompt in `_shared/prompts` (system layer C1, server-side by prompt version, as `route.v1` is); one forced tool (or JSON text) the phone decodes with `TurnCodec`; a per-request-id turn counter and a plan-based turn cap checked on the server (S10-C7); count on **success of the first turn only**, never again for later turns or extra questions (HL14, HL29: up to 3 cloud questions = 1 use); streaming for the final answer only; `promptVersion` into the question log; raise or special-case the 12-call bound for `agent_turn`; unit tests in `server/supabase/tests`.
+
+### e. Workflow files v1 and the frozen-format rules
+- 26 workflows in `config/source/test.json` (`workflows` array), each: `id`, `version` (int, the file's own version, currently 1), `minAppVersion`, `featureKey`, `examples`, `slots[{name,type,default}]`, linear `steps[{action,args}]`, `explain{instruction?,template?}`, optional `visual`. 15 are template-only (T), 11 explain (E): budget_health, compare_last_month, category_trend, overspend_why, unusual_spends, savings_trend, weekday_weekend, month_summary, can_i_spend (+2 more counted by the file: see `explain.instruction`). The five proposed for v2 are **all E workflows with 1-4 steps**, so they map cleanly to `open` + `agent`.
+- Rules: `WorkflowValidator` needs id, `version >= 1`, at least one step, every action known, every slot type known; `WorkflowLibrary.canRun` also needs `minAppVersion` satisfied, every action bound in `WorkflowBindings`, and `explain.template` or `instruction`. `FormatJson` has `ignoreUnknownKeys = true`. Frozen by `WorkflowFormatTest` (samples in `core/formats/src/test/resources/workflows`); docs/formats/README: adding is fine, removing or renaming fails a test.
+- **What this means for v2:** (1) a v2 file in the same signed config would be read by this app version as a v1 file with **no `steps`** (the LLD's `open` replaces them), which fails `no_steps` and is skipped. That is the safe fall-back, but it means a v2 playbook silently disappears on an old app unless the v1 file stays beside it (same id, `minAppVersion` decides which one runs; `WorkflowLibrary.all()` keeps the **first** id, so order matters). (2) LLD 22 uses `formatVersion: 2` but today's `version` already means "this file's revision"; they would collide. (3) The config is `schema 1`, signed; a new section shape needs the `ConfigVerifier` per-section validation extended and `docs/formats/config.md` updated.
+
+### f. Chat UI and trace
+- `feature/chat`: `ChatOverlay.kt` (616 lines: `Thread`, `Answer` with `TracePanel` and `ActionChip` follow-ups, `Form`, `ThinkingLine`, `Composer` with suggestion chips) and `ChatViewModel.kt` (835 lines, `ChatItem` = User, Answer, Note, Form, Live, Thinking, Notice). Trace: `core/ui/components/TracePanel.kt`, fed by `TraceRecorder` from `HarnessEvent`s (`StepStarted/Finished/Failed`, `Sent`, `Kept`, `StepData`, `CloudReply`, `Swapped`, `Guarded`, `Reasoning`, `Proposed`, `Asked`, `Replied`, `Done`). `Reasoning` today is the short `reasoning` text the understanding model returns for a question (already a visible note, not provider thinking).
+- Where things go: **notes** and **plan changes** = new trace line kinds (new `HarnessEvent`s `Note`, `PlanChanged`, `FoundInData`; `TraceRecorder` and `TracePanel` extended, no new component); **proposal rows** under an answer = existing `Form` item (`Proposed` event, `ReviewDesk`); **multi-section answers** = several `Answer` blocks (or one answer with sections) each with `Visuals`; **ask card** = new, docked above the composer.
+- **What the comp shows:** `design/ai-trace/ask-penny-trace.html` has the live run, a tapped phone step, a tapped cloud step, the finished answer with its chart, and a failed step with retry (its example is exactly an L3 question). It shows **no ask card above the composer, no plan-change line, no note line other than "written reasoning", no multi-section answer, no parked-ask "Resume" chip**. LLD 22 §12.1 only has an ASCII sketch and says "Udit to approve the design". So the ask card (S10-C15) and the plan-change/note line styles have **no comp**.
+
+### Other findings that change the plan
+1. **No `ModelRouter`, no refs, no `{USER_NAME}`, no people tokens.** `TokenTable` is per request with types `ACCOUNT, BALANCE, INCOME, SPENDABLE, NETWORTH, HOLDING, RESULT` (`{ACCOUNT_1}`); there is no `{r2.total}` reference form. `IdentityScrubber` already masks name, contacts, 9+ digit runs. Refs (HL5) are a new concept layered on `TokenTable`/`NumberGuard`; the number guard today checks the model's numbers against what it was given, it does not yet reject literals in *proposal arguments*.
+2. **Fast-path tests that will change lane in part E (S10-C2).** `CantAnswerYet` is asserted in `HarnessTest`, `EdgeCasesTest` and `WorkflowRunnerTest`. They are the ones to list in the part E commit message.
+3. **Konsist:** loop, context and tools go in `:core:ai`; feature modules may not import `core.data/database`; `:core:domain` stays pure Kotlin with Long money (budget skills).
+4. **Server tests:** `server/supabase/tests` and `deno.json` are under `server/supabase/`; AGENTS.md's server line should say to run deno from there.
+
+### Questions for Udit
+**Q1. Approve LLD 22?** Not in the Decision Log. Please approve HL1-HL29 and §24 #1-#9, #12 (or say what to change), and I will draft the PP-D107 text for you to paste (I cannot edit the vault). Until then: STOP.
+**Q2. Playbook v2.** Proposed: keep the file's `version` for its own revision and add `format: 2` (not `formatVersion`, which collides in meaning); v2 playbooks ship **beside** a v1 file with the same id so older apps keep the v1 template. Convert `overspend_why`, `budget_health`, `month_summary`, `can_i_spend`, `compare_last_month` and add `plan_budget`. All five are E workflows today. OK? (Frozen-format change: needs your yes and the number.)
+**Q3. Budgets per plan.** LLD 22 §7.3 (turns 3/5/7, tools 3/6/10, asks 1/2/2, revisions 1/2/2, wall 20/30/40 s, tokens 6k/8k/10k) and HL29 (+1 turn per extra question, cap 5/7/9, 3 cloud questions per use). Note that from 1 Dec 2026 all plans have an unlimited cloud allowance and step 7 features are free for all, so Free vs Max only differ by these loop budgets. Accept, or change?
+**Q4. Model for `agent_turn` in testing.** Recommend the same Haiku through the IBM gateway as step 7 (PP-D106), thinking disabled, one forced tool `turn` returning the JSON action, prompt id `agent_turn.v1`. Risk: the gateway was only checked for short tool calls; I will test 3-turn runs with the fake model first and with the real one in part C. OK?
+**Q5. Ask card layout.** There is no comp. I need either your design or your approval of a proposal. I have **not** drawn one yet: a screenshot needs the chat theme tokens; tell me if you want it in this report (one Roborazzi render of the LLD §12.1 sketch with existing `ActionChip`/`ChoiceChip`, no new component) or will you supply a comp.
+**Q6. Festival calendar ("Diwali week").** Recommend **later**: it needs a config section and a yearly maintenance rule. 10a handles "Diwali" as an unresolved date (the model gets no date candidate and must ask or say so).
+**Q7. Ambiguities found.**
+ 1. The prompt and LLD say 47 actions and a kind `A`; code has 46 and no `A`. Confirm 46 and treat "D or A" as "D" only.
+ 2. Date candidates (c) need a new range type in a frozen contract; approve adding it (and fixtures).
+ 3. **Lock:** every read is `lockSafe = false`, but the snapshot answers simple reads "with no action call" (AL-09) and LLD 22 §4.1 L1. While locked, PP-D21 hides balances. Proposal: the snapshot is not built or used while locked; locked questions get "Unlock to see that" (preflight P4).
+ 4. Server: lift the 12-calls-per-10-minutes bound for `agent_turn` (up to 1 + 9 + asks), keep one use per request id.
+ 5. `export_data` is a READ that writes a file: never offered to the loop (add a `loopSafe` flag or a deny list in `ToolsetSelector`).
+ 6. LLD 22 §7.3 "Uses counted: 1" vs `open_loop` stub that counts today: switching the stub to the real loop changes what a Free user pays per question; confirm that is intended.
+ 7. People-name masking `{P1}` needs a list of known names: memory is 10b, so in 10a only names the user typed in the same message and contacts the scrubber already finds can be masked. Say if that is enough.
+
+STOP. Waiting for Udit. (Nothing outside docs/progress.md was changed.)
