@@ -97,7 +97,10 @@ fun ChatHost(
     ChatOverlay(
         state,
         ChatActions(
-            onClose = onClose,
+            onClose = {
+                viewModel.leaveChat()
+                onClose()
+            },
             onInput = viewModel::setInput,
             onSend = viewModel::send,
             onNewChat = viewModel::newChat,

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -36,10 +37,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -52,6 +56,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.pennypulse.core.ai.harness.Chip
+import app.pennypulse.core.ai.harness.ChipAction
 import app.pennypulse.core.config.AllowanceInfo
 import app.pennypulse.core.ui.components.ActionChip
 import app.pennypulse.core.ui.components.AllowanceLine
@@ -65,6 +70,7 @@ import app.pennypulse.core.ui.components.PennyButton
 import app.pennypulse.core.ui.components.PennyCard
 import app.pennypulse.core.ui.components.PennySwitch
 import app.pennypulse.core.ui.components.PickChoice
+import app.pennypulse.core.ui.components.PickRow
 import app.pennypulse.core.ui.components.ReviewForm
 import app.pennypulse.core.ui.components.ReviewFormActions
 import app.pennypulse.core.ui.components.RouteChip
@@ -85,6 +91,7 @@ import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.voice.SpeechUi
+import app.pennypulse.formats.VisualCodec
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -141,8 +148,9 @@ fun ChatOverlay(
     ) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             TopBar(actions)
-            Thread(state, actions, Modifier.weight(1f))
-            Composer(state, actions)
+            val list = rememberLazyListState()
+            Thread(state, actions, Modifier.weight(1f), list)
+            Composer(state, actions, list.canScrollForward)
         }
         state.picker?.let { Picker(state, it, actions) }
     }
@@ -193,12 +201,12 @@ private fun Thread(
     state: ChatUiState,
     actions: ChatActions,
     modifier: Modifier,
+    list: LazyListState,
 ) {
     if (state.empty) {
         Welcome(modifier)
         return
     }
-    val list = rememberLazyListState()
     LaunchedEffect(state.items.size) { if (state.items.isNotEmpty()) list.animateScrollToItem(state.items.lastIndex) }
     LazyColumn(
         modifier.fillMaxWidth(),
@@ -285,8 +293,17 @@ private fun Answer(
         item.trace?.let {
             TracePanel(it, traceOpen, { actions.onToggleTrace(item.key) }, openSteps = openSteps, onToggleStep = { i -> actions.onToggleStep(item.key, i) })
         }
-        if (item.text.isNotBlank()) BasicText(item.text, style = PennyTheme.type.s135.leading(1.55f))
-        item.visuals.forEach { VisualCard(it) }
+        val sections = item.trace?.sections.orEmpty()
+        sections.forEach { section ->
+            BasicText(section.title, style = PennyTheme.type.s14.medium())
+            BasicText(section.text, style = PennyTheme.type.s135.leading(1.55f))
+            section.visual?.let(VisualCodec::decode)?.let { VisualCard(it) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
+                section.followups.forEach { label -> ActionChip(label, onClick = { actions.onSend(label) }) }
+            }
+        }
+        if (sections.isEmpty() && item.text.isNotBlank()) BasicText(item.text, style = PennyTheme.type.s135.leading(1.55f))
+        if (sections.isEmpty()) item.visuals.forEach { VisualCard(it) }
         if (item.chips.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
                 item.chips.forEach { chip -> ActionChip(chip.label, onClick = { actions.onChip(chip) }) }
@@ -422,11 +439,35 @@ private fun Form(
 private fun Composer(
     state: ChatUiState,
     actions: ChatActions,
+    scrolledUp: Boolean,
 ) {
     val c = PennyTheme.colors
     Column(Modifier.fillMaxWidth().background(c.bg)) {
         RowDivider(color = c.hairline)
-        ComposerBody(state, actions)
+        val focus = remember { FocusRequester() }
+        state.agentAsk?.let { ask ->
+            var collapsed by remember(ask, scrolledUp) { mutableStateOf(scrolledUp) }
+            Column(Modifier.fillMaxWidth().padding(PennyTheme.spacing.s12), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
+                if (!state.optionsOnly || collapsed) {
+                    BasicText(
+                        if (collapsed) stringResource(R.string.chat_asked, ask.text) else ask.text,
+                        modifier = Modifier.fillMaxWidth().clickable { collapsed = !collapsed },
+                        style = PennyTheme.type.s14.medium(),
+                    )
+                }
+                if (!collapsed) {
+                    ask.options.forEach { option ->
+                        PickRow(option.label, false, {
+                            state.agentId?.let { id ->
+                                actions.onChip(Chip(option.label, ChipAction.AnswerOption(id, ask.text, option.value)))
+                            }
+                        }, trailing = option.hint) {}
+                    }
+                    if (state.voice !is SpeechUi.Listening) PickRow(stringResource(R.string.chat_other), false, { focus.requestFocus() }) {}
+                }
+            }
+        }
+        ComposerBody(state, actions, focus)
     }
 }
 
@@ -434,6 +475,7 @@ private fun Composer(
 private fun ComposerBody(
     state: ChatUiState,
     actions: ChatActions,
+    focus: FocusRequester,
 ) {
     val c = PennyTheme.colors
     Column(
@@ -441,7 +483,7 @@ private fun ComposerBody(
             .padding(start = PennyTheme.spacing.s12, end = PennyTheme.spacing.s12, top = PennyTheme.spacing.s8, bottom = PennyTheme.spacing.s10),
     ) {
         state.allowance?.let { AllowanceRow(it, actions) }
-        if (!state.typing && state.voice !is SpeechUi.Listening) {
+        if (state.agentAsk == null && !state.typing && state.voice !is SpeechUi.Listening) {
             // Each suggestion runs its template workflow on the phone: free, offline, and still there when the allowance is used up.
             val chips = listOf(
                 Suggestion(stringResource(R.string.chat_suggest_today), ChatViewModel.SUGGEST_TODAY),
@@ -463,7 +505,16 @@ private fun ComposerBody(
             val slot by animateDpAsState(if (state.typing) 30.dp else 44.dp, label = "cfo")
             Box(Modifier.size(slot, 48.dp), contentAlignment = Alignment.BottomStart) { CfoFigure(width = slot) }
             val recording = state.voice is SpeechUi.Listening
-            if (recording) RecordingBar(state, actions, Modifier.weight(1f)) else Input(state.input, actions, Modifier.weight(1f))
+            if (recording) {
+                RecordingBar(state, actions, Modifier.weight(1f))
+            } else {
+                Input(
+                    state.input,
+                    actions,
+                    Modifier.weight(1f).focusRequester(focus),
+                    state.agentAsk != null,
+                )
+            }
             if (state.micShown && !state.typing) {
                 // The mic stays in place while held: the gesture would be lost if the node changed.
                 MicButton(state, actions)
@@ -490,10 +541,11 @@ private fun Input(
     text: String,
     actions: ChatActions,
     modifier: Modifier,
+    answering: Boolean,
 ) {
     val c = PennyTheme.colors
     val shape = RoundedCornerShape(PennyTheme.radii.r11)
-    val hint = stringResource(R.string.chat_hint)
+    val hint = stringResource(if (answering) R.string.chat_answer_hint else R.string.chat_hint)
     BasicTextField(
         value = text,
         onValueChange = actions.onInput,

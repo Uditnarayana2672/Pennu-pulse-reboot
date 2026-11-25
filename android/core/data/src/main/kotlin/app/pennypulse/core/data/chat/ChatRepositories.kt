@@ -12,6 +12,7 @@ import app.pennypulse.core.database.chat.ChatConversationEntity
 import app.pennypulse.core.database.chat.ChatDatabase
 import app.pennypulse.core.database.chat.ChatMessageEntity
 import app.pennypulse.domain.ai.CloudConsent
+import app.pennypulse.domain.chat.AnswerSection
 import app.pennypulse.domain.chat.ChatBackground
 import app.pennypulse.domain.chat.ChatMessage
 import app.pennypulse.domain.chat.ChatPreferences
@@ -113,6 +114,16 @@ internal object TraceJson {
         put("duration_ms", t.durationMs)
         put("sent", t.sent ?: JSONObject.NULL)
         put("kept", JSONArray(t.kept))
+        if (t.sections.isNotEmpty()) {
+            put(
+                "sections",
+                JSONArray(
+                    t.sections.map {
+                        JSONObject().put("title", it.title).put("text", it.text).put("visual", it.visual).put("followups", JSONArray(it.followups))
+                    },
+                ),
+            )
+        }
         put("steps", JSONArray(t.steps.map(::step)))
     }.toString()
 
@@ -120,6 +131,7 @@ internal object TraceJson {
         put("name", s.name)
         put("place", s.place.name)
         put("tool", s.tool)
+        s.goal?.let { put("goal", it) }
         put("result", s.result ?: JSONObject.NULL)
         put("status", s.status.name)
         put("ms", s.ms ?: JSONObject.NULL)
@@ -138,6 +150,7 @@ internal object TraceJson {
             )
         }
         if (s.reasoning.isNotEmpty()) put("reasoning", JSONArray(s.reasoning))
+        if (s.notes.isNotEmpty()) put("notes", JSONArray(s.notes))
         if (s.retry) put("retry", true)
     }
 
@@ -175,11 +188,19 @@ internal object TraceJson {
                         )
                     },
                     reasoning = s.optJSONArray("reasoning").strings(),
+                    goal = s.text("goal"),
+                    notes = s.optJSONArray("notes").strings(),
                     retry = s.optBoolean("retry", false),
                 )
             }
         }.orEmpty()
-        return Trace(steps, o.optLong("duration_ms"), o.text("sent"), o.optJSONArray("kept").strings())
+        val sections = o.optJSONArray("sections")?.let { a ->
+            (0 until a.length()).map { i ->
+                val part = a.getJSONObject(i)
+                AnswerSection(part.getString("title"), part.getString("text"), part.text("visual"), part.optJSONArray("followups").strings())
+            }
+        }.orEmpty()
+        return Trace(steps, o.optLong("duration_ms"), o.text("sent"), o.optJSONArray("kept").strings(), sections)
     }
 }
 

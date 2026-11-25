@@ -110,9 +110,12 @@ fun TracePanel(
                     bottom = PennyTheme.spacing.s10,
                 ),
             ) {
-                trace.steps.forEachIndexed { i, step ->
-                    StepRow(step, i in openSteps, last = i == trace.steps.lastIndex, retriedNext = trace.steps.getOrNull(i + 1)?.retry == true) {
-                        onToggleStep(i)
+                trace.steps.withIndex().groupBy { it.value.goal }.forEach { (goal, steps) ->
+                    goal?.let { BasicText(it, style = PennyTheme.type.s12.medium(), modifier = Modifier.padding(vertical = PennyTheme.spacing.s6)) }
+                    steps.forEach { (i, step) ->
+                        StepRow(step, i in openSteps, last = i == trace.steps.lastIndex, retriedNext = trace.steps.getOrNull(i + 1)?.retry == true) {
+                            onToggleStep(i)
+                        }
                     }
                 }
             }
@@ -283,6 +286,7 @@ private fun StepRow(
                     modifier = Modifier.padding(top = PennyTheme.spacing.s3),
                 )
             }
+            step.notes.forEach { BasicText(it, style = PennyTheme.type.s12.colored(c.muted).leading(1.5f)) }
             step.reasoning.forEach { Reasoning(it) }
             if (open) StepDetail(step)
         }

@@ -7,11 +7,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import app.pennypulse.core.ai.context.TurnAction
+import app.pennypulse.core.ai.context.TurnAskOption
 import app.pennypulse.core.ai.harness.Chip
 import app.pennypulse.core.ai.harness.ChipAction
 import app.pennypulse.core.config.AllowanceInfo
 import app.pennypulse.core.ui.preview.PhoneFrame
 import app.pennypulse.core.ui.preview.PreviewTheme
+import app.pennypulse.domain.chat.AnswerSection
 import app.pennypulse.domain.chat.ChatBackground
 import app.pennypulse.domain.chat.CloudDetail
 import app.pennypulse.domain.chat.DataRow
@@ -22,6 +25,7 @@ import app.pennypulse.domain.chat.TraceStep
 import app.pennypulse.domain.theme.ThemeId
 import app.pennypulse.formats.Point
 import app.pennypulse.formats.Series
+import app.pennypulse.formats.VisualCodec
 import app.pennypulse.formats.VisualKind
 import app.pennypulse.formats.VisualSpec
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -132,6 +136,7 @@ class ChatTraceScreenshotTest {
     private fun all(
         name: String,
         state: ChatUiState,
+        themes: List<ThemeId> = ThemeId.entries,
     ) {
         val theme = mutableStateOf(ThemeId.MIDNIGHT)
         rule.setContent {
@@ -142,7 +147,7 @@ class ChatTraceScreenshotTest {
             }
         }
         try {
-            for (t in ThemeId.entries) {
+            for (t in themes) {
                 theme.value = t
                 rule.waitForIdle()
                 rule.onRoot().captureRoboImage("src/test/screenshots/trace/$name-${t.name.lowercase()}.png")
@@ -151,6 +156,99 @@ class ChatTraceScreenshotTest {
             PreviewTheme.current = ThemeId.MIDNIGHT
         }
     }
+
+    private val lilac = listOf(ThemeId.LILAC)
+
+    @Test fun agentAskOpen() = all(
+        "agent-ask-open",
+        ChatUiState(
+            items = listOf(question),
+            agentAsk =
+            TurnAction.Ask(
+                "preference",
+                "Which period should we use?",
+                listOf(
+                    TurnAskOption("This month", "this", null),
+                    TurnAskOption("Last month", "last", "The last complete budget period"),
+                ),
+                "",
+                emptyList(),
+            ),
+        ),
+        lilac,
+    )
+
+    @Test fun agentAskParked() = all(
+        "agent-ask-parked",
+        ChatUiState(
+            items = listOf(
+                question,
+                ChatItem.Answer("a", "Your earlier question is paused.", null, emptyList(), listOf(Chip("Resume", ChipAction.Resume("previous")))),
+            ),
+        ),
+        lilac,
+    )
+
+    @Test fun agentSections() = all(
+        "agent-sections",
+        ChatUiState(
+            items = listOf(
+                question,
+                ChatItem.Answer(
+                    "a",
+                    "",
+                    done.copy(
+                        sections = listOf(
+                            AnswerSection("How did Alpha change?", reply, VisualCodec.encode(chart), listOf("Show entries")),
+                            AnswerSection("What about Bravo?", "Bravo stayed steady."),
+                        ),
+                    ),
+                    emptyList(),
+                ),
+            ),
+        ),
+        lilac,
+    )
+
+    @Test fun agentPlanChange() = all(
+        "agent-plan-change",
+        ChatUiState(
+            items = listOf(
+                question,
+                ChatItem.Live(
+                    Trace(
+                        listOf(
+                            understand.copy(reasoning = emptyList(), notes = listOf("Changed plan: checking the earlier period.")),
+                            run.copy(goal = "How did Alpha change?"),
+                        ),
+                        100,
+                    ),
+                ),
+            ),
+        ),
+        lilac,
+    )
+
+    @Test fun agentPartial() = all(
+        "agent-partial",
+        ChatUiState(
+            items = listOf(
+                question,
+                ChatItem.Answer(
+                    "a",
+                    "",
+                    done.copy(
+                        sections = listOf(
+                            AnswerSection("How did Alpha change?", reply),
+                            AnswerSection("What about Bravo?", "I couldn’t finish checking this.", followups = listOf("Check Bravo again")),
+                        ),
+                    ),
+                    emptyList(),
+                ),
+            ),
+        ),
+        lilac,
+    )
 
     @Test fun running() = all("running", running)
 

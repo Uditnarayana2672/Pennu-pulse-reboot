@@ -1547,3 +1547,13 @@ The signed config source now includes worker chains for understanding, ask repli
 `query_ledger` omits excluded expenses from the requested window and its comparison window. A regression checks the row count and both monetary totals. Explicit transfer reads and direct entry lookup remain available.
 
 P16a next part: F.
+
+### P16a part F · 2026-11-25
+
+The ask card docks above the composer and supports collapsing, selecting an option and typing or speaking a reply. The resolver tries an option match and an ask-kind parser before requesting understanding with the pending question. An unrelated request parks the ask with a resume chip. A reply that also starts a request answers the ask first and queues the new request. An unclear reply shows the options once before parking.
+
+The trace groups steps by goal and distinguishes plan changes from facts found in local data. Multi-section replies can show a visual and follow-ups for each section. Five Lilac screenshot tests cover the open ask, parked ask, multi-section reply, plan change and partial answer. The screenshots were reviewed against the trace comp. Udit’s visual sign-off and a real-device run with a live provider remain pending.
+
+Android lint, static analysis, tests, screenshot verification and debug, internal and release assembly passed. Server checks passed with 104 tests, three additional local integration tests and 166 database assertions.
+
+P16a next part: G.

@@ -74,4 +74,7 @@
     <string name="chat_voice_slide_lock">↑ Slide up to lock</string>
     <string name="chat_by_voice">by voice</string>
     <string name="chat_voice_download">Download the voice model to speak</string>
+    <string name="chat_answer_hint">Answer Penny or ask something</string>
+    <string name="chat_other">Something else…</string>
+    <string name="chat_asked">Penny asked: %1$s</string>
 </resources>
