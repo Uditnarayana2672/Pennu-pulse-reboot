@@ -56,5 +56,5 @@ migrations 0001-0010 > architecture.md Part A > specs.md > spec.txt / API docx >
 - Every listed S-id has a passing test or a recorded screenshot
 - Every listed C-id has a named passing test
 - From `android/`: `./gradlew ktlintCheck detekt test` passes (plus `verifyRoborazziDebug assembleDebug assembleInternal assembleRelease` when the prompt asks)
-- `deno task check` and `deno task test` pass if the server changed (docs/server.md says where to run them)
+- `deno task check` and `deno task test` pass if the server changed (run from `server/supabase/`, where `deno.json` is)
 - docs/progress.md updated, including the session log
