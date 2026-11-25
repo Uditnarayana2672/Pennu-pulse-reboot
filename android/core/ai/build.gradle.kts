@@ -29,6 +29,7 @@ tasks.withType<Test>().configureEach {
         file("../../../config/source/test.json"),
         file("../../../config/source/prod.json"),
         fileTree("../../../tests/voice/golden"),
+        file("../../../docs/test-plans/golden-agent.jsonl"),
         file("../../app/src/main/assets/content/bundled.json"),
     ).withPropertyName("contentFiles").withPathSensitivity(PathSensitivity.NONE)
 }

@@ -370,7 +370,7 @@ class ChatViewModelTest {
         stop = Stop.NeedsSignIn
         val vm = model()
         vm.send("how much left?")
-        vm.await { it.signInAsk }
+        vm.await { state -> state.signInAsk && state.items.any { it !is ChatItem.Live } }
         assertEquals(1, vm.state.value.items.count { it !is ChatItem.Live }, "the message waits; nothing was answered yet")
         vm.continueSignIn()
         vm.await { it.signInRequested && !it.signInAsk }

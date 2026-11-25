@@ -4,6 +4,7 @@ import app.pennypulse.core.ai.harness.CloudCall
 import app.pennypulse.core.ai.harness.LocalModelReady
 import app.pennypulse.core.ai.harness.Stop
 import app.pennypulse.core.ai.harness.UnderstanderFactory
+import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.core.ai.models.ModelRouter
 import app.pennypulse.core.ai.models.ModelTask
 import app.pennypulse.domain.ai.Intent
@@ -60,6 +61,8 @@ class LocalFirstUnderstanders(private val local: LocalPath, private val cloud: U
             var last: PennyResult<Understanding> = PennyResult.Err(PennyError.Unavailable(retryable = true))
             val chain = local.chain(task)
             for ((index, worker) in chain.withIndex()) {
+                if (index > 0) AgentMetrics.record("fallback.understander")
+                if (worker == "local.understand") AgentMetrics.record("model.${task.key}.local")
                 val step = if (worker == "local.understand") call.localStep() else null
                 last = if (worker == "local.understand") local.understand(input) else cloud.forQuestion(call).understand(input)
                 when (last) {

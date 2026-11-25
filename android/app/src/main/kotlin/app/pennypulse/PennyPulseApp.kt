@@ -7,6 +7,7 @@ import androidx.work.Configuration
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.core.ailocal.ModelHost
 import app.pennypulse.core.backup.BackupCoordinator
 import app.pennypulse.core.billing.BillingService
@@ -80,6 +81,9 @@ class PennyPulseApp :
 
     override fun onCreate() {
         super.onCreate()
+        if (BuildConfig.BUILD_TYPE == "internal") {
+            AgentMetrics.sink = { event, count -> android.util.Log.i("PennyAgentMetrics", "$event=$count") }
+        }
         if (BuildConfig.BUILD_TYPE != "release") crashNote.install()
         ProcessLifecycleOwner.get().lifecycle.addObserver(lock)
         ProcessLifecycleOwner.get().lifecycle.addObserver(sessions)

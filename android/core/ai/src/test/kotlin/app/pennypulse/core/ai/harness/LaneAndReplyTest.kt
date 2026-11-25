@@ -95,4 +95,12 @@ class LaneAndReplyTest {
         assertEquals("₹500", parse("income_amount", "₹500"))
         assertNull(parse("income_amount", "log lunch ₹500"))
     }
+
+    @Test fun al08Al40PolicyOnlyGetsTheScreenAndPersonalDataKeepsItsOwnLane() {
+        fun lane(text: String, hasBook: Boolean) =
+            LaneSelector.select(Intent.QUESTION, hasBook, false, null, LaneSelector.policyOnly(text))
+        assertEquals(AgentLane.L0, lane("What is the refund policy?", false))
+        assertEquals(AgentLane.L2, lane("How does my budget look?", true))
+        assertEquals(AgentLane.L3, lane("How does my subscription affect my spending?", false))
+    }
 }

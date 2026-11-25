@@ -72,4 +72,9 @@ class TextsTest {
             assertFalse(one == two.replace("2", "1"), "${line.id}: the singular must differ from the plural, or the form is pointless")
         }
     }
+
+    @Test fun al07MissingLocalisedTemplateFallsBackToEnglish() {
+        val texts = Texts(TemplateTexts { _, language -> if (language == Language.EN) "Checked the period" else null })
+        assertEquals("Checked the period", texts.line("tmpl.month_summary", Language.HI))
+    }
 }

@@ -59,7 +59,8 @@ internal class TurnValidator(val input: ContextInput, val privacy: AgentPrivacy)
                     listOf(it.text) + it.followups + strings(it.visual)
                 }
                 ).all { text ->
-                privacy.fill(text).unknown.isEmpty() &&
+                privacy.mask(text) == text &&
+                    privacy.fill(text).unknown.isEmpty() &&
                     REF.findAll(text).all { privacy.resolve(it.value) != null } &&
                     !CASH.containsMatchIn(text) &&
                     NumberGuard.check(REF.replace(text, ""), GroundedNumbers.of(listOf(body.toString()))).passed
@@ -93,7 +94,7 @@ internal class TurnValidator(val input: ContextInput, val privacy: AgentPrivacy)
     fun lookup(kind: String, monthlyIncome: Money?): String? {
         val snapshot = input.snapshot
         return when (kind) {
-            "which_period" -> "Default period: this"
+            "which_period" -> if (UNRESOLVED_RANGE.containsMatchIn(input.question.text)) null else "Default period: this"
             "which_account" -> input.question.accounts.singleOrNull { it.isDefault }?.let { privacy.mask(it.name) }
             "which_entry" -> snapshot?.recent.orEmpty().map { "${privacy.wireId(it.id)} (${it.date}, ${it.category.orEmpty()})" }
                 .ifEmpty { input.question.recentEntries.map { "${privacy.wireId(it.id)} (${it.date})" } }
@@ -111,6 +112,7 @@ internal class TurnValidator(val input: ContextInput, val privacy: AgentPrivacy)
             "which_category", "which_period", "which_account", "which_entry", "income_amount", "goal_or_intention",
             "future_plan", "unlogged_spend", "preference", "confirm_assumption",
         )
+        private val UNRESOLVED_RANGE = Regex("""diwali|deepavali|दिवाली|दीवाली|दीपावली|long weekend|लंबी छुट्टी""", RegexOption.IGNORE_CASE)
         private val REF = Regex("""\{[^\{\}]*\}""")
         private val CASH = Regex("""(?:₹|\b(?:rs\.?|inr|rupees))\s*[\d०-९]|[\d०-९]\s*(?:rupees|रुपये|रुपए)""", RegexOption.IGNORE_CASE)
         private fun strings(value: JsonElement?): List<String> = when (value) {

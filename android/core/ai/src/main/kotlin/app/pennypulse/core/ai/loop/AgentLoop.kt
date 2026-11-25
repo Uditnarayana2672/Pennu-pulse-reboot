@@ -14,6 +14,7 @@ import app.pennypulse.core.ai.harness.HarnessEvent
 import app.pennypulse.core.ai.harness.RunTrace
 import app.pennypulse.core.ai.harness.StepName
 import app.pennypulse.core.ai.harness.Where
+import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.core.ai.prepare.PrepareRequest
 import app.pennypulse.core.ai.prepare.Preparer
 import app.pennypulse.core.ai.privacy.AgentPrivacy
@@ -61,6 +62,7 @@ data class AgentRequest(
     val owner: String? = null,
     /** A playbook's `maxExtraSteps`: reads the agent may add on top of the opening steps. Null leaves the plan's tool budget as it is. */
     val maxCalls: Int? = null,
+    val topicChanged: () -> Boolean = { false },
 )
 
 sealed interface LoopOutcome {
@@ -179,11 +181,13 @@ class AgentLoop(
                 val outcome = withTimeoutOrNull((deadline - clock.millis()).coerceAtLeast(1)) { next() to true } ?: break
                 outcome.first?.let { return it }
             }
-            return finish("budget")
+            return finish(if (req.topicChanged()) "topic_change" else "budget")
         }
 
         private suspend fun next(): LoopOutcome? {
             if (lock.isLocked()) return LoopOutcome.Locked
+            if (ledger.turn + 1 == ledger.budget.turns) AgentMetrics.record("turn_limit_reached")
+            if (req.topicChanged()) return finish("topic_change")
             val final = ledger.coverageRewrite || ledger.turn + 1 == ledger.budget.turns
             val selection = selector.select(false, if (ledger.switched) null else context.offered.map { it.id }.toSet(), req.intentTags)
             val expanded = ledger.expanded?.let { selector.expand(selection, Toolset.valueOf(it), false) } ?: selection
@@ -206,10 +210,15 @@ class AgentLoop(
                 return LoopOutcome.Locked
             }
             trace.emit(HarnessEvent.Sent(encoded.toString()))
+            AgentMetrics.record("turn")
             val raw = model.turn(req.id, encoded)
             if (lock.isLocked()) {
                 step.fail("locked")
                 return LoopOutcome.Locked
+            }
+            if (req.topicChanged()) {
+                step.finish("Topic changed")
+                return finish("topic_change")
             }
             if (raw == null) {
                 step.fail("cloud unavailable")
@@ -305,10 +314,13 @@ class AgentLoop(
             }
             val update = turn.planUpdate ?: return
             if ((req.mayRevisePlan || ledger.switched) && ledger.revise(update) { validator.allowed(TurnToolCall(it.tool, it.args), offered) }) {
+                AgentMetrics.record("plan_revision")
                 val changes =
                     update.skip.map { "skipped ${it.id}: ${it.why}" } + update.replace.map { "replaced ${it.id} with ${it.step.tool}" } +
                         update.add.map { "added ${it.tool}" }
                 trace.emit(HarnessEvent.Reasoning("Changed plan: ${changes.joinToString()}", onPhone = true))
+            } else if (ledger.revisions >= ledger.budget.revisions) {
+                trace.emit(HarnessEvent.Reasoning("Plan change limit reached", onPhone = true))
             }
         }
 
@@ -326,6 +338,7 @@ class AgentLoop(
                 }
                 is TurnAction.Stop -> {
                     if (action.reason != "wrong_playbook" || ledger.switched || context.lane == AgentLane.L3) return finish(action.reason)
+                    AgentMetrics.record("fallback.wrong_playbook")
                     ledger.switched = true
                     ledger.expanded = null
                     ledger.feedback = "Switched to open loop: ${action.goal.orEmpty()}"
@@ -344,12 +357,14 @@ class AgentLoop(
                 is TurnAction.Ask -> {
                     val fact = validator.lookup(action.kind, if (action.kind == "income_amount") profileIncome() else null)
                     if (fact != null) {
+                        AgentMetrics.record("ask_avoided")
                         ledger.append(TurnToolCall(action.kind, JsonObject(emptyMap()))).let { step ->
                             ledger.change(step.id) { it.copy(status = "done", result = privacy.mask(fact)) }
                         }
                         ledger.feedback = "answered from your data"
                         trace.emit(HarnessEvent.Reasoning("Found it in your data", onPhone = true))
                     } else if (ledger.asks < ledger.budget.asks) {
+                        AgentMetrics.record("ask")
                         ledger.asks++
                         ledger.open += action.text
                         checkpoint(waiting = raw)
@@ -372,6 +387,7 @@ class AgentLoop(
                     ledger.plan.firstOrNull { it.call == call && it.status == "pending" } ?: ledger.append(call)
                 }
             }
+            if (work.isNotEmpty()) AgentMetrics.record("tool_calls", work.size)
             if (charge) ledger.calls += work.size
             val input = privacy.toolInput(context.question)
             val steps = work.map { step ->
@@ -398,7 +414,18 @@ class AgentLoop(
                 } else {
                     steps[index].fail(fact)
                 }
-                ledger.change(step.id) { it.copy(status = if (value == null || empty) "failed" else "done", result = fact) }
+                ledger.change(step.id) {
+                    it.copy(
+                        status = if (value == null) {
+                            "failed"
+                        } else if (empty) {
+                            "empty"
+                        } else {
+                            "done"
+                        },
+                        result = fact,
+                    )
+                }
                 if (result is PennyResult.Err) ledger.feedback = "Check the offered arguments before retrying ${step.call.id}"
             }
             val batch = results.mapNotNull { it.getOrNull() }
@@ -420,6 +447,10 @@ class AgentLoop(
 
         private suspend fun finish(value: String): LoopOutcome {
             if (lock.isLocked()) return LoopOutcome.Locked
+            if (value in setOf("budget", "privacy", "cloud", "invalid", "cannot_answer", "needs_user_data")) {
+                AgentMetrics.record("fallback.$value")
+                if (value == "budget") AgentMetrics.record("budget_hit")
+            }
             checkpoint(finished = value)
             return terminal(value)
         }
@@ -441,6 +472,11 @@ class AgentLoop(
             val action = TurnCodec.decode(value).getOrNull()?.action
             if (action is TurnAction.Ask) return LoopOutcome.Ask(action)
             if (action is TurnAction.Propose) return LoopOutcome.Proposal(action)
+            if (value == "topic_change") {
+                val line = "Stopped checking the previous question."
+                trace.emit(HarnessEvent.Replied(line))
+                return LoopOutcome.Reply(line, emptyList(), degraded = value)
+            }
             val answer = action as? TurnAction.Answer
             if (value == "cloud") trace.emit(HarnessEvent.RetryDraft(context.question.text))
             if (value == "budget") trace.emit(HarnessEvent.Reasoning("Stopped after ${ledger.plan.size} steps", onPhone = true))
@@ -461,7 +497,7 @@ class AgentLoop(
                     }
                 }
                 missing().takeIf { it.isNotEmpty() }?.let { add("Couldn’t cover: ${it.joinToString { goal -> goal.text }}") }
-                ledger.plan.filter { it.status == "failed" }.forEach { add(it.result) }
+                ledger.plan.filter { it.status in setOf("failed", "empty") }.forEach { add(it.result) }
             }.joinToString("\n")
             val nextSteps = when (value) {
                 "needs_user_data" -> listOf(Chip("Open budgets", ChipAction.Open("budget")))

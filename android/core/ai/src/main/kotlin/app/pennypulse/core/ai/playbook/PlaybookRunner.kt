@@ -16,6 +16,7 @@ import app.pennypulse.core.ai.loop.LoopGoal
 import app.pennypulse.core.ai.loop.LoopOutcome
 import app.pennypulse.core.ai.loop.ProposalFields
 import app.pennypulse.core.ai.loop.TurnValidator
+import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.core.ai.privacy.AgentPrivacy
 import app.pennypulse.core.ai.privacy.Held
 import app.pennypulse.core.ai.tools.ToolCatalog
@@ -46,6 +47,7 @@ data class PlaybookRequest(
     val goals: List<LoopGoal>,
     val slots: Map<String, String> = emptyMap(),
     val owner: String? = null,
+    val topicChanged: () -> Boolean = { false },
 )
 
 sealed interface PlaybookOutcome {
@@ -91,7 +93,10 @@ class PlaybookRunner(
             val value = request.slots[slot.name]?.takeIf { it.isNotBlank() }
                 ?: slot.resolve?.let { resolver.resolve(it, request.context.question) }?.takeIf { it.isNotBlank() }
                 ?: slot.default.orEmpty()
-            if (value.isBlank() && slot.required) return PlaybookOutcome.NeedsSlot(slot)
+            if (value.isBlank() && slot.required) {
+                AgentMetrics.record("ask")
+                return PlaybookOutcome.NeedsSlot(slot)
+            }
             slots[slot.name] = value
         }
         val language = request.context.question.language
@@ -122,6 +127,7 @@ class PlaybookRunner(
             template = template,
             owner = request.owner,
             maxCalls = file.agent.maxExtraSteps,
+            topicChanged = request.topicChanged,
         )
         val target = slots["target_period"]?.takeIf { it == NEXT }?.let { periods.nextPeriodId(periods.prepareCurrent()) }
         return when (val outcome = loop.run(agent, trace, askReply)) {
@@ -132,7 +138,14 @@ class PlaybookRunner(
             }
             is LoopOutcome.Proposal -> propose(outcome.proposal, request, target, trace)
             is LoopOutcome.Reply -> {
-                if (outcome.degraded != null && COPY_LAST in file.agent.mayPropose) copyInstead(request, target, trace) else PlaybookOutcome.Done
+                if (outcome.degraded != null &&
+                    outcome.degraded != "topic_change" &&
+                    COPY_LAST in file.agent.mayPropose
+                ) {
+                    copyInstead(request, target, trace)
+                } else {
+                    PlaybookOutcome.Done
+                }
             }
         }
     }
@@ -141,6 +154,7 @@ class PlaybookRunner(
 
     private suspend fun openingSteps(file: PlaybookFile, slots: Map<String, String>, request: PlaybookRequest): Opening {
         val input = request.privacy.toolInput(request.context.question)
+        AgentMetrics.record("tool_calls", file.open.size)
         val results = coroutineScope {
             file.open.map { step ->
                 async {
@@ -157,7 +171,13 @@ class PlaybookRunner(
             LedgerStep(
                 step.id,
                 TurnToolCall(step.action, args),
-                if (value == null || empty) "failed" else "done",
+                if (value == null) {
+                    "failed"
+                } else if (empty) {
+                    "empty"
+                } else {
+                    "done"
+                },
                 value?.facts?.joinToString(" ") ?: "Could not check ${step.action}",
             )
         }

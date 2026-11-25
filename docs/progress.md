@@ -1557,3 +1557,17 @@ The trace groups steps by goal and distinguishes plan changes from facts found i
 Android lint, static analysis, tests, screenshot verification and debug, internal and release assembly passed. Server checks passed with 104 tests, three additional local integration tests and 166 database assertions.
 
 P16a next part: G.
+
+### P16a part G · 2026-11-25
+
+The JVM replays 189 recorded-model cases (63 English, 63 Hinglish, 63 Hindi) across all four lanes. Each language has ten budget-planning requests and ten two-question messages. The tests check resolved slots, reads, monetary references, final facts, avoided asks, ordered sections, and editable next-period proposals. The AL index maps every §19 row in 10a scope to named regressions and identifies the deferred rows. [Corpus](test-plans/golden-agent.jsonl) · [Edge-case index](test-plans/P16a-edge-cases.md)
+
+Checks exposed several differences at the boundaries. Empty reads now have a distinct ledger status. An explicit topic change stops the old investigation at a turn boundary and retains its trace. A third revision leaves a trace note. An unresolved festival period can reach the ask card. Explicit friend and colleague mentions with the same name can keep separate private references through restoration. A written answer containing the profile name as a literal requires a rewrite. The policy lane recognises Hindi refund questions. One sign-in UI test now waits for both the sign-in state and the independently emitted chat item before checking them.
+
+Only the internal app installs the local diagnostic sink (`PennyAgentMetrics`). It reports lane, turns, tool calls, asks, avoided asks, revisions, budget stops, fallbacks, corrections, model per task and a reference cost per call and per question. The cost uses four characters per estimated token and reference rates of USD 1 and 5 per million input and output tokens. Hidden provider prompts and billing adjustments are outside the estimate. The sink emits fixed metric names and integer values.
+
+The signed internal APK bundles test config v8. Its base is the verified hosted test v7 (including the published plan matrix), with the six v2 playbooks, agent limits and model policy from the branch. This lets a test phone load the playbooks on first launch. A future remote config must be newer than v8 to supersede the bundle. The server and hosted config were not deployed during Part G. Live provider and phone results remain for the owner.
+
+Passed Android ktlint, detekt, JVM and Android unit tests, screenshot verification, debug/internal/release assembly, token and sample-data guards. Verified the internal APK signature, package, ABI and bundled signed payload. Phone walkthrough and result capture are in [P16a part H](test-plans/P16a-part-H.md).
+
+P16a next part: H (Udit’s phone walkthrough and visual sign-off).

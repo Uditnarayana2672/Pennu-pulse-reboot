@@ -10,6 +10,7 @@ import app.pennypulse.core.ai.loop.AgentLoop
 import app.pennypulse.core.ai.loop.AgentRequest
 import app.pennypulse.core.ai.loop.LoopGoal
 import app.pennypulse.core.ai.loop.LoopOutcome
+import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.core.ai.playbook.*
 import app.pennypulse.core.ai.prepare.PrepareRequest
 import app.pennypulse.core.ai.prepare.Preparer
@@ -57,6 +58,23 @@ class GroupedQuestions(
         val resume: suspend (String, RunTrace) -> Unit,
         var repeats: Int = 0,
     )
+
+    @Volatile private var activeTopic: java.util.concurrent.atomic.AtomicBoolean? = null
+
+    fun incoming(text: String) {
+        if (TOPIC_CHANGE.containsMatchIn(text.trimStart())) activeTopic?.set(true)
+    }
+
+    private suspend fun <T> investigating(run: suspend (() -> Boolean) -> T): T {
+        val changed = java.util.concurrent.atomic.AtomicBoolean(false)
+        activeTopic = changed
+        try {
+            return run(changed::get)
+        } finally {
+            activeTopic = null
+        }
+    }
+
     private var pending: Waiting? = null
     private var previousId: String? = null
     private var parked: Waiting? = null
@@ -162,6 +180,7 @@ class GroupedQuestions(
     suspend fun resumeOption(text: String, trace: RunTrace): Boolean {
         val ask = activeAsk ?: return false
         val answer = AskResolver.option(ask, text) ?: return false
+        AgentMetrics.record("model.ask_reply.code")
         trace.begin(StepName.CHECK, Where.PHONE, "AskResolver.option").finish("Matched an option")
         accept(answer, trace)
         return true
@@ -177,7 +196,7 @@ class GroupedQuestions(
             agent && !simple,
             legacy != null || book != null,
             confidence,
-            question.workflowId == null && POLICY.containsMatchIn(text) && !PERSONAL.containsMatchIn(text),
+            question.workflowId == null && LaneSelector.policyOnly(text),
         )
     }
 
@@ -195,9 +214,8 @@ class GroupedQuestions(
         val file = book ?: legacy?.let(Playbooks::fromV1)
         val lane = lane(question, input.text, task.confidence)
         if (single && lane == AgentLane.L0) {
-            val plans = Regex("""plan|refund|subscription|pricing""", RegexOption.IGNORE_CASE).containsMatchIn(input.text)
-            val link = if (plans) Chip("Open plans", ChipAction.Open("plans")) else Chip("Open Settings", ChipAction.Open("settings"))
-            trace.emit(HarnessEvent.Replied("I can’t answer that yet.", listOf(link)))
+            AgentMetrics.record("lane.L0")
+            trace.emit(LaneSelector.policyReply(input.text))
             return
         }
         if (file != null && !allowed(file.featureKey, task.requestId)) return trace.emit(HarnessEvent.Stopped(Stop.Locked(file.featureKey)))
@@ -205,6 +223,7 @@ class GroupedQuestions(
             val q = segment.fields as SegmentFields.Question
             val text = segment.words.joinToString(" ") { input.words[it].text }
             val segmentLane = lane(q, text, task.segmentConfidence[index])
+            AgentMetrics.record("lane.${segmentLane.name}")
             q.workflowId?.let(books::runnable)?.let { candidate ->
                 tools += candidate.open.map { it.action }
                 tools += candidate.agent.extraTools
@@ -262,7 +281,11 @@ class GroupedQuestions(
                     trace.emit(e.copy(chips = e.chips + Chip("Tell me more", ChipAction.Escalate(task.requestId))))
                 } else if (task.confidence != null && task.confidence < LaneSelector.HIGH) {
                     escalation = task.requestId to { next ->
-                        if (request.owner == owner()) deliver(request, next, reopen = true)
+                        if (request.owner == owner()) {
+                            AgentMetrics.record("correction")
+                            AgentMetrics.record("lane.L3")
+                            deliver(request, next, reopen = true)
+                        }
                     }
                     trace.emit(e.copy(feedbackId = task.requestId))
                 } else {
@@ -301,7 +324,8 @@ class GroupedQuestions(
 
     private suspend fun play(file: PlaybookFile, request: PlaybookRequest, trace: RunTrace, reply: String? = null, restored: Boolean = false) {
         if (!allowed(file.featureKey, request.id)) return trace.emit(HarnessEvent.Stopped(Stop.Locked(file.featureKey)))
-        val waiting = when (val result = play.run(file, request, trace, reply, restored)) {
+        val result = investigating { play.run(file, request.copy(topicChanged = it), trace, reply, restored) }
+        val waiting = when (result) {
             is PlaybookOutcome.Ask -> Waiting(request.id, request.owner, result.ask, { answer, next -> play(file, request, next, answer) })
             is PlaybookOutcome.NeedsSlot -> {
                 val slot = result.slot
@@ -325,7 +349,8 @@ class GroupedQuestions(
     }
 
     internal suspend fun deliver(request: AgentRequest, trace: RunTrace, reply: String? = null, reopen: Boolean = false) {
-        when (val result = loop.run(request, trace, reply, reopen)) {
+        val result = investigating { loop.run(request.copy(topicChanged = it), trace, reply, reopen) }
+        when (result) {
             is LoopOutcome.Ask -> {
                 pending = waitFor(request, result.ask)
                 trace.emit(HarnessEvent.AgentAsked(result.ask))
@@ -336,8 +361,8 @@ class GroupedQuestions(
         }
     }
     private companion object {
+        val TOPIC_CHANGE =
+            Regex("""^(?:change (?:the )?topic|new topic|never mind|nevermind|forget that|chhodo|छोड़ो|विषय बदलो)(?:[\s,.!?।]|$)""", RegexOption.IGNORE_CASE)
         val REFERENCE = Regex("""\b(that|those|that order|same entry|last month)\b""", RegexOption.IGNORE_CASE)
-        val POLICY = Regex("""\b(privacy|refunds?|subscription|pricing|paid plan|free plan|pro plan)\b""", RegexOption.IGNORE_CASE)
-        val PERSONAL = Regex("""\b(spending|spent|budget|balance|income)\b""", RegexOption.IGNORE_CASE)
     }
 }

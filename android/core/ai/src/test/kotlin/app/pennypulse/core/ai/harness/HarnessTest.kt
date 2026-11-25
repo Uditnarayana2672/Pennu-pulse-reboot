@@ -27,7 +27,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Test
 
 /** P13 part E7: the harness with a fake Understander, for AI-U01, AI-U02, AI-U03 and the LLD 21 §19 rows marked Fixed. */
@@ -526,5 +528,23 @@ class HarnessTest {
         val events = send("auto 250")
         assertEquals(HarnessEvent.Stopped(Stop.LocalUnavailable), events.filterIsInstance<HarnessEvent.Stopped>().single())
         assertTrue(events.none { it is HarnessEvent.Sent }, "nothing left the phone")
+    }
+
+    @Test fun al18TwoRapidMessagesEnterTheModelOneAtATime() = runTest {
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        model.onCall = {
+            entered.complete(Unit)
+            release.await()
+        }
+        val first = launch { send("How is my budget?") }
+        entered.await()
+        val second = launch { send("What did I spend?") }
+        yield()
+        assertEquals(1, model.calls.size)
+        release.complete(Unit)
+        first.join()
+        second.join()
+        assertEquals(listOf("How is my budget?", "What did I spend?"), model.inputs.map { it.text })
     }
 }

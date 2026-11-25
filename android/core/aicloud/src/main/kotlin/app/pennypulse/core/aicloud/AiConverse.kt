@@ -2,6 +2,7 @@ package app.pennypulse.core.aicloud
 
 import app.pennypulse.core.ai.context.TurnCodec
 import app.pennypulse.core.ai.harness.Stop
+import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.core.ai.models.ModelRouter
 import app.pennypulse.core.ai.models.ModelTask
 import app.pennypulse.core.auth.AuthSession
@@ -103,7 +104,7 @@ class AiConverse(
         var networkTries = 0
         var renewed = false
         while (true) {
-            when (val a = attempt(id, purpose, body, context, onDelta)) {
+            when (val a = attempt(id, purpose, body, context, task, onDelta)) {
                 is Attempt.Done -> {
                     val result = a.result
                     if (result is ConverseResult.Answered && result.allowance.counted) counted[sid to id] = true
@@ -135,6 +136,7 @@ class AiConverse(
         purpose: String,
         body: JsonObject,
         context: JsonObject,
+        task: ModelTask,
         onDelta: suspend (String) -> Unit,
     ): Attempt {
         val token = when (val t = integrity.token(IntegrityBinding.of("$requestId:$purpose"))) {
@@ -172,10 +174,14 @@ class AiConverse(
                 "error" -> error = error ?: (json["code"] as? JsonPrimitive)?.contentOrNull ?: "error"
             }
         }
+        AgentMetrics.record("model.${task.key}.cloud_small")
         return when (val r = client.postStream(FUNCTION, request) { take(reader.feed(it)) }) {
             is ServerResult.Failed -> failure(r.error)
             is ServerResult.Ok -> {
                 take(reader.finish())
+                if (done != null && AgentMetrics.sink != null) {
+                    AgentMetrics.cloudAnswered(requestId, body.toString().length + context.toString().length, text.length)
+                }
                 val d = done
                 val err = error
                 when {

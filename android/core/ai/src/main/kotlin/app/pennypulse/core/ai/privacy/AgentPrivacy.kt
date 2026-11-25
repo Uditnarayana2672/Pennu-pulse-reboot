@@ -23,6 +23,7 @@ internal data class PrivateBindings(
     val tokens: List<Pair<PlaceholderType, BoundValue>>,
     val people: List<String>,
     val ids: Map<String, String>,
+    val relations: Map<String, String> = emptyMap(),
     val core: Set<String>,
 )
 
@@ -42,6 +43,7 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
     private val refs = linkedMapOf<String, Held>()
     private val protected = mutableSetOf<String>()
     private val people = linkedMapOf<String, String>()
+    private val relations = linkedMapOf<String, String>()
 
     init {
         accounts.forEach { AccountMasker.tokenFor(it, tokens) }
@@ -80,14 +82,19 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
         },
         tokens.entries.map { it.first.type to it.second.saved() },
         people.keys.toList(),
-        ids.toMap(),
-        protected.toSet(),
+        ids = ids.toMap(),
+        relations = relations.toMap(),
+        core = protected.toSet(),
     )
 
     internal fun restore(state: PrivateBindings) {
         tokens.restore(state.tokens.map { it.first to it.second.held() })
         people.clear()
-        state.people.forEach(::addPerson)
+        state.people.forEach { name ->
+            val key = state.refs.entries.firstOrNull { PERSON_ID.matches(it.key) && it.value.text == name }?.key
+            if (key != null) people[name] = "{$key}"
+        }
+        relations.putAll(state.relations)
         refs.putAll(state.refs.mapValues { it.value.held() })
         protected.addAll(state.core)
         ids.putAll(state.ids)
@@ -138,7 +145,17 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
                 candidate.lowercase() in PAYMENT_NAMES || isDateWord(candidate) || labels.any { it.equals(candidate, ignoreCase = true) }
             }
             .forEach(::addPerson)
+        for (match in RELATION.findAll(question)) {
+            val name = match.groupValues[2]
+            val base = people.entries.find { it.key.equals(name, ignoreCase = true) }?.value ?: continue
+            val key = match.value.lowercase()
+            relations.getOrPut(key) {
+                if (base in relations.values) bind("P${nextPerson()}", Held.Text(name), core = true) else base
+            }
+        }
     }
+
+    private fun nextPerson() = refs.keys.count { PERSON_ID.matches(it) } + 1
 
     private fun isDateWord(text: String): Boolean {
         val word = text.lowercase()
@@ -152,13 +169,16 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
         val clean = if (scrubbed.kept.isEmpty()) text else scrubbed.text
         val names = identity.names.filter(String::isNotBlank).associateWith { "{USER_NAME}" } + people
         // One pass preserves tokens and handles longer names before their component names.
+        val qualified = RELATION.replace(clean) { match ->
+            relations[match.value.lowercase()]?.let { "${match.groupValues[1]} $it" } ?: match.value
+        }
         val projected = if (names.isEmpty()) {
-            clean
+            qualified
         } else {
             val patterns = names.keys.sortedByDescending(String::length).joinToString("|", transform = Regex::escape)
             val namesPattern = """(?<![\p{L}\p{M}\d_])(?:$patterns)(?![\p{L}\p{M}\d_])"""
             val matcher = Regex(FILL_TOKEN.pattern + "|" + namesPattern, RegexOption.IGNORE_CASE)
-            matcher.replace(clean) { hit -> names.entries.firstOrNull { it.key.equals(hit.value, ignoreCase = true) }?.value ?: hit.value }
+            matcher.replace(qualified) { hit -> names.entries.firstOrNull { it.key.equals(hit.value, ignoreCase = true) }?.value ?: hit.value }
         }
         val withAccounts = AccountMasker.mask(projected, accounts, tokens)
         val withoutIncome = CoreMasker.maskIncome(withAccounts, CoreMasker.DEFAULT_INCOME_WORDS, tokens)
@@ -230,7 +250,7 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
     private fun addPerson(name: String) {
         val clean = name.trim()
         if (clean.isEmpty() || (identity.names + accounts.map { it.name } + people.keys).any { it.equals(clean, ignoreCase = true) }) return
-        people[clean] = bind("P${people.size + 1}", Held.Text(clean), core = true)
+        people[clean] = bind("P${nextPerson()}", Held.Text(clean), core = true)
     }
 
     private fun bind(key: String, value: Held, core: Boolean): String {
@@ -270,6 +290,8 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
             RegexOption.IGNORE_CASE,
         )
         val CURRENCY_SUFFIX = Regex("""(?:₹|\brs\.?|\bINR)\s*$""", RegexOption.IGNORE_CASE)
+        val PERSON_ID = Regex("""P[1-9][0-9]*""")
+        val RELATION = Regex("""(?i:\b(friend|colleague)) ([\p{Lu}][\p{L}\p{M}'’-]+(?: [\p{Lu}][\p{L}\p{M}'’-]+){0,2})""")
         val PERSON_CUES = Regex(
             """(?i:\b(?:my friend|my colleague|friend|colleague|with|met) )([\p{Lu}][\p{L}\p{M}'’-]+(?: [\p{Lu}][\p{L}\p{M}'’-]+){0,2})""",
         )

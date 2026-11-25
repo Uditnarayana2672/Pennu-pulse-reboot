@@ -154,4 +154,22 @@ class AiConverseTest {
         assertEquals(ConverseResult.Stopped(Stop.NeedsCloudNotice), call(kit.converse(http, consent = consent)))
         assertTrue(http.bodies.isEmpty())
     }
+
+    @Test fun al50Al51LastUseAllowsTheCountedQuestionToFinish() = runTest {
+        fun turn(counted: Boolean) = kit.stream(
+            "turn" to """{"text":"answer"}""",
+            "done" to """{"counted":$counted,"limit":10,"usesLeft":0,"resetsOn":"2026-12-01"}""",
+        )
+        val http = Scripted(turn(true), turn(false), turn(false))
+        val client = kit.converse(
+            http,
+            gate = app.pennypulse.domain.gate.FeatureGate {
+                if (kit.usage == null) app.pennypulse.domain.gate.GateDecision.Allowed else app.pennypulse.domain.gate.GateDecision.LimitReached(10, 10, dec1)
+            },
+        )
+        val counted = (1..3).map { assertIs<ConverseResult.Answered>(client.call("one", "agent_turn", body, body)).allowance.counted }
+        assertEquals(listOf(true, false, false), counted)
+        assertIs<ConverseResult.Stopped>(client.call("different", "route", body, body))
+        assertEquals(3, http.bodies.size)
+    }
 }

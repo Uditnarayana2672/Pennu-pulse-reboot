@@ -47,6 +47,21 @@ object LaneSelector {
         return segment.copy(intent = Intent.QUESTION, fields = fields)
     }
 
+    fun policyReply(text: String): HarnessEvent.Replied {
+        val plans = Regex("""plan|refund|subscription|pricing|रिफंड|सदस्यता|प्लान""", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        val link = if (plans) Chip("Open plans", ChipAction.Open("plans")) else Chip("Open Settings", ChipAction.Open("settings"))
+        return HarnessEvent.Replied("I can’t answer that yet.", listOf(link))
+    }
+
+    fun policyOnly(text: String) = POLICY.containsMatchIn(text) && !PERSONAL.containsMatchIn(text)
+
+    private val POLICY =
+        Regex(
+            """(?<![\p{L}\p{M}])(गोपनीयता|रिफंड|सदस्यता|privacy|refunds?|subscription|pricing|paid plan|free plan|pro plan)(?![\p{L}\p{M}])""",
+            RegexOption.IGNORE_CASE,
+        )
+    private val PERSONAL = Regex("""(?<![\p{L}\p{M}])(खर्च|बजट|आय|spending|spent|budget|balance|income)(?![\p{L}\p{M}])""", RegexOption.IGNORE_CASE)
+
     fun affordability(text: String) = AFFORD.containsMatchIn(text)
 
     private val PLAN = Regex("""(?:plan|suggest|decide|based on|bana do|बनाओ)""", RegexOption.IGNORE_CASE)

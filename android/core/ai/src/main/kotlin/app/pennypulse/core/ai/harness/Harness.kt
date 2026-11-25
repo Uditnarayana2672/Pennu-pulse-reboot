@@ -2,6 +2,7 @@ package app.pennypulse.core.ai.harness
 
 import app.pennypulse.core.ai.harness.ConversationState.RowAsk
 import app.pennypulse.core.ai.harness.ConversationState.WaitingQuestion
+import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.core.ai.prepare.PrepareRequest
 import app.pennypulse.core.ai.prepare.Preparer
 import app.pennypulse.core.ai.privacy.KeptItem
@@ -67,7 +68,10 @@ class Harness(
         return run { request(this) }
     }
 
-    fun handle(message: UserMessage): Flow<HarnessEvent> = run { message(message) }
+    fun handle(message: UserMessage): Flow<HarnessEvent> {
+        grouped?.incoming(message.text)
+        return run { message(message) }
+    }
 
     /** The form [batchId] was saved ([savedRowIds]) or discarded (empty): a question waiting for it is answered now (R8). */
     fun formClosed(
@@ -144,6 +148,7 @@ class Harness(
             grouped?.activeAsk?.let { ask ->
                 val parsed = Preparer.prepare(PrepareRequest(m.text, ctx.language, ctx.today, ctx.categories, ctx.accounts))
                 AskResolver.parse(ask, parsed)?.let {
+                    AgentMetrics.record("model.ask_reply.code")
                     begin(StepName.CHECK, Where.PHONE, "AskResolver.parse").finish("Matched ${ask.kind}")
                     return grouped.accept(it, this)
                 }
@@ -182,6 +187,9 @@ class Harness(
             checked.segments.mapNotNull { (it.fields as? SegmentFields.Question)?.reasoning }.forEach { emit(HarnessEvent.Reasoning(it)) }
 
             val route = begin(StepName.ROUTE, Where.PHONE, "Router.route")
+            checked.segments.filter { it.intent != Intent.QUESTION }.forEach {
+                AgentMetrics.record("lane.${LaneSelector.select(it.intent, false, false, null).name}")
+            }
             val plan = router.route(checked, input)
             route.finish(plan.joinToString(" · ") { it.label() })
 

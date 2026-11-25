@@ -64,6 +64,9 @@ class AgentLoopTest {
     private val bodies = mutableListOf<JsonObject>()
     private var executions = 0
     private var active = 0
+    private var emptyRead = false
+    private var failedRead = false
+    private var modelDelay = 0L
     private var peak = 0
     private val provider = object : ToolProvider {
         override fun descriptors() = listOf("read", "other", "third").map { tool ->
@@ -83,6 +86,8 @@ class AgentLoopTest {
             peak = maxOf(peak, active)
             delay(5)
             active--
+            if (failedRead) return PennyResult.Err(app.pennypulse.domain.result.PennyError.Unavailable(retryable = true))
+            if (emptyRead) return PennyResult.Ok(ToolResult(resultId, listOf("No data"), empty, emptyMap()))
             return PennyResult.Ok(ToolResult(resultId, listOf("Spent {$resultId.total}"), empty, mapOf("$resultId.total" to Held.Amount(Money(62950)))))
         }
     }
@@ -120,6 +125,7 @@ class AgentLoopTest {
             AgentModel { id, body ->
                 assertEquals("one-message", id)
                 bodies += body
+                delay(modelDelay)
                 if (killOnEnd && i == replies.size) throw CancellationException("process stopped")
                 replies.getOrNull(i++)
             },
@@ -284,5 +290,124 @@ class AgentLoopTest {
         assertEquals(listOf("done", "skipped", "pending", "pending"), ledger.plan.map { it.status })
         assertEquals("other", ledger.plan[2].call.id)
         assertFalse(ledger.revise(valid.copy(skip = emptyList(), replace = emptyList())) { true })
+    }
+
+    @Test fun al06ExplicitTopicChangeKeepsCompletedTraceAndDropsTheStaleTurn() = runTest {
+        val changed = request().copy(topicChanged = { bodies.size == 2 })
+        val reply = loop(tools("read"), answer("g1", text = "Old answer")).run(changed, trace)
+        assertEquals("topic_change", assertIs<LoopOutcome.Reply>(reply).degraded)
+        assertEquals(1, executions)
+        assertTrue("read" in layer(1, "C7"))
+        assertTrue("Old answer" !in events.filterIsInstance<HarnessEvent.Replied>().single().text)
+    }
+
+    @Test fun al12NeverAnswersGetsFinalInstructionAndBoundedFallback() = runTest {
+        val r = loop(tools("read"), tools("read"), tools("read"), tools("read")).run(request(), trace)
+        assertEquals("invalid", assertIs<LoopOutcome.Reply>(r).degraded)
+        assertEquals(1, executions)
+        assertTrue("\"final\":true" in layer(2, "C11"))
+    }
+
+    @Test fun al14Al15UnpermittedWritesAndDestructiveCallsNeverExecute() = runTest {
+        val propose = """{"action":"propose","note":"","propose":{"action":"delete_entry","args":{},"why":"remove"}}"""
+        val result = loop(tools("move_money"), propose).run(request(), trace)
+        assertEquals("invalid", assertIs<LoopOutcome.Reply>(result).degraded)
+        assertEquals(0, executions)
+    }
+
+    @Test fun al22ToolFailureIsVisibleInTheLedgerAndPartialAnswer() = runTest {
+        failedRead = true
+        val reply = loop(tools("read"), null).run(request(), trace)
+        assertTrue("\"status\":\"failed\"" in layer(1, "C7"))
+        assertTrue("Could not check read" in assertIs<LoopOutcome.Reply>(reply).text)
+    }
+
+    @Test fun al27UnknownFestivalDatesCanBeAskedInsteadOfDefaultingToThisPeriod() = runTest {
+        val r = request()
+        val q = app.pennypulse.core.ai.prepare.Preparer.prepare(
+            app.pennypulse.core.ai.prepare.PrepareRequest("What did I spend in Diwali week?", Language.EN, r.context.question.today),
+        )
+        assertTrue(q.dateRanges.isEmpty())
+        val ask = """{"action":"ask","note":"","ask":{"kind":"which_period","text":"Which dates?","options":[
+            {"label":"Last week","value":"last_week"},{"label":"Other dates","value":"other"}],"why_user_only":"Unknown festival dates","looked_at":["S"]}}"""
+        assertIs<LoopOutcome.Ask>(loop(ask).run(r.copy(context = r.context.copy(question = q)), trace))
+    }
+
+    @Test fun al52OfflineAfterAReadRetainsItsFactsAndTheDraft() = runTest {
+        val result = loop(tools("read"), null).run(request(), trace)
+        assertEquals("cloud", assertIs<LoopOutcome.Reply>(result).degraded)
+        assertTrue("629" in result.text)
+        assertTrue(events.any { it is HarnessEvent.RetryDraft })
+    }
+
+    @Test fun al53SlowCloudEndsAtTheDeadline() = runTest {
+        modelDelay = 21_000
+        assertEquals("budget", assertIs<LoopOutcome.Reply>(loop(answer("g1")).run(request(), trace)).degraded)
+        assertEquals(1, bodies.size)
+    }
+
+    @Test fun al62EmptyReadIsDistinctFromAnErrorAndItsFactSurvivesFallback() = runTest {
+        emptyRead = true
+        val result = loop(tools("read"), null).run(request(), trace)
+        assertTrue("\"status\":\"empty\"" in layer(1, "C7"))
+        assertTrue("No data" in assertIs<LoopOutcome.Reply>(result).text)
+    }
+
+    @Test fun al71ContrastingQuestionsResolveTheSameLedgerFactInBothSections() = runTest {
+        val both = """{"action":"answer","note":"","answer":{"text":"Checked","covers":["g1","g2"],"sections":[
+            {"goal":"g1","text":"Over budget by {r1.total}"},{"goal":"g2","text":"Set aside {r1.total} before spending freely"}]}}"""
+        loop(tools("read"), both).run(request(2), trace)
+        val sections = events.filterIsInstance<HarnessEvent.Replied>().single().sections
+        assertEquals(2, sections.size)
+        assertTrue(sections.all { "629" in it.text })
+        assertEquals(1, executions)
+    }
+
+    @Test fun al19ThirdPlanRevisionIsIgnoredAndTheTraceExplainsWhy() = runTest {
+        val r = request()
+        val update = """{"action":"tools","note":"","tools":[{"id":"read","args":{}}],
+            "plan_update":{"add":[{"tool":"other","args":{},"why":"check"}]}}"""
+        val pro = r.copy(mayRevisePlan = true, context = r.context.copy(user = r.context.user.copy(plan = "max")))
+        loop(update, update, update, answer("g1")).run(pro, trace)
+        assertTrue("\"revisions\":2" in layer(3, "C7"))
+        assertTrue(events.contains(HarnessEvent.Reasoning("Plan change limit reached", onPhone = true)))
+    }
+
+    @Test fun al69Al72SnapshotSectionSurvivesWhenOtherGoalHasNoData() = runTest {
+        val r = request(2)
+        val goals = listOf(r.goals.first().copy(localResult = "Food is on pace"), r.goals.last())
+        loop(answer("g2", text = "No entries in this period")).run(r.copy(goals = goals), trace)
+        val reply = events.filterIsInstance<HarnessEvent.Replied>().single()
+        assertEquals(listOf("Food is on pace", "No entries in this period"), reply.sections.map { it.text })
+        assertEquals(0, executions)
+        assertEquals(1, bodies.size)
+    }
+
+    @Test fun diagnosticEventsContainCountsAndEstimateSameQuestionAcrossTurns() = runTest {
+        val seen = mutableListOf<Pair<String, Int>>()
+        val metrics = app.pennypulse.core.ai.models.AgentMetrics
+        metrics.sink = { key, value -> seen += key to value }
+        try {
+            loop(tools("read"), tools("read"), answer("g1")).run(request(), trace)
+            assertEquals(3, seen.count { it.first == "turn" })
+            assertEquals(1, seen.single { it.first == "tool_calls" }.second)
+            val id = java.util.UUID.randomUUID().toString()
+            metrics.cloudAnswered(id, 8, 4)
+            metrics.cloudAnswered(id, 8, 4)
+            assertEquals(listOf(7, 14), seen.filter { it.first == "question_estimated_cost_microusd" }.map { it.second })
+            assertTrue(seen.none { id in it.first || "Food" in it.first })
+        } finally {
+            metrics.sink = null
+        }
+    }
+
+    @Test fun al31RealNameInModelOutputRequiresARewriteWithTheReference() = runTest {
+        val original = request()
+        val privacy = PrivacyFloor.agentRequest(Identity(names = listOf("Owner Canary")), emptyList())
+        val r = original.copy(privacy = privacy)
+        val result = loop(answer("g1", text = "Hello Owner Canary"), answer("g1", text = "Hello {USER_NAME}")).run(r, trace)
+        assertEquals(2, bodies.size)
+        assertTrue(bodies.none { "Owner Canary" in it.toString() })
+        assertEquals("Hello Owner Canary", assertIs<LoopOutcome.Reply>(result).text)
     }
 }

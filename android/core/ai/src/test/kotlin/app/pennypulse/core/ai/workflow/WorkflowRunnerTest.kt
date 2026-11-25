@@ -349,6 +349,11 @@ class WorkflowRunnerTest {
 
     private suspend fun run(t: QuestionTask): Recorder = Recorder().also { runner().answer(t, it) }
 
+    suspend fun replaySimple(id: String, lang: Language, text: String): Pair<HarnessEvent.Replied, List<String>> {
+        val trace = run(task(id, lang, text = text))
+        return trace.replies.single() to inputs.keys.toList()
+    }
+
     // ------------------------------------------------------------------ the shipped files
     @Test fun all26StartingWorkflowsCanRunInThisApp() {
         assertEquals(26, files.size)

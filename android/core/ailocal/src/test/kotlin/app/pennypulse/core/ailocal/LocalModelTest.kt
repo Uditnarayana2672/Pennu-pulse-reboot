@@ -451,4 +451,10 @@ class LocalModelTest {
         assertEquals(LocalRoute.LOCAL, path.route())
         assertTrue(path.ready())
     }
+
+    @Test fun al46UncertainLocalAnswerWithExhaustedAllowanceStaysOnPhone() = runTest {
+        val (out, _) = understand(ready, gate(GateDecision.Allowed, GateDecision.LimitReached(10, 10, today)), text = "turn on dark theme")
+        assertTrue(assertIs<PennyResult.Ok<Understanding>>(out).value.segments.any { it.intent == Intent.UNCLEAR })
+        assertEquals(0, cloudCalls)
+    }
 }

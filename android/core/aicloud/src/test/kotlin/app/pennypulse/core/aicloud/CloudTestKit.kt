@@ -92,7 +92,8 @@ class CloudKit {
         ids: MutableList<String> = mutableListOf("req-2", "req-3"),
         integritySource: IntegrityTokenSource = integrity,
         consent: app.pennypulse.domain.ai.CloudConsent? = null,
-    ) = AiConverse(auth, ServerClient(config, http, auth), integritySource, tracker, clock, newRequestId = { ids.removeAt(0) }, consent = consent)
+        gate: app.pennypulse.domain.gate.FeatureGate? = null,
+    ) = AiConverse(auth, ServerClient(config, http, auth), integritySource, tracker, clock, newRequestId = { ids.removeAt(0) }, consent = consent, gate = gate)
 
     fun stream(vararg events: Pair<String, String>) = HttpReply(200, events.joinToString("") { "event: ${it.first}\ndata: ${it.second}\n\n" })
 

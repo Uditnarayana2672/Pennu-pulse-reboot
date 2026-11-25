@@ -83,6 +83,7 @@ dependencies {
     implementation(project(":core:backup"))
     implementation(project(":core:config"))
     implementation(project(":core:auth"))
+    implementation(project(":core:ai"))
     implementation(project(":core:aicloud"))
     implementation(project(":core:ailocal"))
     implementation(project(":core:voice"))
