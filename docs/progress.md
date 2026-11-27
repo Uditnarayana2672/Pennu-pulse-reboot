@@ -1756,3 +1756,25 @@ Today
   7. Evidence chips need Records nav args and an id filter.
 
 **STOP: waiting for Udit on Q1–Q4.**
+
+### P17 Phase 0 answers (Udit, 2026-11-27)
+- Q1 approved as proposed:
+  - Room 4→5 in part B.
+  - No migration in part C.
+  - Parts G and H take the next versions after P16b part I.
+  - The old noon instants are kept, marked `unknown`.
+  - Part B also stops recording every entry as `entry_method = keypad`.
+- Q2: the forecast chart sketch is approved, built as new `Series` roles and visual spec `v: 2`. The review-row time-line sketch is approved too.
+- Q3: commitment templates are `emi_loans`, `rent_housing`, `bills`, `insurance`, `subscriptions` and `mobile_internet`. Subscriptions count as committed despite their default flexibility of 4.
+- Q4: the gaps are accepted as limitations:
+  - no SMS reader;
+  - no zero-spend writer;
+  - no restore;
+  - no recurring writer;
+  - per-request timeouts;
+  - English-only fallback;
+  - Records needs nav args.
+
+  Whether to add a "nothing spent today" action (new UI) is still to be asked separately before anything is built.
+
+P17 next part: A
