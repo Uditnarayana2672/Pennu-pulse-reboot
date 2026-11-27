@@ -141,10 +141,9 @@ Shares are decimals between 0 and 1 in the config (`0.5`) and whole percents on 
 | `lumpyTopTwoShare` | share | `0.6` | The top two purchases at or above this share of the category's spend also make it lumpy. |
 | `fixedMaxPayments` | days (count) | `2` | History rule for fixed: 1 to this many payments in each of the last 2–3 periods… |
 | `fixedAmountBand` | share | `0.1` | …with period totals within this band of their median. |
-| `tentativeFixedShare` | share | `0.7` | With no history, one payment of at least this share of the limit, alone in its category, is tentatively fixed. |
 | `paceSlackPoints` | integer 0–100 | `5` | Spent % minus elapsed % above this is ahead of pace (the Budget screen's slack). |
 | `earlyDays` / `earlyMinShare` | days / share | `3` / `0.25` | In the first days of a period, a category is flagged only once this share of its limit is used. |
 | `weekendRatio` / `weekendPeriods` | decimal 1–10 / days (count) | `1.3` / `2` | Weekends at or above this many times weekdays, in this many periods, split the daily allowance. |
-| `gradualTemplates` / `lumpyTemplates` | template-key arrays | `food, groceries, transport, fuel, cafe` / `shopping, gifts` | Kind with no history yet. Any other template is mixed until history exists. |
+| `gradualTemplates` / `lumpyTemplates` / `mixedTemplates` | template-key arrays | `food, groceries, transport, fuel, cafe` / `shopping, gifts, festivals, trips, repairs, health, education, personal_care` / `entertainment, fitness, pets, family_support, other` | Kind with no history yet. A category in none of these (one the user made) projects nothing until its own data decides. |
 
 P17 parts D–E add the routine, occasion, forecast and claim-guard thresholds, with the defaults listed in the P17 Phase 0 report. The source files don't carry the section yet: the defaults in code apply until Udit publishes a config that has it.

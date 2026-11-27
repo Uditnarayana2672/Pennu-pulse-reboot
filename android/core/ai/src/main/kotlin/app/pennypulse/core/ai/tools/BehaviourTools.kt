@@ -75,7 +75,7 @@ internal fun behaviourDefinitions(): Map<String, ToolDefinition> = mapOf(
         ),
         rows = listOf(
             text("category", "Category with a limit"),
-            text("kind", "fixed, fixed_tentative, gradual, lumpy or mixed"),
+            text("kind", "fixed, gradual, lumpy or mixed"),
             text("verdict", "paid, due, not_expected, over_plan, over_limit, over_pace, ahead_of_pace, on_pace or under_pace"),
             money("spent", "Spent this period"),
             money("limit", "Effective limit"),

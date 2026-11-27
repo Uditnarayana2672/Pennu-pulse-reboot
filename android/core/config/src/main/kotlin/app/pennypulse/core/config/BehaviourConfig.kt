@@ -49,7 +49,6 @@ object BehaviourConfig {
             lumpyTopTwoPct = o.share("lumpyTopTwoShare") ?: d.lumpyTopTwoPct,
             fixedMaxPayments = o.days("fixedMaxPayments") ?: d.fixedMaxPayments,
             fixedAmountBandPct = o.share("fixedAmountBand") ?: d.fixedAmountBandPct,
-            tentativeFixedPct = o.share("tentativeFixedShare") ?: d.tentativeFixedPct,
             paceSlackTenths = o.int("paceSlackPoints", 0..100)?.times(10) ?: d.paceSlackTenths,
             earlyDays = o.days("earlyDays") ?: d.earlyDays,
             earlyMinPct = o.share("earlyMinShare") ?: d.earlyMinPct,
@@ -57,6 +56,7 @@ object BehaviourConfig {
             weekendPeriods = o.days("weekendPeriods") ?: d.weekendPeriods,
             gradualTemplates = templates(o["gradualTemplates"]) ?: d.gradualTemplates,
             lumpyTemplates = templates(o["lumpyTemplates"]) ?: d.lumpyTemplates,
+            mixedTemplates = templates(o["mixedTemplates"]) ?: d.mixedTemplates,
         )
     }
 

@@ -11,9 +11,6 @@ enum class SpendKind {
     /** EMI, rent, bills: paid or due, never paced. */
     FIXED,
 
-    /** No history yet, one payment of most of the limit: "looks like a once-a-month payment". Treated as fixed. */
-    FIXED_TENTATIVE,
-
     /** Many purchase days a period (food, transport): paced day by day. */
     GRADUAL,
 
@@ -24,11 +21,12 @@ enum class SpendKind {
     MIXED,
     ;
 
-    val fixed: Boolean get() = this == FIXED || this == FIXED_TENTATIVE
+    val fixed: Boolean get() = this == FIXED
 }
 
 /** Why a category got its kind, so an answer can say "one payment, same as the last 2 months". */
-enum class KindSource { COMMITMENT, HISTORY, TENTATIVE, TEMPLATE_DEFAULT }
+/** [UNKNOWN]: no history and a template in no list (the user's own category): nothing is projected until data decides. */
+enum class KindSource { COMMITMENT, HISTORY, TEMPLATE_DEFAULT, UNKNOWN }
 
 /** Every outgoing entry has exactly one nature per analysis (SB6). Routines and occasions are found by the part D detectors. */
 enum class SpendNature { COMMITTED, ROUTINE, OCCASION, ORDINARY }
@@ -58,11 +56,18 @@ data class CategoryProfile(
 )
 
 /** The behaviour profile (LLD 23 §5.1): rebuilt after any write and at period rollover; findings are never cached. */
-data class BehaviourProfile(val period: PeriodSpan, val asOf: LocalDate, val categories: Map<String, CategoryProfile>) {
+data class BehaviourProfile(
+    val period: PeriodSpan,
+    val asOf: LocalDate,
+    val categories: Map<String, CategoryProfile>,
+    /** Repeating bills inside a category that isn't fixed as a whole (a Netflix charge among film tickets), LLD 23 §4.3 rule 3. */
+    val recurringEntryIds: Set<String> = emptySet(),
+) {
     fun kind(categoryId: String?): SpendKind? = categoryId?.let { categories[it]?.kind }
 
-    /** Committed first, else ordinary until the detectors (part D) mark routines and occasions. */
-    fun natureOf(entry: SpendEntry): SpendNature = if (kind(entry.categoryId)?.fixed == true) SpendNature.COMMITTED else SpendNature.ORDINARY
+    /** Committed first, else ordinary until the detectors mark routines and occasions. */
+    fun natureOf(entry: SpendEntry): SpendNature =
+        if (kind(entry.categoryId)?.fixed == true || entry.id in recurringEntryIds) SpendNature.COMMITTED else SpendNature.ORDINARY
 }
 
 object ProfileBuilder {
@@ -81,7 +86,9 @@ object ProfileBuilder {
         val profiles = ids.associateWith { id ->
             profile(id, slice.categories[id], byCategory[id].orEmpty(), history, period, asOf, rules)
         }
-        return BehaviourProfile(period, asOf, profiles)
+        val current = slice.counted.filter { it.date in period && it.date <= asOf }
+        val bills = RecurringBills.entryIds(history + period, history.flatMap { span -> slice.counted.filter { it.date in span } } + current)
+        return BehaviourProfile(period, asOf, profiles, bills)
     }
 
     private fun profile(
@@ -103,8 +110,7 @@ object ProfileBuilder {
         val (kind, source) = when {
             committed -> SpendKind.FIXED to KindSource.COMMITMENT
             steadyFixed(perPeriod, k) -> SpendKind.FIXED to KindSource.HISTORY
-            perPeriod.all { it.isEmpty() } && tentative(current, entries, facts, k) -> SpendKind.FIXED_TENTATIVE to KindSource.TENTATIVE
-            days == null -> templateKind(facts?.templateKey, k) to KindSource.TEMPLATE_DEFAULT
+            days == null -> defaultKind(facts?.templateKey, k)
             days >= k.gradualMinDays -> SpendKind.GRADUAL to KindSource.HISTORY
             days <= k.lumpyMaxDays || topTwoHeavy(perPeriod.flatten() + current, k) -> SpendKind.LUMPY to KindSource.HISTORY
             else -> SpendKind.MIXED to KindSource.HISTORY
@@ -131,13 +137,6 @@ object ProfileBuilder {
         return totals.all { Math.abs(it - median) * 100 <= median * k.fixedAmountBandPct }
     }
 
-    /** §5.11 rule 2a: no history, one payment this period of at least 70% of the limit, nothing else in the category. */
-    private fun tentative(current: List<SpendEntry>, all: List<SpendEntry>, facts: CategoryFacts?, k: KindRules): Boolean {
-        val limit = facts?.limit?.minor ?: return false
-        if (limit <= 0 || current.size != 1 || all.size != 1) return false
-        return current.single().amount.minor * 100 >= limit * k.tentativeFixedPct
-    }
-
     private fun topTwoHeavy(entries: List<SpendEntry>, k: KindRules): Boolean {
         val total = entries.sumOf { it.amount.minor }
         if (total <= 0 || entries.size < 2) return false
@@ -145,10 +144,11 @@ object ProfileBuilder {
         return top * 100 >= total * k.lumpyTopTwoPct
     }
 
-    private fun templateKind(templateKey: String?, k: KindRules): SpendKind = when (templateKey) {
-        in k.gradualTemplates -> SpendKind.GRADUAL
-        in k.lumpyTemplates -> SpendKind.LUMPY
-        else -> SpendKind.MIXED
+    private fun defaultKind(templateKey: String?, k: KindRules): Pair<SpendKind, KindSource> = when (templateKey) {
+        in k.gradualTemplates -> SpendKind.GRADUAL to KindSource.TEMPLATE_DEFAULT
+        in k.lumpyTemplates -> SpendKind.LUMPY to KindSource.TEMPLATE_DEFAULT
+        in k.mixedTemplates -> SpendKind.MIXED to KindSource.TEMPLATE_DEFAULT
+        else -> SpendKind.LUMPY to KindSource.UNKNOWN
     }
 
     /** Weekend spend per weekend day against weekday spend per weekday, per history period; the median when steady in enough periods. */

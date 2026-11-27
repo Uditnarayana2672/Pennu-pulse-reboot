@@ -354,5 +354,6 @@ object RecurringDetector {
         }.toSet()
     }
 
-    private fun label(entry: PlanEntry): String = entry.note.orEmpty().lowercase().replace(DIGITS, " ").trim().ifEmpty { "" }
+    /** A bill's wording with amounts and dates taken out, so "Netflix 649" and "netflix" match. */
+    fun label(entry: PlanEntry): String = entry.note.orEmpty().lowercase().replace(DIGITS, " ").trim().ifEmpty { "" }
 }

@@ -37,8 +37,6 @@ data class KindRules(
     /** History rule for fixed: 1..[fixedMaxPayments] payments in each of the last 2–3 periods, amounts within [fixedAmountBandPct]. */
     val fixedMaxPayments: Int = 2,
     val fixedAmountBandPct: Int = 10,
-    /** With no history, one payment of at least this share of the limit, alone in its category: fixed (tentative). */
-    val tentativeFixedPct: Int = 70,
     /** Spent % minus elapsed % above this many tenths of a point is ahead of pace (the Budget screen's slack, 5 points). */
     val paceSlackTenths: Int = 50,
     /** In the first [earlyDays] days of a period a category is flagged only when [earlyMinPct] of its limit is used. */
@@ -47,9 +45,13 @@ data class KindRules(
     /** Weekend days at or above this many percent of weekday days (in [weekendPeriods] periods) split the daily allowance. */
     val weekendRatioPct: Int = 130,
     val weekendPeriods: Int = 2,
-    /** With no history: these templates are gradual, these lumpy; any other is mixed until history exists. */
+    /**
+     * The kind with no history yet, by category template (decided with Udit, 28 Nov). A category in none of these lists (one the user
+     * made) projects nothing until its own data decides: it is paced like a lumpy one.
+     */
     val gradualTemplates: Set<String> = setOf("food", "groceries", "transport", "fuel", "cafe"),
-    val lumpyTemplates: Set<String> = setOf("shopping", "gifts"),
+    val lumpyTemplates: Set<String> = setOf("shopping", "gifts", "festivals", "trips", "repairs", "health", "education", "personal_care"),
+    val mixedTemplates: Set<String> = setOf("entertainment", "fitness", "pets", "family_support", "other"),
 )
 
 /** Where the current rules come from: the verified config on the phone, defaults in tests. */

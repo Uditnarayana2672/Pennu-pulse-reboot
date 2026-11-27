@@ -101,12 +101,68 @@ class BehaviourProfileTest {
         assertEquals(SpendKind.MIXED, p.kind("cafe"))
     }
 
-    @Test fun withoutHistoryTheTemplateDecidesAndOneBigPaymentIsTentativelyFixed() {
-        val p = profile(slice(listOf(e("2026-11-02", 9_000, "school")), cat("food"), cat("gifts"), cat("school", 10_000, template = "education")), "2026-11-05")
+    @Test fun withoutHistoryTheTemplateDecides() {
+        val p = profile(slice(listOf(e("2026-11-02", 100, "food")), cat("food"), cat("gifts"), cat("health"), cat("entertainment")), "2026-11-05")
         assertEquals(SpendKind.GRADUAL, p.kind("food"))
         assertEquals(SpendKind.LUMPY, p.kind("gifts"))
-        assertEquals(SpendKind.FIXED_TENTATIVE, p.kind("school"))
-        assertEquals(KindSource.TENTATIVE, p.categories.getValue("school").source)
+        assertEquals(SpendKind.LUMPY, p.kind("health"))
+        assertEquals(SpendKind.MIXED, p.kind("entertainment"))
+    }
+
+    @Test fun theUsersOwnCategoryProjectsNothingUntilItsDataDecides() {
+        val one = listOf(e("2026-11-02", 9_000, "gadgets"))
+        val early = profile(slice(one, cat("gadgets", 10_000, template = "custom_thing")), "2026-11-05")
+        assertEquals(SpendKind.LUMPY, early.kind("gadgets"))
+        assertEquals(KindSource.UNKNOWN, early.categories.getValue("gadgets").source)
+        val own = CategoryFacts("mine", "Mine", templateKey = null, flexibility = 3)
+        assertEquals(SpendKind.LUMPY, profile(slice(one, own), "2026-11-05").kind("mine"))
+        // After ten days of daily spending, the data says everyday.
+        val daily = daily("2026-11-01", "2026-11-12", 60, "mine")
+        assertEquals(SpendKind.GRADUAL, profile(slice(daily, own), "2026-11-12").kind("mine"))
+    }
+
+    @Test fun oneBigPurchaseAfterMonthsWithoutAnyIsNeverTreatedAsFixed() {
+        val s = slice(listOf(e("2026-08-05", 100, "food"), e("2026-11-03", 3_500, "shopping")), cat("food"), cat("shopping", 4_000))
+        assertEquals(SpendKind.LUMPY, profile(s, "2026-11-05").kind("shopping"))
+        val over = slice(listOf(e("2026-11-03", 5_000, "shopping")), cat("shopping", 4_000))
+        val a = checkNotNull(BehaviourEngine().analyse(over, QuestionFrame(asks = setOf(SpendAsk.OVERRUN)), d("2026-11-05"), rules))
+        assertEquals("Shopping is ₹1,000 over its ₹4,000 budget.", a.facts(Language.EN, FindingSlots.Plain, 2026).first())
+    }
+
+    // Repeating bills (§4.3 rule 3)
+
+    @Test fun aSubscriptionAmongOtherSpendingIsCommittedFromItsSecondPeriod() {
+        val netflixOct = e("2026-10-05", 649, "entertainment", "Netflix")
+        val netflixNov = e("2026-11-05", 649, "entertainment", "netflix 649")
+        val movie = e("2026-11-09", 400, "entertainment", "movie")
+        val p = profile(slice(listOf(netflixOct, e("2026-10-20", 900, "entertainment", "concert"), netflixNov, movie), cat("entertainment")))
+        assertEquals(SpendKind.LUMPY, p.kind("entertainment"), "the category isn't fixed as a whole")
+        assertEquals(SpendNature.COMMITTED, p.natureOf(netflixNov))
+        assertEquals(SpendNature.ORDINARY, p.natureOf(movie))
+    }
+
+    @Test fun aFirstTimeChargeIsNotYetABillAndFrequentOrUnnotedEntriesNeverAre() {
+        val first = e("2026-11-05", 649, "entertainment", "Netflix")
+        assertEquals(SpendNature.ORDINARY, profile(slice(listOf(first), cat("entertainment"))).natureOf(first))
+        // Lunch posted four times a month is a habit, not a bill.
+        val lunches = listOf("2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04", "2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04")
+            .map { e(it, 180, "food", "lunch") }
+        assertTrue(profile(slice(lunches, cat("food"))).recurringEntryIds.isEmpty())
+        val unnoted = listOf(e("2026-10-05", 500, "pets"), e("2026-11-05", 500, "pets"))
+        assertTrue(profile(slice(unnoted, cat("pets"))).recurringEntryIds.isEmpty())
+    }
+
+    @Test fun excludingFixedPaymentsAlsoLeavesOutARepeatingBill() {
+        val s = slice(
+            listOf(
+                e("2026-10-05", 649, "entertainment", "netflix"),
+                e("2026-11-05", 649, "entertainment", "netflix"),
+                e("2026-11-06", 400, "entertainment", "movie"),
+            ),
+            cat("entertainment"),
+        )
+        val frame = QuestionFrame(asks = setOf(SpendAsk.TOTAL), exclusions = Exclusions(natures = setOf(SpendNature.COMMITTED)))
+        assertEquals(Money.rupees(400), checkNotNull(BehaviourEngine().analyse(s, frame, d("2026-11-24"), rules)).total)
     }
 
     // Pace by kind

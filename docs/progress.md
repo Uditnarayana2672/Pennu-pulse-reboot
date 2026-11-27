@@ -1947,12 +1947,32 @@ No Room change, as approved in Phase 0 Q1: the profile cache is in memory.
   - `BehaviourReadsTest`: the cache rebuilds after a write and on a new day; an old day outside the slice is read and the other year is said; the slice covers three periods; no limits gives `no_budgets`.
   - `ToolCardsTest`: both cards are complete, canaries never leak, and the facts carry refs.
   - `BehaviourConfigTest`: the new keys, and a bad key keeps only its own default.
-- **Decisions taken inside the LLD.** Udit to confirm or change:
+- **Decisions taken inside the LLD.** Udit reviewed these on 28 Nov; see "P17 part C follow-up" below.
   - With no history, a template default decides the kind: gradual for food, groceries, transport, fuel and cafe; lumpy for shopping and gifts (the seed has no Clothing or Electronics); mixed for everything else.
   - The §5.11 history rule for fixed (1–2 payments a period within 10%) also covers the RecurringDetector rule of §4.3.
   - DS-18 is a note in the answer, not an ask card yet. The ask chip belongs with part F's follow-ups.
   - The skills are not lock-safe, like every other read. DS-20 (locked diagnosis) is decided in part F.
 - **Checks:** ktlintCheck, detekt, test, verifyRoborazziDebug, assembleDebug/Internal/Release, `tools/check_tokens.sh` and `scripts/check-no-sample-data.sh` passed. The one failure was the known `AddViewModelTest.theExpressionGrammarIsLive` timing flake (part A), which passed three reruns. Server code was not touched, so the deno and supabase checks were not run.
 - **Not built (later parts):** WHY, PATTERNS, FORECAST, WHAT_IF and CUT asks; the detectors and the claim guard (D); the forecaster and chart (E); the playbook, the frame in session state, evidence chips and snapshot fields (F).
+
+### P17 part C follow-up (2026-11-28): kinds and repeating bills (Udit's review)
+
+Udit approved these changes. **Vault edits to LLD 23, for Udit to copy across (the vault is read only here):**
+
+1. **§5.11 rule 6, defaults with no history:**
+   - everyday: food, groceries, transport, fuel, cafe;
+   - occasional: shopping, gifts, festivals, trips, repairs, health, education, personal care;
+   - in between: entertainment, fitness, pets, family support, other;
+   - fixed stays: EMI, rent, bills, insurance, subscriptions, mobile and internet.
+   - A category in none of these (one the user made) **projects nothing**: it is paced like an occasional one until its own data decides. Code still decides; no LLM.
+2. **§5.11 rule 2a (the 70% single-payment rule) is removed.** A single purchase cannot show that something repeats. The `tentativeFixedShare` config key and the `fixed_tentative` kind are gone.
+3. **§4.3 rule 3 is now per entry** (`RecurringBills`, reusing `RecurringDetector`). A bill is:
+   - the same category and note wording;
+   - amounts within 10%;
+   - in at least 2 periods, posted once or twice a period;
+   - with a note.
+
+   Those entries are committed even inside a category that isn't fixed (Netflix under Entertainment). A first-time charge waits for its second period, or the user's confirmation (part G). The earlier part C note that the history rule covered this was wrong.
+- **Also decided:** the user's "treat this as occasional / this is fixed" correction (§5.11 rule 1) is built in part G, with the confirm-a-bill question. The year note stays a line. Lock-safe behaviour (DS-20) is decided in part F. A name list (Netflix, Prime) is not used.
 
 P17 next part: D
