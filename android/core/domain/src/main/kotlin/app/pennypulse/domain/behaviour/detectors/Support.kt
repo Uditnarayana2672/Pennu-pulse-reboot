@@ -11,12 +11,16 @@ import app.pennypulse.domain.behaviour.Routine
 import app.pennypulse.domain.behaviour.RoutineKey
 import app.pennypulse.domain.behaviour.SpendEntry
 import app.pennypulse.domain.behaviour.SpendNature
+import app.pennypulse.domain.budget.Percent
 import app.pennypulse.domain.money.Money
 
 /** The claims every finding allows: totals, counts, rankings, dates and "same day" (§5.10). */
 internal val LEDGER_CLAIMS = setOf(Claim.LEDGER, Claim.SAME_DAY)
 
 internal fun amount(minor: Long) = FindingValue.Amount(Money(minor))
+
+/** A whole percent, half up ("35% of Food"). */
+internal fun wholePercent(part: Long, whole: Long) = FindingValue.Pct(Percent(((part * 200 + whole) / (2 * whole)).toInt() * 10))
 
 internal fun List<SpendEntry>.total() = sumOf { it.amount.minor }
 

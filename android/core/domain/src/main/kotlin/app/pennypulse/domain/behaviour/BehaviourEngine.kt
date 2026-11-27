@@ -39,11 +39,13 @@ data class Analysis(
     val change: ChangeBreakdown? = null,
     /** Claim-guard words the config added (`behaviour.claimGuard`). */
     val claimWords: Map<String, Map<String, Set<String>>> = emptyMap(),
+    /** The period-end forecast, when the question is about the running budget period. The chart reads this too. */
+    val forecast: ForecastResult? = null,
 ) {
     /** The complete local answer: the first findings in answer order, with the data-quality notes never crowded out. */
     fun facts(language: Language, slots: FindingSlots, currentYear: Int): List<String> {
-        val (notes, main) = findings.partition { it.type.isNote }
-        val kept = (main.take((MAX_FACTS - notes.size).coerceAtLeast(1)) + notes).toSet()
+        val (pinned, rest) = findings.partition { it.pinned }
+        val kept = (rest.take((MAX_FACTS - pinned.size).coerceAtLeast(1)) + pinned).toSet()
         return findings.filter { it in kept }.map { FindingTemplates.render(it, language, slots, currentYear) }
     }
 
@@ -73,7 +75,15 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = Detectors.A
             .sortedWith(compareByDescending<DayTotal> { it.total }.thenBy { it.date })
         val top = kept.maxOfOrNull { it.amount }
         val biggest = kept.filter { it.amount == top }.sortedBy { it.date }
-        val verdicts = budget?.let { verdicts(slice, frame, prof, it, asOf, today, rules) }.orEmpty()
+        val needsPatterns = frame.asks.any { it in PATTERN_ASKS }
+        val forecastable = forecastable(frame, window, today) && prof != null
+        val shared = if (needsPatterns || forecastable) Patterns.build(slice, prof, asOf, today, rules) else null
+        val forecast = if (forecastable) {
+            Forecaster.forecast(ForecastInput(slice, frame, checkNotNull(budget), today, rules, checkNotNull(prof), checkNotNull(shared)))
+        } else {
+            null
+        }
+        val verdicts = budget?.let { verdicts(slice, frame, prof, it, asOf, today, rules) }.orEmpty().map { it.refined(forecast) }
         val overall = budget?.takeIf { verdicts.isNotEmpty() && frame.categoryIds.isEmpty() && frame.words == null }?.let { span ->
             val spent = slice.counted.filter { it.date in span && it.date <= asOf && !frame.excludes(it, prof) }.sumOf { it.amount.minor }
             OverallPlan(Money(verdicts.sumOf { it.limit.minor }), Money(spent))
@@ -81,20 +91,37 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = Detectors.A
         val total = Money(kept.sumOf { it.amount.minor })
         val build = Builder(slice, frame, window, lastDay, prof, rules)
         build.answer(total, kept, counted, where, verdicts, overall, days, biggest, asOf)
-        val patterns = if (frame.asks.any { it in PATTERN_ASKS }) Patterns.build(slice, prof, asOf, today, rules) else null
+        val patterns = shared.takeIf { needsPatterns }
         var change: ChangeBreakdown? = null
         if (patterns != null) {
             if (SpendAsk.WHY in frame.asks) change = build.why(kept, coverage, patterns, today)
-            val context = DetectorContext(slice, frame, window, lastDay, kept, prof, patterns, today, rules) {
+            val context = DetectorContext(slice, frame, window, lastDay, kept, prof, patterns, today, rules, forecast) {
                 frame.inScope(it, slice) && !frame.excludes(it, prof)
             }
             detectors.filter { d -> d.asks.any { it in frame.asks } }.forEach { build.add(it.detect(context, build::nextId)) }
         }
+        build.outlook(forecast, today)
         build.notes(scoped.count { it.needsReview })
         return Analysis(
             frame, window, coverage, prof, total, kept, where, days, biggest, verdicts, overall, build.findings,
-            scoped.count { it.needsReview }, patterns, change, rules.claimWords,
+            scoped.count { it.needsReview }, patterns, change, rules.claimWords, forecast,
         )
+    }
+
+    /**
+     * §5.11: a day-by-day category is over pace only when the forecast also crosses its limit, and the forecast gives the crossing
+     * date. With nothing to project, the straight line of part C stands.
+     */
+    private fun CategoryVerdict.refined(forecast: ForecastResult?): CategoryVerdict {
+        if (verdict != PaceVerdict.OVER_PACE || forecast?.projected != true) return this
+        val trajectory = forecast.category(categoryId)?.trajectory ?: return this
+        return if (trajectory.over) copy(crossing = trajectory.crossing) else copy(verdict = PaceVerdict.ON_PACE, crossing = null, allowance = null)
+    }
+
+    /** Only the running budget period from its start can be forecast, for whole days and categories, not words or weekdays. */
+    private fun forecastable(frame: QuestionFrame, window: FrameWindow, today: LocalDate): Boolean {
+        val budget = window.budget ?: return false
+        return today in budget && window.from == budget.startsOn && frame.weekdays.isEmpty() && frame.words == null
     }
 
     private fun rankCategories(kept: List<SpendEntry>, slice: LedgerSlice): List<RankedCategory> =
@@ -177,6 +204,15 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = Detectors.A
                     else -> Unit
                 }
             }
+        }
+
+        /** The forecast's findings: when asked, and (§6.5) in an overspending answer that is heading over, asked or not. */
+        fun outlook(forecast: ForecastResult?, today: LocalDate) {
+            val asked = frame.asks.any { it == SpendAsk.FORECAST || it == SpendAsk.WHAT_IF }
+            val overspending = SpendAsk.OVERRUN in frame.asks && forecast?.projected == true && forecast.anyOver
+            if (!asked && !overspending) return
+            val closed = window.budget?.let { today > it.endsOn } == true
+            add(ForecastFindings.of(forecast, closed, asked, window, lastDay, rules.forecast, ::nextId))
         }
 
         /** §5.7: the window against its baseline (last period's same days by default, or the usual of three). */

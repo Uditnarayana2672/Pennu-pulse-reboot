@@ -81,6 +81,19 @@ class BehaviourConfigTest {
         assertEquals(BehaviourRules().routine.minDays, rules.routine.minDays)
     }
 
+    @Test fun forecastThresholdsAreReadKeyByKey() {
+        val rules = BehaviourConfig.from(
+            payload(
+                """{"forecast":{"historyPeriods":2,"rangeWeeks":1,"habitShareOfExcess":0.1,"protectedTemplates":["health"]}}""",
+            ),
+        )
+        assertEquals(2, rules.forecast.historyPeriods)
+        assertEquals(10, rules.forecast.habitSharePctOfExcess)
+        assertEquals(setOf("health"), rules.forecast.protectedTemplates)
+        assertEquals(BehaviourRules().forecast.rangeWeeks, rules.forecast.rangeWeeks, "one week is no range")
+        assertEquals(BehaviourRules().forecast.minObservedDaysThisPeriod, rules.forecast.minObservedDaysThisPeriod)
+    }
+
     @Test fun thePayloadCarriesTheSectionAsIs() {
         val parsed = payload("""{"commitmentTemplates":["bills"]}""")
         assertEquals(FormatJson.parseToJsonElement("""{"commitmentTemplates":["bills"]}"""), parsed.behaviour)

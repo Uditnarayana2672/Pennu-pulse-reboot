@@ -5,6 +5,7 @@ import app.pennypulse.domain.behaviour.DetectorContext
 import app.pennypulse.domain.behaviour.Finding
 import app.pennypulse.domain.behaviour.FindingType
 import app.pennypulse.domain.behaviour.FindingValue
+import app.pennypulse.domain.behaviour.HabitForecast
 import app.pennypulse.domain.behaviour.Noun
 import app.pennypulse.domain.behaviour.PatternDetector
 import app.pennypulse.domain.behaviour.Routine
@@ -159,43 +160,77 @@ object AddOnDetector : PatternDetector {
     }
 }
 
-/** Small routines that add up (§5.5): reported one by one and together. Remaining and month-end figures come with the forecast. */
+/** Small routines that add up (§5.5): one by one and together, with what is still ahead when the period can be projected. */
 object SmallLeakDetector : PatternDetector {
     private const val MAX_LEAKS = 2
 
     override val asks = setOf(SpendAsk.PATTERNS)
 
+    private data class Leak(val routine: Routine, val entries: List<SpendEntry>, val ahead: HabitForecast?) {
+        val soFar: Long get() = ahead?.soFar?.minor ?: entries.total()
+    }
+
     override fun detect(context: DetectorContext, nextId: () -> String): List<Finding> {
         val budget = context.window.budget ?: return emptyList()
         val leaks = context.patterns.routines.filter { !it.dormant && context.asks(it) && isSmall(it, context) }
-            .map { r -> r to context.slice.counted.filter { it.date in budget && it.date <= context.today && r.matches(it) } }
-            .filter { it.second.isNotEmpty() }
-            .sortedByDescending { it.second.total() }
-        val single = leaks.take(MAX_LEAKS).map { (r, soFar) ->
-            finding(
-                nextId, context, FindingType.SMALL_LEAK, "",
-                mapOf(
-                    "subject" to context.subject(r),
-                    "sofar" to amount(soFar.total()),
-                    "typical" to FindingValue.Amount(r.typical),
-                    "matched" to FindingValue.Count(r.matchedDays),
-                    "observed" to FindingValue.Count(r.observedDays),
-                    "daykind" to FindingValue.Comparable(r.dayType),
-                ),
-                soFar, listOfNotNull(r.categoryId), contribution = Money(soFar.total()), overlapGroup = RoutineDetector.overlap(r),
-                nature = SpendNature.ROUTINE, claims = subjectClaims(r.key),
-            )
+            .map { r ->
+                val entries = context.slice.counted.filter { it.date in budget && it.date <= context.today && r.matches(it) }
+                Leak(r, entries, context.forecast?.habits?.firstOrNull { it.routine === r })
+            }
+            .filter { it.soFar > 0 }
+            .sortedByDescending { it.soFar }
+        val single = leaks.take(MAX_LEAKS).map { single(it, context, nextId) }
+        return if (leaks.size < 2) single else single + together(leaks, context, nextId)
+    }
+
+    private fun single(leak: Leak, context: DetectorContext, nextId: () -> String): Finding {
+        val r = leak.routine
+        val metrics = mapOf(
+            "subject" to context.subject(r),
+            "sofar" to amount(leak.soFar),
+            "typical" to FindingValue.Amount(r.typical),
+            "matched" to FindingValue.Count(r.matchedDays),
+            "observed" to FindingValue.Count(r.observedDays),
+            "daykind" to FindingValue.Comparable(r.dayType),
+        )
+        return finding(
+            nextId, context, FindingType.SMALL_LEAK, if (leak.ahead != null) "forecast" else "",
+            metrics + ahead(listOfNotNull(leak.ahead), context),
+            leak.entries, listOfNotNull(r.categoryId), contribution = Money(leak.soFar), overlapGroup = RoutineDetector.overlap(r),
+            nature = SpendNature.ROUTINE, claims = subjectClaims(r.key),
+        )
+    }
+
+    /** The share is always of a named budget: only when every leak is in one category that has a limit. */
+    private fun together(leaks: List<Leak>, context: DetectorContext, nextId: () -> String): Finding {
+        val categories = leaks.mapNotNull { it.routine.categoryId }.distinct()
+        val forecast = leaks.mapNotNull { it.ahead }.takeIf { it.size == leaks.size }.orEmpty()
+        val facts = categories.singleOrNull()?.let { context.slice.categories[it] }
+        val limit = facts?.limit?.minor?.takeIf { it > 0 }
+        val metrics = mutableMapOf<String, FindingValue>(
+            "count" to FindingValue.Count(leaks.size),
+            "sofar" to amount(leaks.sumOf { it.soFar }),
+        )
+        metrics += ahead(forecast, context)
+        val variant = when {
+            forecast.isEmpty() -> ""
+            limit == null -> "forecast"
+            else -> {
+                metrics["share"] = wholePercent(forecast.sumOf { it.monthEnd.minor }, limit)
+                metrics["names"] = FindingValue.Names(listOf(facts.name))
+                "budget"
+            }
         }
-        if (leaks.size < 2) return single
-        val all = leaks.flatMap { it.second }
-        return single + finding(
-            nextId,
-            context,
-            FindingType.SMALL_LEAKS_TOGETHER,
-            "",
-            mapOf("count" to FindingValue.Count(leaks.size), "sofar" to amount(all.total())),
-            all,
-            leaks.mapNotNull { it.first.categoryId }.distinct(),
+        return finding(nextId, context, FindingType.SMALL_LEAKS_TOGETHER, variant, metrics, leaks.flatMap { it.entries }, categories)
+    }
+
+    private fun ahead(habits: List<HabitForecast>, context: DetectorContext): Map<String, FindingValue> {
+        val period = context.forecast?.period
+        if (habits.isEmpty() || period == null) return emptyMap()
+        return mapOf(
+            "remaining" to amount(habits.sumOf { it.remaining.minor }),
+            "monthend" to amount(habits.sumOf { it.monthEnd.minor }),
+            "end" to FindingValue.Day(period.endsOn),
         )
     }
 

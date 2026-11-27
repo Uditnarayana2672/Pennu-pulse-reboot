@@ -25,6 +25,7 @@ import app.pennypulse.core.actions.behaviour.BehaviourLoader
 import app.pennypulse.core.actions.behaviour.DiagnoseSpendingAction
 import app.pennypulse.core.actions.behaviour.OverrunStatusAction
 import app.pennypulse.core.actions.behaviour.ProfileCache
+import app.pennypulse.core.actions.behaviour.SpendForecastAction
 import app.pennypulse.core.actions.budget.BudgetBasisAction
 import app.pennypulse.core.actions.budget.BudgetPaceAction
 import app.pennypulse.core.actions.budget.CopyBudgetsFromLastMonthAction
@@ -262,6 +263,9 @@ abstract class ActionsModule {
 
         @Provides @IntoSet
         fun overrunStatus(loader: BehaviourLoader): Action<*, *> = OverrunStatusAction(loader)
+
+        @Provides @IntoSet
+        fun spendForecast(loader: BehaviourLoader): Action<*, *> = SpendForecastAction(loader)
 
         @Provides @IntoSet
         fun getEntry(reader: LedgerReader): Action<*, *> = GetEntryAction(reader)

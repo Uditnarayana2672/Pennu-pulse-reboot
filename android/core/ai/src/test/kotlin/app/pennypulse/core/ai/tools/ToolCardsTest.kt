@@ -33,6 +33,7 @@ import app.pennypulse.core.actions.behaviour.BehaviourLoader
 import app.pennypulse.core.actions.behaviour.DiagnoseSpendingAction
 import app.pennypulse.core.actions.behaviour.OverrunStatusAction
 import app.pennypulse.core.actions.behaviour.ProfileCache
+import app.pennypulse.core.actions.behaviour.SpendForecastAction
 import app.pennypulse.core.actions.budget.BudgetBasisAction
 import app.pennypulse.core.actions.budget.BudgetPaceAction
 import app.pennypulse.core.actions.budget.BudgetPaceReport
@@ -85,6 +86,7 @@ import app.pennypulse.domain.behaviour.LedgerSlice
 import app.pennypulse.domain.behaviour.QuestionFrame
 import app.pennypulse.domain.behaviour.SpendAsk
 import app.pennypulse.domain.behaviour.SpendEntry
+import app.pennypulse.domain.behaviour.WhatIf
 import app.pennypulse.domain.budget.BudgetStatus
 import app.pennypulse.domain.budget.Percent
 import app.pennypulse.domain.budget.RecordTxn
@@ -171,11 +173,26 @@ class ToolCardsTest {
         ),
     )
 
+    /** A projected forecast with a habit, so the forecast rows carry canaries too. */
+    private val forecast = checkNotNull(
+        BehaviourEngine().analyse(
+            LedgerSlice(
+                listOf(period),
+                (0L..17L).map { SpendEntry("txn-canary-f$it", today.minusDays(it), canaryAmount, "food", "Food", "lunch", today.minusDays(it)) },
+                mapOf("food" to CategoryFacts("food", "Food", "food", 3, Money(canaryAmount.minor * 20))),
+            ),
+            QuestionFrame(asks = setOf(SpendAsk.FORECAST)),
+            today,
+            BehaviourRules(),
+        ),
+    )
+
     private fun loader() = BehaviourLoader(port(), port(), port(), port(), port(), ProfileCache { 0 }, clock)
 
     private val fixtures: Map<Action<*, *>, Any> = mapOf(
         DiagnoseSpendingAction(loader()) to analysis,
         OverrunStatusAction(loader()) to analysis,
+        SpendForecastAction(loader()) to forecast,
         GetSpendingAction(port()) to SpendingReport("Food", canaryAmount),
         GetIncomeAction(port()) to IncomeReport(canaryAmount, listOf("Pay" to canaryAmount)),
         TopCategoriesAction(port()) to listOf(RankedCategory("Food", canaryAmount, 10_000)),
@@ -258,6 +275,27 @@ class ToolCardsTest {
             (result.refs["r1.F1.over"] as app.pennypulse.core.ai.privacy.Held.Amount).money,
         )
         assertFalse("txn-canary" in result.modelPayload().toString(), "entry ids never leave the phone")
+    }
+
+    @Test fun theForecastCardCarriesItsHabitsAsRefs() {
+        val result = provider.project("spend_forecast", "r2", input(), forecast)
+        assertTrue(forecast.forecast?.habits?.isNotEmpty() == true)
+        assertTrue(result.facts.any { it.startsWith("At this pace") }, result.facts.toString())
+        val payload = result.modelPayload().toString()
+        assertTrue("H1" in payload, payload)
+        assertFalse("txn-canary" in payload, "entry ids never leave the phone")
+        assertFalse(canaryAmount.minor.toString() in payload)
+    }
+
+    @Test fun whatIfArgumentsBecomeTheFramesWhatIfs() {
+        val descriptor = checkNotNull(catalog.find("spend_forecast"))
+        fun frame(json: String) = Arguments(descriptor, app.pennypulse.formats.FormatJson.parseToJsonElement(json) as JsonObject, input()).forecastFrame()
+        assertEquals(emptyList(), frame("{}").whatIfs)
+        assertEquals(listOf(WhatIf.SkipHabit("H2", 3)), frame("""{"skip_habit":"H2","skip_times":3}""").whatIfs)
+        assertEquals(listOf(WhatIf.SkipHabit("H1", null), WhatIf.MoreOccasion(null)), frame("""{"skip_habit":"H1","one_more":true}""").whatIfs)
+        assertEquals(listOf(WhatIf.WithoutOccasion(today)), frame("""{"without_day":"today"}""").whatIfs)
+        // An amount is only ever a candidate or a ref: the model can't write its own number (HL5).
+        kotlin.test.assertFailsWith<BadArg> { frame("""{"one_more_amount":"3000"}""") }
     }
 
     @Test fun selectorOnlyOffersAllowedReadsAndCanExpandOneToolset() = runTest {

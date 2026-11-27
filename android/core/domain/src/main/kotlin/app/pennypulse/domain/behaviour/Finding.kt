@@ -105,10 +105,29 @@ enum class FindingType(val key: String) {
     THIN_DATA("thin_data"),
     NO_PATTERNS("no_patterns"),
     REPAYMENT_CANDIDATE("repayment_candidate"),
+
+    // Part E: the forecast, its causes and the what-ifs (LLD 23 §6, §6.5)
+    FORECAST("forecast"),
+    FORECAST_THIN("forecast_thin"),
+    HABIT_EXCEEDS_LEFT("habit_exceeds_left"),
+    FORECAST_CATEGORY("forecast_category"),
+    FORECAST_OVERALL("forecast_overall"),
+    HABIT_AHEAD("habit_ahead"),
+    WHAT_IF("what_if"),
+    SCENARIO_HABIT("scenario_habit"),
+    SCENARIO_ALLOWANCE("scenario_allowance"),
+    SCENARIO_COMBINED("scenario_combined"),
+    FORECAST_DUE("forecast_due"),
+    FORECAST_MAKEUP("forecast_makeup"),
+    FORECAST_RANGE("forecast_range"),
+    EXCESS_REST("excess_rest"),
     ;
 
     /** Said once at the end, and never crowded out of the answer. */
     val isNote: Boolean get() = this == REVIEW_WAITING || this == YEAR_CHOICE || this == BATCH_LOGGING || this == THIN_DATA
+
+    /** Always among the local answer's sentences: the notes, where the period is heading, and the what-if that was asked. */
+    val isPinned: Boolean get() = isNote || this == FORECAST || this == FORECAST_THIN || this == WHAT_IF
 }
 
 /**
@@ -131,6 +150,8 @@ data class Finding(
     val nature: SpendNature? = null,
     val allowedClaims: Set<Claim> = setOf(Claim.LEDGER, Claim.SAME_DAY),
     val rank: Int = 0,
+    /** Stays among the local answer's sentences even when there are more findings than it can say. */
+    val pinned: Boolean = type.isPinned,
 ) {
     val templateKey: String get() = if (variant.isEmpty()) type.key else "${type.key}.$variant"
 }
@@ -147,6 +168,8 @@ data class DetectorContext(
     val patterns: Patterns,
     val today: LocalDate,
     val rules: BehaviourRules,
+    /** The period-end forecast, when the window is the running period. */
+    val forecast: ForecastResult?,
     /** Whether an entry belongs to the question's scope and is not excluded. */
     val inScope: (SpendEntry) -> Boolean,
 ) {

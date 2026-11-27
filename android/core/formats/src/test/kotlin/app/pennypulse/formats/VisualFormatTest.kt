@@ -84,4 +84,40 @@ class VisualFormatTest {
         assertEquals(setOf("version_below_1", "empty"), bad.validate().map { it.code }.toSet())
         assertEquals(4, bad.validate().size)
     }
+
+    // v2: the forecast variant (docs/formats/visual-forecast.md)
+
+    @Test fun theForecastSampleReadsValidatesAndRoundTrips() {
+        val sample = load("line_forecast")
+        assertEquals(VisualSpec.VARIANT_FORECAST, sample.variant)
+        assertEquals(emptyList(), sample.validate())
+        assertEquals(sample, VisualCodec.decode(VisualCodec.encode(sample)))
+    }
+
+    @Test fun aV1LineKeepsItsLimitsAndHasNoVariant() {
+        val line = load("line")
+        assertEquals(null, line.variant)
+        assertTrue(line.marks.isEmpty())
+    }
+
+    @Test fun theForecastRulesAreChecked() {
+        val sample = load("line_forecast")
+        fun codes(spec: VisualSpec) = spec.validate().map { it.code }.toSet()
+        fun without(role: String) = sample.copy(series = sample.series.filter { it.role != role })
+        assertTrue("forecast_needs_v2" in codes(sample.copy(v = 1)))
+        assertTrue("forecast_needs_actual" in codes(without(Series.ROLE_PRIMARY)))
+        assertTrue("forecast_today_is_last_actual" in codes(sample.copy(todayIndex = 1)))
+        assertTrue("forecast_range_needs_both" in codes(without(Series.ROLE_RANGE_LOW)))
+        assertTrue("forecast_lines_same_length" in codes(without(Series.ROLE_FORECAST)))
+        assertTrue("forecast_unknown_role" in codes(sample.copy(series = sample.series + Series("x", Series.ROLE_BAR, points = points(1)))))
+        assertTrue("forecast_repeated_role" in codes(sample.copy(series = sample.series + sample.series[1])))
+        assertTrue("forecast_limit_is_one_value" in codes(sample.copy(series = sample.series.dropLast(1) + Series("p", Series.ROLE_LIMIT, points = points(2)))))
+        assertTrue("mark_off_axis" in codes(sample.copy(marks = listOf(VisualMark("late", 9)))))
+    }
+
+    @Test fun aThinForecastIsTheActualLineAlone() {
+        val sample = load("line_forecast")
+        val thin = sample.copy(series = sample.series.filter { it.role == Series.ROLE_PRIMARY }, marks = listOf(VisualMark("bill")), note = "n")
+        assertEquals(emptyList(), thin.validate())
+    }
 }

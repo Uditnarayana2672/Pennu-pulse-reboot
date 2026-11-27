@@ -16,6 +16,7 @@ import app.pennypulse.domain.behaviour.RoutineKey
 import app.pennypulse.domain.behaviour.SpendAsk
 import app.pennypulse.domain.behaviour.SpendEntry
 import app.pennypulse.domain.behaviour.TimeBasis
+import app.pennypulse.domain.behaviour.WhatIf
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.period.PeriodSpan
 import java.time.LocalDate
@@ -141,8 +142,9 @@ class ClaimGuardTest {
         )
         val slice = LedgerSlice(periods, entries, categories, incoming = listOf(entry(LocalDate.parse("2026-11-23"), 1_750, "food", "meal share")))
         val engine = BehaviourEngine()
-        val asks = setOf(SpendAsk.OVERRUN, SpendAsk.TOTAL, SpendAsk.WHEN, SpendAsk.WHY, SpendAsk.PATTERNS, SpendAsk.OCCASION_COST)
-        return listOf(QuestionFrame(asks = asks), QuestionFrame(asks = asks, categoryIds = setOf("food")))
+        val asks = setOf(SpendAsk.OVERRUN, SpendAsk.TOTAL, SpendAsk.WHEN, SpendAsk.WHY, SpendAsk.PATTERNS, SpendAsk.OCCASION_COST, SpendAsk.FORECAST)
+        val whatIf = QuestionFrame(asks = setOf(SpendAsk.FORECAST), whatIfs = listOf(WhatIf.MoreOccasion(Money.rupees(500))))
+        return listOf(QuestionFrame(asks = asks), QuestionFrame(asks = asks, categoryIds = setOf("food")), whatIf)
             .flatMap { checkNotNull(engine.analyse(slice, it, today, BehaviourRules())).findings }
     }
 }

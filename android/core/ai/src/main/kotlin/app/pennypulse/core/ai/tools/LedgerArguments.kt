@@ -25,6 +25,13 @@ internal fun Arguments.dateFilter(): Pair<LedgerDate, Set<DayOfWeek>> {
     return selection.date to days
 }
 
+/** An argument naming exactly one day: a date candidate or token. Null when it isn't given. */
+internal fun Arguments.singleDay(key: String): LocalDate? {
+    val value = text(key) ?: return null
+    val date = token(value, key).date
+    return (date as? LedgerDate.Range)?.range?.takeIf { it.from == it.to }?.from ?: throw BadArg(key)
+}
+
 internal fun Arguments.ledgerQuery(): LedgerQuery {
     val (date, days) = dateFilter()
     return LedgerQuery(

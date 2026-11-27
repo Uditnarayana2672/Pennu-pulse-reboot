@@ -261,7 +261,7 @@ class BehaviourPatternsTest {
         val leaks = a.all(FindingType.SMALL_LEAK).map { it.contribution }
         assertEquals(listOf(Money.rupees(500), Money.rupees(175)), leaks)
         assertTrue(
-            a.en().contains("Together these 2 small habits come to ₹675 so far this period."),
+            a.en().contains("Together these 2 small habits come to ₹675 so far, ₹405 more if they continue, ₹1,080 by 30 Nov: 14% of your Food budget."),
             a.facts(app.pennypulse.domain.ai.Language.EN, FindingSlots.Plain, 2026).toString(),
         )
         assertTrue(a.all(FindingType.ROUTINE).first { it.metrics["subject"].toString().contains("bakery") }.templateKey.contains("every"))

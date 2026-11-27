@@ -51,3 +51,4 @@ suggest_limits
 recurring_detector
 diagnose_spending
 overrun_status
+spend_forecast

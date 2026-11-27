@@ -7,7 +7,7 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
-/** Visual spec format v1 (LLD 11 §3). Types and limits only; nothing draws it yet. */
+/** Visual spec format (LLD 11 §3): v1, and v2 which adds the LINE variant "forecast" (LLD 23 §6.4, docs/formats/visual-forecast.md). */
 @Serializable(with = VisualKindSerializer::class)
 enum class VisualKind { STAT, HBAR, VBAR, LINE, BAR_LINE, DONUT, PROGRESS, CALENDAR, TABLE }
 
@@ -35,8 +35,19 @@ data class Series(val name: String, val role: String = ROLE_PRIMARY, val unit: S
         const val ROLE_BAR = "BAR"
         const val ROLE_LINE = "LINE"
         const val ROLE_DELTA = "DELTA"
+
+        // v2, LINE variant "forecast". PRIMARY is the actual running total.
+        const val ROLE_FORECAST = "FORECAST"
+        const val ROLE_WHAT_IF = "WHAT_IF"
+        const val ROLE_LIMIT = "LIMIT"
+        const val ROLE_RANGE_LOW = "RANGE_LOW"
+        const val ROLE_RANGE_HIGH = "RANGE_HIGH"
     }
 }
+
+/** v2: a captioned point on the axis (a payment's due date); [index] is null for one beyond the drawn axis. */
+@Serializable
+data class VisualMark(val label: String, val index: Int? = null)
 
 @Serializable
 data class VisualSpec(
@@ -48,6 +59,14 @@ data class VisualSpec(
     val xAxis: String = "CATEGORY",
     val link: String? = null,
     val alt: String,
+    /** v2: [VARIANT_FORECAST] on a LINE; null for every v1 chart. */
+    val variant: String? = null,
+    /** v2 forecast: the axis position of today, the last actual point, and the word to show there. */
+    val todayIndex: Int? = null,
+    val todayLabel: String? = null,
+    val marks: List<VisualMark> = emptyList(),
+    /** v2: a line under the chart ("Not enough logged days to project the rest"). */
+    val note: String? = null,
 ) {
     /**
      * LLD 11 §3 limits. "Other" counts inside the total: HBAR 7 bars + Other = 8, DONUT 6 slices + Other = 7.
@@ -76,7 +95,9 @@ data class VisualSpec(
             VisualKind.PROGRESS -> capSingle(PROGRESS_MAX, "progress_max_8", first, ::bad)
             VisualKind.TABLE -> capSingle(TABLE_MAX, "table_max_20", first, ::bad)
             VisualKind.CALENDAR -> if (series.size != 1) bad("series", "calendar_needs_1_period")
-            VisualKind.LINE -> {
+            VisualKind.LINE -> if (variant == VARIANT_FORECAST) {
+                validateForecast(::bad)
+            } else {
                 if (series.size > LINE_MAX_SERIES) bad("series", "line_max_3_series")
                 series.forEachIndexed { i, s -> if (s.points.size > LINE_MAX_POINTS) bad("series[$i].points", "line_max_60_points") }
             }
@@ -87,6 +108,45 @@ data class VisualSpec(
             }
         }
         return problems
+    }
+
+    /**
+     * The forecast chart. The axis is the actual points followed by the forecast points after today: the forecast, what-if and
+     * range lines all start at today and run to the same end. A limit is one point, a horizontal line; the second is a reserve.
+     */
+    private fun validateForecast(bad: (String, String) -> Unit) {
+        if (v < FORECAST_VERSION) bad("v", "forecast_needs_v2")
+        val byRole = series.groupBy { it.role }
+        fun one(role: String) = byRole[role]?.singleOrNull()
+        val known = setOf(
+            Series.ROLE_PRIMARY,
+            Series.ROLE_FORECAST,
+            Series.ROLE_WHAT_IF,
+            Series.ROLE_LIMIT,
+            Series.ROLE_RANGE_LOW,
+            Series.ROLE_RANGE_HIGH,
+        )
+        if (byRole.keys.any { it !in known }) bad("series", "forecast_unknown_role")
+        if (byRole.any { (role, list) -> list.size > if (role == Series.ROLE_LIMIT) FORECAST_MAX_LIMITS else 1 }) bad("series", "forecast_repeated_role")
+        if (series.any { (it.unit ?: unit) != unit }) bad("series", "forecast_same_unit")
+        if (series.any { it.points.isEmpty() }) bad("series", "forecast_empty_series")
+        val actual = one(Series.ROLE_PRIMARY)?.points
+        if (actual.isNullOrEmpty()) {
+            bad("series", "forecast_needs_actual")
+            return
+        }
+        if (todayIndex != actual.lastIndex) bad("todayIndex", "forecast_today_is_last_actual")
+        val ahead = one(Series.ROLE_FORECAST)?.points
+        if (ahead != null && ahead.first().x != actual.last().x) bad("series", "forecast_starts_today")
+        for (role in listOf(Series.ROLE_WHAT_IF, Series.ROLE_RANGE_LOW, Series.ROLE_RANGE_HIGH)) {
+            val line = one(role)?.points ?: continue
+            if (ahead == null || line.size != ahead.size) bad("series", "forecast_lines_same_length")
+        }
+        if ((one(Series.ROLE_RANGE_LOW) == null) != (one(Series.ROLE_RANGE_HIGH) == null)) bad("series", "forecast_range_needs_both")
+        if (byRole[Series.ROLE_LIMIT].orEmpty().any { it.points.size != 1 }) bad("series", "forecast_limit_is_one_value")
+        val axis = actual.size + maxOf((ahead?.size ?: 1) - 1, 0)
+        if (axis > LINE_MAX_POINTS) bad("series", "line_max_60_points")
+        if (marks.any { it.index != null && it.index !in 0 until axis }) bad("marks", "mark_off_axis")
     }
 
     private fun capSingle(max: Int, code: String, count: Int, bad: (String, String) -> Unit) {
@@ -102,6 +162,9 @@ data class VisualSpec(
         const val TABLE_MAX = 20
         const val LINE_MAX_SERIES = 3
         const val LINE_MAX_POINTS = 60
+        const val VARIANT_FORECAST = "forecast"
+        const val FORECAST_VERSION = 2
+        const val FORECAST_MAX_LIMITS = 2
     }
 }
 

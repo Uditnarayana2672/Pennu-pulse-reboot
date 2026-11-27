@@ -112,7 +112,7 @@ private fun abbreviate(minor: Long): String {
 private fun Series.unitOr(spec: VisualSpec) = unit ?: spec.unit
 
 /** The categorical palette (d1..d8), so neighbouring bars and slices never blend; the last colour is "Other". */
-private fun PennyColors.series(i: Int, other: Boolean = false): Color = if (other) donut.last() else donut[i % (donut.size - 1)]
+internal fun PennyColors.series(i: Int, other: Boolean = false): Color = if (other) donut.last() else donut[i % (donut.size - 1)]
 
 private fun isOther(label: String) = label.equals("Other", ignoreCase = true) || label.startsWith("Other (")
 
@@ -270,12 +270,16 @@ private fun Columns(
 
 private const val BAR_SHARE = 0.6f
 
-/** A trend: up to three lines, each in its palette colour, with first and last labels under the chart. */
+/** A trend: up to three lines, each in its palette colour, with first and last labels under the chart. The forecast variant has its own. */
 object LineRenderer : VisualRenderer {
     override val kind = VisualKind.LINE
 
     @Composable
     override fun Render(spec: VisualSpec) {
+        if (spec.variant == VisualSpec.VARIANT_FORECAST && spec.series.any { it.role == Series.ROLE_PRIMARY }) {
+            ForecastChart(spec)
+            return
+        }
         val c = PennyTheme.colors
         val all = spec.series.flatMap { s -> s.points.map { it.y } }
         val max = all.maxOrNull()?.coerceAtLeast(1L) ?: 1L

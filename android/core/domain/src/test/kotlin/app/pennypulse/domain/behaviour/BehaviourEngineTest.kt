@@ -223,16 +223,16 @@ class BehaviourEngineTest {
     }
 
     @Test fun whenNamesTheDailyAllowanceOfAnOverPaceCategory() {
-        // ₹3,000 for 30 days = ₹100 a day. 17–19 Nov at ₹500, the rest at ₹50 on logged days.
+        // ₹3,000 for 30 days = ₹100 a day. 17–19 Nov at ₹600, the rest at ₹50 on logged days.
         val entries = BehaviourFixtures.daily("2026-11-01", "2026-11-16", 50, "food") +
-            listOf(e("2026-11-17", 500, "food"), e("2026-11-18", 500, "food"), e("2026-11-19", 500, "food"))
+            listOf(e("2026-11-17", 600, "food"), e("2026-11-18", 600, "food"), e("2026-11-19", 600, "food"))
         val s = slice(entries, cat("food", 3_000))
         val a = analyse(s, QuestionFrame(asks = setOf(SpendAsk.WHEN)), "2026-11-19")
         val allowance = checkNotNull(a.verdicts.single().allowance)
         assertEquals(allowance.net, allowance.spentObserved - allowance.allowanceObserved, "reconciliation")
         assertEquals(d("2026-11-17") to d("2026-11-19"), allowance.longestRun)
         assertEquals(
-            "Food is ₹400 ahead of its ₹100 a day. On 3 days you went over by ₹1,200 in total, the longest run 17 Nov to 19 Nov; " +
+            "Food is ₹700 ahead of its ₹100 a day. On 3 days you went over by ₹1,500 in total, the longest run 17 Nov to 19 Nov; " +
                 "the other 16 days were ₹800 under.",
             a.en().single(),
         )

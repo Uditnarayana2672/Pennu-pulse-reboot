@@ -100,6 +100,7 @@ class CatalogueTest {
             SuggestLimitsAction(unused(), unused(), unused(), unused(), Clock.systemUTC()),
             RecurringDetectorAction(unused(), unused(), unused(), unused(), Clock.systemUTC()),
             DiagnoseSpendingAction(loader()), OverrunStatusAction(loader()),
+            app.pennypulse.core.actions.behaviour.SpendForecastAction(loader()),
         )
 
     private fun loader() = BehaviourLoader(unused(), unused(), unused(), unused(), unused(), ProfileCache { 0 }, Clock.systemUTC())
@@ -137,6 +138,8 @@ class CatalogueTest {
                 "budget_basis", "suggest_limits", "recurring_detector",
                 // P17 part C: the behaviour engine's skills (LLD 23 §11.2)
                 "diagnose_spending", "overrun_status",
+                // P17 part E: the forecast (LLD 23 §6)
+                "spend_forecast",
             )
         val names = specs.map { it.name.value }
         assertEquals(names.size, names.toSet().size, "action names are unique")

@@ -14,6 +14,7 @@ import app.pennypulse.domain.behaviour.RankBy
 import app.pennypulse.domain.behaviour.RoutineKey
 import app.pennypulse.domain.behaviour.SpendAsk
 import app.pennypulse.domain.behaviour.SpendNature
+import app.pennypulse.domain.behaviour.WhatIf
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.port.LedgerReader
 import kotlinx.serialization.json.JsonPrimitive
@@ -23,19 +24,29 @@ import kotlinx.serialization.json.JsonPrimitive
  * language (SB3), with every amount as a reference (HL5) and notes masked like any text field. Entry ids never leave the phone.
  */
 
-/** The asks the engine answers so far; FORECAST, WHAT_IF and CUT arrive with parts E–G. */
+/** The asks the engine answers so far; CUT arrives with part G. */
 private val ENGINE_ASKS = listOf(
     SpendAsk.TOTAL, SpendAsk.RANK, SpendAsk.PEAK_DAY, SpendAsk.BIGGEST_ENTRY, SpendAsk.OVERRUN, SpendAsk.WHEN, SpendAsk.WHY,
-    SpendAsk.PATTERNS, SpendAsk.OCCASION_COST,
+    SpendAsk.PATTERNS, SpendAsk.OCCASION_COST, SpendAsk.FORECAST, SpendAsk.WHAT_IF,
 )
 
 private val excludeCategory = ToolArgument("exclude_category", "ids", "Category ids to leave out before ranking or summing (\"apart from EMI\")")
 private val excludeFixed = ToolArgument("exclude_fixed", "boolean", "Leave out fixed commitments (EMI, rent, bills)", JsonPrimitive(false))
 
+/** Changes to try on the forecast (§6.1). They are computed on the phone and never change data. */
+private val whatIfArgs = listOf(
+    textArg("skip_habit", "What-if: skip a habit, by its id from the forecast rows (H1)"),
+    integerArg("skip_times", "How many of that habit's expected days to skip; 0 means all of them", 0, 0, 60),
+    ToolArgument("one_more", "boolean", "What-if: one more one-off like this period's biggest", JsonPrimitive(false)),
+    textArg("one_more_amount", "What-if: one more one-off of this amount, by candidate id or money ref"),
+    textArg("without_day", "What-if: without the one-off spending of this day, a date candidate id or token"),
+)
+
 internal fun behaviourDefinitions(): Map<String, ToolDefinition> = mapOf(
     "diagnose_spending" to definition<Analysis>(
         Toolset.ANALYSIS,
-        "Totals, rankings, peak days, biggest entries, overruns, when and why spending changed, habits and occasions, computed on the " +
+        "Totals, rankings, peak days, biggest entries, overruns, when and why spending changed, habits, occasions and where the period " +
+            "is heading, computed on the " +
             "phone with exclusions applied first. Say only what the facts say: no place, purpose, item, order or cause of your own",
         listOf(
             ToolArgument("asks", "ids", "What to answer: ${ENGINE_ASKS.joinToString { it.name.lowercase() }}. Default overrun and when"),
@@ -60,7 +71,7 @@ internal fun behaviourDefinitions(): Map<String, ToolDefinition> = mapOf(
                 "last_period",
                 choices = listOf("last_period", "usual"),
             ),
-        ),
+        ) + whatIfArgs,
         fields = listOf(
             date("from", "First date checked"),
             date("to", "Last date checked"),
@@ -117,7 +128,55 @@ internal fun behaviourDefinitions(): Map<String, ToolDefinition> = mapOf(
         sentences(analysis)
         empty = analysis.verdicts.isEmpty()
     },
-)
+) + forecastDefinition()
+
+/** `spend_forecast` (LLD 23 §11.2). */
+private fun forecastDefinition(): Pair<String, ToolDefinition> =
+    "spend_forecast" to definition<Analysis>(
+        Toolset.BUDGETS,
+        "Where this budget period is heading (spent so far, payments still due, habits and the usual rest), what is causing any excess, " +
+            "and what a what-if or a change would do. Say changes as \"if you…, you'd save…\", never as advice",
+        listOf(ToolArgument("category", "ids", "Category ids to look at"), excludeCategory, excludeFixed) + whatIfArgs,
+        fields = listOf(
+            date("from", "First day of the budget period"),
+            date("to", "Last day of the budget period"),
+            flag("projected", "False when too few days are logged to project the rest"),
+            money("actual", "Spent so far"),
+            money("total", "Expected by the end of the period; only what is known when not projected"),
+            money("plan", "The limits of what was asked about"),
+            money("over", "Expected amount above those limits"),
+            money("low", "Low end of the range"),
+            money("high", "High end of the range"),
+        ),
+        rows = listOf(
+            id("habit", "Habit id, for skip_habit"),
+            text("category", "Category of the habit"),
+            money("so_far", "Spent on it this period"),
+            money("remaining", "Expected still to come if it continues"),
+            money("month_end", "Expected for the whole period"),
+        ),
+        fact = "Forecast from {from} through {to}",
+        empty = "No running period to forecast",
+    ) { analysis ->
+        val forecast = analysis.forecast
+        val scope = forecast?.scope
+        field(
+            "from" to forecast?.period?.startsOn,
+            "to" to forecast?.period?.endsOn,
+            "projected" to (forecast?.projected == true),
+            "actual" to scope?.actual,
+            "total" to scope?.total,
+            "plan" to scope?.plan,
+            "over" to scope?.excess?.takeIf { it.minor > 0 },
+            "low" to scope?.low,
+            "high" to scope?.high,
+        )
+        forecast?.habits?.forEach {
+            row("habit" to it.id, "category" to it.categoryName, "so_far" to it.soFar, "remaining" to it.remaining, "month_end" to it.monthEnd)
+        }
+        sentences(analysis)
+        empty = forecast == null
+    }
 
 private fun findingRows() = listOf(
     id("finding", "Finding id; its amounts are refs under it"),
@@ -191,7 +250,22 @@ internal fun Arguments.spendFrame(): QuestionFrame {
         rank = int("rank"),
         rankBy = enum<RankBy>("rank_by"),
         comparison = if (text("compare") == "usual") Comparison.USUAL else null,
+        whatIfs = whatIfs(),
     )
+}
+
+internal fun Arguments.forecastFrame() = QuestionFrame(
+    asks = setOf(SpendAsk.FORECAST),
+    categoryIds = ids("category"),
+    exclusions = exclusions(),
+    whatIfs = whatIfs(),
+)
+
+private fun Arguments.whatIfs(): List<WhatIf> = buildList {
+    text("skip_habit")?.let { habit -> add(WhatIf.SkipHabit(habit, int("skip_times").takeIf { it > 0 })) }
+    val extra = amount("one_more_amount")
+    if (extra != null || bool("one_more")) add(WhatIf.MoreOccasion(extra))
+    singleDay("without_day")?.let { add(WhatIf.WithoutOccasion(it)) }
 }
 
 internal suspend fun Arguments.overrunQuery(ledger: LedgerReader) = OverrunQuery(FramePeriod.Period(period("period", ledger)), exclusions())

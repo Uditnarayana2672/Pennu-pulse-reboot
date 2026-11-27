@@ -88,6 +88,7 @@ private suspend fun Arguments.bind(tool: String, ledger: LedgerReader): Any? = w
     "query_ledger" -> ledgerQuery()
     "diagnose_spending" -> spendFrame()
     "overrun_status" -> overrunQuery(ledger)
+    "spend_forecast" -> forecastFrame()
     "get_entry" -> requireText("id")
     "get_spending" -> SpendingQuery(period("period", ledger), text("category"))
     "top_categories" -> TopCategoriesQuery(period("period", ledger), int("count"))

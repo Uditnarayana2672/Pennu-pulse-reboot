@@ -5,6 +5,7 @@ import app.pennypulse.domain.behaviour.BehaviourRules
 import app.pennypulse.domain.behaviour.BehaviourRulesSource
 import app.pennypulse.domain.behaviour.CoverageRules
 import app.pennypulse.domain.behaviour.DriftRules
+import app.pennypulse.domain.behaviour.ForecastRules
 import app.pennypulse.domain.behaviour.KindRules
 import app.pennypulse.domain.behaviour.OccasionRules
 import app.pennypulse.domain.behaviour.RepaymentRules
@@ -41,6 +42,7 @@ object BehaviourConfig {
             occasion = occasion(section.obj("occasion"), defaults.occasion),
             repayment = repayment(section.obj("repayment"), defaults.repayment),
             drift = drift(section.obj("drift"), defaults.drift),
+            forecast = forecast(section.obj("forecast"), defaults.forecast),
             claimWords = claimWords(section.obj("claimGuard")),
         )
     }
@@ -150,6 +152,20 @@ object BehaviourConfig {
             periodStartDays = o.int("periodStartDays", 1..31) ?: d.periodStartDays,
             periodStartSharePct = o.share("periodStartShare") ?: d.periodStartSharePct,
             periodStartPeriods = o.days("periodStartPeriods") ?: d.periodStartPeriods,
+        )
+    }
+
+    private fun forecast(o: JsonObject?, d: ForecastRules): ForecastRules = if (o == null) {
+        d
+    } else {
+        ForecastRules(
+            historyPeriods = o.int("historyPeriods", 1..3) ?: d.historyPeriods,
+            minObservedDaysThisPeriod = o.days("minObservedDaysThisPeriod") ?: d.minObservedDaysThisPeriod,
+            rangeWeeks = o.int("rangeWeeks", 2..8) ?: d.rangeWeeks,
+            rangeMinWeekDays = o.int("rangeMinWeekDays", 1..7) ?: d.rangeMinWeekDays,
+            habitSharePctOfExcess = o.share("habitShareOfExcess") ?: d.habitSharePctOfExcess,
+            habitSharePctOfHeadroom = o.share("habitShareOfHeadroom") ?: d.habitSharePctOfHeadroom,
+            protectedTemplates = templates(o["protectedTemplates"]) ?: d.protectedTemplates,
         )
     }
 

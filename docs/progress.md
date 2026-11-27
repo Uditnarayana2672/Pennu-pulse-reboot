@@ -2024,3 +2024,52 @@ No Room change. No port gained a method: `LedgerEntry` gained a `time` field, an
 - **Not built (later parts):** the small-leak remaining and month-end figures and the repeat-occasion forecast (E); `spend_patterns` and `occasion_detail` as separate skills, and the confirm chip for repayments (F/H); `confirm_label` "office lunch?" (G).
 
 P17 next part: E
+
+### P17 part E (2026-11-28): forecast, month-end answer and forecast chart (LLD 23 §6, §6.5, SB9)
+
+No Room change. No port gained a method. No new dependency. Nothing was deployed or published.
+
+- **Forecaster (`domain/behaviour/Forecaster.kt`, pure, `Long`).** Period end = actual + unpaid commitments on their due dates + habits' remaining days + the ordinary rate + returning one-offs.
+  - Each entry has one nature (committed, occasion, routine, ordinary), and a routine entry belongs to one habit only. Category totals add up to the overall total.
+  - **Dues:** unpaid fixed categories, a second instalment when the category is usually paid more often, and repeating bills inside other categories (`RecurringBills.upcoming`: paid in the latest finished period and not seen yet). A bill past its usual day is "not seen yet" and counted once. A bill with no history uses its limit.
+  - **Habits:** frequency = matched ÷ observed comparable days, bracketed days counting half, applied to the days after today.
+  - **Ordinary rate:** per category and day type, from the last three periods; else this period with ≥ 10 observed days, leaving lumpy categories out.
+  - **Returning one-offs:** the same category and words (else part of day) in ≥ 2 periods.
+  - **Thin data** (the 28-day window or the rate basis): no projection. Only actuals and dues.
+  - **Range:** the lowest to the highest weekly rate of the last three weeks.
+  - **What-ifs:** skip a habit k times, one more one-off, without a day's one-off. They never change data.
+- **Month-end answer (§6.5).**
+  - Headline, over-budget categories, habits, excess breakdown (adds up exactly) and scenarios: halve or stop a habit, an over category at its daily allowance, and all together (no rupee saved twice).
+  - Fixed spending, flexibility 1, `family_support` and `health` are never a scenario.
+  - An overspending answer that is heading over keeps the headline, the main habit and one scenario among its six sentences.
+  - Templates in en, Hinglish and Hindi. All of them pass the claim-guard property.
+  - Part D's small-leak findings now give the remaining and month-end figures, with the share of a named budget.
+- **Behaviour change to part C (§5.11).** A gradual or mixed category is over pace only when the forecast also crosses its limit, and the crossing date now comes from the forecast. With nothing to project, part C's straight line stands. One part C fixture moved from ₹500 to ₹600 days so that it still crosses.
+- **Chart.**
+  - Visual spec v2: `LINE` variant `forecast` ([visual-forecast.md](formats/visual-forecast.md); sample `visuals/line_forecast.json`).
+  - `ForecastVisual` (`core/ai`) builds it from the same `ForecastResult` as the sentences, with a text summary for screen readers.
+  - `ForecastChart` (`core/ui`) follows the sketch approved in Phase 0 Q2: end labels beside the lines that never overlap, today marked, dues dotted and captioned. Screenshots `forecast-<theme>.png` in all five themes.
+- **Skills.** New READ `spend_forecast` (frozen action name). `diagnose_spending` answers `forecast` and `what_if`. An extra what-if amount is only a candidate or a ref (HL5). `tool-cards.txt` updated.
+- **Config.** `behaviour.forecast` ([config.md](formats/config.md#behaviour-p17-lld-23)).
+- **Tests.**
+  - `ForecastTest`:
+    - ₹29,500 with ₹500 left, and the ₹32,500 what-if;
+    - Food ₹9,280 / ₹8,980 / ₹8,680 with the ₹680 gap;
+    - small leaks ₹675 → ₹1,215 (15% of budget);
+    - half-rate habit; thin data; past period; dues; returning one-offs; category against overall;
+    - breakdown and protected spending; the over-pace change; whole-rupee estimates;
+    - one bucket per entry over 40 random ledgers; chart end = text end; 1,500 rows under 150 ms.
+  - Also `ForecastVisualTest`, `VisualFormatTest`, `ForecastChartScreenshotTest`, `ToolCardsTest`, `BehaviourConfigTest` and `ClaimGuardTest` (forecast sentences).
+- **Checks:** ktlintCheck, detekt, test, verifyRoborazziDebug, assembleDebug/Internal/Release, `tools/check_tokens.sh` and `scripts/check-no-sample-data.sh` passed. Server code was not touched, so the deno and supabase checks were not run. Nothing was run on a phone.
+- **Decisions taken inside the LLD, for Udit to check.**
+  - The days still to forecast start tomorrow, even if nothing is logged today yet.
+  - Projected amounts are whole rupees. Actuals and allowance rates keep paise.
+  - A returning one-off is counted as often as it came after this point of the earlier periods, at its median amount.
+- **Not built.**
+  - **§6.5 layout:** the excess split bar, the per-category cards with mini charts, and the habit cards with a dot calendar. They are new UI with no approved comp (S11-C15). Only the §6.4 forecast chart is drawn, and the rest is said in sentences.
+  - **Tap on a due step:** the due is a dot with a caption instead.
+  - **Reserve line:** the data has no explicit reserve. The format allows a second limit line.
+  - **In chat (part F):** the playbook is what puts the chart into an answer (`answer.visual` from `r1.forecast`).
+- **Noticed, not changed:** part C's daily-allowance sentence can read "the other 0 days were ₹0 under" when every observed day was over.
+
+P17 next part: F

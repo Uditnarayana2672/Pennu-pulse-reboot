@@ -51,7 +51,8 @@ object FindingTemplates {
     }
 
     fun text(key: String, language: Language): String =
-        TEMPLATES.getValue(language)[key] ?: DetectorTemplates.text(key, language) ?: error("No ${language.stored} template for $key")
+        TEMPLATES.getValue(language)[key] ?: DetectorTemplates.text(key, language)
+            ?: ForecastTemplates.text(key, language) ?: error("No ${language.stored} template for $key")
 
     /** "3:05 pm". */
     fun time(time: LocalTime): String {
@@ -305,5 +306,5 @@ object FindingTemplates {
     private val TEMPLATES = mapOf(Language.EN to EN, Language.HINGLISH to HINGLISH, Language.HI to HI)
 
     /** Every template key, for the completeness test. */
-    val KEYS: Set<String> get() = EN.keys + DetectorTemplates.KEYS
+    val KEYS: Set<String> get() = EN.keys + DetectorTemplates.KEYS + ForecastTemplates.KEYS
 }

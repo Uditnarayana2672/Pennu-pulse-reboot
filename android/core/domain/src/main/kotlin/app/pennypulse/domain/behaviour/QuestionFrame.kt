@@ -5,7 +5,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.MonthDay
 
-/** What a spending question asks (LLD 23 §8.1, SB12). Part C answers TOTAL..WHEN; the rest come with parts D–G. */
+/** What a spending question asks (LLD 23 §8.1, SB12). Parts C–E answer all but CUT (part G). */
 enum class SpendAsk { TOTAL, RANK, PEAK_DAY, BIGGEST_ENTRY, OVERRUN, WHEN, WHY, PATTERNS, OCCASION_COST, FORECAST, WHAT_IF, CUT }
 
 /** The frame's dates. Budget periods run salary day to salary day, never calendar months (DS-06). */
@@ -50,6 +50,8 @@ data class QuestionFrame(
     val metric: SpendMetric = SpendMetric.GROSS,
     /** The same day a year earlier also has entries (DS-18): the answer says which year it used. */
     val otherYear: LocalDate? = null,
+    /** Changes to try on the forecast; they never change data (P9). */
+    val whatIfs: List<WhatIf> = emptyList(),
 )
 
 /** The frame's dates, resolved. [budget] is the budget period the window belongs to (for limits); [wholePeriod] when it is one. */

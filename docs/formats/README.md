@@ -6,10 +6,10 @@ Formats that are expensive to change later. Each is written down as code and loc
 | --- | --- | --- | --- |
 | Backup file | v1 (`PPB1`) | [backup.md](backup.md), `core/backup` | `BackupCoordinatorTest.goldenV1Backup_alwaysRestores`, `BackupCryptoTest` |
 | Feature keys | LLD 05 §3 + step 7 (19 keys) | `core/domain` `FeatureKeys`, [feature-keys.txt](feature-keys.txt) | `FeatureKeysTest` |
-| Action names | 51 actions (33 in step 1, 13 reads in P13 part F, 2 reads in P16a part A, 3 reads in P16a part D) | [action-names.txt](action-names.txt) | `CatalogueTest.everyFrozenActionNameStillResolves` |
+| Action names | 54 actions (33 in step 1, 13 reads in P13 part F, 2 reads in P16a part A, 3 reads in P16a part D, 2 reads in P17 part C, 1 in P17 part E) | [action-names.txt](action-names.txt) | `CatalogueTest.everyFrozenActionNameStillResolves` |
 | Playbook file | v2 (`format: 2`) | [playbook-v2.md](playbook-v2.md), `core/formats` `Playbook.kt` | `PlaybookFormatTest` (samples in `src/test/resources/playbooks`), `ConfigSourceFilesTest` |
 | Workflow file | v1 | `core/formats` `Workflow.kt` | `WorkflowFormatTest` (samples in `src/test/resources/workflows`) |
-| Visual spec | v1 | `core/formats` `Visual.kt` | `VisualFormatTest` (samples in `src/test/resources/visuals`) |
+| Visual spec | v2: v1 plus the LINE variant `forecast` ([visual-forecast.md](visual-forecast.md)) | `core/formats` `Visual.kt` | `VisualFormatTest` (samples in `src/test/resources/visuals`) |
 | Signed config | schema 1 | [config.md](config.md), `core/formats` | `ConfigVerifierTest`, `ConfigSourceFilesTest`, `core/config` tests |
 | Content section | v1 | [content.md](content.md), `core/formats` `Content.kt` | `ContentParserTest`, `ConfigSourceFilesTest`, `ContentRepositoryTest` |
 | Normaliser fixtures | v1 | [normaliser-fixtures.md](normaliser-fixtures.md), `core/formats` `NormaliserFixtures.kt` | `NormaliserFixturesFormatTest`, `NormaliserFixturesTest` (`core/ai`) |

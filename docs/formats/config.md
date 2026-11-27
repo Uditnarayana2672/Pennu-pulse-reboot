@@ -158,4 +158,15 @@ Part D (LLD 23 §5.3–5.10) adds these. Money is minor units; shares are decima
 | `drift` | `categoryPctPerPeriod` (10), `categoryPeriods` (3, at most 3: the slice holds three finished periods), `pricePct` (15), `priceMinEntries` (3), `paydayDays` (5), `paydayFactor` (1.5), `paydayPeriods` (2), `lateNightFrom` (`22:00`), `lateNightTo` (`02:00`), `duplicateMinutes` (2), `periodStartDays` (7), `periodStartShare` (0.4), `periodStartPeriods` (2) |
 | `claimGuard` | `{"<en, hinglish or hi>": {"<place, purpose, item, sequence, time, always, causation or judgment>": ["word", …]}}`. These words are **added** to the app's built-in lists. Config can't remove a word, so it can't weaken the guard. |
 
-Part E adds the forecast thresholds. The source files don't carry the section yet: the defaults in code apply until Udit publishes a config that has it.
+Part E (LLD 23 §6, §6.5) adds `forecast`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `historyPeriods` (1–3) | `3` | Finished periods the ordinary rate and returning one-offs are read from (the slice holds three). |
+| `minObservedDaysThisPeriod` | `10` | With no usable history, this period's observed days needed before everyday spending is projected. |
+| `rangeWeeks` (2–8) / `rangeMinWeekDays` (1–7) | `3` / `4` | The range runs from the lowest to the highest weekly rate of the latest weeks that have this many observed days (at least two such weeks). |
+| `habitShareOfExcess` | `0.05` | Over budget, a habit outside the over categories is shown from this share of the excess. |
+| `habitShareOfHeadroom` | `0.1` | Under budget, a habit is shown only from this share of what is left. |
+| `protectedTemplates` | `family_support`, `health` | Never offered in a what-would-change scenario, besides fixed categories and flexibility 1. |
+
+The source files don't carry the `behaviour` section: the defaults in code apply until Udit publishes a config that has it.

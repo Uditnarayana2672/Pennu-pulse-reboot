@@ -137,7 +137,7 @@ class BehaviourLoader(
 private fun spec(name: ActionName, vararg fields: Pair<String, Sensitivity>) =
     ActionSpec(name, ActionKind.READ, FeatureKey.READS_BASIC, lockSafe = false, outputFields = fields.map { OutputField(it.first, it.second) })
 
-/** `diagnose_spending` (READ, LLD 23 §8.4): one engine call for a frame. Part C answers TOTAL, RANK, PEAK_DAY, BIGGEST_ENTRY, OVERRUN, WHEN. */
+/** `diagnose_spending` (READ, LLD 23 §8.4): one engine call for a frame; every ask but CUT (part G). */
 class DiagnoseSpendingAction(private val loader: BehaviourLoader) : Action<QuestionFrame, Analysis> {
     override val spec = spec(
         NAME,
@@ -169,5 +169,25 @@ class OverrunStatusAction(private val loader: BehaviourLoader) : Action<OverrunQ
 
     companion object {
         val NAME = ActionName("overrun_status")
+    }
+}
+
+/** `spend_forecast` (READ, LLD 23 §6, §11.2): where the running period is heading, why, and what a what-if would change. Nothing is written. */
+class SpendForecastAction(private val loader: BehaviourLoader) : Action<QuestionFrame, Analysis> {
+    override val spec = spec(
+        NAME,
+        "from" to Sensitivity.PUBLIC, "to" to Sensitivity.PUBLIC, "projected" to Sensitivity.PUBLIC, "actual" to Sensitivity.CORE,
+        "total" to Sensitivity.CORE, "plan" to Sensitivity.CORE, "over" to Sensitivity.CORE, "low" to Sensitivity.CORE,
+        "high" to Sensitivity.CORE, "habit" to Sensitivity.PUBLIC, "category" to Sensitivity.PUBLIC, "so_far" to Sensitivity.CORE,
+        "remaining" to Sensitivity.CORE, "month_end" to Sensitivity.CORE,
+    )
+
+    override suspend fun run(input: QuestionFrame, ctx: ActionContext): PennyResult<Analysis> {
+        val asks = if (input.whatIfs.isEmpty()) setOf(SpendAsk.FORECAST) else setOf(SpendAsk.FORECAST, SpendAsk.WHAT_IF)
+        return loader.analyse(input.copy(asks = asks, period = FramePeriod.ThisPeriod))
+    }
+
+    companion object {
+        val NAME = ActionName("spend_forecast")
     }
 }

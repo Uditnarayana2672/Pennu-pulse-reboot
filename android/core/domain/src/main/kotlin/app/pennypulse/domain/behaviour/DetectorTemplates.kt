@@ -101,6 +101,14 @@ internal object DetectorTemplates {
             "{anchor_days}.",
         "small_leak" to "{subject} are small but steady: {sofar} so far this period, usually {typical}, on {matched} of {observed} observed {daykind}.",
         "small_leaks_together" to "Together these {count} small habits come to {sofar} so far this period.",
+        "small_leak.forecast" to
+            "{subject} are small but steady: {sofar} so far, usually {typical}, on {matched} of {observed} " +
+            "observed {daykind}. If it continues, {remaining} more, {monthend} by {end}.",
+        "small_leaks_together.forecast" to "Together these {count} small habits come to " +
+            "{sofar} so far, {remaining} more if they continue, {monthend} by {end}.",
+        "small_leaks_together.budget" to
+            "Together these {count} small habits come to {sofar} so far, {remaining} more if " +
+            "they continue, {monthend} by {end}: {share} of your {names} budget.",
         "category_drift" to "{names} rose each of your last {periods}, from {first} to {last}.",
         "price_drift" to "{subject} usually cost {before} last period and {now} now.",
         "payday" to "In {periods}, you spent more per day in the {days} days from payday than on average.",
@@ -169,6 +177,12 @@ internal object DetectorTemplates {
             "{subject} chhote par lagataar hain: is period mein abhi tak {sofar}, aam taur pe {typical}, {observed} dekhe gaye {daykind} " +
             "mein se {matched} par.",
         "small_leaks_together" to "Yeh {count} chhoti aadatein milkar is period mein abhi tak {sofar} hain.",
+        "small_leak.forecast" to
+            "{subject} chhote par lagataar hain: abhi tak {sofar}, aam taur par {typical}, {observed} dekhe gaye " +
+            "{daykind} mein se {matched}. Aise hi chala to {remaining} aur, {end} tak {monthend}.",
+        "small_leaks_together.forecast" to "Yeh {count} chhoti aadatein milkar abhi tak {sofar} hain; chalti rahin to {remaining} aur, {end} tak {monthend}.",
+        "small_leaks_together.budget" to
+            "Yeh {count} chhoti aadatein milkar abhi tak {sofar} hain; chalti rahin to {remaining} aur, {end} tak {monthend}: aapke {names} budget ka {share}.",
         "category_drift" to "{names} pichhle {periods} mein har baar badha, {first} se {last} tak.",
         "price_drift" to "{subject} pichhle period mein aam taur pe {before} ke the, ab {now} ke hain.",
         "payday" to "{periods} mein payday se {days} dinon mein roz ka kharch aam se zyada tha.",
@@ -236,6 +250,12 @@ internal object DetectorTemplates {
             "{subject} छोटे पर लगातार हैं: इस अवधि में अब तक {sofar}, आम तौर पर {typical}, {observed} देखे गए {daykind} में से " +
             "{matched} पर।",
         "small_leaks_together" to "ये {count} छोटी आदतें मिलकर इस अवधि में अब तक {sofar} हैं।",
+        "small_leak.forecast" to
+            "{subject} छोटे पर लगातार हैं: अब तक {sofar}, आम तौर पर {typical}, {observed} देखे गए " +
+            "{daykind} में से {matched}। ऐसे ही चला तो {remaining} और, {end} तक {monthend}।",
+        "small_leaks_together.forecast" to "ये {count} छोटी आदतें मिलकर अब तक {sofar} हैं; चलती रहीं तो {remaining} और, {end} तक {monthend}।",
+        "small_leaks_together.budget" to
+            "ये {count} छोटी आदतें मिलकर अब तक {sofar} हैं; चलती रहीं तो {remaining} और, {end} तक {monthend}: आपके {names} बजट का {share}।",
         "category_drift" to "{names} पिछली {periods} में हर बार बढ़ा, {first} से {last} तक।",
         "price_drift" to "{subject} पिछली अवधि में आम तौर पर {before} के थे, अब {now} के हैं।",
         "payday" to "{periods} में वेतन वाले दिन से {days} दिनों में रोज़ का खर्च औसत से ज़्यादा था।",

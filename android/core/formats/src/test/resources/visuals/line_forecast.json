@@ -1,0 +1,20 @@
+{
+  "v": 2,
+  "kind": "LINE",
+  "variant": "forecast",
+  "title": "Sample forecast",
+  "unit": "INR",
+  "xAxis": "TIME",
+  "series": [
+    { "name": "Spent", "points": [ { "x": "d1", "y": 1000 }, { "x": "d2", "y": 2000 }, { "x": "d3", "y": 3500 } ] },
+    { "name": "usual", "role": "FORECAST", "points": [ { "x": "d3", "y": 3500 }, { "x": "d4", "y": 4500 }, { "x": "d5", "y": 5500 } ] },
+    { "name": "what-if", "role": "WHAT_IF", "points": [ { "x": "d3", "y": 3500 }, { "x": "d4", "y": 4000 }, { "x": "d5", "y": 4500 } ] },
+    { "name": "range", "role": "RANGE_LOW", "points": [ { "x": "d3", "y": 3500 }, { "x": "d4", "y": 4200 }, { "x": "d5", "y": 5000 } ] },
+    { "name": "range", "role": "RANGE_HIGH", "points": [ { "x": "d3", "y": 3500 }, { "x": "d4", "y": 4800 }, { "x": "d5", "y": 6000 } ] },
+    { "name": "Plan", "role": "LIMIT", "points": [ { "x": "d5", "y": 5000 } ] }
+  ],
+  "todayIndex": 2,
+  "todayLabel": "today",
+  "marks": [ { "label": "Sample bill due d4", "index": 3 } ],
+  "alt": "Sample forecast for tests"
+}
