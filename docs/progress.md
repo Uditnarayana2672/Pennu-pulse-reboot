@@ -1571,3 +1571,188 @@ The signed internal APK bundles test config v8. Its base is the verified hosted 
 Passed Android ktlint, detekt, JVM and Android unit tests, screenshot verification, debug/internal/release assembly, token and sample-data guards. Verified the internal APK signature, package, ABI and bundled signed payload. Phone walkthrough and result capture are in [P16a part H](test-plans/P16a-part-H.md).
 
 P16a next part: H (Udit’s phone walkthrough and visual sign-off).
+
+### P16a done (recorded 2026-11-27, Udit confirmed part H in session)
+
+## P17 Phase 0 (2026-11-27) — research for step 11, branch `Penny-Pulse-Phase-2-Step-11`
+
+Design source: vault `LLD 23 Spending Behaviour Engine and Diagnose Overspending (1).md` (v1.0, decided 27 Nov). Paths below are under `android/` unless noted.
+
+### a. Txn write paths and time fields
+- One insert and three updates, all in `core/data/.../budget/TransactionRepository.kt`. Every caller goes through `ActionExecutor` (`LogTransactionAction` / `EditTransactionAction` in `core/actions/.../records/TransactionActions.kt`).
+- **Insert, `save()` (:58-105).**
+  - `occurredOnLocal` is the chosen date, or today if none was chosen.
+  - `occurredAt` is the save time when the date is today, and **12:00 local** otherwise (:77-83). **Noon stamping confirmed.**
+  - `createdAt` and `updatedAt` are the save time.
+  - `metadata` stays `"{}"`, so no time zone is stored.
+  - `entryMethod` is hardcoded to `"keypad"` for every caller (:89), voice and review included.
+- **`edit()` (:145-202):** sets 12:00 when the date changed (:162); otherwise it keeps `occurredAt`. `createdAt` is never touched.
+- **`changeDate()` (:111-137):** always sets 12:00. It has no callers in `src/main`.
+- **Callers.**
+  - Keypad and the edit screen: `feature/add/.../AddViewModel.kt:463-490`. A new entry dated today passes `date = null`.
+  - Voice/chat result form and the review list: `core/actions/.../review/ProposalService.kt:202-213` (new rows) and `:235` (edits).
+- **Not built:** SMS writer or parser, import, backup restore, and split/refund/adjustment writes. The `is_refund`, `refunds_txn_id` and `split_parent_txn_id` columns exist but nothing writes them.
+- **Room:** `PennyDatabase.VERSION = 4`. The latest migration is `MIGRATION_3_4`. Schema JSON `core/database/schemas/.../4.json`. `ChatDatabase` is v1.
+- **Backup:** no restore and no backup format constant. Only `DataExporter.kt:29` writes `schema_version 1` and `database_schema_version`.
+
+### b. Pace, budget_pace, budget_tight
+- **Pace.** `PaceCalculator` (`BudgetMath.kt:40-48`): pace = completed days ÷ days in the period.
+- **Verdict.** `LimitMath.figures` (`:70-95`):
+  - Breached when remaining < 0.
+  - OverPace when spent% − pace > 5 pp.
+  - UnderPace when pace − spent% > 5 pp.
+  - So an EMI paid on day 1 shows "100 %, OverPace" or "Breached".
+- **`budget_pace` tool card** (`core/ai/.../tools/ReadDefinitions.kt:191-205`): accepts only `period`.
+  - The v1 runner (`WorkflowBindings.kt:164-180`) honours `only` through `PaceFilter`.
+  - The v2 path does not.
+- **Readers of the pace verdict:**
+  - `SnapshotSlotResolver` (`SlotResolver.kt:20-35`, `over_pace_categories` = first Breached/OverPace, so EMI)
+  - `TurnValidator.kt:102-104`
+  - `MoneySnapshot.kt:58,71,122-131`
+  - `WorkflowRunner.kt:201`
+- **Why "Tell me more" fails.**
+  - `Playbooks.fromV1` (`formats/Playbook.kt:79-95`) copies the args verbatim. `PlaybookValidator` doesn't check argument names.
+  - At run time, `AppActionProvider.Arguments` (`:113-118`) throws `BadArg("only")`. The step is recorded as failed: "Could not check budget_pace" (`PlaybookRunner.kt:170-180`).
+  - `PlaybookLibrary.canRun` would catch it, but converted v1 files never pass through it.
+- **Test gap.** `ShippedPlaybooksTest` checks v2 files against the tool cards but never converts v1 files, so `budget_tight`'s `only` (`config/source/test.json:2660-2690`, `base.ts:4043`) is missed.
+- **Fallback text.** `AgentLoop.finish` (`:448-456`) leads to `terminal()`. "I couldn't finish checking this" is hardcoded **English only** at `:465` (per goal, when there is no `localResult`) and `:495` (budget, when facts are blank). `facts` only joins *done* steps, so a successful opening read already counts. The ×3 failure on 25 Nov had no done step.
+
+### c. What can seed commitments
+- **`RecurringDetector`** (`domain/budget/plan/BudgetPlanning.kt:326-366`). Pure.
+  - It groups by (category, note label).
+  - A group counts when it appears in ≥ 2 periods and ≥ half of its amounts are within ±10 % of the median.
+  - It writes nothing. `fixedCategories()` = recurring share ≥ 50 %.
+- **`recurring` table** (`PortedSchema.kt:443-485`): full schema, but **no production writer** (only tests call `insertRecurring`). `txn` has no `recurring_id`.
+  - So LLD §4.3 rule 1 (linked to a `recurring` row) is inert today.
+  - Rules 2 and 3 work: template key or flexibility 1, and the detector.
+- **BudgetBasis:** `SPIKE_FACTOR = 3`, `SPIKE_MIN_ENTRIES = 3`, `MIN_DATA_DAYS = 10`, `AVERAGE_PERIODS = 3`. These match LLD §5.6.
+- **Commitment template keys present** (`penny_seed.sql:361-390`), with default flexibility:
+
+  | LLD 23 name | Template key | Default flexibility |
+  |---|---|---|
+  | EMI & Loans | `emi_loans` | 1 |
+  | Rent | **`rent_housing`** | 1 |
+  | Bills & Utilities | `bills` | 2 |
+  | Insurance | `insurance` | 1 (non-starter) |
+  | Subscriptions | `subscriptions` | **4** (non-starter) |
+
+  - Close candidate: `mobile_internet` (2).
+  - `category.template_key` exists (nullable FK). `category.flexibility` and `budget_limit.flexibility_override` exist.
+
+### d. Coverage inputs today
+- **`habit_log`:** one row per day. `txn_count`, `logged` and `freeze_used` are written.
+  - **`zero_spend_confirmed` is never written** (no "nothing spent today" action).
+- **Streak** (`StreakCalculator`) replays manual created dates.
+- **SMS reader (LLD 12): not built.** No permission, receiver, parser or health state.
+- **Usable today:** `entries` (txn dates) and `bracketed` (derived from logged days).
+  - `zero_confirmed` will stay empty until a writer exists.
+  - `sms_healthy` is always false.
+
+### e. Visuals and Records
+- **`VisualKind`** (`core/formats/.../Visual.kt:12`): STAT, HBAR, VBAR, LINE, BAR_LINE, DONUT, PROGRESS, CALENDAR, TABLE. An unknown kind decodes to TABLE.
+  - LINE allows ≤ 3 series and ≤ 60 points. Frozen as "Visual spec v1" (`docs/formats/README.md:12`).
+  - Fixtures: `core/formats/src/test/resources/visuals/*.json`.
+  - Renderer: `core/ui/.../components/Visuals.kt` `LineRenderer` (`:274-312`).
+- **Forecast variant, proposed without a new enum value:**
+  - new `Series.role` values: `forecast` (dashed), `whatif` (dashed), `limit` (horizontal reference), `range` (band);
+  - an optional `todayIndex`;
+  - spec `v: 2`.
+  - An older app ignores the roles and draws plain lines.
+- **Records:** route `"records"` has no nav args (`PennyPulseRoot.kt:302`). `RecordsViewModel` reads only `period`, `selected` and `filter` (ALL/EXPENSE/INCOME/TO_REVIEW).
+  - `PennyPulseRoot.kt:215` **drops** the periodId and categoryId of `ChatEffect.OpenScreen`.
+  - **Evidence chips need:** a route with args (`records?period=&category=&ids=`), an `OpenScreen` ids field, and an id/category predicate in the records view.
+  - That is plumbing, no new component.
+
+### f. Session state
+- **`ConversationState`** (`core/ai/.../harness/ConversationState.kt:14`): in memory, 6 h idle reset, holds `lastWorkflow(id, slots)`. **The `QuestionFrame` goes here**, next to `lastWorkflow`, cleared in `clear()`.
+- **"Tell me more"** is one closure in `GroupedQuestions.kt:276-281` (one pending escalation at a time). Its slots aren't in state.
+- **Sections:** `AnswerPart(goal, text, visual, followups)`.
+- **A new READ skill plugs into `ToolProvider`** (`ToolCatalog.kt:137`) without a new port method.
+- **`MoneySnapshot.SnapshotFacts`** (`MoneySnapshot.kt:50`) gets the new fields in part F.
+
+### g. Normaliser (`core/ai/.../prepare/`)
+- **Dates:** today/yesterday/kal/parso and weekdays in en, hi-Latn and hi.
+- **Ranges:** weekends, weekdays, this/last period/month/week, "last N days", "N days ago", explicit ranges.
+- **Times:** "9 pm", "1:05", "raat 9 baje". subah/dopahar/shaam/raat shift the hour.
+- **Missing:**
+  - dayparts as categories of time (lunch, dinner, breakfast, nashta, "khaana raat ka")
+  - "around 1" (a bare number is rejected), "just paid"
+  - "first 20 days"
+- **Times never feed `occurred_at` today.**
+
+### h. Timing
+- **Device.** The Free limit is 20 s (`TaskLedger.kt:30`, config `limits.agentLoop.free.seconds`).
+  - The deadline is set when the loop `Session` is built (`AgentLoop.kt:134`).
+  - That is **after** understand and after the playbook opening reads.
+  - **So the device clock already counts loop time only.**
+- **The real wall** is the per-request 20 s timeout in two places, which bites a ~20 s agent turn:
+  - server `_shared/model/ica_haiku.ts` (`timeoutMs ?? 20_000`);
+  - relay client `ServerHttp.kt:84` (`TIMEOUT_MS = 20_000`, stream read 30 s).
+- **Part A proposal:**
+  - Give the loop's model turn the remaining loop budget as its request timeout. Today the HTTP/server 20 s cuts it first.
+  - Record loop ms in the trace.
+  - Rely on SB3 local-first rendering.
+
+### Proposed migrations
+| Part | Room version | Changes |
+|---|---|---|
+| B | **4 → 5** | `txn` + `time_basis TEXT NOT NULL DEFAULT 'unknown'`, `time_window_min INTEGER`, `daypart TEXT`, `source_at TEXT`, `logging_session_id TEXT`. Backfill per §4.1: `logging` where occurred_at = created_at and the dates are equal. Everything else stays `unknown`, including the 12:00 rows. The made-up noon is **kept** in `occurred_at` but untrusted by basis, so the edit preserves history |
+| C | none | Profile cache in memory, keyed like `MoneySnapshot` (day + write revision). The `behaviour_profile` table is deferred unless C shows a need |
+| G | next after P16b part I (likely 6 → 7) | `behaviour_label`, `spend_preference`, `behaviour_dismissal` |
+| H | next (likely 7 → 8) | `txn_link` |
+
+- **Backup:** there is no restore yet, so only `DataExporter` gains the new columns. "Old backups restore" has nothing to test until LLD 16 restore exists.
+- **Separate question:** should `entry_method` stop being hardcoded `keypad` in part B? Voice and review rows need their own capture path for the time basis. `ctx.channel` is available.
+
+### Proposed config block (`behaviour.*`, all defaults in code; read like `limits.agentContext`, or as a new top-level `behaviour` section)
+```json
+"behaviour": {
+  "commitmentTemplates": ["emi_loans","rent_housing","bills","insurance","subscriptions"],
+  "loggingSessionMinutes": 3,
+  "promptness": {"medianGapMinutes": 20, "minMatches": 5},
+  "coverage": {"minShare": 0.5, "minObservedDays": 10, "bracketLoggedShare14d": 0.8, "smsHealthyDays": 2},
+  "routine": {"windowDays": 28, "minDays": 4, "minSpanDays": 7, "minWeeks": 2, "burstMaxDays": 4,
+              "timeMinDays": 4, "timeHalfWindowMin": 45, "bimodalRatio": 2, "bimodalMinDays": 4,
+              "amountBandPct": 35, "weekdayShare": 0.8, "minWeekendObserved": 2, "dormantWeeks": 2, "changeDays": 14},
+  "addOn": {"maxShareOfAnchor": 0.4, "minDays": 4},
+  "smallLeak": {"maxMinor": 15000, "maxBudgetShare": 0.05},
+  "occasion": {"spikeFactor": 3, "spikePercentile": 90, "clusterDays": 3, "sequenceHours": 3, "minComparable": 2, "recurringPeriods": 2},
+  "repayment": {"windowDays": 21, "splitMaxN": 6},
+  "drift": {"categoryPctPerPeriod": 10, "categoryPeriods": 3, "pricePct": 15, "paydayDays": 5, "paydayFactor": 1.5, "lateNightFrom": "22:00", "lateNightTo": "02:00", "duplicateMinutes": 2},
+  "forecast": {"historyPeriods": 3, "minObservedDaysThisPeriod": 10, "rangeWeeks": 3},
+  "claimGuard": {"en": {}, "hi-Latn": {}, "hi": {}}
+}
+```
+(Share values are config-only ratios, not money. Money stays Long minor units. Claim-guard word lists are filled in part D.)
+
+### Sketches for the two UI items (need Udit's comp)
+Forecast chart (LINE, variant forecast):
+```
+₹  ┤                      ╌╌╌╌ ₹32,500 what-if
+   ┤  ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─  Plan ₹30,000
+   ┤               ╭╌╌╌╌╌╌╌╌ ₹29,500 usual
+   ┤          ╭────╯   ┃ electricity due 28
+   ┤ ╭────────╯ today
+   └─1───────────24──────30
+```
+Review row / edit screen time line (one line under the date, tap opens the existing time picker):
+```
+Food · ₹180                     Lunch
+Today                     
+1:05 pm · from logging time        ← small, secondary text token
+```
+
+### Questions for Udit
+- **Q1** Are migrations 4→5 (part B), none in C, the next numbers after P16b for G and H, and keeping the old noon instant but marking it `unknown` OK? Should part B also fix the hardcoded `entry_method`?
+- **Q2** Do you approve the two sketches above, or will you send comps? Is the chart OK as new `Series` roles plus spec `v: 2` rather than a new `VisualKind`?
+- **Q3** The keys are `emi_loans`, `rent_housing`, `bills`, `insurance` and `subscriptions`; add `mobile_internet`? `subscriptions` defaults to flexibility 4: still committed?
+- **Q4** These findings contradict LLD 23 or the prompt:
+  1. The SMS reader isn't built, so `sms_healthy` and the SMS-boundary work in B are limited to a parser-output type plus tests.
+  2. `zero_spend_confirmed` has no writer, so coverage relies on entries and bracketed days. Should a "nothing spent today" action be added? It would be new UI.
+  3. No backup restore exists.
+  4. The `recurring` table is never written, so commitment rule 1 is inert.
+  5. The device loop clock already excludes understand. The real wall is the 20 s per-request timeout in the relay and server; changing the server part needs a deploy by you.
+  6. The fallback line is English only.
+  7. Evidence chips need Records nav args and an id filter.
+
+**STOP: waiting for Udit on Q1–Q4.**
