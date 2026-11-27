@@ -54,6 +54,15 @@ object FindingTemplates {
         TEMPLATES.getValue(language)[key] ?: DetectorTemplates.text(key, language)
             ?: ForecastTemplates.text(key, language) ?: error("No ${language.stored} template for $key")
 
+    /** A routine's name on a card: the same words its sentences use (§5.3), with the user's note as typed. */
+    fun routineName(key: RoutineKey, category: String, language: Language): String =
+        DetectorTemplates.subject(key, language)
+            .replace("{category}", category)
+            .replace("{note}", (key as? RoutineKey.Words)?.note.orEmpty())
+            .replaceFirstChar { it.titlecase() }
+
+    fun dayKind(dayType: DayType, language: Language): String = DetectorTemplates.comparable(dayType, language)
+
     /** "3:05 pm". */
     fun time(time: LocalTime): String {
         val hour = (time.hour + 11) % 12 + 1

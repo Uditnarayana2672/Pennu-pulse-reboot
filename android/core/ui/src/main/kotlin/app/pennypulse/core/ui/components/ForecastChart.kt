@@ -51,6 +51,9 @@ private class ForecastLines(spec: VisualSpec) {
 private data class EndLabel(val at: Float, val text: String, val color: Color)
 
 private val PLOT_HEIGHT = 140.dp
+
+/** A category card's small chart, which has no axis of its own. */
+private val CARD_PLOT_HEIGHT = 64.dp
 private const val HEADROOM = 1.08f
 private const val BAND_ALPHA = 0.14f
 
@@ -64,12 +67,13 @@ internal fun ForecastChart(spec: VisualSpec) {
     val c = PennyTheme.colors
     val lines = ForecastLines(spec)
     val labels = endLabels(spec, lines)
+    val height = if (spec.todayLabel == null) CARD_PLOT_HEIGHT else PLOT_HEIGHT
     Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s5)) {
         Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
-            Plot(spec, lines, Modifier.weight(1f).height(PLOT_HEIGHT))
-            EndLabels(labels, Modifier.height(PLOT_HEIGHT))
+            Plot(spec, lines, Modifier.weight(1f).height(height))
+            EndLabels(labels, Modifier.height(height))
         }
-        AxisLabels(spec, lines, labels)
+        if (spec.todayLabel != null) AxisLabels(spec, lines, labels)
         spec.marks.forEach { BasicText("● ${it.label}", style = PennyTheme.type.s105.colored(c.muted)) }
         lines.low?.let { low ->
             val name = spec.series.first { it.role == Series.ROLE_RANGE_LOW }.name

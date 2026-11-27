@@ -100,11 +100,13 @@ object Forecaster {
                 val halves = maxOf(routine.observedHalves, matched * 2).toLong()
                 val remaining = rupees(divide(total * days * 2, halves))
                 val times = divide(matched.toLong() * days * 2, halves).toInt()
-                val soFar = current.filter { routineOf[it.id] === routine }.sumOf { it.amount.minor }
+                val paid = current.filter { routineOf[it.id] === routine }
+                val soFar = paid.sumOf { it.amount.minor }
                 val name = slice.name(routine.categoryId) ?: BehaviourEngine.UNCATEGORISED
                 routine to HabitForecast(
                     "", routine, name, Money(soFar), Money(remaining), days, times, Money(divide(total, matched.toLong())),
                     !protectedCategory(routine.categoryId),
+                    paid.groupBy { it.date }.mapValues { (_, list) -> Money(list.sumOf { it.amount.minor }) },
                 )
             }.map { it.second }
                 .filter { it.monthEnd.minor > 0 }

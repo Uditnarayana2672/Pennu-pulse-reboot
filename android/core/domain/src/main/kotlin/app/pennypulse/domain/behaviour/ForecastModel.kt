@@ -82,6 +82,8 @@ data class HabitForecast(
     val perTime: Money,
     /** May appear in a scenario (§6.5): not fixed and not protected. */
     val flexible: Boolean,
+    /** What this period paid on it, by day: the habit card's calendar. Adds up to [soFar]. */
+    val paidByDay: Map<LocalDate, Money> = emptyMap(),
 ) {
     val monthEnd: Money get() = soFar + remaining
 }

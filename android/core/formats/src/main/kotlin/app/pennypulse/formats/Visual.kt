@@ -49,6 +49,10 @@ data class Series(val name: String, val role: String = ROLE_PRIMARY, val unit: S
 @Serializable
 data class VisualMark(val label: String, val index: Int? = null)
 
+/** v2: a figure with its word under it ("₹175", "so far"). */
+@Serializable
+data class VisualStat(val label: String, val value: Long)
+
 @Serializable
 data class VisualSpec(
     val v: Int = 1,
@@ -65,8 +69,18 @@ data class VisualSpec(
     val todayIndex: Int? = null,
     val todayLabel: String? = null,
     val marks: List<VisualMark> = emptyList(),
-    /** v2: a line under the chart ("Not enough logged days to project the rest"). */
+    /** v2: a line under the chart ("Not enough logged days to project the rest"); the habit calendar's legend. */
     val note: String? = null,
+    /** v2 cards: a line under the title, a status word beside it, and sentences under the drawing. */
+    val subtitle: String? = null,
+    val badge: String? = null,
+    val lines: List<String> = emptyList(),
+    /** v2 habit card: the figures above the calendar, the weekday headings (Monday first) and the empty cells before day one. */
+    val stats: List<VisualStat> = emptyList(),
+    val columns: List<String> = emptyList(),
+    val leadingBlanks: Int = 0,
+    /** v2 split bar: the part drawn in grey ("Everything else"). */
+    val greyIndex: Int? = null,
 ) {
     /**
      * LLD 11 §3 limits. "Other" counts inside the total: HBAR 7 bars + Other = 8, DONUT 6 slices + Other = 7.
@@ -76,13 +90,12 @@ data class VisualSpec(
         val problems = mutableListOf<Problem>()
 
         fun bad(path: String, code: String) = problems.add(Problem(path, code))
-        if (v < 1) bad("v", "version_below_1")
-        if (title.isBlank()) bad("title", "empty")
-        if (alt.isBlank()) bad("alt", "empty")
+        validateHeader(::bad)
         if (series.isEmpty()) {
             bad("series", "empty")
             return problems
         }
+        if (variant != null) validateVariant(::bad)
         val first = series.first().points.size
         when (kind) {
             VisualKind.STAT -> {
@@ -110,12 +123,30 @@ data class VisualSpec(
         return problems
     }
 
+    private fun validateHeader(bad: (String, String) -> Unit) {
+        if (v < 1) bad("v", "version_below_1")
+        if (title.isBlank()) bad("title", "empty")
+        if (alt.isBlank()) bad("alt", "empty")
+    }
+
+    /** Each v2 variant belongs to one kind and needs `v` 2; a phone that doesn't know it draws the plain kind. */
+    private fun validateVariant(bad: (String, String) -> Unit) {
+        val expected = VARIANTS[variant] ?: return bad("variant", "unknown_variant")
+        if (expected != kind) bad("variant", "variant_wrong_kind")
+        if (v < FORECAST_VERSION) bad("v", "variant_needs_v2")
+        if (variant == VARIANT_HABIT) {
+            if (columns.size != WEEK) bad("columns", "habit_needs_7_columns")
+            if (leadingBlanks !in 0 until WEEK) bad("leadingBlanks", "habit_blanks_within_a_week")
+            if (todayIndex == null || todayIndex !in series.first().points.indices) bad("todayIndex", "habit_today_on_calendar")
+        }
+        if (variant == VARIANT_SPLIT && greyIndex != null && greyIndex !in series.first().points.indices) bad("greyIndex", "split_grey_off_bar")
+    }
+
     /**
      * The forecast chart. The axis is the actual points followed by the forecast points after today: the forecast, what-if and
      * range lines all start at today and run to the same end. A limit is one point, a horizontal line; the second is a reserve.
      */
     private fun validateForecast(bad: (String, String) -> Unit) {
-        if (v < FORECAST_VERSION) bad("v", "forecast_needs_v2")
         val byRole = series.groupBy { it.role }
         fun one(role: String) = byRole[role]?.singleOrNull()
         val known = setOf(
@@ -163,6 +194,16 @@ data class VisualSpec(
         const val LINE_MAX_SERIES = 3
         const val LINE_MAX_POINTS = 60
         const val VARIANT_FORECAST = "forecast"
+        const val VARIANT_SPLIT = "split"
+        const val VARIANT_HABIT = "habit"
+        const val VARIANT_CHANGES = "changes"
+        private const val WEEK = 7
+        private val VARIANTS = mapOf(
+            VARIANT_FORECAST to VisualKind.LINE,
+            VARIANT_SPLIT to VisualKind.HBAR,
+            VARIANT_HABIT to VisualKind.CALENDAR,
+            VARIANT_CHANGES to VisualKind.TABLE,
+        )
         const val FORECAST_VERSION = 2
         const val FORECAST_MAX_LIMITS = 2
     }

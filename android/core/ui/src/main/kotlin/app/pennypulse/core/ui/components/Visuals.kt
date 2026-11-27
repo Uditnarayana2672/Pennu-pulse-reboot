@@ -67,9 +67,25 @@ fun VisualCard(
 ) {
     PennyCard(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = spec.alt }) {
         Column(Modifier.padding(PennyTheme.spacing.s14), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10)) {
-            BasicText(spec.title, style = PennyTheme.type.s135.medium().heading(PennyTheme.type.headingFamily))
+            CardHeading(spec)
             (renderers[spec.kind] ?: TableRenderer).Render(spec)
+            // The change list sets its own lines out under a divider.
+            if (spec.variant != VisualSpec.VARIANT_CHANGES) {
+                spec.lines.forEach { BasicText(it, style = PennyTheme.type.s115.colored(PennyTheme.colors.muted)) }
+            }
         }
+    }
+}
+
+/** The title, with the status word beside it and the summary under it when the card has them. */
+@Composable
+private fun CardHeading(spec: VisualSpec) {
+    Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s4)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
+            BasicText(spec.title, style = PennyTheme.type.s135.medium().heading(PennyTheme.type.headingFamily), modifier = Modifier.weight(1f))
+            spec.badge?.let { StatusPill(it, StatusTone.Bad) }
+        }
+        spec.subtitle?.let { BasicText(it, style = PennyTheme.type.s105.colored(PennyTheme.colors.muted)) }
     }
 }
 
@@ -156,6 +172,10 @@ object HBarRenderer : VisualRenderer {
 
     @Composable
     override fun Render(spec: VisualSpec) {
+        if (spec.variant == VisualSpec.VARIANT_SPLIT) {
+            SplitBar(spec)
+            return
+        }
         val c = PennyTheme.colors
         val s = spec.series.first()
         val max = s.points.maxOfOrNull { it.y }?.coerceAtLeast(1L) ?: 1L
@@ -395,6 +415,10 @@ object CalendarRenderer : VisualRenderer {
 
     @Composable
     override fun Render(spec: VisualSpec) {
+        if (spec.variant == VisualSpec.VARIANT_HABIT) {
+            HabitCalendar(spec)
+            return
+        }
         val c = PennyTheme.colors
         val s = spec.series.first()
         val max = s.points.maxOfOrNull { it.y }?.coerceAtLeast(1L) ?: 1L
@@ -430,6 +454,10 @@ object TableRenderer : VisualRenderer {
 
     @Composable
     override fun Render(spec: VisualSpec) {
+        if (spec.variant == VisualSpec.VARIANT_CHANGES) {
+            ChangeList(spec)
+            return
+        }
         val c = PennyTheme.colors
         Column {
             spec.series.forEach { s ->

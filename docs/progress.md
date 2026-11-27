@@ -2073,3 +2073,38 @@ No Room change. No port gained a method. No new dependency. Nothing was deployed
 - **Noticed, not changed:** part C's daily-allowance sentence can read "the other 0 days were ₹0 under" when every observed day was over.
 
 P17 next part: F
+
+### P17 part E2 (2026-11-28): the month-end cards (LLD 23 §6.5)
+
+Part E left the §6.5 layout unbuilt because it had no comp. Udit asked for it and approved
+[`design/forecast-cards/`](../design/forecast-cards/README.md) with these limits: at most two category cards and one habit card,
+cards only when something is heading over, display only. Checked first: a chat message already saves a list of visuals and the
+thread draws them all, so there is **no Room change and no port change**.
+
+- **Format.** Visual spec v2 variants on existing kinds: `split` (HBAR), `habit` (CALENDAR), `changes` (TABLE), and the forecast
+  LINE with no `todayLabel` as a category card. New optional keys: `subtitle`, `badge`, `lines`, `stats`, `columns`,
+  `leadingBlanks`, `greyIndex`. See [visual-forecast.md](formats/visual-forecast.md).
+- **Builder.** `ForecastCards` (`core/ai`) returns the chart and then the cards from the same `ForecastResult`.
+  - Split bar: over categories (at most five, the rest folded), habits elsewhere and everything else. What other limits take
+    back is said in a line, never drawn as a negative part.
+  - Category card: status, spent and over, a small chart against the limit, the highest days (or the purchases when there are
+    three or fewer), and the days above the daily allowance.
+  - Habit card: so far, still expected and month-end, with a Monday-first calendar. It says when under 80% of payments have a
+    usable time.
+  - Changes: each habit halved and each over category at its daily rate, largest saving first (at most five), then all
+    together. It says when a habit is already inside a category's saving.
+  - A question about one category gets no category card or split bar.
+  - `CardTemplates` holds the words in en, Hinglish and Hindi. `HabitForecast` gained `paidByDay`.
+- **Renderers.** `MonthEndCards.kt` and the shared `VisualCard` heading. Screenshots `month-end-<theme>.png` in all five themes,
+  with the comp's figures.
+- **Tests.** `ForecastCardsTest` (order and limits, split adds up, category cards end at their forecast, habit calendar, changes,
+  within budget, one category, three languages), `VisualFormatTest`, `MonthEndCardsScreenshotTest`.
+- **Checks:** ktlintCheck, detekt, test, verifyRoborazziDebug, assembleDebug/Internal/Release, `tools/check_tokens.sh` and
+  `scripts/check-no-sample-data.sh` passed. Server code was not touched. Nothing was run on a phone.
+- **For part F.**
+  - Nothing puts these cards into a chat answer yet: the playbook must call `ForecastCards.all`.
+  - A message holds a list of visuals, but each section of a multi-question answer holds only one. Part F must decide what a
+    section shows; changing that is a saved-chat change to check first.
+  - Hindi weekday headings and the Hinglish and Hindi card words have not been proofread by Udit.
+
+P17 next part: F

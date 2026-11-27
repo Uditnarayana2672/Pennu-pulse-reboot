@@ -104,7 +104,7 @@ class VisualFormatTest {
         val sample = load("line_forecast")
         fun codes(spec: VisualSpec) = spec.validate().map { it.code }.toSet()
         fun without(role: String) = sample.copy(series = sample.series.filter { it.role != role })
-        assertTrue("forecast_needs_v2" in codes(sample.copy(v = 1)))
+        assertTrue("variant_needs_v2" in codes(sample.copy(v = 1)))
         assertTrue("forecast_needs_actual" in codes(without(Series.ROLE_PRIMARY)))
         assertTrue("forecast_today_is_last_actual" in codes(sample.copy(todayIndex = 1)))
         assertTrue("forecast_range_needs_both" in codes(without(Series.ROLE_RANGE_LOW)))
@@ -119,5 +119,22 @@ class VisualFormatTest {
         val sample = load("line_forecast")
         val thin = sample.copy(series = sample.series.filter { it.role == Series.ROLE_PRIMARY }, marks = listOf(VisualMark("bill")), note = "n")
         assertEquals(emptyList(), thin.validate())
+    }
+
+    @Test fun theCardVariantsBelongToTheirKindsAndAreChecked() {
+        fun codes(spec: VisualSpec) = spec.validate().map { it.code }.toSet()
+        val bar = spec(VisualKind.HBAR, Series("s", points = points(3))).copy(v = 2, variant = VisualSpec.VARIANT_SPLIT, greyIndex = 2)
+        assertEquals(emptySet(), codes(bar))
+        assertTrue("split_grey_off_bar" in codes(bar.copy(greyIndex = 3)))
+        assertTrue("variant_wrong_kind" in codes(bar.copy(kind = VisualKind.TABLE)))
+        assertTrue("variant_needs_v2" in codes(bar.copy(v = 1)))
+        assertTrue("unknown_variant" in codes(bar.copy(variant = "pie")))
+        val habit = spec(VisualKind.CALENDAR, Series("s", points = points(30)))
+            .copy(v = 2, variant = VisualSpec.VARIANT_HABIT, columns = List(7) { "d" }, leadingBlanks = 6, todayIndex = 19)
+        assertEquals(emptySet(), codes(habit))
+        assertTrue("habit_needs_7_columns" in codes(habit.copy(columns = emptyList())))
+        assertTrue("habit_blanks_within_a_week" in codes(habit.copy(leadingBlanks = 7)))
+        assertTrue("habit_today_on_calendar" in codes(habit.copy(todayIndex = null)))
+        assertEquals(habit, VisualCodec.decode(VisualCodec.encode(habit)))
     }
 }
