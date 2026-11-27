@@ -36,6 +36,31 @@ class BehaviourConfigTest {
         assertEquals(BehaviourRules.DEFAULT_COMMITMENT_TEMPLATES, BehaviourConfig.from(payload("""["x"]""")).commitmentTemplates)
     }
 
+    @Test fun coverageAndKindThresholdsAreReadAsWholePercents() {
+        val rules = BehaviourConfig.from(
+            payload(
+                """{"coverage":{"minShare":0.6,"minObservedDays":12},""" +
+                    """"kinds":{"gradualMinDays":9,"weekendRatio":1.5,"paceSlackPoints":4,"earlyMinShare":0.3,"lumpyTemplates":["gifts"]}}""",
+            ),
+        )
+        assertEquals(60, rules.coverage.minSharePct)
+        assertEquals(12, rules.coverage.minObservedDays)
+        assertEquals(BehaviourRules().coverage.bracketLoggedSharePct, rules.coverage.bracketLoggedSharePct)
+        assertEquals(9, rules.kinds.gradualMinDays)
+        assertEquals(150, rules.kinds.weekendRatioPct)
+        assertEquals(40, rules.kinds.paceSlackTenths)
+        assertEquals(30, rules.kinds.earlyMinPct)
+        assertEquals(setOf("gifts"), rules.kinds.lumpyTemplates)
+        assertEquals(BehaviourRules().kinds.gradualTemplates, rules.kinds.gradualTemplates)
+    }
+
+    @Test fun aBadThresholdKeepsItsDefaultOnly() {
+        val rules = BehaviourConfig.from(payload("""{"coverage":{"minShare":1.7,"minObservedDays":"10"},"kinds":{"gradualMinDays":0,"lumpyMaxDays":2}}"""))
+        assertEquals(BehaviourRules().coverage, rules.coverage)
+        assertEquals(BehaviourRules().kinds.gradualMinDays, rules.kinds.gradualMinDays)
+        assertEquals(2, rules.kinds.lumpyMaxDays)
+    }
+
     @Test fun thePayloadCarriesTheSectionAsIs() {
         val parsed = payload("""{"commitmentTemplates":["bills"]}""")
         assertEquals(FormatJson.parseToJsonElement("""{"commitmentTemplates":["bills"]}"""), parsed.behaviour)

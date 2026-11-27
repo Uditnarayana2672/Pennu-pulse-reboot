@@ -1,0 +1,456 @@
+package app.pennypulse.domain.behaviour
+
+import app.pennypulse.domain.ai.Language
+import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.period.PeriodSpan
+import java.time.LocalDate
+
+/** One ranked category of the window (or a category's overrun when ranked by overrun). [categoryId] is null for uncategorised spend. */
+data class RankedCategory(val categoryId: String?, val name: String, val amount: Money, val entries: Int)
+
+/** The budget plan as a whole: every limit of the period against all spending in it. */
+data class OverallPlan(val plan: Money, val spent: Money) {
+    val over: Money get() = (spent - plan).coerceAtLeast(Money.ZERO)
+    val left: Money get() = (plan - spent).coerceAtLeast(Money.ZERO)
+}
+
+/**
+ * Everything one engine call found (LLD 23 §8.4). [findings] are in answer order; [facts] renders them as the complete local answer
+ * (SB3). [where] and [days] are after exclusions (S11-C11) and to-review rows (DS-09) are left out.
+ */
+data class Analysis(
+    val frame: QuestionFrame,
+    val window: FrameWindow,
+    val coverage: WindowCoverage,
+    val profile: BehaviourProfile?,
+    val total: Money,
+    val entries: List<SpendEntry>,
+    val where: List<RankedCategory>,
+    val days: List<DayTotal>,
+    val biggest: List<SpendEntry>,
+    val verdicts: List<CategoryVerdict>,
+    val overall: OverallPlan?,
+    val findings: List<Finding>,
+    val reviewWaiting: Int,
+) {
+    fun facts(language: Language, slots: FindingSlots, currentYear: Int): List<String> =
+        findings.take(MAX_FACTS).map { FindingTemplates.render(it, language, slots, currentYear) }
+
+    companion object {
+        const val MAX_FACTS = 6
+    }
+}
+
+/**
+ * The spending behaviour engine (LLD 23 §5, SB1): pure, deterministic, every number computed here. Playbooks, tools and the UI read its
+ * [Analysis]; nothing re-implements the maths. New ideas plug in as [PatternDetector]s (SB13).
+ */
+class BehaviourEngine(private val detectors: List<PatternDetector> = emptyList()) {
+    fun analyse(slice: LedgerSlice, frame: QuestionFrame, today: LocalDate, rules: BehaviourRules, profile: BehaviourProfile? = null): Analysis? {
+        val window = FrameWindows.resolve(frame.period, slice.periods, today) ?: return null
+        val budget = window.budget
+        val asOf = budget?.let { minOf(today, it.endsOn) } ?: today
+        val prof = profile?.takeIf { budget != null && it.period == budget && it.asOf == asOf }
+            ?: budget?.let { ProfileBuilder.build(slice, asOf, rules, it) }
+        val lastDay = minOf(window.to, today)
+        val coverage = Coverage.window(slice, window.from, lastDay, today, rules.coverage)
+        val scoped = slice.entries.filter { it.date in window && it.date <= today && frame.dayMatches(it.date) && frame.inScope(it, slice) }
+        val counted = scoped.filter { !it.needsReview }
+        val kept = counted.filter { !frame.excludes(it, prof) }
+        val where = rankCategories(kept, slice)
+        val days = kept.groupBy { it.date }.map { (day, list) -> DayTotal(day, Money(list.sumOf { it.amount.minor }), list) }
+            .sortedWith(compareByDescending<DayTotal> { it.total }.thenBy { it.date })
+        val top = kept.maxOfOrNull { it.amount }
+        val biggest = kept.filter { it.amount == top }.sortedBy { it.date }
+        val verdicts = budget?.let { verdicts(slice, frame, prof, it, asOf, today, rules) }.orEmpty()
+        val overall = budget?.takeIf { verdicts.isNotEmpty() && frame.categoryIds.isEmpty() && frame.words == null }?.let { span ->
+            val spent = slice.counted.filter { it.date in span && it.date <= asOf && !frame.excludes(it, prof) }.sumOf { it.amount.minor }
+            OverallPlan(Money(verdicts.sumOf { it.limit.minor }), Money(spent))
+        }
+        val total = Money(kept.sumOf { it.amount.minor })
+        val build = Builder(slice, frame, window, lastDay, prof, rules)
+        build.answer(total, kept, counted, where, verdicts, overall, days, biggest, asOf)
+        build.notes(scoped.count { it.needsReview })
+        val context = DetectorContext(slice, frame, window, kept, prof, today, rules)
+        detectors.forEach { build.add(it.detect(context, build::nextId)) }
+        return Analysis(frame, window, coverage, prof, total, kept, where, days, biggest, verdicts, overall, build.findings, scoped.count { it.needsReview })
+    }
+
+    private fun rankCategories(kept: List<SpendEntry>, slice: LedgerSlice): List<RankedCategory> =
+        kept.groupBy { it.categoryId }.map { (id, list) ->
+            RankedCategory(id, slice.name(id) ?: list.first().categoryName ?: UNCATEGORISED, Money(list.sumOf { it.amount.minor }), list.size)
+        }.sortedWith(compareByDescending<RankedCategory> { it.amount }.thenBy { it.name.lowercase() })
+
+    private fun verdicts(
+        slice: LedgerSlice,
+        frame: QuestionFrame,
+        profile: BehaviourProfile?,
+        budget: PeriodSpan,
+        asOf: LocalDate,
+        today: LocalDate,
+        rules: BehaviourRules,
+    ): List<CategoryVerdict> {
+        val statuses = Coverage.statuses(slice, budget.startsOn, budget.endsOn, today, rules.coverage)
+        val byCategory = slice.counted.filter { it.date in budget && it.entryKept(frame) }.groupBy { it.categoryId }
+        return slice.categories.values
+            .filter { it.limit != null && it.id !in frame.exclusions.categoryIds && (frame.categoryIds.isEmpty() || it.id in frame.categoryIds) }
+            .mapNotNull { KindPace.verdict(it, profile?.categories?.get(it.id), byCategory[it.id].orEmpty(), budget, asOf, statuses, rules.kinds) }
+            .filter { SpendNature.COMMITTED !in frame.exclusions.natures || !it.kind.fixed }
+            .sortedBy { it.name.lowercase() }
+    }
+
+    /** Builds the findings in answer order (LLD 23 §8.5): the verdict leads, then where and when, then notes. */
+    private class Builder(
+        val slice: LedgerSlice,
+        val frame: QuestionFrame,
+        val window: FrameWindow,
+        val lastDay: LocalDate,
+        val profile: BehaviourProfile?,
+        val rules: BehaviourRules,
+    ) {
+        val findings = mutableListOf<Finding>()
+        private var next = 0
+
+        fun nextId() = "F${++next}"
+
+        fun add(more: List<Finding>) {
+            more.forEach { findings += it.copy(rank = findings.size) }
+        }
+
+        private fun add(
+            type: FindingType,
+            variant: String = "",
+            vararg metrics: Pair<String, FindingValue>,
+            ids: List<String> = emptyList(),
+            categories: List<String> = emptyList(),
+            contribution: Money? = null,
+        ) {
+            findings += Finding(
+                nextId(), type, metrics.toMap(), variant, categories, window.from to lastDay, ids, contribution = contribution, rank = findings.size,
+            )
+        }
+
+        private val scopeNames: List<String> get() = frame.categoryIds.mapNotNull { slice.name(it) }
+
+        @Suppress("LongParameterList")
+        fun answer(
+            total: Money,
+            kept: List<SpendEntry>,
+            counted: List<SpendEntry>,
+            where: List<RankedCategory>,
+            verdicts: List<CategoryVerdict>,
+            overall: OverallPlan?,
+            days: List<DayTotal>,
+            biggest: List<SpendEntry>,
+            asOf: LocalDate,
+        ) {
+            for (ask in ORDER.filter { it in frame.asks }) {
+                when (ask) {
+                    SpendAsk.OVERRUN -> overrun(verdicts, overall, window.budget, asOf)
+                    SpendAsk.TOTAL -> total(total, kept, counted)
+                    SpendAsk.RANK -> rank(where, verdicts)
+                    SpendAsk.WHEN -> whenItHappened(verdicts, days, SpendAsk.PEAK_DAY !in frame.asks)
+                    SpendAsk.PEAK_DAY -> peak(days)
+                    SpendAsk.BIGGEST_ENTRY -> biggest(biggest)
+                    else -> Unit
+                }
+            }
+        }
+
+        fun total(total: Money, kept: List<SpendEntry>, counted: List<SpendEntry>) {
+            if (kept.isEmpty()) {
+                val excluded = frame.exclusions.categoryIds.mapNotNull { slice.name(it) }
+                val variant = when {
+                    counted.isEmpty() || frame.exclusions.isEmpty -> if (window.singleDay) "plain_day" else "plain"
+                    excluded.isNotEmpty() -> ""
+                    SpendNature.COMMITTED in frame.exclusions.natures -> "fixed"
+                    else -> "plain"
+                }
+                add(FindingType.NOTHING_SPENT, variant, *range(), "names" to FindingValue.Names(excluded))
+                return
+            }
+            val names = scopeNames
+            val variant = listOfNotNull("scoped".takeIf { names.isNotEmpty() }, "day".takeIf { window.singleDay }).joinToString("_")
+            add(
+                FindingType.TOTAL,
+                variant,
+                "total" to amount(total),
+                "entries" to FindingValue.Counted(kept.size, Noun.ENTRY),
+                *range(),
+                "names" to FindingValue.Names(names),
+                ids = kept.map { it.id },
+                categories = frame.categoryIds.toList(),
+            )
+        }
+
+        fun rank(where: List<RankedCategory>, verdicts: List<CategoryVerdict>) {
+            val byOverrun = frame.rankBy == RankBy.OVERRUN
+            val list = if (byOverrun) {
+                verdicts.filter { it.overrun.minor > 0 }.map { RankedCategory(it.categoryId, it.name, it.overrun, it.purchases) }
+                    .sortedWith(compareByDescending<RankedCategory> { it.amount }.thenBy { it.name.lowercase() })
+            } else {
+                where
+            }
+            val n = frame.rank.coerceAtLeast(1)
+            val over = if (byOverrun) "over" else ""
+            if (list.size < n) {
+                add(FindingType.RANK_SHORT, over, "categories" to FindingValue.Counted(list.size, Noun.CATEGORY), "n" to FindingValue.Count(n))
+                return
+            }
+            // Ties (DS-05): every category with the same amount as the nth is named.
+            val value = list[n - 1].amount
+            val tied = list.filter { it.amount == value }
+            val ids = tied.mapNotNull { it.categoryId }
+            if (tied.size > 1) {
+                add(FindingType.RANK_TIE, over, "names" to names(tied), "amount" to amount(value), "n" to FindingValue.Count(n), categories = ids)
+            } else {
+                val variant = listOf(if (n == 1) "first" else "nth", over).filter(String::isNotEmpty).joinToString("_")
+                add(
+                    FindingType.RANK,
+                    variant,
+                    "names" to names(tied),
+                    "amount" to amount(value),
+                    "n" to FindingValue.Count(n),
+                    categories = ids,
+                    contribution = value,
+                )
+            }
+        }
+
+        fun peak(days: List<DayTotal>) {
+            val top = days.firstOrNull() ?: return
+            val tied = days.filter { it.total == top.total }
+            if (tied.size > 1) {
+                add(
+                    FindingType.PEAK_DAY_TIE,
+                    "",
+                    "days" to FindingValue.Days(tied.map { it.date }),
+                    "amount" to amount(top.total),
+                    ids = tied.flatMap { d -> d.entries.map { it.id } },
+                )
+            } else {
+                add(
+                    FindingType.PEAK_DAY,
+                    "",
+                    "day" to FindingValue.Day(top.date),
+                    "amount" to amount(top.total),
+                    "entries" to FindingValue.Counted(top.entries.size, Noun.ENTRY),
+                    ids = top.entries.map { it.id },
+                )
+            }
+        }
+
+        fun biggest(biggest: List<SpendEntry>) {
+            val entry = biggest.firstOrNull() ?: return
+            val note = entry.note?.trim()?.takeIf { it.isNotEmpty() }
+            add(
+                FindingType.BIGGEST_ENTRY,
+                if (note != null) "note" else "",
+                "amount" to amount(entry.amount),
+                "day" to FindingValue.Day(entry.date),
+                "names" to FindingValue.Names(listOf(slice.name(entry.categoryId) ?: entry.categoryName ?: UNCATEGORISED)),
+                *listOfNotNull(note?.let { "note" to FindingValue.Note(it) }).toTypedArray(),
+                ids = biggest.map { it.id },
+                categories = listOfNotNull(entry.categoryId),
+            )
+        }
+
+        fun overrun(verdicts: List<CategoryVerdict>, overall: OverallPlan?, budget: PeriodSpan?, asOf: LocalDate) {
+            if (budget == null) return
+            val scopedWithoutLimit = frame.categoryIds.filter { id -> verdicts.none { it.categoryId == id } }
+            scopedWithoutLimit.forEach { noLimit(it, budget, asOf) }
+            if (verdicts.isEmpty()) {
+                if (scopedWithoutLimit.isEmpty()) add(FindingType.NO_BUDGETS)
+                return
+            }
+            val flexible = verdicts.filter { !it.kind.fixed }
+            flexible.filter { it.verdict == PaceVerdict.OVER_LIMIT }.sortedByDescending { it.overrun }.forEach { v ->
+                if (v.limit.isZero) {
+                    add(
+                        FindingType.ZERO_LIMIT,
+                        "",
+                        "names" to name(v),
+                        "amount" to amount(v.spent),
+                        categories = listOf(v.categoryId),
+                        contribution = v.overrun,
+                    )
+                } else {
+                    add(
+                        FindingType.OVER_LIMIT,
+                        "",
+                        "names" to name(v),
+                        "over" to amount(v.overrun),
+                        "limit" to amount(v.limit),
+                        "spent" to amount(v.spent),
+                        categories = listOf(v.categoryId),
+                        contribution = v.overrun,
+                    )
+                }
+            }
+            verdicts.filter { it.verdict == PaceVerdict.OVER_PLAN }.forEach { v ->
+                add(
+                    FindingType.FIXED_OVER_PLAN,
+                    "",
+                    "names" to name(v),
+                    "spent" to amount(v.spent),
+                    "limit" to amount(v.limit),
+                    categories = listOf(v.categoryId),
+                    contribution = v.overrun,
+                )
+            }
+            val ahead = flexible.filter { it.verdict == PaceVerdict.OVER_PACE || it.verdict == PaceVerdict.AHEAD_OF_PACE }
+                .sortedByDescending { (it.spentPct?.tenths ?: 0) - it.elapsedPct.tenths }
+            ahead.forEach { v ->
+                val pace = arrayOf("names" to name(v), "spent_pct" to pct(v.spentPct), "elapsed_pct" to pct(v.elapsedPct), "limit" to amount(v.limit))
+                if (v.verdict == PaceVerdict.OVER_PACE) {
+                    val crossing = v.crossing
+                    add(
+                        FindingType.OVER_PACE,
+                        if (crossing != null) "cross" else "",
+                        *pace,
+                        *listOfNotNull(crossing?.let { "crossing" to FindingValue.Day(it) }).toTypedArray(),
+                        categories = listOf(v.categoryId),
+                    )
+                } else {
+                    add(
+                        FindingType.AHEAD_OF_PACE,
+                        if (v.purchases ==
+                            1
+                        ) {
+                            "one"
+                        } else {
+                            ""
+                        },
+                        *pace,
+                        "purchases" to FindingValue.Counted(v.purchases, Noun.PURCHASE),
+                        categories = listOf(v.categoryId),
+                    )
+                }
+            }
+            if (flexible.none { it.flagged }) {
+                val closest = flexible.filter { it.spentPct != null }.maxByOrNull { checkNotNull(it.spentPct).tenths }
+                if (closest != null) {
+                    add(
+                        FindingType.CLOSEST_TO_LIMIT,
+                        "",
+                        "names" to name(closest),
+                        "spent_pct" to pct(closest.spentPct),
+                        categories = listOf(closest.categoryId),
+                    )
+                } else {
+                    add(FindingType.ALL_WITHIN)
+                }
+            }
+            overall?.let {
+                if (it.spent > it.plan) {
+                    add(FindingType.OVERALL_PLAN, "over", "over" to amount(it.over), "plan" to amount(it.plan), "spent" to amount(it.spent))
+                } else {
+                    add(FindingType.OVERALL_PLAN, "", "left" to amount(it.left), "plan" to amount(it.plan), "spent" to amount(it.spent))
+                }
+            }
+            val paid = verdicts.filter { it.verdict == PaceVerdict.PAID }
+            if (paid.isNotEmpty()) {
+                add(
+                    FindingType.FIXED_PAID,
+                    "",
+                    "names" to FindingValue.Names(
+                        paid.map {
+                            it.name
+                        },
+                    ),
+                    "amount" to amount(Money(paid.sumOf { it.spent.minor })),
+                    categories = paid.map { it.categoryId },
+                )
+            }
+            verdicts.filter { it.verdict == PaceVerdict.DUE }.forEach { v ->
+                val due = v.commitment?.dueOn
+                add(
+                    FindingType.FIXED_DUE,
+                    if (due != null) "dated" else "",
+                    "names" to name(v),
+                    "amount" to amount(v.commitment?.expected ?: v.limit),
+                    *listOfNotNull(due?.let { "day" to FindingValue.Day(it) }).toTypedArray(),
+                    categories = listOf(v.categoryId),
+                )
+            }
+        }
+
+        /** DS-01: no limit for the asked category: compare with last period's same elapsed days and say no limit is set. */
+        private fun noLimit(categoryId: String, budget: PeriodSpan, asOf: LocalDate) {
+            val elapsed = Coverage.days(budget.startsOn, asOf).size.toLong()
+            val spent = spentIn(categoryId, budget.startsOn, asOf)
+            val previous = slice.periods.lastOrNull { it.endsOn < budget.startsOn }
+            val names = FindingValue.Names(listOfNotNull(slice.name(categoryId)))
+            if (previous == null) {
+                add(FindingType.NO_LIMIT, "", "names" to names, "amount" to amount(spent), categories = listOf(categoryId))
+            } else {
+                val before = spentIn(categoryId, previous.startsOn, minOf(previous.endsOn, previous.startsOn.plusDays(elapsed - 1)))
+                add(FindingType.NO_LIMIT, "compare", "names" to names, "amount" to amount(spent), "before" to amount(before), categories = listOf(categoryId))
+            }
+        }
+
+        private fun spentIn(categoryId: String, from: LocalDate, to: LocalDate) =
+            Money(slice.counted.filter { it.categoryId == categoryId && it.date in from..to && it.entryKept(frame) }.sumOf { it.amount.minor })
+
+        fun whenItHappened(verdicts: List<CategoryVerdict>, days: List<DayTotal>, peakToo: Boolean) {
+            val allowances = verdicts.filter { it.allowance != null }.sortedByDescending { checkNotNull(it.allowance).net }
+            allowances.forEach { v ->
+                val a = checkNotNull(v.allowance)
+                val run = a.longestRun
+                val weekend = a.weekendRate
+                val variant = listOfNotNull("split".takeIf { weekend != null }, "run".takeIf { run != null }).joinToString("_")
+                add(
+                    FindingType.DAILY_ALLOWANCE, variant, "names" to name(v), "net" to amount(a.net), "rate" to amount(a.weekdayRate),
+                    "over_days" to FindingValue.Counted(a.overDays, Noun.DAY), "over" to amount(a.over),
+                    "under_days" to FindingValue.Counted(a.underDays, Noun.DAY),
+                    "under" to amount(a.under),
+                    *listOfNotNull(
+                        weekend?.let { "weekend_rate" to amount(it) },
+                        run?.let { "run_from" to FindingValue.Day(it.first) },
+                        run?.let { "run_to" to FindingValue.Day(it.second) },
+                    ).toTypedArray(),
+                    ids = a.top.flatMap { d -> d.entries.map { it.id } }, categories = listOf(v.categoryId), contribution = a.net,
+                )
+            }
+            if (allowances.isEmpty() && peakToo) peak(days)
+        }
+
+        fun notes(review: Int) {
+            frame.otherYear?.let { add(FindingType.YEAR_CHOICE, "", "day" to FindingValue.Day(window.from), "other" to FindingValue.Day(it)) }
+            if (review > 0) add(FindingType.REVIEW_WAITING, if (review == 1) "one" else "", "count" to FindingValue.Count(review))
+        }
+
+        private fun range() = arrayOf("from" to FindingValue.Day(window.from), "to" to FindingValue.Day(lastDay), "day" to FindingValue.Day(window.from))
+
+        private fun amount(m: Money) = FindingValue.Amount(m)
+
+        private fun pct(p: app.pennypulse.domain.budget.Percent?) = FindingValue.Pct(p ?: app.pennypulse.domain.budget.Percent(0))
+
+        private fun name(v: CategoryVerdict) = FindingValue.Names(listOf(v.name))
+
+        private fun names(list: List<RankedCategory>) = FindingValue.Names(list.map { it.name })
+    }
+
+    companion object {
+        /** The verdict leads (LLD 23 §8.5), then the amounts, then where and when. */
+        private val ORDER = listOf(SpendAsk.OVERRUN, SpendAsk.TOTAL, SpendAsk.RANK, SpendAsk.WHEN, SpendAsk.PEAK_DAY, SpendAsk.BIGGEST_ENTRY)
+        const val UNCATEGORISED = "Uncategorised"
+    }
+}
+
+private fun QuestionFrame.dayMatches(date: LocalDate) = weekdays.isEmpty() || date.dayOfWeek in weekdays
+
+private fun QuestionFrame.inScope(entry: SpendEntry, slice: LedgerSlice): Boolean {
+    if (categoryIds.isNotEmpty() && entry.categoryId !in categoryIds) return false
+    val needle = words?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return true
+    return entry.note?.lowercase()?.contains(needle) == true || (slice.name(entry.categoryId) ?: entry.categoryName)?.lowercase()?.contains(needle) == true
+}
+
+/** Exclusions apply before anything is ranked or summed (S11-C11). */
+private fun QuestionFrame.excludes(entry: SpendEntry, profile: BehaviourProfile?): Boolean =
+    entry.categoryId in exclusions.categoryIds ||
+        entry.id in exclusions.entryIds ||
+        (exclusions.natures.isNotEmpty() && (profile?.natureOf(entry) ?: SpendNature.ORDINARY) in exclusions.natures)
+
+/** For limits: entry-level exclusions ("without that dinner") lower a category's spend; category exclusions drop the row itself. */
+private fun SpendEntry.entryKept(frame: QuestionFrame) = id !in frame.exclusions.entryIds

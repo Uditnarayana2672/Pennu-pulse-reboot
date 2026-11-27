@@ -47,6 +47,15 @@ days_left_in_period — Days remaining and budget left in a budget period
   empty: No data
   money: resolve refs on this phone
 
+diagnose_spending — Totals, rankings, peak days, biggest entries, overruns and when spending went over, computed on the phone with exclusions applied first
+  args: {"type":"object","additionalProperties":false,"properties":{"asks":{"description":"What to answer: total, rank, peak_day, biggest_entry, overrun, when. Default overrun and when","type":"array","items":{"type":"string"}},"date":{"description":"Date/range candidate id or today, yesterday, this, last, last_n_days:N, period:<id>","type":"string"},"from":{"description":"Inclusive start date candidate id or token. Use with to","type":"string"},"to":{"description":"Inclusive end date candidate id or token. Use with from","type":"string"},"period":{"description":"Budget period selector, an alias of date. Defaults to this when no dates are supplied","type":"string"},"weekday":{"description":"Restrict to this day or weekday pattern","type":"string","enum":["mon","tue","wed","thu","fri","sat","sun","weekend","weekday"]},"category":{"description":"Category ids to look at","type":"array","items":{"type":"string"}},"words":{"description":"Search text, matched against note or category","type":"string"},"exclude_category":{"description":"Category ids to leave out before ranking or summing (\"apart from EMI\")","type":"array","items":{"type":"string"}},"exclude_fixed":{"description":"Leave out fixed commitments (EMI, rent, bills)","type":"boolean","default":false},"rank":{"description":"Which place in the ranking, 1 for the highest","type":"integer","default":1,"minimum":1,"maximum":10},"rank_by":{"description":"Rank categories by spend or by how far over their limit","type":"string","default":"spend","enum":["spend","overrun"]}},"required":[]}
+  facts: Checked {from} through {to}
+  fields: from (date) First date checked; to (date) Last date checked; total (money, INR minor units, ref) Spending in the window after exclusions; entries (count) Entries counted; observed_days (count) Days Penny has observed in the window; days (count) Days in the window up to today; review_waiting (count) Entries waiting in To review, not counted
+  rows (≤10): finding (id) Finding id; its amounts are refs under it; type (text) Finding type; category (text) Categories it is about; amount (money, INR minor units, ref) The finding's main amount; date (date) The finding's main date
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No spending to check · rows=[]
+  money: resolve refs on this phone
+
 export_data — Prepare a local export file from Settings
   args: {"type":"object","additionalProperties":false,"properties":{"format":{"description":"Export file format","type":"string","enum":["csv","json"]}},"required":["format"]}
   facts: Export file is ready
@@ -146,6 +155,15 @@ no_spend_days — Days with no spending in a budget period
   facts: {count} no-spend days from {from} through {to}
   fields: count (count) No-spend days; from (date) First checked date; to (date) Last checked date
   empty: No data
+  money: resolve refs on this phone
+
+overrun_status — Each budgeted category's standing by kind: fixed ones paid or due, gradual ones over pace with the crossing date, lumpy ones ahead of pace
+  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"},"exclude_category":{"description":"Category ids to leave out before ranking or summing (\"apart from EMI\")","type":"array","items":{"type":"string"}},"exclude_fixed":{"description":"Leave out fixed commitments (EMI, rent, bills)","type":"boolean","default":false}},"required":[]}
+  facts: {count} budgeted categories checked
+  fields: from (date) First day of the budget period; to (date) Last day of the budget period; period_elapsed (percent, basis points, 10000 = 100%) How much of the period has elapsed; plan (money, INR minor units, ref) All limits together; spent (money, INR minor units, ref) All spending in the period after exclusions
+  rows (≤20): category (text) Category with a limit; kind (text) fixed, fixed_tentative, gradual, lumpy or mixed; verdict (text) paid, due, not_expected, over_plan, over_limit, over_pace, ahead_of_pace, on_pace or under_pace; spent (money, INR minor units, ref) Spent this period; limit (money, INR minor units, ref) Effective limit; spent_pct (percent, basis points, 10000 = 100%) Share of the limit spent; overrun (money, INR minor units, ref) Amount above the limit; crossing (date) When an over-pace category crosses its limit at this pace; fixed (flag) A fixed commitment: paid or due, never paced
+  meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
+  empty: No category limits · rows=[]
   money: resolve refs on this phone
 
 query_ledger — Totals, counts or top entries for dates, weekdays, categories, accounts, words or amount bands

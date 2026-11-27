@@ -86,6 +86,8 @@ class AppActionProvider(actions: ActionCatalog, private val executor: ActionExec
 
 private suspend fun Arguments.bind(tool: String, ledger: LedgerReader): Any? = when (tool) {
     "query_ledger" -> ledgerQuery()
+    "diagnose_spending" -> spendFrame()
+    "overrun_status" -> overrunQuery(ledger)
     "get_entry" -> requireText("id")
     "get_spending" -> SpendingQuery(period("period", ledger), text("category"))
     "top_categories" -> TopCategoriesQuery(period("period", ledger), int("count"))

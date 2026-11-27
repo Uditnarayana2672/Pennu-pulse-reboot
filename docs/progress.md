@@ -1887,3 +1887,72 @@ Changes:
 - **Not built:** an SMS reader (Phase 0 Q4) and logging promptness (engine, part C/D). Records and the engine read the new columns from part C.
 
 P17 next part: C
+
+### P17 part C (2026-11-28): engine core and the simple asks (LLD 23 §4.3, §4.5, §5.1–5.2, §5.11, §8.1, §8.4)
+
+No Room change, as approved in Phase 0 Q1: the profile cache is in memory.
+
+- **Engine (`:core:domain/behaviour`, pure Kotlin, Long money, no floating point).**
+  - `LedgerSlice` / `SpendEntry` / `CategoryFacts`: the engine's input. `LedgerSlice.spending` keeps outgoing spending only. Transfers, excluded rows and the EXCLUDED bucket never enter it (DS-10). To-review rows are kept so they can be counted, never summed (DS-09).
+  - `Coverage` (§4.5): day statuses entries / zero-confirmed / SMS-healthy / bracketed / unknown, and window coverage with a thin-data rule. Zero-confirmed and SMS-healthy have no writer yet (Phase 0 Q4), so they stay empty.
+  - `ProfileBuilder` → `BehaviourProfile` (§4.3, §5.11):
+    - category kinds fixed / fixed (tentative) / gradual / lumpy / mixed, with their source;
+    - commitments paid / due / not expected, with expected amount and due date from history;
+    - steady-weekend ratio;
+    - spend nature per entry (committed or ordinary until part D's detectors add routine and occasion).
+  - `KindPace` (§5.11):
+    - Fixed: paid / due / not expected / over plan, never pace.
+    - Gradual and mixed: over pace with a straight-line crossing date. Part E's forecaster refines that date.
+    - Lumpy: ahead of pace, with no projection.
+    - First-days rule: flagged only once 25% of the limit is used.
+    - Daily allowance (weekday/weekend split, unknown days skipped, longest run, top days). `net = over − under = spent − allowance` on observed days.
+  - `QuestionFrame` (§8.1), `FrameWindows` and `YearResolver` (DS-18). A date without a year is the nearest past one. The other year is mentioned only when both years have entries and the date is older than 31 days.
+  - `Finding` (§5.2) and `PatternDetector` (SB13). Part C has no detectors; the engine runs whatever list it is given.
+  - `BehaviourEngine.analyse`. Exclusions apply before ranking and summing (by category, entry or nature). Ties are named. Daily totals are the sum per day. Answer order: verdict, total, rank, when, peak day, biggest entry, then notes (year, To review).
+  - `FindingTemplates`: every finding sentence in en, Hinglish and Hindi, with plural-aware counted nouns. Amounts and notes go through `FindingSlots`: refs at the tool boundary, plain text on the phone.
+- **Skills (`:core:actions/behaviour`), READ only.**
+  - `diagnose_spending` (frame) and `overrun_status` (period, exclusions).
+  - `BehaviourLoader` reads the frame's window plus the three budget periods before it from the existing ports: LedgerReader, BudgetBoardReader, PeriodNavigator, CategoryReader and the config rules. No port gained a method.
+  - `ProfileCache` is keyed by period, day, executor write revision and rules, so it is stale after any write (DS-19).
+  - Wired in `ActionsModule`. The revision comes through a `Provider<ActionExecutor>`, which avoids a cycle.
+  - Added to `action-names.txt` and `CatalogueTest`.
+- **Tool cards (`BehaviourTools.kt`).**
+  - `diagnose_spending` takes asks (total, rank, peak_day, biggest_entry, overrun, when), the same date / weekday arguments as `query_ledger` (shared `dateFilter`), category, words, `exclude_category`, `exclude_fixed`, rank and `rank_by`. Unknown asks are a bad argument.
+  - Facts are the findings' own sentences in the user's language, with amounts as refs (`{r1.F1.over}`). Notes are masked like text fields. Entry ids never leave the phone.
+  - `Projection` gained `moneyRef`, `quoted`, `language` and `today`. It is internal to the tools package, not a port.
+  - `tool-cards.txt` snapshot updated.
+- **Config.** `behaviour.coverage` and `behaviour.kinds` are read key by key, with shares held as whole percents. Documented in [config.md](formats/config.md#behaviour-p17-lld-23). Nothing was published.
+- **Tests.**
+  - `BehaviourEngineTest`:
+    - ranking with exclusions: EMI largest but paid; the third highest without EMI; the largest overrun is Food, not EMI;
+    - 3 × ₹600 beats ₹1,500, while the biggest entry is the ₹1,500;
+    - a single-day total;
+    - DS-01..DS-10;
+    - weekend and words scope;
+    - an entry exclusion lowers the overrun ("without that dinner");
+    - closest to limit;
+    - the daily allowance with reconciliation;
+    - the year note;
+    - 1,500 rows under 150 ms.
+  - `BehaviourProfileTest`:
+    - coverage: unknown, bracketed, thin;
+    - every kind rule;
+    - due, and not expected after the period ends;
+    - pace by kind and the first-days rule;
+    - allowance skipping unknown days, and the weekend split;
+    - templates present in all three languages with the same placeholders;
+    - Hinglish and Hindi rendering;
+    - slots;
+    - year resolution.
+  - `BehaviourReadsTest`: the cache rebuilds after a write and on a new day; an old day outside the slice is read and the other year is said; the slice covers three periods; no limits gives `no_budgets`.
+  - `ToolCardsTest`: both cards are complete, canaries never leak, and the facts carry refs.
+  - `BehaviourConfigTest`: the new keys, and a bad key keeps only its own default.
+- **Decisions taken inside the LLD.** Udit to confirm or change:
+  - With no history, a template default decides the kind: gradual for food, groceries, transport, fuel and cafe; lumpy for shopping and gifts (the seed has no Clothing or Electronics); mixed for everything else.
+  - The §5.11 history rule for fixed (1–2 payments a period within 10%) also covers the RecurringDetector rule of §4.3.
+  - DS-18 is a note in the answer, not an ask card yet. The ask chip belongs with part F's follow-ups.
+  - The skills are not lock-safe, like every other read. DS-20 (locked diagnosis) is decided in part F.
+- **Checks:** ktlintCheck, detekt, test, verifyRoborazziDebug, assembleDebug/Internal/Release, `tools/check_tokens.sh` and `scripts/check-no-sample-data.sh` passed. The one failure was the known `AddViewModelTest.theExpressionGrammarIsLive` timing flake (part A), which passed three reruns. Server code was not touched, so the deno and supabase checks were not run.
+- **Not built (later parts):** WHY, PATTERNS, FORECAST, WHAT_IF and CUT asks; the detectors and the claim guard (D); the forecaster and chart (E); the playbook, the frame in session state, evidence chips and snapshot fields (F).
+
+P17 next part: D

@@ -95,6 +95,10 @@ internal class Projection(private val descriptor: ToolDescriptor, private val id
     var empty = false
     var matchedRows: Int? = null
 
+    /** The question's language and day, for fact sentences written on the phone (LLD 23 SB3). */
+    val language get() = input.prepared.language
+    val today get() = input.prepared.today
+
     fun field(vararg pairs: Pair<String, Any?>) = project(fields, descriptor.returns.fields, "", pairs)
 
     fun meta(vararg pairs: Pair<String, Any?>) = project(meta, descriptor.returns.meta, "meta.", pairs)
@@ -162,15 +166,17 @@ internal class Projection(private val descriptor: ToolDescriptor, private val id
         value is Number -> JsonPrimitive(value)
         value is Boolean -> JsonPrimitive(value)
         value is LocalDate -> JsonPrimitive(value.toString())
-        value is String -> JsonPrimitive(
-            if (field.type == ToolType.TEXT && !(field.key == "key" && UUID_PATTERN.matches(value))) {
-                val scrubbed = IdentityScrubber.scrub(value, input.identity, nameToken = "{USER_NAME}")
-                AccountMasker.mask(if (scrubbed.kept.isEmpty()) value else scrubbed.text, input.accounts, tokens)
-            } else {
-                value
-            },
-        )
+        value is String -> JsonPrimitive(if (field.type == ToolType.TEXT && !(field.key == "key" && UUID_PATTERN.matches(value))) quoted(value) else value)
         else -> error("Unsupported tool field ${field.key}")
+    }
+
+    /** An amount inside a fact sentence (HL5): the model sees only the reference, the phone fills it. */
+    fun moneyRef(key: String, money: Money): String = ref("$id.$key", Held.Amount(money), core = true).content
+
+    /** The user's words inside a fact, masked like a text field (names, accounts). */
+    fun quoted(value: String): String {
+        val scrubbed = IdentityScrubber.scrub(value, input.identity, nameToken = "{USER_NAME}")
+        return AccountMasker.mask(if (scrubbed.kept.isEmpty()) value else scrubbed.text, input.accounts, tokens)
     }
 
     private fun ref(key: String, held: Held, core: Boolean): JsonPrimitive {

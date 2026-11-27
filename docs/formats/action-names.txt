@@ -49,3 +49,5 @@ get_entry
 budget_basis
 suggest_limits
 recurring_detector
+diagnose_spending
+overrun_status

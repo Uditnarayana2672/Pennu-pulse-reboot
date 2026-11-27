@@ -7,7 +7,8 @@ import app.pennypulse.domain.ai.BudgetDate
 import java.time.DayOfWeek
 import java.time.LocalDate
 
-internal fun Arguments.ledgerQuery(): LedgerQuery {
+/** The `date` / `from` / `to` / `period` / `weekday` arguments, shared by query_ledger and diagnose_spending. */
+internal fun Arguments.dateFilter(): Pair<LedgerDate, Set<DayOfWeek>> {
     val selection = dateSelection()
     val explicitWeekdays = text("weekday")?.let { day ->
         when (day) {
@@ -21,9 +22,14 @@ internal fun Arguments.ledgerQuery(): LedgerQuery {
         selection.days.isEmpty() -> explicitWeekdays
         else -> explicitWeekdays.intersect(selection.days).takeIf { it.isNotEmpty() } ?: throw BadArg("weekday")
     }
+    return selection.date to days
+}
+
+internal fun Arguments.ledgerQuery(): LedgerQuery {
+    val (date, days) = dateFilter()
     return LedgerQuery(
         today = input.prepared.today,
-        date = selection.date,
+        date = date,
         weekdays = days,
         direction = enum("direction"),
         categories = ids("category"),

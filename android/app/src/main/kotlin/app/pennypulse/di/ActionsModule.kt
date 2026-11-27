@@ -21,6 +21,10 @@ import app.pennypulse.core.actions.analysis.SavingsThisMonthAction
 import app.pennypulse.core.actions.analysis.SpendingByAccountAction
 import app.pennypulse.core.actions.analysis.SpendingByDayAction
 import app.pennypulse.core.actions.analysis.TopCategoriesAction
+import app.pennypulse.core.actions.behaviour.BehaviourLoader
+import app.pennypulse.core.actions.behaviour.DiagnoseSpendingAction
+import app.pennypulse.core.actions.behaviour.OverrunStatusAction
+import app.pennypulse.core.actions.behaviour.ProfileCache
 import app.pennypulse.core.actions.budget.BudgetBasisAction
 import app.pennypulse.core.actions.budget.BudgetPaceAction
 import app.pennypulse.core.actions.budget.CopyBudgetsFromLastMonthAction
@@ -59,6 +63,7 @@ import app.pennypulse.core.actions.settings.ExportDataAction
 import app.pennypulse.core.actions.settings.SetPreferenceAction
 import app.pennypulse.core.config.ConfigFeatureGate
 import app.pennypulse.domain.ai.CloudConsent
+import app.pennypulse.domain.behaviour.BehaviourRulesSource
 import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.port.AccountReader
@@ -236,6 +241,27 @@ abstract class ActionsModule {
 
         @Provides @IntoSet
         fun queryLedger(reader: LedgerReader): Action<*, *> = QueryLedgerAction(reader)
+
+        /** One profile cache for the engine's skills, stale after any action write (LLD 23 §5.1). Lazy: the executor holds the catalog. */
+        @Provides @Singleton
+        fun profileCache(executor: javax.inject.Provider<ActionExecutor>): ProfileCache = ProfileCache { executor.get().writeState.revision }
+
+        @Provides
+        fun behaviourLoader(
+            ledger: LedgerReader,
+            board: BudgetBoardReader,
+            periods: PeriodNavigator,
+            categories: CategoryReader,
+            rules: BehaviourRulesSource,
+            cache: ProfileCache,
+            clock: Clock,
+        ): BehaviourLoader = BehaviourLoader(ledger, board, periods, categories, rules, cache, clock)
+
+        @Provides @IntoSet
+        fun diagnoseSpending(loader: BehaviourLoader): Action<*, *> = DiagnoseSpendingAction(loader)
+
+        @Provides @IntoSet
+        fun overrunStatus(loader: BehaviourLoader): Action<*, *> = OverrunStatusAction(loader)
 
         @Provides @IntoSet
         fun getEntry(reader: LedgerReader): Action<*, *> = GetEntryAction(reader)

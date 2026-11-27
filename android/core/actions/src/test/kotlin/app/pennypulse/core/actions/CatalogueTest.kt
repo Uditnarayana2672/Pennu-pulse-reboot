@@ -15,6 +15,10 @@ import app.pennypulse.core.actions.analysis.SavingsThisMonthAction
 import app.pennypulse.core.actions.analysis.SpendingByAccountAction
 import app.pennypulse.core.actions.analysis.SpendingByDayAction
 import app.pennypulse.core.actions.analysis.TopCategoriesAction
+import app.pennypulse.core.actions.behaviour.BehaviourLoader
+import app.pennypulse.core.actions.behaviour.DiagnoseSpendingAction
+import app.pennypulse.core.actions.behaviour.OverrunStatusAction
+import app.pennypulse.core.actions.behaviour.ProfileCache
 import app.pennypulse.core.actions.budget.BudgetBasisAction
 import app.pennypulse.core.actions.budget.BudgetPaceAction
 import app.pennypulse.core.actions.budget.CopyBudgetsFromLastMonthAction
@@ -95,7 +99,10 @@ class CatalogueTest {
             BudgetBasisAction(unused(), unused(), unused(), unused(), Clock.systemUTC()),
             SuggestLimitsAction(unused(), unused(), unused(), unused(), Clock.systemUTC()),
             RecurringDetectorAction(unused(), unused(), unused(), unused(), Clock.systemUTC()),
+            DiagnoseSpendingAction(loader()), OverrunStatusAction(loader()),
         )
+
+    private fun loader() = BehaviourLoader(unused(), unused(), unused(), unused(), unused(), ProfileCache { 0 }, Clock.systemUTC())
     private val specs = all.map { it.spec }
     private val policy = PolicyEngine { GateDecision.Allowed }
     private val people = listOf(Channel.VOICE, Channel.CHAT, Channel.AGENT)
@@ -128,6 +135,8 @@ class CatalogueTest {
                 "query_ledger", "get_entry",
                 // P16a part D: the budget skills (LLD 22 §14.3)
                 "budget_basis", "suggest_limits", "recurring_detector",
+                // P17 part C: the behaviour engine's skills (LLD 23 §11.2)
+                "diagnose_spending", "overrun_status",
             )
         val names = specs.map { it.name.value }
         assertEquals(names.size, names.toSet().size, "action names are unique")

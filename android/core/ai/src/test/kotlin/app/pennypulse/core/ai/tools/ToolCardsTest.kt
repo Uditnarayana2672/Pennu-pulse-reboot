@@ -29,6 +29,10 @@ import app.pennypulse.core.actions.analysis.SpendingByDayAction
 import app.pennypulse.core.actions.analysis.SpendingReport
 import app.pennypulse.core.actions.analysis.TopCategoriesAction
 import app.pennypulse.core.actions.analysis.Trend
+import app.pennypulse.core.actions.behaviour.BehaviourLoader
+import app.pennypulse.core.actions.behaviour.DiagnoseSpendingAction
+import app.pennypulse.core.actions.behaviour.OverrunStatusAction
+import app.pennypulse.core.actions.behaviour.ProfileCache
 import app.pennypulse.core.actions.budget.BudgetBasisAction
 import app.pennypulse.core.actions.budget.BudgetPaceAction
 import app.pennypulse.core.actions.budget.BudgetPaceReport
@@ -74,6 +78,13 @@ import app.pennypulse.domain.accounts.Account
 import app.pennypulse.domain.accounts.AccountWithBalance
 import app.pennypulse.domain.ai.Language
 import app.pennypulse.domain.ai.PreparedInput
+import app.pennypulse.domain.behaviour.BehaviourEngine
+import app.pennypulse.domain.behaviour.BehaviourRules
+import app.pennypulse.domain.behaviour.CategoryFacts
+import app.pennypulse.domain.behaviour.LedgerSlice
+import app.pennypulse.domain.behaviour.QuestionFrame
+import app.pennypulse.domain.behaviour.SpendAsk
+import app.pennypulse.domain.behaviour.SpendEntry
 import app.pennypulse.domain.budget.BudgetStatus
 import app.pennypulse.domain.budget.Percent
 import app.pennypulse.domain.budget.RecordTxn
@@ -143,7 +154,28 @@ class ToolCardsTest {
         mapOf("food" to "Food"),
     )
 
+    /** An engine answer whose amounts are canaries: they may reach the model only as refs (HL5). */
+    private val analysis = checkNotNull(
+        BehaviourEngine().analyse(
+            LedgerSlice(
+                listOf(period),
+                listOf(
+                    SpendEntry("txn-canary-1", today, canaryAmount, "food", "Food", "lunch", today),
+                    SpendEntry("txn-canary-2", today.minusDays(1), Money(1_000), "food", "Food", null, today),
+                ),
+                mapOf("food" to CategoryFacts("food", "Food", "food", 3, Money(canaryAmount.minor / 2))),
+            ),
+            QuestionFrame(asks = SpendAsk.entries.toSet()),
+            today,
+            BehaviourRules(),
+        ),
+    )
+
+    private fun loader() = BehaviourLoader(port(), port(), port(), port(), port(), ProfileCache { 0 }, clock)
+
     private val fixtures: Map<Action<*, *>, Any> = mapOf(
+        DiagnoseSpendingAction(loader()) to analysis,
+        OverrunStatusAction(loader()) to analysis,
         GetSpendingAction(port()) to SpendingReport("Food", canaryAmount),
         GetIncomeAction(port()) to IncomeReport(canaryAmount, listOf("Pay" to canaryAmount)),
         TopCategoriesAction(port()) to listOf(RankedCategory("Food", canaryAmount, 10_000)),
@@ -215,6 +247,17 @@ class ToolCardsTest {
             }
             assertTrue(tool.returns.empty.isNotEmpty(), name)
         }
+    }
+
+    @Test fun theEnginesFactsAreItsOwnSentencesWithAmountsAsRefs() {
+        val result = provider.project("diagnose_spending", "r1", input(), analysis)
+        val over = result.facts.single { it.contains("over its") }
+        assertEquals("Food is {r1.F1.over} over its {r1.F1.limit} budget.", over)
+        assertEquals(
+            Money(canaryAmount.minor + 1_000 - canaryAmount.minor / 2),
+            (result.refs["r1.F1.over"] as app.pennypulse.core.ai.privacy.Held.Amount).money,
+        )
+        assertFalse("txn-canary" in result.modelPayload().toString(), "entry ids never leave the phone")
     }
 
     @Test fun selectorOnlyOffersAllowedReadsAndCanExpandOneToolset() = runTest {

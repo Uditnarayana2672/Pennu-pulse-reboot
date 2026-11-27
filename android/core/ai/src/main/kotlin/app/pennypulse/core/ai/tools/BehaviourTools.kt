@@ -1,0 +1,178 @@
+package app.pennypulse.core.ai.tools
+
+import app.pennypulse.core.actions.behaviour.OverrunQuery
+import app.pennypulse.core.actions.records.LedgerDate
+import app.pennypulse.domain.behaviour.Analysis
+import app.pennypulse.domain.behaviour.Exclusions
+import app.pennypulse.domain.behaviour.Finding
+import app.pennypulse.domain.behaviour.FindingSlots
+import app.pennypulse.domain.behaviour.FindingValue
+import app.pennypulse.domain.behaviour.FramePeriod
+import app.pennypulse.domain.behaviour.QuestionFrame
+import app.pennypulse.domain.behaviour.RankBy
+import app.pennypulse.domain.behaviour.SpendAsk
+import app.pennypulse.domain.behaviour.SpendNature
+import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.port.LedgerReader
+import kotlinx.serialization.json.JsonPrimitive
+
+/*
+ * Tool cards of the behaviour engine's skills (LLD 23 §11.2, P17 part C). The facts are the findings' own sentences in the user's
+ * language (SB3), with every amount as a reference (HL5) and notes masked like any text field. Entry ids never leave the phone.
+ */
+
+/** The asks part C answers; WHY, PATTERNS, FORECAST and the rest arrive with parts D–G. */
+private val PART_C_ASKS = listOf(SpendAsk.TOTAL, SpendAsk.RANK, SpendAsk.PEAK_DAY, SpendAsk.BIGGEST_ENTRY, SpendAsk.OVERRUN, SpendAsk.WHEN)
+
+private val excludeCategory = ToolArgument("exclude_category", "ids", "Category ids to leave out before ranking or summing (\"apart from EMI\")")
+private val excludeFixed = ToolArgument("exclude_fixed", "boolean", "Leave out fixed commitments (EMI, rent, bills)", JsonPrimitive(false))
+
+internal fun behaviourDefinitions(): Map<String, ToolDefinition> = mapOf(
+    "diagnose_spending" to definition<Analysis>(
+        Toolset.ANALYSIS,
+        "Totals, rankings, peak days, biggest entries, overruns and when spending went over, computed on the phone with exclusions applied first",
+        listOf(
+            ToolArgument("asks", "ids", "What to answer: ${PART_C_ASKS.joinToString { it.name.lowercase() }}. Default overrun and when"),
+            textArg("date", "Date/range candidate id or today, yesterday, this, last, last_n_days:N, period:<id>"),
+            textArg("from", "Inclusive start date candidate id or token. Use with to"),
+            textArg("to", "Inclusive end date candidate id or token. Use with from"),
+            textArg("period", "Budget period selector, an alias of date. Defaults to this when no dates are supplied"),
+            textArg(
+                "weekday",
+                "Restrict to this day or weekday pattern",
+                choices = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun", "weekend", "weekday"),
+            ),
+            ToolArgument("category", "ids", "Category ids to look at"),
+            textArg("words", "Search text, matched against note or category"),
+            excludeCategory,
+            excludeFixed,
+            integerArg("rank", "Which place in the ranking, 1 for the highest", 1, 1, 10),
+            textArg("rank_by", "Rank categories by spend or by how far over their limit", "spend", choices = listOf("spend", "overrun")),
+        ),
+        fields = listOf(
+            date("from", "First date checked"),
+            date("to", "Last date checked"),
+            money("total", "Spending in the window after exclusions"),
+            count("entries", "Entries counted"),
+            count("observed_days", "Days Penny has observed in the window"),
+            count("days", "Days in the window up to today"),
+            count("review_waiting", "Entries waiting in To review, not counted"),
+        ),
+        rows = findingRows(),
+        fact = "Checked {from} through {to}",
+        empty = "No spending to check",
+    ) { analysis -> analysisProjection(analysis) },
+    "overrun_status" to definition<Analysis>(
+        Toolset.BUDGETS,
+        "Each budgeted category's standing by kind: fixed ones paid or due, gradual ones over pace with the crossing date, lumpy ones ahead of pace",
+        listOf(textArg("period", "Budget period id or this/last (salary day to the day before the next salary day)", "this"), excludeCategory, excludeFixed),
+        fields = listOf(
+            date("from", "First day of the budget period"),
+            date("to", "Last day of the budget period"),
+            percent("period_elapsed", "How much of the period has elapsed"),
+            money("plan", "All limits together"),
+            money("spent", "All spending in the period after exclusions"),
+        ),
+        rows = listOf(
+            text("category", "Category with a limit"),
+            text("kind", "fixed, fixed_tentative, gradual, lumpy or mixed"),
+            text("verdict", "paid, due, not_expected, over_plan, over_limit, over_pace, ahead_of_pace, on_pace or under_pace"),
+            money("spent", "Spent this period"),
+            money("limit", "Effective limit"),
+            percent("spent_pct", "Share of the limit spent"),
+            money("overrun", "Amount above the limit"),
+            date("crossing", "When an over-pace category crosses its limit at this pace"),
+            flag("fixed", "A fixed commitment: paid or due, never paced"),
+        ),
+        fact = "{count} budgeted categories checked",
+        empty = "No category limits",
+        maxRows = 20,
+    ) { analysis ->
+        field(
+            "from" to analysis.window.budget?.startsOn,
+            "to" to analysis.window.budget?.endsOn,
+            "period_elapsed" to analysis.verdicts.firstOrNull()?.elapsedPct?.tenths?.toLong()?.times(10),
+            "plan" to analysis.overall?.plan,
+            "spent" to analysis.overall?.spent,
+        )
+        analysis.verdicts.forEach {
+            row(
+                "category" to it.name, "kind" to it.kind.name.lowercase(), "verdict" to it.verdict.name.lowercase(), "spent" to it.spent,
+                "limit" to it.limit, "spent_pct" to it.spentPct?.tenths?.toLong()?.times(10), "overrun" to it.overrun.takeIf { o -> o.minor > 0 },
+                "crossing" to it.crossing, "fixed" to it.kind.fixed,
+            )
+        }
+        sentences(analysis)
+        empty = analysis.verdicts.isEmpty()
+    },
+)
+
+private fun findingRows() = listOf(
+    id("finding", "Finding id; its amounts are refs under it"),
+    text("type", "Finding type"),
+    text("category", "Categories it is about"),
+    money("amount", "The finding's main amount"),
+    date("date", "The finding's main date"),
+)
+
+private fun Projection.analysisProjection(analysis: Analysis) {
+    field(
+        "from" to analysis.window.from,
+        "to" to minOf(analysis.window.to, analysis.coverage.to),
+        "total" to analysis.total,
+        "entries" to analysis.entries.size,
+        "observed_days" to analysis.coverage.observed,
+        "days" to analysis.coverage.days,
+        "review_waiting" to analysis.reviewWaiting,
+    )
+    analysis.findings.forEach { f ->
+        row("finding" to f.id, "type" to f.templateKey, "category" to f.names(), "amount" to f.mainAmount(), "date" to f.mainDate())
+    }
+    sentences(analysis)
+    empty = analysis.findings.isEmpty()
+}
+
+/** The complete local answer (SB3): each finding's sentence, amounts as refs. */
+private fun Projection.sentences(analysis: Analysis) {
+    val slots = object : FindingSlots {
+        override fun money(finding: String, key: String, money: Money) = moneyRef("$finding.$key", money)
+
+        override fun note(finding: String, key: String, text: String) = quoted(text)
+    }
+    analysis.facts(language, slots, today.year).forEach(::fact)
+}
+
+private fun Finding.names(): String? = (metrics["names"] as? FindingValue.Names)?.names?.takeIf { it.isNotEmpty() }?.joinToString(", ")
+
+private fun Finding.mainAmount(): Money? = contribution ?: metrics.values.firstNotNullOfOrNull { (it as? FindingValue.Amount)?.money }
+
+private fun Finding.mainDate() = metrics.values.firstNotNullOfOrNull { (it as? FindingValue.Day)?.date }
+
+/** The frame from the card's arguments (LLD 23 §8.1). Unknown asks are a bad argument, never silently dropped. */
+internal fun Arguments.spendFrame(): QuestionFrame {
+    val (date, days) = dateFilter()
+    val asks = ids("asks").map { ask -> PART_C_ASKS.firstOrNull { it.name.lowercase() == ask } ?: throw BadArg("asks") }.toSet()
+    return QuestionFrame(
+        asks = asks.ifEmpty { QuestionFrame().asks },
+        period = date.toFrame(),
+        weekdays = days,
+        categoryIds = ids("category"),
+        words = text("words"),
+        exclusions = exclusions(),
+        rank = int("rank"),
+        rankBy = enum<RankBy>("rank_by"),
+    )
+}
+
+internal suspend fun Arguments.overrunQuery(ledger: LedgerReader) = OverrunQuery(FramePeriod.Period(period("period", ledger)), exclusions())
+
+private fun Arguments.exclusions() =
+    Exclusions(categoryIds = ids("exclude_category"), natures = if (bool("exclude_fixed")) setOf(SpendNature.COMMITTED) else emptySet())
+
+private fun LedgerDate.toFrame(): FramePeriod = when (this) {
+    is LedgerDate.Range -> FramePeriod.Dates(range.from, range.to)
+    is LedgerDate.Between -> FramePeriod.Between(from.toFrame(), to.toFrame())
+    LedgerDate.ThisPeriod -> FramePeriod.ThisPeriod
+    LedgerDate.LastPeriod -> FramePeriod.LastPeriod
+    is LedgerDate.Period -> FramePeriod.Period(id)
+}

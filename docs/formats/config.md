@@ -122,4 +122,29 @@ An optional top-level section with the spending behaviour engine's numbers. Phon
 |---|---|---|---|
 | `commitmentTemplates` | array of category template keys (`[a-z][a-z0-9_]*`) | `emi_loans`, `rent_housing`, `bills`, `insurance`, `subscriptions`, `mobile_internet` | Categories created from these templates are fixed commitments. They show as paid or due, never as over pace (LLD 23 §4.3, P17 Phase 0 Q3). If one element is invalid, the phone ignores the whole list and keeps the default. |
 
-P17 parts C–E add the routine, coverage, forecast and claim-guard thresholds under this section, with the defaults listed in the P17 Phase 0 report. The source files don't carry the section yet: the defaults in code apply until Udit publishes a config that has it.
+Shares are decimals between 0 and 1 in the config (`0.5`) and whole percents on the phone, so the value must have at most two decimal places. Each key is checked on its own: a bad value keeps that key's default and nothing else.
+
+`coverage` (LLD 23 §4.5, part C):
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `minShare` | share | `0.5` | Below this share of observed days, a window gets no rates, routines or ordinary forecast. Totals, rankings and dates are still answered. |
+| `minObservedDays` | days | `10` | The same, with fewer observed days than this. |
+| `bracketLoggedShare14d` | share | `0.8` | A day with no entries counts as an observed zero (half weight) when the user logged the day before, the day after, and on this share of the 14 days before it. |
+
+`kinds` (LLD 23 §5.11, part C):
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `gradualMinDays` | days | `8` | Average purchase days per period at or above this: gradual. |
+| `lumpyMaxDays` | days | `3` | At or below this: lumpy. In between: mixed. |
+| `lumpyTopTwoShare` | share | `0.6` | The top two purchases at or above this share of the category's spend also make it lumpy. |
+| `fixedMaxPayments` | days (count) | `2` | History rule for fixed: 1 to this many payments in each of the last 2–3 periods… |
+| `fixedAmountBand` | share | `0.1` | …with period totals within this band of their median. |
+| `tentativeFixedShare` | share | `0.7` | With no history, one payment of at least this share of the limit, alone in its category, is tentatively fixed. |
+| `paceSlackPoints` | integer 0–100 | `5` | Spent % minus elapsed % above this is ahead of pace (the Budget screen's slack). |
+| `earlyDays` / `earlyMinShare` | days / share | `3` / `0.25` | In the first days of a period, a category is flagged only once this share of its limit is used. |
+| `weekendRatio` / `weekendPeriods` | decimal 1–10 / days (count) | `1.3` / `2` | Weekends at or above this many times weekdays, in this many periods, split the daily allowance. |
+| `gradualTemplates` / `lumpyTemplates` | template-key arrays | `food, groceries, transport, fuel, cafe` / `shopping, gifts` | Kind with no history yet. Any other template is mixed until history exists. |
+
+P17 parts D–E add the routine, occasion, forecast and claim-guard thresholds, with the defaults listed in the P17 Phase 0 report. The source files don't carry the section yet: the defaults in code apply until Udit publishes a config that has it.
