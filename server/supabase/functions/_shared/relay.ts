@@ -119,6 +119,14 @@ function explain(o: ModelRelayOptions, prompt: Prompt, body: Record<string, unkn
 
 const tokensOf = (e: ModelEvent): number => (e.type === "usage" ? e.inputTokens + e.outputTokens : 0);
 
+/**
+ * Playbooks whose model use only the phone knows when routing (P17, LLD 23 §8.2): a spending lookup is answered on the phone
+ * with no further call, and "why" or a forecast makes one more call under the same request id. So picking them is free here
+ * and that later call is the use, counted once (PP-D48). `overspend_why` is here because newer phones answer it with
+ * `diagnose_spending`; an older phone's explanation is that later call.
+ */
+const COUNTED_BY_THE_NEXT_CALL: ReadonlySet<string> = new Set(["diagnose_spending", "overspend_why"]);
+
 /** A call is free when it is a setting, navigation, help, learned or short reply, or a question answered on the phone. */
 function isFree(c: { name: string; arguments: string }, templates: ReadonlySet<string>): boolean {
   if (FREE_TOOLS.has(c.name)) return true;
@@ -129,7 +137,8 @@ function isFree(c: { name: string; arguments: string }, templates: ReadonlySet<s
   } catch {
     return false;
   }
-  return args.simple_read === true || (typeof args.workflow === "string" && templates.has(args.workflow));
+  if (args.simple_read === true) return true;
+  return typeof args.workflow === "string" && (templates.has(args.workflow) || COUNTED_BY_THE_NEXT_CALL.has(args.workflow));
 }
 
 /**

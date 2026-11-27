@@ -2179,4 +2179,18 @@ node server/scripts/admin-publish.mjs publish test
 
 Both functions bundle `config-publish/base.ts`. Publish the test channel only; the playbook is not in the prod source.
 
+### P17 part F follow-up (2026-11-28): free spending lookups (Udit: "fix it")
+
+- **Server (`relay.ts`).** Picking `diagnose_spending` or `overspend_why` is now free at routing. A lookup makes no further
+  call, so it costs nothing. A "why" or forecast question is counted once, by its model turn under the same request ID. An
+  older phone's `overspend_why` explanation is that later call, so it still counts once. A message with another counted
+  question still counts. Tests are in `relay_test.ts`. `deno task check` and `deno task test` passed (107 tests).
+  - This also means an `overspend_why` whose explanation fails is not counted. Routing stays limited by the rate limit and
+    the daily token cap.
+  - **Not deployed.** It takes effect with the `ai-converse` deploy in the commands above.
+- **DS-20 (diagnosis while locked): not built, waiting for Udit.** Udit asked to unlock it. Two facts weren't in the earlier
+  question: the lock screen replaces the whole app, so there is nowhere to ask from while locked; and `PP-D21` (vault
+  Decision Log) with LLD 21 R15 ("Fixed") says anything showing budgets or records needs unlock. Building it needs a new
+  locked screen (a comp) and a change to `PP-D21`.
+
 P17 next part: G (after P16b part I)

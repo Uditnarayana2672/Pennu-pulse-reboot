@@ -194,6 +194,40 @@ Deno.test("Tell me more uses one allowance and rejecting its playbook answer kee
   assertEquals(kit.store.usedBy(SID), 1);
 });
 
+Deno.test("a spending playbook is free to pick; a lookup costs nothing and the later model turn is the one use (P17)", async () => {
+  const pick = (workflow: string) => [call("answer_question", { words: [0, 3], workflow })];
+  const answer = call("turn", { action: "answer", note: "", answer: { text: "Food ran over.", covers: ["g1"] } });
+  const { kit, session } = await arrange(pick("diagnose_spending"), pick("overspend_why"), pick("diagnose_spending"), [answer], [answer]);
+  // Two lookups: the phone answers them and calls nothing more.
+  for (const _ of [1, 2]) assertEquals(done(await readSse(await ask(kit, session, "route")))?.counted, false);
+  assertEquals(kit.store.usedBy(SID), 0);
+  // "Why": routed free, then counted once by the turn, however many turns follow.
+  const id = crypto.randomUUID();
+  assertEquals(done(await readSse(await ask(kit, session, "route", id)))?.counted, false);
+  assertEquals(done(await readSse(await ask(kit, session, "agent_turn", id, "Why is food high?")))?.counted, true);
+  assertEquals(done(await readSse(await ask(kit, session, "agent_turn", id, "Why is food high?")))?.counted, false);
+  assertEquals(kit.store.usedBy(SID), 1);
+});
+
+Deno.test("an older phone's overspend_why explanation is still one use, counted at the explanation", async () => {
+  const { kit, session } = await arrange([call("answer_question", { words: [0, 3], workflow: "overspend_why" })], [
+    ...text("Food went up."),
+  ]);
+  const id = "overspend-old-1";
+  assertEquals(done(await readSse(await ask(kit, session, "route", id)))?.counted, false);
+  assertEquals(done(await readSse(await ask(kit, session, "workflow_explain", id)))?.counted, true);
+  assertEquals(kit.store.usedBy(SID), 1);
+});
+
+Deno.test("a spending question asked beside a counted one is still one use", async () => {
+  const { kit, session } = await arrange([
+    call("answer_question", { words: [0, 1], workflow: "diagnose_spending" }),
+    call("answer_question", { words: [2, 3], workflow: "can_i_spend" }),
+  ]);
+  assertEquals(done(await readSse(await ask(kit, session, "route")))?.counted, true);
+  assertEquals(kit.store.usedBy(SID), 1);
+});
+
 Deno.test("a budget plan proposes many rows in one turn; a turn with both args and rows, or none, is uncounted", async () => {
   const rows = Array.from({ length: 8 }, (_, i) => ({ category: `c${i}`, amount: `{r4.row${i}.limit}` }));
   const plan = call("turn", { action: "propose", note: "", propose: { action: "set_budget", rows, why: "Kept rent." } });
