@@ -106,7 +106,7 @@ abstract class PennyDatabase : RoomDatabase() {
     abstract fun reviewDao(): ReviewDao
 
     companion object {
-        const val VERSION = 4
+        const val VERSION = 5
         const val FILE_NAME = "penny_pulse.db"
         const val SEED_ASSET = "penny_seed.sql"
 
@@ -114,7 +114,7 @@ abstract class PennyDatabase : RoomDatabase() {
          * One entry per version bump, appended and NEVER edited once shipped (CLAUDE.md rule 8). Each needs a
          * migration test and a committed schemas/<version>.json.
          */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
         /** The rule engines' tables (v3). Not in [PortedSchema], so backup, restore and export leave them out; restore empties them. */
         val RULE_TABLES: List<String> = listOf(

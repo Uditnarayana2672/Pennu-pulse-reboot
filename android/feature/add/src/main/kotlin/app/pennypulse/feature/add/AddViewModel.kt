@@ -8,6 +8,10 @@ import app.pennypulse.core.actions.records.EditTransactionAction
 import app.pennypulse.core.actions.records.EditTransactionInput
 import app.pennypulse.core.actions.records.LogTransactionAction
 import app.pennypulse.domain.accounts.AccountWithBalance
+import app.pennypulse.domain.behaviour.Daypart
+import app.pennypulse.domain.behaviour.StoredTime
+import app.pennypulse.domain.behaviour.TimeBasis
+import app.pennypulse.domain.behaviour.TimeChange
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.AddRules
 import app.pennypulse.domain.budget.SaveSummary
@@ -91,6 +95,8 @@ data class AddUiState(
     val error: PennyError? = null,
     /** The "Check before saving" dialog, open while the mistake check has a suggestion (S4-C1). */
     val check: MistakeDialog? = null,
+    /** Edit mode only: the entry's time line as it will be saved (LLD 23 §4.1). Null on a new entry: the add screen gets no time field. */
+    val time: StoredTime? = null,
 )
 
 /**
@@ -154,6 +160,16 @@ class AddViewModel @Inject constructor(
     private val busy = MutableStateFlow(false)
     private val error = MutableStateFlow<PennyError?>(null)
     private val check = MutableStateFlow<MistakeDialog?>(null)
+
+    /** Edit mode: the stored time and the user's change to it from the time sheet. */
+    private data class EditTime(val stored: StoredTime, val change: TimeChange = TimeChange.Keep) {
+        val shown: StoredTime get() = when (change) {
+            TimeChange.Keep -> stored
+            is TimeChange.Set -> StoredTime(TimeBasis.USER_EXACT, change.time, Daypart.of(change.time))
+            TimeChange.Clear -> StoredTime.UNKNOWN
+        }
+    }
+    private val editTime = MutableStateFlow<EditTime?>(null)
     private val effects = Channel<AddEffect>(Channel.BUFFERED)
     val effectFlow = effects.receiveAsFlow()
 
@@ -163,12 +179,21 @@ class AddViewModel @Inject constructor(
 
     private data class Fields(val mode: AddMode, val expr: String, val cat: String?, val acct: String?, val from: String?, val to: String?, val date: String?)
 
-    private data class Extras(val open: Boolean, val editId: String?, val note: String, val sheet: String?, val check: MistakeDialog?)
+    private data class Extras(
+        val open: Boolean,
+        val editId: String?,
+        val note: String,
+        val sheet: String?,
+        val check: MistakeDialog?,
+        val time: StoredTime? = null,
+    )
 
     private val fields = combine(mode, expression, categoryId, accountId, combine(fromId, toId, date) { f, t, d -> Triple(f, t, d) }) { m, e, c, a, ftd ->
         Fields(m, e, c, a, ftd.first, ftd.second, ftd.third)
     }
-    private val extras = combine(open, editId, note, sheet, check) { o, id, n, s, k -> Extras(o, id, n, s, k) }
+    private val extras = combine(open, editId, note, sheet, combine(check, editTime) { k, t -> k to t }) { o, id, n, s, kt ->
+        Extras(o, id, n, s, kt.first, kt.second?.shown)
+    }
     private val data = combine(
         categories.observe(CategoryKind.EXPENSE),
         categories.observe(CategoryKind.INCOME),
@@ -209,7 +234,7 @@ class AddViewModel @Inject constructor(
             picker = picker, category = category, categoryInOthers = category != null && grid.none { it.id == category.id }, accounts = accounts,
             account = account, from = from, to = to, date = date, today = today, note = x.note,
             sheet = x.sheet?.let(AddSheet::valueOf), missing = missing, errors = flags.attempted intersect missing, shake = flags.shake,
-            busy = flags.busy, error = flags.error, check = x.check,
+            busy = flags.busy, error = flags.error, check = x.check, time = x.time.takeIf { x.editId != null },
         )
     }
 
@@ -268,6 +293,7 @@ class AddViewModel @Inject constructor(
             toId.value = p.toAccountId
             date.value = p.date.toString().takeUnless { p.date == LocalDate.now(clock) }
             note.value = p.note.orEmpty()
+            editTime.value = EditTime(p.time)
             // S4-C9: an edit is checked again only if its amount or category changes.
             saved["origAmt"] = p.amount.minor
             saved["origCat"] = p.categoryId
@@ -346,6 +372,11 @@ class AddViewModel @Inject constructor(
     fun setDate(d: LocalDate) {
         date.value = d.toString().takeUnless { d == LocalDate.now(clock) }
         persist()
+    }
+
+    /** The time sheet on the edit screen: a picked time is the user's and authoritative; "Time unknown" clears it (LLD 23 §4.1). */
+    fun setTime(t: java.time.LocalTime?) {
+        editTime.value = editTime.value?.copy(change = t?.let { TimeChange.Set(it) } ?: TimeChange.Clear)
     }
 
     fun setNote(v: String) {
@@ -464,7 +495,10 @@ class AddViewModel @Inject constructor(
     private suspend fun commit(s: AddUiState, amount: Money, category: String?, suppressions: List<String>) {
         val editing = editId.value
         if (editing != null) {
-            val edit = TxnEdit(amount, category, s.date, s.note, s.account?.account?.id, s.from?.account?.id, s.to?.account?.id, suppressions)
+            val edit = TxnEdit(
+                amount, category, s.date, s.note, s.account?.account?.id, s.from?.account?.id, s.to?.account?.id, suppressions,
+                time = editTime.value?.change ?: TimeChange.Keep,
+            )
             when (val result = actions.run<Unit>(EditTransactionAction.NAME, EditTransactionInput(editing, edit))) {
                 is PennyResult.Ok -> {
                     close()
@@ -515,6 +549,7 @@ class AddViewModel @Inject constructor(
 
     private fun reset() {
         editId.value = null
+        editTime.value = null
         saved.remove<Long>("origAmt")
         saved.remove<String>("origCat")
         check.value = null

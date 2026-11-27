@@ -10,7 +10,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
@@ -23,16 +22,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import app.pennypulse.core.ui.components.ButtonSize
 import app.pennypulse.core.ui.components.ButtonStyle
-import app.pennypulse.core.ui.components.ChoiceCell
-import app.pennypulse.core.ui.components.FieldLabel
 import app.pennypulse.core.ui.components.PennyButton
 import app.pennypulse.core.ui.components.PennySheet
 import app.pennypulse.core.ui.components.SheetHeader
+import app.pennypulse.core.ui.components.TimeGrid
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.medium
@@ -58,14 +55,14 @@ fun ReminderSheet(initial: LocalTime?, quietStart: LocalTime?, quietEnd: LocalTi
         SheetHeader("bell", stringResource(R.string.reminder), stringResource(R.string.reminder_sheet_sub))
         Column(Modifier.padding(PennyTheme.spacing.s20), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s12)) {
             BasicText(stringResource(R.string.reminder_every_day, ReminderPlanner.label(chosen)), style = PennyTheme.type.s15.medium())
-            FieldLabel(stringResource(R.string.reminder_hour), bottomSpace = 0.dp)
-            Grid((0 until HOURS).toList(), COLUMNS) { h, cellModifier ->
-                ChoiceCell(hourLabel(h), selected = h == hour, onClick = { hour = h }, modifier = cellModifier, description = "${hourLabel(h)} hour")
-            }
-            FieldLabel(stringResource(R.string.reminder_minute), bottomSpace = 0.dp)
-            Grid((0 until MINUTES step MINUTE_STEP).toList(), COLUMNS) { m, cellModifier ->
-                ChoiceCell(":%02d".format(m), selected = m == minute, onClick = { minute = m }, modifier = cellModifier, description = "$m minutes")
-            }
+            TimeGrid(
+                hour,
+                minute,
+                { hour = it },
+                { minute = it },
+                stringResource(R.string.reminder_hour),
+                stringResource(R.string.reminder_minute),
+            )
             if (ReminderPlanner.inQuietHours(chosen, quietStart, quietEnd)) {
                 BasicText(stringResource(R.string.reminder_in_quiet), style = PennyTheme.type.s12.colored(c.warn))
             }
@@ -99,19 +96,6 @@ fun ReminderSheet(initial: LocalTime?, quietStart: LocalTime?, quietEnd: LocalTi
     }
 }
 
-@Composable
-private fun <T> Grid(items: List<T>, columns: Int, cell: @Composable (T, Modifier) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
-        items.chunked(columns).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
-                row.forEach { cell(it, Modifier.weight(1f)) }
-            }
-        }
-    }
-}
-
-private fun hourLabel(h: Int): String = "${if (h % 12 == 0) 12 else h % 12} ${if (h < 12) "am" else "pm"}"
-
 private fun Context.canPostNotifications(): Boolean =
     ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
         NotificationManagerCompat.from(this).areNotificationsEnabled()
@@ -121,7 +105,4 @@ private fun Context.openNotificationSettings() {
 }
 
 private const val DEFAULT_HOUR = 21
-private const val HOURS = 24
-private const val MINUTES = 60
 private const val MINUTE_STEP = 5
-private const val COLUMNS = 6

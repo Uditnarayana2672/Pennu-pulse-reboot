@@ -1,5 +1,7 @@
 package app.pennypulse.domain.review
 
+import app.pennypulse.domain.behaviour.Daypart
+import app.pennypulse.domain.behaviour.StatedTime
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.money.Money
 import java.time.LocalDate
@@ -39,6 +41,10 @@ sealed interface Proposal {
         val possibleDuplicate: Boolean = false,
         val preview: BudgetPreview? = null,
         val edited: Set<EntryField> = emptySet(),
+        /** Time words in this row's own words ("around 1", "just paid") or a time picked on the row (LLD 23 §4.1). */
+        val time: StatedTime? = null,
+        /** A part-of-day word in this row's words ("lunch"). */
+        val daypart: Daypart? = null,
     ) : Proposal {
         override val actionName: String get() = ActionNames.LOG_TRANSACTION
         override val isComplete: Boolean get() = amount != null && (categoryId != null || newCategoryName != null)

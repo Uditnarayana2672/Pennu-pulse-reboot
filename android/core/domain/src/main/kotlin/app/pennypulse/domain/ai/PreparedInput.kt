@@ -1,5 +1,6 @@
 package app.pennypulse.domain.ai
 
+import app.pennypulse.domain.behaviour.Daypart
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.result.PennyResult
 import java.time.DayOfWeek
@@ -47,6 +48,10 @@ data class PreparedInput(
     val pendingAsk: PendingAsk? = null,
     val locked: Boolean = false,
     val dateRanges: List<DateRangeCandidate> = emptyList(),
+    /** Part-of-day words ("lunch", "raat ko") for the payment's time evidence (LLD 23 §4.1). */
+    val dayparts: List<DaypartCandidate> = emptyList(),
+    /** "just paid", "abhi": the payment happened as the user speaks (word ranges). */
+    val justNow: List<IntRange> = emptyList(),
 )
 
 /** A word of the message and its character span in [PreparedInput.text] (end exclusive). */
@@ -75,7 +80,10 @@ data class DateRangeCandidate(
     val period: BudgetDate? = null,
 )
 
-data class TimeCandidate(val id: String, val value: LocalTime, val words: IntRange)
+/** [approx] for "around 1", "lagbhag 1 baje". */
+data class TimeCandidate(val id: String, val value: LocalTime, val words: IntRange, val approx: Boolean = false)
+
+data class DaypartCandidate(val daypart: Daypart, val words: IntRange)
 
 /** [archived] categories are offered only so the validator can say "restore or pick another" (LLD 21 §5.5). */
 data class CategoryOption(val id: String, val name: String, val income: Boolean, val archived: Boolean = false)

@@ -107,6 +107,7 @@ fun ChatHost(
             onToggleTrace = viewModel::toggleTrace,
             onAmount = viewModel::setAmount,
             onNote = viewModel::setNote,
+            onTime = viewModel::setTime,
             onCategory = viewModel::openCategory,
             onAccount = viewModel::openAccount,
             onRemove = viewModel::remove,

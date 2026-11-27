@@ -162,3 +162,23 @@ fun anchor(
     isOpening = opening,
     createdAt = NOW,
 )
+
+/** Migration tests that start below v5: rebuilds `txn` exactly as v4 had it: the v5 DDL without the five columns and their checks (SQLite cannot drop them). */
+fun downgradeTxnToV4(raw: android.database.sqlite.SQLiteDatabase) {
+    val v5 = app.pennypulse.core.database.schema.PortedSchema.createTables.single { "CREATE TABLE txn (" in it }
+    val v4 = v5.lines().filterNot { line ->
+        V5_COLUMNS.any { line.trim().startsWith("$it ") } || V5_CHECKS.any { it in line }
+    }.joinToString("\n")
+    val columns = raw.rawQuery("PRAGMA table_info(txn)", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(1)) } }
+        .filterNot { it in V5_COLUMNS }.joinToString()
+    raw.execSQL("PRAGMA foreign_keys = OFF")
+    raw.execSQL("PRAGMA legacy_alter_table = ON")
+    raw.execSQL("ALTER TABLE txn RENAME TO txn_v5")
+    raw.execSQL(v4)
+    raw.execSQL("INSERT INTO txn ($columns) SELECT $columns FROM txn_v5")
+    raw.execSQL("DROP TABLE txn_v5")
+    app.pennypulse.core.database.schema.PortedSchema.createIndexes.filter { " ON txn " in it || " ON txn(" in it || " ON txn (" in it }.forEach(raw::execSQL)
+}
+
+private val V5_COLUMNS = setOf("time_basis", "time_window_min", "daypart", "source_at", "logging_session_id")
+private val V5_CHECKS = listOf("txn_time_basis_check", "txn_daypart_check", "txn_time_window_check")

@@ -35,6 +35,7 @@ class Migration2To3Test {
         }
         SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
             (PennyDatabase.RULE_TABLES + PennyDatabase.REVIEW_TABLES).forEach { raw.execSQL("DROP TABLE $it") }
+            downgradeTxnToV4(raw)
             raw.version = 2
         }
 

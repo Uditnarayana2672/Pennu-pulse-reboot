@@ -33,7 +33,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +68,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pennypulse.core.ui.components.ButtonSize
 import app.pennypulse.core.ui.components.DashedRow
 import app.pennypulse.core.ui.components.DialogHeader
+import app.pennypulse.core.ui.components.EntryTimeLine
+import app.pennypulse.core.ui.components.EntryTimeSheet
 import app.pennypulse.core.ui.components.ErrorLine
 import app.pennypulse.core.ui.components.IconTile
 import app.pennypulse.core.ui.components.LocalLockSafe
@@ -82,6 +86,7 @@ import app.pennypulse.core.ui.components.TokenIcon
 import app.pennypulse.core.ui.components.fillFlash
 import app.pennypulse.core.ui.components.rememberMicPermission
 import app.pennypulse.core.ui.components.shake
+import app.pennypulse.core.ui.components.timeLineText
 import app.pennypulse.core.ui.theme.BorderSpace
 import app.pennypulse.core.ui.theme.CapFontScale
 import app.pennypulse.core.ui.theme.PennyTheme
@@ -94,6 +99,7 @@ import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.core.ui.theme.tightLine
 import app.pennypulse.domain.accounts.AccountWithBalance
+import app.pennypulse.domain.behaviour.StoredTime
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.AddRules
 import app.pennypulse.domain.budget.SaveSummary
@@ -128,6 +134,8 @@ class AddActions(
     val onPickCheck: (Boolean) -> Unit = {},
     val onDismissCheck: () -> Unit = {},
     val onSaveCheck: () -> Unit = {},
+    /** Edit mode's time sheet: a picked time, or null for "Time unknown" (LLD 23 §4.1). */
+    val onTime: (java.time.LocalTime?) -> Unit = {},
 )
 
 /**
@@ -191,7 +199,7 @@ fun LoggerHost(
         AddActions(
             viewModel::close, viewModel::setMode, viewModel::key, viewModel::openSheet, viewModel::pickCategory, viewModel::pickAccount,
             viewModel::swapAccounts, viewModel::setDate, viewModel::setNote, onNewCategory, onNewAccount, viewModel::save,
-            viewModel::pickCheck, viewModel::dismissCheck, viewModel::saveCheck,
+            viewModel::pickCheck, viewModel::dismissCheck, viewModel::saveCheck, viewModel::setTime,
         ),
         fillFlash,
         LoggerVoice(micShown, entry),
@@ -298,6 +306,7 @@ fun AddContent(
                 }
             }
             Box(Modifier.fillFlash(fillFlash)) { NoteRow(state, actions, voice, voiceActions) }
+            state.time?.let { time -> TimeLineRow(time, actions) }
             LoggerVoiceArea(voice, voiceActions)
             Keypad(actions.onKey)
             SaveButton(state, actions.onSave)
@@ -701,6 +710,35 @@ private fun NoteRow(state: AddUiState, actions: AddActions, voice: LoggerVoice, 
             }
         }
         if (voice.micShown) MicChip(voice.listening, voiceActions.onMic)
+    }
+}
+
+/**
+ * Edit mode only: the one small line under the date chip (LLD 23 §4.1, approved sketch). Tapping it opens the shared time sheet.
+ * A new entry never shows it: the add screen gets no new field.
+ */
+@Composable
+private fun TimeLineRow(time: StoredTime, actions: AddActions) {
+    var picking by rememberSaveable { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(start = PennyTheme.spacing.s14, end = PennyTheme.spacing.s14, bottom = PennyTheme.spacing.s6),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        EntryTimeLine(timeLineText(time), onClick = { picking = true })
+    }
+    if (picking) {
+        EntryTimeSheet(
+            initial = time.clock,
+            onSave = {
+                actions.onTime(it)
+                picking = false
+            },
+            onUnknown = {
+                actions.onTime(null)
+                picking = false
+            },
+            onDismiss = { picking = false },
+        )
     }
 }
 

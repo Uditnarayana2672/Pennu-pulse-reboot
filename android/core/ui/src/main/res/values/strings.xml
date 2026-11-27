@@ -122,4 +122,26 @@
     <string name="ui_kept_holdings">Holdings &amp; net worth</string>
     <string name="ui_kept_other">Other transactions</string>
     <string name="ui_cfo">Penny, your AI CFO</string>
+    <!-- P17 part B: the entry time line and sheet (LLD 23 §4.1) -->
+    <string name="ui_time_title">Time</string>
+    <string name="ui_time_sub">When you paid</string>
+    <string name="ui_time_hour">Hour</string>
+    <string name="ui_time_minute">Minute</string>
+    <string name="ui_time_save">Save</string>
+    <string name="ui_time_unknown_button">Time unknown</string>
+    <string name="ui_time_change">%1$s. Change time</string>
+    <string name="ui_time_from_logging">%1$s · from logging time</string>
+    <string name="ui_time_around_words">Around %1$s · from your words</string>
+    <string name="ui_time_from_you">%1$s · from you</string>
+    <string name="ui_time_from_bank">%1$s · from your bank</string>
+    <string name="ui_time_from_alert">About %1$s · from the alert</string>
+    <string name="ui_time_daypart_words">%1$s · from your words</string>
+    <string name="ui_time_just_now">Just now · from your words</string>
+    <string name="ui_time_unknown">Time unknown</string>
+    <string name="ui_daypart_morning">Morning</string>
+    <string name="ui_daypart_lunch">Lunch</string>
+    <string name="ui_daypart_afternoon">Afternoon</string>
+    <string name="ui_daypart_evening">Evening</string>
+    <string name="ui_daypart_dinner">Dinner</string>
+    <string name="ui_daypart_night">Night</string>
 </resources>

@@ -45,6 +45,27 @@ class ComponentScreenshotTest {
 
     @Test fun chips() = shoot("chips") { ChipsPreview() }
 
+    /** P17 part B: a review row whose words gave a time shows the line under its note ("Around 1 pm · from your words"). */
+    @Test fun reviewRowTimeLine() = shoot("review-row-time") {
+        app.pennypulse.core.ui.components.ReviewForm(
+            rows = listOf(
+                app.pennypulse.core.ui.components.ReviewRowUi(
+                    "r1",
+                    "180",
+                    categoryLabel = "Food",
+                    categoryIcon = "tabler:tools-kitchen-2",
+                    note = "lunch",
+                    time = app.pennypulse.domain.behaviour.StatedTime.Approx(java.time.LocalTime.of(13, 0)),
+                    daypart = app.pennypulse.domain.behaviour.Daypart.LUNCH,
+                ),
+                app.pennypulse.core.ui.components.ReviewRowUi("r2", "120", categoryLabel = "Transport", categoryIcon = "tabler:car", note = "auto"),
+            ),
+            totalText = "₹300",
+            saveCount = 2,
+            actions = app.pennypulse.core.ui.components.ReviewFormActions(),
+        )
+    }
+
     @Test fun tags() = shoot("tags") { TagsPreview() }
 
     @Test fun progressBarWithPaceMarker() = shoot("progress-bars") { ProgressBarsPreview() }

@@ -208,6 +208,8 @@ class ProposalService(
                 date = row.date,
                 note = row.note,
                 editedBeforeSave = row.edited.isNotEmpty(),
+                time = row.time,
+                daypart = row.daypart,
             )
             val result = executor.execute(LogTransactionAction.NAME, draft, ctxFor(row.id))
             if (result is PennyResult.Err) return result

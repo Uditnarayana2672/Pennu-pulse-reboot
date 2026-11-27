@@ -9,6 +9,8 @@ import app.pennypulse.core.database.entity.ProposalBatchEntity
 import app.pennypulse.core.database.entity.ProposalEntity
 import app.pennypulse.core.database.entity.TxnReviewEntity
 import app.pennypulse.core.database.serializedTransaction
+import app.pennypulse.domain.behaviour.Daypart
+import app.pennypulse.domain.behaviour.StatedTime
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.repo.IdGenerator
@@ -36,6 +38,7 @@ import app.pennypulse.domain.review.ReviewReason
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -162,6 +165,28 @@ internal object ProposalJson {
         put("duplicate", e.possibleDuplicate)
         e.preview?.let { put("preview", JSONObject().put("category", it.categoryName).put("percent", it.usedPercent)) }
         put("edited", JSONArray(e.edited.map { it.name }))
+        e.time?.let { t ->
+            put(
+                "time",
+                when (t) {
+                    is StatedTime.Exact -> JSONObject().put("kind", "exact").put("at", t.time.toString())
+                    is StatedTime.Approx -> JSONObject().put("kind", "approx").put("at", t.time.toString())
+                    StatedTime.JustNow -> JSONObject().put("kind", "now")
+                },
+            )
+        }
+        e.daypart?.let { put("daypart", it.wire) }
+    }
+
+    /** A stored row's time words; an unreadable value is dropped (the row then saves with no stated time). */
+    private fun statedTime(o: JSONObject?): StatedTime? {
+        val at = o?.optString("at")?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
+        return when (o?.optString("kind")) {
+            "exact" -> at?.let(StatedTime::Exact)
+            "approx" -> at?.let(StatedTime::Approx)
+            "now" -> StatedTime.JustNow
+            else -> null
+        }
     }
 
     private fun decodeLog(id: String, o: JSONObject): Proposal.Log {
@@ -182,6 +207,8 @@ internal object ProposalJson {
             possibleDuplicate = o.optBoolean("duplicate"),
             preview = o.optJSONObject("preview")?.let { BudgetPreview(it.getString("category"), it.getInt("percent")) },
             edited = edited.orEmpty().toSet(),
+            time = statedTime(o.optJSONObject("time")),
+            daypart = Daypart.parse(o.text("daypart")),
         )
     }
 

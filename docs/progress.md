@@ -1830,3 +1830,60 @@ Read LLD 23 v1.1 end to end. Since Phase 0 it gained §5.11 (category kinds, pac
 - **Not changed:** the "couldn't finish" line is still English only, which is a Phase 0 Q4 limit. Templates in three languages arrive with part C.
 
 P17 next part: B
+
+### P17 part B (2026-11-27): time evidence (LLD 23 §4.1, SB5)
+
+Udit's decisions this session:
+- **No-time rows.** `occurred_at` stays NOT NULL, because it is the sort key and the balance position (ADR-01). It holds the start of the day for a past date, and the save time for today so a morning balance anchor still counts the entry. `time_basis` marks it, so the time is never claimed.
+- **Time picker.** Tapping the time line opens a shared version of the Settings reminder grid.
+
+Changes:
+- **Room v5 (`MIGRATION_4_5`).**
+  - New `txn` columns `time_basis` (NOT NULL, default `unknown`, CHECK), `time_window_min`, `daypart` (CHECK), `source_at` and `logging_session_id`.
+  - They are appended, so a fresh table and a migrated table have the same column order. Restore still copies with `SELECT *`.
+  - Backfill: `logging` where `occurred_at = created_at` on the same day, `unknown` for everything else, the old 12:00 rows included. `occurred_at` is never rewritten.
+  - `schemas/5.json` is committed. `Migration4To5Test` covers the backfill and the column order.
+  - The earlier migration tests now downgrade `txn` to its v4 shape first (`downgradeTxnToV4`).
+  - `SchemaFidelityTest` lists the five as phone-only columns, recorded in [PORT_NOTES.md](migrations/PORT_NOTES.md). The server needs them before any txn sync.
+- **Correction to Phase 0.** Drive backup restore does exist (`BackupCoordinator`). It opens the snapshot through the migration chain, so a pre-v5 backup restores with backfilled bases. The golden v1 backup test now checks this. The backup format is unchanged.
+- **Domain (`domain/behaviour/TimeEvidence.kt`).**
+  - `TimeBasis`, `Daypart`, `StatedTime`, `SmsTiming` (the parser contract; no reader built), `TimeChange` and `StoredTime`.
+  - `TimeEvidenceRules.forCapture`, `forSms` and `forEdit` implement every row of the §4.1 table.
+  - An SMS keeps the bank's own date (the midnight case).
+  - A time the user sets is `user_exact` and authoritative.
+  - A moved date keeps the user's or the bank's time and drops a logging time.
+- **`TransactionRepository`.**
+  - No 12:00 stamping on save, edit or `changeDate`.
+  - `metadata.tz` is recorded so a row keeps its own zone (DS-16).
+  - `entry_method` comes from the channel: keypad, quick_add, voice, nl_text and so on.
+  - Logging sessions: entries saved within 3 minutes share the first row's id.
+  - `TxnPrefill.time` feeds the time line.
+- **Normaliser.**
+  - Dayparts in English, Hinglish and Hindi, including "raat ka khana" / "khaana raat ka" as dinner.
+  - Approximate times: "around 1", "lagbhag 1 baje", "1 baje ke aaspaas", "करीब 1 बजे". A bare "around N" is a time only when the message has another amount, so "spent around 10" stays ₹10.
+  - "just paid", "abhi", "अभी अभी", but not "abhi tak" or a message about the future.
+- **Chat and voice rows.**
+  - `Proposal.Log` carries `time` and `daypart` from the row's own words only. The cloud understanding format is unchanged.
+  - The fields are stored in the proposal JSON and passed to the draft by `ProposalService`.
+- **UI (approved sketch).**
+  - The edit screen shows one small line under the date chip ("1:05 pm · from logging time"). A new entry gets no field.
+  - A review row shows the line only when its words gave a time.
+  - Tapping the line opens `EntryTimeSheet`: the shared `TimeGrid` (now also used by the Reminder sheet, whose screenshots are unchanged), Save, and "Time unknown".
+  - New screenshots: `logger-edit-time`, `logger-edit-time-unknown-lilac`, `entry-time-sheet`, `review-row-time`.
+- **Tests.**
+  - `TimeEvidenceTest`: every §4.1 row and the midnight alert.
+  - `TransactionTimeTest`:
+    - logging time
+    - backdated rows unknown, not noon
+    - entry methods
+    - sessions
+    - user-set and moved times
+    - "Same money, three capture paths" (₹215 on the right date, totals unchanged)
+    - time-zone change keeps dates and the row's own time
+  - `TimeWordsTest`: English, Hinglish and Hindi.
+  - `HarnessVoiceIntakeTest.eachRowKeepsItsOwnTimeWords`.
+  - Proposal JSON round trip.
+  - `AddViewModelTest.anEditShowsTheTimeLineAndSavesAPickedTimeAsTheUsers`.
+- **Not built:** an SMS reader (Phase 0 Q4) and logging promptness (engine, part C/D). Records and the engine read the new columns from part C.
+
+P17 next part: C

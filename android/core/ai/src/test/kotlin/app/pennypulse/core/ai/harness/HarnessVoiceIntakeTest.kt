@@ -8,11 +8,15 @@ import app.pennypulse.domain.ai.PreparedInput
 import app.pennypulse.domain.ai.Segment
 import app.pennypulse.domain.ai.SegmentFields
 import app.pennypulse.domain.ai.Understanding
+import app.pennypulse.domain.behaviour.Daypart
+import app.pennypulse.domain.behaviour.StatedTime
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.lock.AppLockState
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.voice.VoiceBlock
 import app.pennypulse.domain.voice.VoiceIntakeResult
+import java.time.LocalTime
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -52,6 +56,15 @@ class HarnessVoiceIntakeTest {
         assertEquals(2, assertIs<VoiceIntakeResult.Proposed>(result).rows)
         assertTrue(result.trace!!.steps.isNotEmpty())
         assertEquals(2, desk.rows().size)
+    }
+
+    /** P17 part B: each row keeps the time words inside its own words; the model never has to return them. */
+    @Test fun eachRowKeepsItsOwnTimeWords() = runTest {
+        model.next = { p -> PennyResult.Ok(Understanding(listOf(log(p, "lunch", "180"), log(p, "dinner", "300")), "fake")) }
+        intake.submit("lunch around 1 180, dinner 300")
+        val rows = desk.rows().filterIsInstance<Proposal.Log>()
+        assertEquals(listOf(Daypart.LUNCH, Daypart.DINNER), rows.map { it.daypart })
+        assertEquals(listOf<StatedTime?>(StatedTime.Approx(LocalTime.of(13, 0)), null), rows.map { it.time })
     }
 
     @Test fun aLockedQuickAddNeverSendsWordsToTheModel() = runTest {

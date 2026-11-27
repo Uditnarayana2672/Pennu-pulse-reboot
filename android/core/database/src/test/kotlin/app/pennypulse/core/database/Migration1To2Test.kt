@@ -37,6 +37,7 @@ class Migration1To2Test {
             raw.execSQL(V1_PROFILE)
             raw.execSQL("INSERT INTO profile SELECT * FROM profile_v1")
             raw.execSQL("DROP TABLE profile_v1")
+            downgradeTxnToV4(raw)
             raw.version = 1
             assertFailsWith<SQLiteConstraintException> { raw.execSQL("UPDATE profile SET month_start_day = 31") }
         }

@@ -353,6 +353,23 @@ class AddViewModelTest {
         assertTrue(t.missing.isEmpty())
     }
 
+    /** P17 part B: the edit screen shows the row's time line; a time picked in the sheet saves as the user's exact time. */
+    @Test fun anEditShowsTheTimeLineAndSavesAPickedTimeAsTheUsers() = runBlocking {
+        val (hdfc, _) = accounts()
+        TransactionRepository(db, clock, ids).save(TransactionDraft("e", AddMode.EXPENSE, Money(19_000), categoryId = categoryId("food"), accountId = hdfc))
+        val vm = model()
+        assertEquals(null, vm.state.value.time, "a new entry has no time line")
+        vm.openEdit("e")
+        val opened = vm.await { it.editing && it.time != null && it.category != null && it.account != null }
+        assertEquals(app.pennypulse.domain.behaviour.TimeBasis.LOGGING, opened.time!!.basis)
+        vm.setTime(java.time.LocalTime.of(12, 50))
+        assertEquals(java.time.LocalTime.of(12, 50), vm.await { it.time?.basis == app.pennypulse.domain.behaviour.TimeBasis.USER_EXACT }.time!!.clock)
+        val effect = kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async { vm.effectFlow.first() }
+        vm.save()
+        assertEquals(AddEffect.Updated, withTimeout(10_000) { effect.await() })
+        assertEquals("user_exact", db.txnDao().get("e")!!.timeBasis)
+    }
+
     @Test fun savingAnEditRewritesTheRowClosesTheLoggerAndSaysUpdated() = runBlocking {
         val (hdfc, cash) = accounts()
         TransactionRepository(db, clock, ids).save(TransactionDraft("e", AddMode.EXPENSE, Money(19_000), categoryId = categoryId("food"), accountId = hdfc))

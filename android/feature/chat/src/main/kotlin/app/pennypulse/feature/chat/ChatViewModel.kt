@@ -715,6 +715,19 @@ class ChatViewModel @Inject constructor(
         local.update { it.copy(notes = it.notes + (rowId to text)) }
     }
 
+    /** A review row's time line: a picked time is the user's (exact); "Time unknown" drops the time words (LLD 23 §4.1). */
+    fun setTime(batchId: String, rowId: String, time: java.time.LocalTime?) {
+        viewModelScope.launch {
+            val entry = batch(batchId)?.logs?.firstOrNull { it.id == rowId } ?: return@launch
+            val changed = if (time != null) {
+                entry.copy(time = app.pennypulse.domain.behaviour.StatedTime.Exact(time))
+            } else {
+                entry.copy(time = null, daypart = null)
+            }
+            proposals.edit(batchId, changed)
+        }
+    }
+
     fun openCategory(
         batchId: String,
         rowId: String,

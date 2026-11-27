@@ -10,6 +10,8 @@ import app.pennypulse.core.database.entity.MistakeSuppressionEntity
 import app.pennypulse.core.database.entity.TxnEntity
 import app.pennypulse.core.database.runAfterCommit
 import app.pennypulse.core.database.serializedTransaction
+import app.pennypulse.domain.behaviour.TimeChange
+import app.pennypulse.domain.behaviour.TimeEvidenceRules
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.SaveSummary
 import app.pennypulse.domain.budget.TransactionDraft
@@ -35,7 +37,6 @@ import app.pennypulse.domain.streak.StreakEvaluation
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
 import java.util.UUID
 import javax.inject.Inject
 
@@ -74,20 +75,17 @@ class TransactionRepository @Inject constructor(
         require(earliest == null || !dates.occurredOnLocal.isBefore(earliest.minusYears(MAX_BACKFILL_YEARS))) { TransactionProblem.TOO_OLD.key }
         val period = periods.ensureFor(dates.occurredOnLocal)
         val stamp = now.toDbTime()
-        val occurredAt = if (dates.occurredOnLocal ==
-            dates.createdOnLocal
-        ) {
-            stamp
-        } else {
-            dates.occurredOnLocal.atTime(LocalTime.NOON).atZone(zone).toInstant().toDbTime()
-        }
+        // LLD 23 §4.1: the user's time words beat the save time; a past date without a time stays unknown (no made-up 12:00).
+        val time = TimeEvidenceRules.forCapture(dates.occurredOnLocal, draft.time, draft.daypart, now, zone)
         // P7: merchant, why and instrument are no longer captured, so a new row leaves them null.
         val base = TxnEntity(
             id = draft.id, userId = LocalUser.ID, budgetPeriodId = period.id, amountMinor = draft.amount.minor, direction = "out",
-            occurredAt = occurredAt, occurredOnLocal = dates.occurredOnLocal.toString(), createdAt = stamp,
+            occurredAt = stamp, occurredOnLocal = dates.occurredOnLocal.toString(), createdAt = stamp,
             createdOnLocal = dates.createdOnLocal.toString(), updatedAt = stamp, note = draft.note?.trim()?.ifEmpty { null },
-            entryMethod = "keypad", entryDurationMs = draft.entryDurationMs?.coerceAtLeast(0), editedBeforeSave = draft.editedBeforeSave,
-        )
+            entryMethod = entryMethodOf(draft.channel), entryDurationMs = draft.entryDurationMs?.coerceAtLeast(0),
+            editedBeforeSave = draft.editedBeforeSave, metadata = withZone("{}", zone),
+            loggingSessionId = if (draft.channel.logsByHand()) loggingSession(draft.id, now) else null,
+        ).withTime(time)
         val rows = when (draft.mode) {
             AddMode.TRANSFER -> transferRows(draft, base)
             else -> listOf(singleRow(draft, base))
@@ -113,25 +111,30 @@ class TransactionRepository @Inject constructor(
         runAfterCommit { events.publish(event) }
     }
 
+    /**
+     * Entries saved within [TimeEvidenceRules.LOGGING_SESSION_MINUTES] of the previous save share its session; the first row's id names
+     * the session. A batch logged at 9 pm then never passes for nine purchases at 9 pm (LLD 23 §4.1, DS-15).
+     */
+    private suspend fun loggingSession(id: String, now: Instant): String {
+        val last = db.txnDao().lastCreated() ?: return id
+        val gap = java.time.Duration.between(Instant.parse(last.createdAt), now)
+        val joins = !gap.isNegative && gap.toMinutes() < TimeEvidenceRules.LOGGING_SESSION_MINUTES && last.loggingSessionId != null
+        return if (joins) last.loggingSessionId!! else id
+    }
+
     private suspend fun changeDateInTransaction(id: String, newDate: LocalDate): TransactionSaved {
         val row = checkNotNull(db.txnDao().get(id)?.takeIf { it.deletedAt == null }) { TransactionProblem.NOT_FOUND.key }
         require(!newDate.isAfter(LocalDate.now(clock))) { TransactionProblem.FUTURE_DATE.key }
         val earliest = db.budgetPeriodDao().all().first().let { LocalDate.parse(it.startsOn) }
         require(!newDate.isBefore(earliest.minusYears(MAX_BACKFILL_YEARS))) { TransactionProblem.TOO_OLD.key }
         val period = periods.ensureFor(newDate)
-        val stamp = Instant.now(clock).toDbTime()
-        val occurredAt = newDate.atTime(LocalTime.NOON).atZone(clock.zone).toInstant().toDbTime()
+        val now = Instant.now(clock)
+        val stamp = now.toDbTime()
+        val zone = row.zone(clock.zone)
+        val time = TimeEvidenceRules.forEdit(row.timeEvidence(), newDate, TimeChange.Keep, now, zone)
         val legs = listOfNotNull(row, row.transferPeerTxnId?.let { db.txnDao().get(it) })
         legs.forEach {
-            db.txnDao().update(
-                it.copy(
-                    occurredOnLocal = newDate.toString(),
-                    occurredAt = occurredAt,
-                    budgetPeriodId = period.id,
-                    updatedAt = stamp,
-                    version = it.version + 1,
-                ),
-            )
+            db.txnDao().update(it.withTime(time).copy(budgetPeriodId = period.id, updatedAt = stamp, version = it.version + 1))
         }
         return editedEvent(legs.firstOrNull { it.transferRole != "to" } ?: row, newDate)
     }
@@ -156,18 +159,18 @@ class TransactionRepository @Inject constructor(
         require(!edit.date.isAfter(today)) { TransactionProblem.FUTURE_DATE.key }
         val earliest = LocalDate.parse(db.budgetPeriodDao().all().first().startsOn)
         require(!edit.date.isBefore(earliest.minusYears(MAX_BACKFILL_YEARS))) { TransactionProblem.TOO_OLD.key }
-        val stamp = Instant.now(clock).toDbTime()
+        val now = Instant.now(clock)
+        val stamp = now.toDbTime()
         val dateChanged = edit.date.toString() != row.occurredOnLocal
         val period = if (dateChanged) periods.ensureFor(edit.date) else null
-        val occurredAt = if (dateChanged) edit.date.atTime(LocalTime.NOON).atZone(clock.zone).toInstant().toDbTime() else row.occurredAt
+        // A time the user sets is authoritative (user_exact); a moved date keeps only a time the user or the bank gave (§4.1).
+        val time = TimeEvidenceRules.forEdit(row.timeEvidence(), edit.date, edit.time, now, row.zone(clock.zone))
         val note = edit.note?.trim()?.ifEmpty { null }
-        fun TxnEntity.moved() = copy(
+        fun TxnEntity.moved() = withTime(time).copy(
             amountMinor = edit.amount.minor,
             note = note,
             updatedAt = stamp,
             version = version + 1,
-            occurredOnLocal = edit.date.toString(),
-            occurredAt = occurredAt,
             budgetPeriodId = period?.id ?: budgetPeriodId,
         )
         if (row.direction == "transfer") {
@@ -239,6 +242,7 @@ class TransactionRepository @Inject constructor(
             toAccountId = toLeg?.accountId.takeIf { row.direction == "transfer" },
             date = LocalDate.parse(row.occurredOnLocal),
             note = row.note,
+            time = row.storedTime(clock.zone),
         )
     }
 

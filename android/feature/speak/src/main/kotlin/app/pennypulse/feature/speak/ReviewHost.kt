@@ -50,6 +50,7 @@ fun ReviewHost(
                 onCategory = viewModel::openCategory,
                 onAccount = viewModel::openAccount,
                 onNote = viewModel::setNote,
+                onTime = viewModel::setTime,
                 onRemove = viewModel::remove,
                 onDiscard = viewModel::discard,
                 onSave = viewModel::save,

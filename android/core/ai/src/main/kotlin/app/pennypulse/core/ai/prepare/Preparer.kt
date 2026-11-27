@@ -4,6 +4,7 @@ import app.pennypulse.domain.ai.AccountOption
 import app.pennypulse.domain.ai.AmountCandidate
 import app.pennypulse.domain.ai.CategoryOption
 import app.pennypulse.domain.ai.DateCandidate
+import app.pennypulse.domain.ai.DaypartCandidate
 import app.pennypulse.domain.ai.EntryOption
 import app.pennypulse.domain.ai.Language
 import app.pennypulse.domain.ai.LearnedHint
@@ -43,14 +44,18 @@ object Preparer {
 
     fun prepare(req: PrepareRequest): PreparedInput {
         val words = Tokeniser.words(req.text)
-        val foundTimes = DateNormaliser.times(words)
+        val found = AmountNormaliser.find(words, req.language)
+        // "around 1" is a time only when another number is the amount ("yesterday around 1, lunch 180"); alone it stays ₹1.
+        val foundTimes = DateNormaliser.times(words).filter { t ->
+            !t.bare || found.any { f -> f.words.none { it in t.words } && !f.computed }
+        }
         val timeWords = foundTimes.flatMap { it.words }.toSet()
         // "9 pm", "raat 9 baje": the 9 is a time, not an amount.
-        val amounts = AmountNormaliser.find(words, req.language).filterNot { f -> f.words.any { it in timeWords } }.mapIndexed { i, f ->
+        val amounts = found.filterNot { f -> f.words.any { it in timeWords } }.mapIndexed { i, f ->
             AmountCandidate("a${i + 1}", f.value, f.words, computed = f.computed, strong = f.strong)
         }
         val dates = DateNormaliser.dates(words, req.today).mapIndexed { i, d -> DateCandidate("d${i + 1}", d.value, d.words, d.tense) }
-        val times = foundTimes.mapIndexed { i, t -> TimeCandidate("t${i + 1}", t.value, t.words) }
+        val times = foundTimes.mapIndexed { i, t -> TimeCandidate("t${i + 1}", t.value, t.words, approx = t.approx) }
         val keys = words.map { NumberWords.key(it.text) }.toSet()
         return PreparedInput(
             text = req.text,
@@ -68,6 +73,8 @@ object Preparer {
             pendingAsk = req.pendingAsk,
             locked = req.locked,
             dateRanges = DateRanges.find(words, req.today),
+            dayparts = DateNormaliser.dayparts(words).map { DaypartCandidate(it.daypart, it.words) },
+            justNow = DateNormaliser.justNow(words),
         )
     }
 

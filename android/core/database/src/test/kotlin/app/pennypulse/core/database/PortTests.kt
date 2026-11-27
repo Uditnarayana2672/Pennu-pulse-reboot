@@ -128,6 +128,10 @@ class SchemaFidelityTest {
     // Columns the port changed on purpose; each is recorded in docs/migrations/PORT_NOTES.md.
     private val droppedOnPurpose = mapOf("icon_asset" to setOf("keywords"))
 
+    // Phone-only columns (PORT_NOTES.md): P17 part B's time evidence (LLD 23 §4.1, Phase 0 Q1). Never synced; the server needs the same
+    // columns before any txn sync.
+    private val phoneOnly = mapOf("txn" to setOf("time_basis", "time_window_min", "daypart", "source_at", "logging_session_id"))
+
     @Test fun everyDeployedColumnExistsWithTheSameNullability() =
         db { d ->
             val sqlite = d.openHelper.readableDatabase
@@ -136,7 +140,7 @@ class SchemaFidelityTest {
                 val actual = buildMap { while (c.moveToNext()) put(c.getString(1), c.getInt(3) == 1 || c.getInt(5) > 0) }
                 c.close()
                 val expected = pgColumns(t).filter { it.name !in droppedOnPurpose[t].orEmpty() }
-                assertEquals(expected.map { it.name }.toSet(), actual.keys, "columns of $t")
+                assertEquals(expected.map { it.name }.toSet(), actual.keys - phoneOnly[t].orEmpty(), "columns of $t")
                 for (col in expected) {
                     val isPk = col.name in primaryKeyOf(sqlite, t)
                     assertEquals(col.notNull || isPk, actual.getValue(col.name), "NOT NULL of $t.${col.name}")

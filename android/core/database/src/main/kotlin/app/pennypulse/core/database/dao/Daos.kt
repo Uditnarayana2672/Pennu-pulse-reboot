@@ -280,6 +280,10 @@ interface TxnDao {
     @Query("SELECT * FROM txn WHERE id = :id")
     suspend fun get(id: String): TxnEntity?
 
+    /** The row saved last (by save time): a new entry within minutes of it joins its logging session (LLD 23 §4.1). */
+    @Query("SELECT * FROM txn ORDER BY created_at DESC LIMIT 1")
+    suspend fun lastCreated(): TxnEntity?
+
     @Query("SELECT MIN(occurred_on_local) FROM txn WHERE deleted_at IS NULL")
     suspend fun firstLiveDate(): String?
 

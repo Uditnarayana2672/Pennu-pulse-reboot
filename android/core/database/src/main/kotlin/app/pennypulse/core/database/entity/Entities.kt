@@ -399,6 +399,12 @@ data class TxnEntity(
     @ColumnInfo(name = "edited_before_save") val editedBeforeSave: Boolean = false,
     @ColumnInfo(name = "metadata") val metadata: String = "{}",
     @ColumnInfo(name = "version") val version: Int = 1,
+    // v5 (P17 part B, LLD 23 §4.1): how the payment time is known. Appended after `version`, matching ALTER TABLE ADD COLUMN.
+    @ColumnInfo(name = "time_basis") val timeBasis: String = "unknown",
+    @ColumnInfo(name = "time_window_min") val timeWindowMin: Int? = null,
+    @ColumnInfo(name = "daypart") val daypart: String? = null,
+    @ColumnInfo(name = "source_at") val sourceAt: String? = null,
+    @ColumnInfo(name = "logging_session_id") val loggingSessionId: String? = null,
 )
 
 @Entity(

@@ -35,13 +35,14 @@ class Migration3To4Test {
         }
         SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
             PennyDatabase.REVIEW_TABLES.forEach { raw.execSQL("DROP TABLE $it") }
+            downgradeTxnToV4(raw)
             raw.version = 3
         }
 
         val db = PennyDatabase.build(context, name)
         try {
             val sql = db.openHelper.writableDatabase
-            assertEquals(4, sql.version)
+            assertEquals(PennyDatabase.VERSION, sql.version, "v3 migrates through v4 to the current version")
             assertEquals(1, runBlocking { db.txnDao().count() })
             PennyDatabase.REVIEW_TABLES.forEach { table ->
                 sql.query("SELECT COUNT(*) FROM $table").use {

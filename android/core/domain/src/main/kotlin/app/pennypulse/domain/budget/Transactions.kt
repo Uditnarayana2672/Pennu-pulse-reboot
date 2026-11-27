@@ -1,5 +1,9 @@
 package app.pennypulse.domain.budget
 
+import app.pennypulse.domain.behaviour.Daypart
+import app.pennypulse.domain.behaviour.StatedTime
+import app.pennypulse.domain.behaviour.StoredTime
+import app.pennypulse.domain.behaviour.TimeChange
 import app.pennypulse.domain.gate.Channel
 import app.pennypulse.domain.money.Money
 import java.time.LocalDate
@@ -25,6 +29,10 @@ data class TransactionDraft(
     val channel: Channel = Channel.MANUAL,
     /** Mistake-check patterns the user answered "It's right" for; stored with the row in the same transaction (LLD 06 §3). */
     val mistakeSuppressions: List<String> = emptyList(),
+    /** Time words the user said ("around 1", "just paid"); null when none (LLD 23 §4.1). */
+    val time: StatedTime? = null,
+    /** A part-of-day word the user said ("lunch", "raat ko"). */
+    val daypart: Daypart? = null,
 )
 
 /** What the toast after saving needs (S-AD-14). [remaining] is null when the category has no limit in that period. */
@@ -57,6 +65,8 @@ data class TxnEdit(
     val mistakeSuppressions: List<String> = emptyList(),
     /** As [TransactionDraft.channel]; `edit_transaction` sets it. */
     val channel: Channel = Channel.MANUAL,
+    /** The time line's edit: keep, a time the user picked (authoritative), or "time unknown" (LLD 23 §4.1). */
+    val time: TimeChange = TimeChange.Keep,
 )
 
 /** A stored transaction as the logger opens it in edit mode (P7 §0.2.1). For a transfer, [from] and [to] are the two legs' accounts. */
@@ -70,6 +80,8 @@ data class TxnPrefill(
     val toAccountId: String?,
     val date: LocalDate,
     val note: String?,
+    /** What the edit screen's time line shows (LLD 23 §4.1). */
+    val time: StoredTime = StoredTime.UNKNOWN,
 )
 
 /**

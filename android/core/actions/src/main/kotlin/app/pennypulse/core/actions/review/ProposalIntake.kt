@@ -69,7 +69,9 @@ class ProposalIntake(private val store: ProposalStore, private val validator: Pr
             return PennyResult.Err(PennyError.NotAllowed(NOT_REVIEWABLE))
         }
         val origin = originOf(ctx.channel) ?: return PennyResult.Err(PennyError.NotAllowed(NOT_REVIEWABLE))
-        val entry = Proposal.Log(draft.id, draft.mode, draft.amount, draft.categoryId, draft.accountId, draft.date, draft.note)
+        val entry = Proposal.Log(
+            draft.id, draft.mode, draft.amount, draft.categoryId, draft.accountId, draft.date, draft.note, time = draft.time, daypart = draft.daypart,
+        )
         propose(origin, null, listOf(entry))
         return PennyResult.Ok(Unit)
     }

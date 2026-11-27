@@ -103,3 +103,27 @@ private val V4_TABLES = listOf(
     "CREATE UNIQUE INDEX IF NOT EXISTS `learned_preference_key` ON `learned_preference` (`kind`, `key_normalized`)",
     "CREATE TABLE IF NOT EXISTS `txn_review` (`txn_id` TEXT NOT NULL, `reason` TEXT NOT NULL, `created_at` TEXT NOT NULL, PRIMARY KEY(`txn_id`))",
 )
+
+/**
+ * v4 -> v5 (P17 part B, LLD 23 §4.1, approved by Udit in P17 Phase 0 Q1): the payment-time evidence on `txn`. Columns are appended,
+ * so the column order equals a fresh v5 table (restore copies with SELECT *). Backfill: a row whose `occurred_at` is its save time
+ * on the same day was logged then (`logging`); everything else, the old made-up 12:00 included, is `unknown`. `occurred_at` itself
+ * is never rewritten: it stays the row's sort key and balance position (ADR-01).
+ */
+internal val MIGRATION_4_5 =
+    object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            V5_STATEMENTS.forEach(db::execSQL)
+        }
+    }
+
+private val V5_STATEMENTS = listOf(
+    "ALTER TABLE txn ADD COLUMN time_basis TEXT NOT NULL DEFAULT 'unknown' CONSTRAINT txn_time_basis_check CHECK ((time_basis IN " +
+        "('source_exact', 'user_exact', 'user_approx', 'daypart', 'logging', 'alert_arrival', 'unknown')))",
+    "ALTER TABLE txn ADD COLUMN time_window_min INTEGER CONSTRAINT txn_time_window_check CHECK ((time_window_min IS NULL OR time_window_min > 0))",
+    "ALTER TABLE txn ADD COLUMN daypart TEXT CONSTRAINT txn_daypart_check CHECK ((daypart IS NULL OR daypart IN " +
+        "('morning', 'lunch', 'afternoon', 'evening', 'dinner', 'night')))",
+    "ALTER TABLE txn ADD COLUMN source_at TEXT",
+    "ALTER TABLE txn ADD COLUMN logging_session_id TEXT",
+    "UPDATE txn SET time_basis = 'logging' WHERE occurred_at = created_at AND occurred_on_local = created_on_local",
+)

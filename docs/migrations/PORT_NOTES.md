@@ -29,3 +29,7 @@ by `SchemaFidelityTest`. The generator is `tools/gen_room.py`; the authority is 
 `txn.transfer_peer_txn_id` is `DEFERRABLE INITIALLY DEFERRED` (as deployed) so the two transfer legs can reference each other. If a commit is
 refused because a peer never arrived, the Android framework leaves that connection's transaction open. The repository therefore always inserts
 both legs in one `withTransaction` and validates the pair first; it never relies on the commit failing.
+
+## Phone-only columns: `txn` time evidence (Room v5, P17 part B)
+
+`time_basis`, `time_window_min`, `daypart`, `source_at` and `logging_session_id` were added by `MIGRATION_4_5` (LLD 23 §4.1, approved in P17 Phase 0 Q1). They are not in the deployed Postgres DDL. `SchemaFidelityTest` lists them as phone-only. Nothing syncs txn rows to the server today. Before anything does, the server's `txn` needs the same five columns and checks.

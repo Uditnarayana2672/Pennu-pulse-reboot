@@ -12,6 +12,7 @@ import app.pennypulse.domain.ai.PreparedInput
 import app.pennypulse.domain.ai.Segment
 import app.pennypulse.domain.ai.SegmentFields
 import app.pennypulse.domain.ai.SetupKind
+import app.pennypulse.domain.behaviour.StatedTime
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.repo.IdGenerator
@@ -143,6 +144,14 @@ class Router(private val ids: IdGenerator) {
         val account = said ?: input.accounts.firstOrNull { it.isDefault }?.id
         val date = (f.date as? DateChoice.Candidate)?.let { c -> input.dates.first { it.id == c.id }.value } ?: input.today
         val note = f.noteWords.joinToString(" ") { input.words[it].text }.ifBlank { null }
+        // LLD 23 §4.1: time words count only inside this row's own words, so "lunch 180, dinner 250" gives each row its own part of day.
+        val clock = input.times.firstOrNull { it.words.first in s.words }
+        val stated = when {
+            clock != null && clock.approx -> StatedTime.Approx(clock.value)
+            clock != null -> StatedTime.Exact(clock.value)
+            input.justNow.any { it.first in s.words } -> StatedTime.JustNow
+            else -> null
+        }
         val proposal = Proposal.Log(
             id = ids.newId(),
             mode = if (f.direction == Direction.INCOME) AddMode.INCOME else AddMode.EXPENSE,
@@ -154,6 +163,8 @@ class Router(private val ids: IdGenerator) {
             newCategoryName = newName,
             words = text(s.words),
             flags = if (said == null && account != null) mapOf(EntryField.ACCOUNT to FieldFlag.GUESSED) else emptyMap(),
+            time = stated,
+            daypart = input.dayparts.firstOrNull { it.words.first in s.words }?.daypart,
         )
         val candidates = input.amounts.filter { a -> a.words.first in s.words || a.words.last in s.words }.map { it.value }.distinct()
         return LogRow(proposal, s.ask, s.ask?.let { text(it.slotWords) } ?: text(s.words), candidates)

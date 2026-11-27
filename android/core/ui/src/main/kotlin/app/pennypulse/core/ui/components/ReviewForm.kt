@@ -18,7 +18,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -38,6 +41,9 @@ import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.heading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
+import app.pennypulse.domain.behaviour.Daypart
+import app.pennypulse.domain.behaviour.StatedTime
+import java.time.LocalTime
 
 /** Why a row's amount needs a look: not said (never guessed), or the mistake check thinks it is wrong. */
 enum class AmountAttention { NONE, EMPTY, SUSPICIOUS }
@@ -76,6 +82,9 @@ data class ReviewRowUi(
     val title: String? = null,
     /** The old amount of an edit ([ReviewRowKind.EDIT]) or the setting's new value ([ReviewRowKind.SETTING]). */
     val detail: String? = null,
+    /** Time words from this row's own words (LLD 23 §4.1); the line shows only when there are some. */
+    val time: StatedTime? = null,
+    val daypart: Daypart? = null,
 )
 
 data class ReviewFormActions(
@@ -83,6 +92,8 @@ data class ReviewFormActions(
     val onCategory: (String) -> Unit = {},
     val onAccount: (String) -> Unit = {},
     val onNote: (String, String) -> Unit = { _, _ -> },
+    /** A time picked on a row's time line, or null for "Time unknown". */
+    val onTime: (String, LocalTime?) -> Unit = { _, _ -> },
     val onRemove: (String) -> Unit = {},
     val onDiscard: () -> Unit = {},
     val onSave: () -> Unit = {},
@@ -155,6 +166,7 @@ private fun ReviewRow(
                 AmountField(row) { actions.onAmount(row.id, it) }
                 AccountButton(row) { actions.onAccount(row.id) }
                 NoteField(row.note) { actions.onNote(row.id, it) }
+                RowTimeLine(row, actions)
             }
             val remove = stringResource(R.string.ui_review_remove)
             Box(
@@ -307,6 +319,28 @@ private fun AccountButton(
             .pennyBorder(c.hairline, shape).clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = PennyTheme.spacing.s9, vertical = PennyTheme.spacing.s7),
     )
+}
+
+/** The row's time line, only when its words gave one ("Around 1 pm · from your words"); tapping it opens the shared time sheet. */
+@Composable
+private fun RowTimeLine(row: ReviewRowUi, actions: ReviewFormActions) {
+    val text = timeLineText(row.time, row.daypart) ?: return
+    var picking by rememberSaveable(row.id) { mutableStateOf(false) }
+    EntryTimeLine(text, onClick = { picking = true }, modifier = Modifier.padding(top = PennyTheme.spacing.s4))
+    if (picking) {
+        EntryTimeSheet(
+            initial = (row.time as? StatedTime.Exact)?.time ?: (row.time as? StatedTime.Approx)?.time,
+            onSave = {
+                actions.onTime(row.id, it)
+                picking = false
+            },
+            onUnknown = {
+                actions.onTime(row.id, null)
+                picking = false
+            },
+            onDismiss = { picking = false },
+        )
+    }
 }
 
 @Composable

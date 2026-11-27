@@ -2,11 +2,14 @@ package app.pennypulse.feature.add
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import app.pennypulse.core.ui.components.EntryTimeSheet
 import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.core.ui.preview.PhoneFrame
 import app.pennypulse.core.ui.preview.PreviewTheme
 import app.pennypulse.domain.accounts.Account
 import app.pennypulse.domain.accounts.AccountWithBalance
+import app.pennypulse.domain.behaviour.StoredTime
+import app.pennypulse.domain.behaviour.TimeBasis
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.AddRules
 import app.pennypulse.domain.model.Category
@@ -14,6 +17,7 @@ import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.theme.ThemeId
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.LocalDate
+import java.time.LocalTime
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,6 +75,17 @@ class AddScreenshotTest {
     private val edit get() = base(expression = "6000", category = cat("emi_loans")).copy(editing = true, date = today.minusDays(2), note = "Rent share")
 
     @Test fun loggerEdit() = shoot("logger-edit", edit)
+
+    /** P17 part B: the edit screen's time line under the date (approved sketch, LLD 23 §4.1). */
+    @Test fun loggerEditTime() = shoot("logger-edit-time", edit.copy(time = StoredTime(TimeBasis.LOGGING, LocalTime.of(13, 5), null)))
+
+    @Test fun loggerEditTimeUnknownLilac() = PreviewTheme.with(ThemeId.LILAC) { shoot("logger-edit-time-unknown-lilac", edit.copy(time = StoredTime.UNKNOWN)) }
+
+    /** The shared time sheet the line opens: the Settings reminder grid, Save and "Time unknown". */
+    @Test fun entryTimeSheet() {
+        rule.setContent { PhoneFrame { EntryTimeSheet(LocalTime.of(13, 5), {}, {}, {}) } }
+        rule.onRoot().captureRoboImage("src/test/screenshots/entry-time-sheet.png")
+    }
 
     /** P7 targets `logger-add` (nothing picked), `logger-errors` (Save tapped with nothing filled) and `acct-picker`. */
     private val blank: AddUiState get() = base().copy(account = null, from = null, to = null)

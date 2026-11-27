@@ -108,6 +108,8 @@ object ReviewRows {
             note = typedNotes[entry.id] ?: entry.note.orEmpty(),
             preview = entry.preview?.let { it.categoryName to it.usedPercent },
             possibleDuplicate = entry.possibleDuplicate,
+            time = entry.time,
+            daypart = entry.daypart,
         )
     }
 

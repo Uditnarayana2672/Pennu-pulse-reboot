@@ -289,6 +289,11 @@ object PortedSchema {
     edited_before_save INTEGER NOT NULL DEFAULT 0,
     metadata TEXT NOT NULL DEFAULT '{}',
     version INTEGER NOT NULL DEFAULT 1,
+    time_basis TEXT NOT NULL DEFAULT 'unknown',
+    time_window_min INTEGER,
+    daypart TEXT,
+    source_at TEXT,
+    logging_session_id TEXT,
     PRIMARY KEY (id),
     FOREIGN KEY (account_id) REFERENCES account(id),
     FOREIGN KEY (budget_period_id) REFERENCES budget_period(id),
@@ -314,6 +319,9 @@ object PortedSchema {
     CONSTRAINT txn_transfer_role_check CHECK ((transfer_role IN ('from', 'to'))),
     CONSTRAINT txn_transfer_role_required CHECK ((((direction = 'transfer') AND (transfer_role IS NOT NULL)) OR ((direction <> 'transfer') AND (transfer_role IS NULL)))),
     CONSTRAINT txn_why_check CHECK ((why IN ('planned', 'impulse', 'social', 'emergency'))),
+    CONSTRAINT txn_time_basis_check CHECK ((time_basis IN ('source_exact', 'user_exact', 'user_approx', 'daypart', 'logging', 'alert_arrival', 'unknown'))),
+    CONSTRAINT txn_daypart_check CHECK ((daypart IS NULL OR daypart IN ('morning', 'lunch', 'afternoon', 'evening', 'dinner', 'night'))),
+    CONSTRAINT txn_time_window_check CHECK ((time_window_min IS NULL OR time_window_min > 0)),
     CONSTRAINT txn_why_only_on_spend CHECK (((why IS NULL) OR (direction = 'out'))),
     CONSTRAINT txn_currency_code_len CHECK (currency_code IS NULL OR length(currency_code) = 3)
 )

@@ -91,6 +91,11 @@ class BackupCoordinatorTest {
         val restored = db.profileDao().get()!!
         assertEquals("नमस्ते ₹ original", restored.displayName)
         assertEquals(2_625_001L, restored.monthlyIncomeMinor)
+        // P17 part B: a pre-v5 backup restores through MIGRATION_4_5, every row with a time basis the backfill decided.
+        db.openHelper.readableDatabase.query("SELECT DISTINCT time_basis FROM txn").use { c ->
+            val bases = buildSet { while (c.moveToNext()) add(c.getString(0)) }
+            assertTrue(bases.all { it == "logging" || it == "unknown" }, "$bases")
+        }
     }
 
     @Test fun unknownBackupMagic_failsWithTheFormatKey() {

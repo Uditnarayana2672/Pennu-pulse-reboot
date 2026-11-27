@@ -7,6 +7,8 @@ import app.pennypulse.core.data.newDb
 import app.pennypulse.core.data.onboard
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.entity.ProposalEntity
+import app.pennypulse.domain.behaviour.Daypart
+import app.pennypulse.domain.behaviour.StatedTime
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.TransactionDraft
 import app.pennypulse.domain.budget.TxnEdit
@@ -26,6 +28,7 @@ import app.pennypulse.domain.review.ProposalOrigin
 import app.pennypulse.domain.review.ReviewReason
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -146,6 +149,16 @@ class ReviewRepositoriesTest {
             ),
             Proposal.SettingChange("p9", "monthly_income", "6000000", words = "my salary is 60k"),
             Proposal.SettingChange("p10", Proposal.SettingChange.SALARY_DATE, "last", words = null),
+            // P17 part B: a row's time words survive the store.
+            Proposal.Log(
+                "p11", AddMode.EXPENSE,
+                Money(
+                    18_000,
+                ),
+                "food", null, day, "lunch", time = StatedTime.Approx(LocalTime.of(13, 0)), daypart = Daypart.LUNCH,
+            ),
+            Proposal.Log("p12", AddMode.EXPENSE, Money(18_000), "food", null, day, null, time = StatedTime.JustNow),
+            Proposal.Log("p13", AddMode.EXPENSE, Money(18_000), "food", null, day, null, time = StatedTime.Exact(LocalTime.of(9, 5))),
         )
         store.insert(ProposalBatch("b1", ProposalOrigin.NL_TEXT, BatchStatus.OPEN, null, Instant.parse("2026-08-11T05:00:00Z"), all))
 
@@ -155,6 +168,7 @@ class ReviewRepositoriesTest {
             listOf(
                 "log_transaction", "create_category", "set_budget", "set_budget", "copy_budgets_from_last_month",
                 "create_account", "create_account", "edit_transaction", "set_preference", "change_salary_date",
+                "log_transaction", "log_transaction", "log_transaction",
             ),
             stored,
         )

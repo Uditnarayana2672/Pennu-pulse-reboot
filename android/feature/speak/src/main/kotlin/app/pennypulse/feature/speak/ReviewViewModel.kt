@@ -144,6 +144,18 @@ class ReviewViewModel @Inject constructor(private val proposals: ProposalService
         notes.value += rowId to text
     }
 
+    /** The row's time line: a picked time is the user's (exact); "Time unknown" drops the time words (LLD 23 §4.1). */
+    fun setTime(rowId: String, time: java.time.LocalTime?) {
+        val b = batch.value ?: return
+        val entry = b.logs.firstOrNull { it.id == rowId } ?: return
+        val changed = if (time != null) {
+            entry.copy(time = app.pennypulse.domain.behaviour.StatedTime.Exact(time))
+        } else {
+            entry.copy(time = null, daypart = null)
+        }
+        viewModelScope.launch { proposals.edit(b.id, changed) }
+    }
+
     fun openCategory(rowId: String) {
         picker.value = ReviewPicker.Category(rowId, entry(rowId)?.mode == AddMode.INCOME)
     }
