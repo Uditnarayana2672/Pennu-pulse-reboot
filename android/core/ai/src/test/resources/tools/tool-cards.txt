@@ -15,11 +15,11 @@ budget_basis — What each category spent in the basis period, its average, one-
   empty: No spending to base a plan on · rows=[]
   money: resolve refs on this phone
 
-budget_pace — Budget pace and over-pace categories
-  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"}},"required":[]}
+budget_pace — Budget pace and over-pace categories. Fixed commitments (EMI, rent, bills) are Paid or Due, never over pace
+  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"},"category":{"description":"Category id or name","type":"string"},"only":{"description":"over_pace keeps only categories over pace or past their limit","type":"string","default":"all","enum":["all","over_pace"]}},"required":[]}
   facts: Pace checked across {count} limits
   fields: period_elapsed (percent, basis points, 10000 = 100%) How much of the period has elapsed
-  rows (≤10): category (text) Category with a limit; status (text) Budget pace status; spent_pct (percent, basis points, 10000 = 100%) Share of the limit spent
+  rows (≤10): category (text) Category with a limit; status (text) OverPace, OnPace, UnderPace, Breached, Paid or Due; spent_pct (percent, basis points, 10000 = 100%) Share of the limit spent; fixed (flag) A fixed commitment: paid or due, not paced
   meta: row_count (count) Rows before truncation; rows_truncated (flag) More rows matched than returned
   empty: No category limits · rows=[]
   money: resolve refs on this phone
@@ -62,7 +62,7 @@ get_balance — Read one account's derived balance
   money: resolve refs on this phone
 
 get_budget_status — Limits, spending and amount left by category in a budget period
-  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"}},"required":[]}
+  args: {"type":"object","additionalProperties":false,"properties":{"period":{"description":"Budget period id or this/last (salary day to the day before the next salary day)","type":"string","default":"this"},"category":{"description":"Category id or name","type":"string"}},"required":[]}
   facts: {count} category limits from {starts_on} through {ends_on}
   fields: starts_on (date) First day of budget period; ends_on (date) Last day of budget period; expected_income (money, INR minor units, ref) Planned income for the period
   rows (≤10): category (text) Category with a limit; limit (money, INR minor units, ref) Effective limit; spent (money, INR minor units, ref) Amount used; left (money, INR minor units, ref) Limit minus spending

@@ -54,6 +54,12 @@ enum class BudgetStatus(val label: String) {
     OverPace("Over pace"),
     UnderPace("Under pace"),
     OnPace("On pace"),
+
+    /** A fixed commitment (EMI, rent, bills) with a payment this period, within its limit (SB6). Never compared with pace. */
+    Paid("Paid"),
+
+    /** A fixed commitment not paid yet this period. */
+    Due("Due"),
     NoLimit("No limit"),
 }
 
@@ -70,11 +76,16 @@ data class LimitFigures(
 object LimitMath {
     private val SLACK = Percent(50) // 5.0 percentage points
 
+    /**
+     * [fixed] is a commitment (LLD 23 §5.11): paid, due, or over plan (Breached) when the amount paid is above its limit. An EMI
+     * paid on day 1 is Paid, not 100% "over pace".
+     */
     fun figures(
         limit: Money,
         carriedIn: Money,
         spent: Money,
         pace: Percent,
+        fixed: Boolean = false,
     ): LimitFigures {
         val effective = limit + carriedIn
         val remaining = effective - spent
@@ -85,6 +96,7 @@ object LimitMath {
         val status =
             when {
                 remaining.isNegative -> BudgetStatus.Breached
+                fixed -> if (spent.minor > 0L) BudgetStatus.Paid else BudgetStatus.Due
                 spentPct - pace > SLACK -> BudgetStatus.OverPace
                 pace - spentPct > SLACK -> BudgetStatus.UnderPace
                 else -> BudgetStatus.OnPace

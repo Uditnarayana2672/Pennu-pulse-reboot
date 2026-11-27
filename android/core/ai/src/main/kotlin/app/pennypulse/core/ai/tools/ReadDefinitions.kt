@@ -169,7 +169,7 @@ private fun budgetDefinitions() = mapOf(
     "get_budget_status" to definition<BudgetStatusReport>(
         Toolset.BUDGETS,
         "Limits, spending and amount left by category in a budget period",
-        listOf(period),
+        listOf(period, category),
         fields = listOf(
             date("starts_on", "First day of budget period"),
             date("ends_on", "Last day of budget period"),
@@ -190,19 +190,22 @@ private fun budgetDefinitions() = mapOf(
     },
     "budget_pace" to definition<BudgetPaceReport>(
         Toolset.BUDGETS,
-        "Budget pace and over-pace categories",
-        listOf(period),
+        "Budget pace and over-pace categories. Fixed commitments (EMI, rent, bills) are Paid or Due, never over pace",
+        listOf(period, category, textArg("only", "over_pace keeps only categories over pace or past their limit", "all", choices = listOf("all", "over_pace"))),
         fields = listOf(percent("period_elapsed", "How much of the period has elapsed")),
         rows = listOf(
             text("category", "Category with a limit", "categories"),
-            text("status", "Budget pace status", "categories"),
+            text("status", "OverPace, OnPace, UnderPace, Breached, Paid or Due", "categories"),
             percent("spent_pct", "Share of the limit spent", "categories"),
+            flag("fixed", "A fixed commitment: paid or due, not paced", "categories"),
         ),
         fact = "Pace checked across {count} limits",
         empty = "No category limits",
     ) {
         field("period_elapsed" to it.periodElapsed.tenths.toLong() * 10)
-        it.categories.forEach { row("category" to it.name, "status" to it.status.name, "spent_pct" to it.spentPct?.tenths?.toLong()?.times(10)) }
+        it.categories.forEach {
+            row("category" to it.name, "status" to it.status.name, "spent_pct" to it.spentPct?.tenths?.toLong()?.times(10), "fixed" to it.fixed)
+        }
         empty = it.categories.isEmpty()
     },
     "safe_to_spend" to definition<SafeToSpendReport>(

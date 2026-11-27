@@ -42,7 +42,8 @@ private const val HATCH_ANGLE = 115.0
  * The budget bar of the comp: a 4dp track in the theme's `track` colour with an optional 1.5dp pace tick that overhangs it by 3dp.
  * [fillTenths] is the share of the track filled, in tenths of a percent (452 = 45.2%). The ramp is anchored to the full track
  * and clipped to the fill. Colour never carries meaning alone (S-NF-3): the row's status word and its "over" figure say the same,
- * and [description] feeds TalkBack.
+ * and [description] feeds TalkBack. [reserveMarkerSpace] keeps the tick's overhang without drawing it, so a row with no pace (a fixed
+ * commitment) stays the same height as its neighbours.
  */
 @Composable
 fun PaceProgressBar(
@@ -53,9 +54,10 @@ fun PaceProgressBar(
     height: Dp = 4.dp,
     markerColor: Color? = null,
     description: String? = null,
+    reserveMarkerSpace: Boolean = false,
 ) {
     val colors = PennyTheme.colors
-    val markerOverhang = if (paceTenths != null) 3.dp else 0.dp
+    val markerOverhang = if (paceTenths != null || reserveMarkerSpace) 3.dp else 0.dp
     val a11y = description?.let { Modifier.semantics { contentDescription = it } } ?: Modifier
     Box(modifier.fillMaxWidth().height(height + markerOverhang * 2).then(a11y)) {
         Canvas(Modifier.fillMaxWidth().height(height + markerOverhang * 2)) {

@@ -462,11 +462,16 @@ class AgentLoop(
                 val part = answer?.sections?.find { it.goal == goal.id }
                 val sole = answer?.takeIf { it.covers.singleOrNull() == goal.id }
                 val title = req.goals.find { it.id == goal.id }?.text ?: goal.text
-                val line = goal.localResult ?: part?.text ?: sole?.text ?: "I couldn’t finish checking this."
+                // SB3: a goal whose read succeeded keeps that read's facts; the bare line is only for a goal nothing answered.
+                val line = goal.localResult ?: part?.text ?: sole?.text ?: factsFor(goal) ?: COULD_NOT_FINISH
                 val visual = (part?.visual ?: sole?.visual)?.toString()?.takeIf { VisualCodec.decode(it) != null }
                 AnswerSection(title, privacy.fill(line).text, visual, (part?.followups ?: sole?.followups).orEmpty().map { privacy.fill(it).text })
             }
         }
+
+        private fun factsFor(goal: LoopGoal): String? = ledger.plan
+            .filter { it.status == "done" && (it.call.goal == goal.id || it.call == goal.simple) }
+            .joinToString("\n") { it.result }.takeIf(String::isNotBlank)
 
         private suspend fun terminal(value: String): LoopOutcome {
             val action = TurnCodec.decode(value).getOrNull()?.action
@@ -481,6 +486,8 @@ class AgentLoop(
             if (value == "cloud") trace.emit(HarnessEvent.RetryDraft(context.question.text))
             if (value == "budget") trace.emit(HarnessEvent.Reasoning("Stopped after ${ledger.plan.size} steps", onPhone = true))
             val facts = ledger.plan.filter { it.status == "done" }.joinToString("\n") { it.result }
+            // Anything found on the phone (a local result, the template, a successful read) is the answer; never replace it with "couldn't".
+            val found = facts.isNotBlank() || !req.template.isNullOrBlank() || ledger.goals.any { it.localResult != null }
             val text = buildList {
                 ledger.goals.mapNotNull { it.localResult }.forEach(::add)
                 if (answer != null) {
@@ -492,8 +499,8 @@ class AgentLoop(
                         "cloud" -> add("Penny’s explanation is unavailable right now.")
                         "needs_user_data" -> add("Set a budget first.")
                         "local" -> Unit
-                        "budget" -> if (facts.isBlank()) add("I couldn’t finish checking this.")
-                        else -> add("I can’t answer that yet.")
+                        "budget" -> if (!found) add(COULD_NOT_FINISH)
+                        else -> if (!found) add("I can’t answer that yet.")
                     }
                 }
                 missing().takeIf { it.isNotEmpty() }?.let { add("Couldn’t cover: ${it.joinToString { goal -> goal.text }}") }
@@ -516,3 +523,5 @@ class AgentLoop(
         }
     }
 }
+
+private const val COULD_NOT_FINISH = "I couldn’t finish checking this."

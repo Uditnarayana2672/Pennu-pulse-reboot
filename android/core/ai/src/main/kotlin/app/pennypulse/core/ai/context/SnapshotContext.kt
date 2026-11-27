@@ -78,7 +78,8 @@ internal fun SnapshotFacts.project(privacy: AgentPrivacy, detail: Boolean, nearP
 private fun SnapshotFacts.budgets(privacy: AgentPrivacy, nearPercent: Int): JsonObject {
     val categories = pace?.categories.orEmpty().filter { it.status != BudgetStatus.NoLimit }
     val over = categories.filter { it.status == BudgetStatus.Breached }
-    val near = categories.filter { it.status != BudgetStatus.Breached && (it.spentPct?.tenths ?: 0) >= nearPercent * 10 }
+    // A paid commitment sits at 100% by design: it is "fine", not near its limit (SB6).
+    val near = categories.filter { it.status != BudgetStatus.Breached && !it.fixed && (it.spentPct?.tenths ?: 0) >= nearPercent * 10 }
     return buildJsonObject {
         put("over", JsonArray(over.map { row -> budgetRow(privacy.mask(row.name), row.spentPct?.tenths) }))
         put("near", JsonArray(near.map { row -> budgetRow(privacy.mask(row.name), row.spentPct?.tenths) }))

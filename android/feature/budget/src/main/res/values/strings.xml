@@ -71,6 +71,8 @@
     <string name="status_over_pace">Over pace</string>
     <string name="status_under_pace">Under pace</string>
     <string name="status_on_pace">On pace</string>
+    <string name="status_paid">Paid</string>
+    <string name="status_due">Due</string>
     <string name="status_no_limit">No limit</string>
     <string name="budget_row_desc">%1$s, %2$s of %3$s</string>
     <string name="income_decrease">Decrease %1$s</string>

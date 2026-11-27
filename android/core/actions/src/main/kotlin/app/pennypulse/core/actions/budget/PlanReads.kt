@@ -130,8 +130,9 @@ internal class PlanningLoader(
 }
 
 private object BudgetCommitted {
+    /** One idea of committed for the board, pace and planning (LLD 23 §4.3): the board's fixed flag, or the existing committed rule. */
     fun isCommitted(limit: BoardLimit): Boolean =
-        app.pennypulse.domain.budget.BudgetBoardBuilder.isCommitted(limit.bucket, limit.flexibility)
+        limit.fixed || app.pennypulse.domain.budget.BudgetBoardBuilder.isCommitted(limit.bucket, limit.flexibility)
 }
 
 private const val HISTORY_PERIODS = 3

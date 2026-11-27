@@ -9,6 +9,8 @@ import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.entity.BudgetLimitEntity
 import app.pennypulse.core.database.entity.BudgetPeriodEntity
 import app.pennypulse.core.database.serializedTransaction
+import app.pennypulse.domain.behaviour.BehaviourRules
+import app.pennypulse.domain.behaviour.BehaviourRulesSource
 import app.pennypulse.domain.budget.BoardUnbudgeted
 import app.pennypulse.domain.budget.BoardView
 import app.pennypulse.domain.budget.BudgetBoardBuilder
@@ -40,8 +42,12 @@ import kotlinx.coroutines.flow.map
 
 class ClosedPeriodException : IllegalStateException("Closed periods never change")
 
-class BudgetRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock, private val ids: IdGenerator) :
-    PeriodNavigator,
+class BudgetRepository @Inject constructor(
+    private val db: PennyDatabase,
+    private val clock: Clock,
+    private val ids: IdGenerator,
+    private val behaviour: BehaviourRulesSource = BehaviourRulesSource { BehaviourRules() },
+) : PeriodNavigator,
     BudgetBoardReader,
     BudgetWriter {
     private val periods = PeriodService(db, clock, ids)
@@ -73,7 +79,7 @@ class BudgetRepository @Inject constructor(private val db: PennyDatabase, privat
     }
 
     override fun observeBoard(periodId: String): Flow<BoardView?> =
-        db.invalidationTracker.createFlow("budget_period", "budget_limit", "txn", "category").map { db.withTransaction { board(periodId) } }
+        db.invalidationTracker.createFlow("budget_period", "budget_limit", "txn", "category", "recurring").map { db.withTransaction { board(periodId) } }
 
     private suspend fun board(periodId: String): BoardView? {
         val all = db.budgetPeriodDao().all()
@@ -84,7 +90,7 @@ class BudgetRepository @Inject constructor(private val db: PennyDatabase, privat
         val categories = db.categoryDao().allLive().associateBy { it.id }
         val limits = db.budgetLimitDao().forPeriod(periodId)
         val spent = db.txnDao().spentByCategory(periodId).associate { it.categoryId to it.spentMinor }
-        val boardLimits = db.boardLimits(periodId, categories)
+        val boardLimits = db.boardLimits(periodId, categories, rules = behaviour.rules())
         val limited = limits.map { it.categoryId }.toSet()
         val unbudgeted = categories.values.filter {
             it.kind == "expense" &&

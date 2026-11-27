@@ -21,12 +21,26 @@ import kotlinx.coroutines.flow.first
 /** One budgeted category: its effective limit (limit + carried in), what was spent, and what is left. */
 data class CategoryBudgetStatus(val name: String, val limit: Money, val spent: Money, val left: Money)
 
-data class BudgetStatusReport(val startsOn: LocalDate, val endsOn: LocalDate, val expectedIncome: Money, val categories: List<CategoryBudgetStatus>)
+data class BudgetStatusReport(val startsOn: LocalDate, val endsOn: LocalDate, val expectedIncome: Money, val categories: List<CategoryBudgetStatus>) {
+    /** One category by name (any case), or every row when [category] is null. The v1 runner and the tool card narrow the same way. */
+    fun forCategory(category: String?): BudgetStatusReport =
+        if (category == null) this else copy(categories = categories.filter { it.name.equals(category, ignoreCase = true) })
+}
 
 /** One budgeted category's pace verdict, computed here so a model explains a conclusion instead of doing the sums (LLD 04 §5). */
-data class CategoryPace(val name: String, val status: BudgetStatus, val spentPct: Percent?)
+data class CategoryPace(val name: String, val status: BudgetStatus, val spentPct: Percent?, val fixed: Boolean = false) {
+    /** Running ahead of the period or past its limit. A fixed commitment is only ever here when paid above its limit (over plan). */
+    val overPace: Boolean get() = status == BudgetStatus.OverPace || status == BudgetStatus.Breached
+}
 
-data class BudgetPaceReport(val periodElapsed: Percent, val categories: List<CategoryPace>)
+data class BudgetPaceReport(val periodElapsed: Percent, val categories: List<CategoryPace>) {
+    /** `only: over_pace` and `category` (v1 `budget_tight` / `overspend_why`, and the tool card): the same filter for both runners. */
+    fun narrow(overOnly: Boolean, category: String?): BudgetPaceReport = copy(
+        categories = categories
+            .filter { category == null || it.name.equals(category, ignoreCase = true) }
+            .filter { !overOnly || it.overPace },
+    )
+}
 
 /** One look at the board; screens observe the port instead (S1-C2). */
 private suspend fun <O> BudgetBoardReader.once(
@@ -85,7 +99,7 @@ class BudgetPaceAction(private val reader: BudgetBoardReader) : Action<String, B
         ctx: ActionContext,
     ): PennyResult<BudgetPaceReport> =
         reader.once(input) { board ->
-            BudgetPaceReport(board.model.header.pace, board.model.rows.map { CategoryPace(it.limit.name, it.figures.status, it.figures.spentPct) })
+            BudgetPaceReport(board.model.header.pace, board.model.rows.map { CategoryPace(it.limit.name, it.figures.status, it.figures.spentPct, it.fixed) })
         }
 
     companion object {

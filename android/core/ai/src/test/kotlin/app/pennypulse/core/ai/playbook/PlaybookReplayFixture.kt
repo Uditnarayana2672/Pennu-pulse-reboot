@@ -64,7 +64,21 @@ import org.junit.rules.TemporaryFolder
 abstract class PlaybookReplayFixture {
     @get:Rule val dir = TemporaryFolder()
     private val empty = JsonObject(emptyMap())
-    private val clock = Clock.fixed(Instant.parse("2026-11-25T08:00:00Z"), ZoneOffset.UTC)
+
+    /** Wall time the test moves on (understanding, a slow model). The loop's deadline reads this clock; its timeout uses test time. */
+    protected var elapsedMs = 0L
+
+    /** How long the fake model takes to answer a turn, in test time. */
+    protected var modelDelayMs = 0L
+    private val clock = object : Clock() {
+        private val start = Instant.parse("2026-11-25T08:00:00Z")
+
+        override fun getZone() = ZoneOffset.UTC
+
+        override fun withZone(zone: java.time.ZoneId?) = this
+
+        override fun instant(): Instant = start.plusMillis(elapsedMs)
+    }
     protected val playbooks = (ConfigPayloadParser.parse(File("../../../config/source/test.json").readBytes()) as PennyResult.Ok).value.playbooks.let {
         (it as JsonArray).map { e -> FormatJson.decodeFromJsonElement(PlaybookFile.serializer(), e) }.associateBy { f -> f.id }
     }
@@ -78,7 +92,7 @@ abstract class PlaybookReplayFixture {
     protected var modelCalls = 0
 
     private val toolNames = mapOf(
-        "budget_pace" to listOf("period"),
+        "budget_pace" to listOf("period", "category", "only"),
         "query_ledger" to listOf("category", "period", "measure", "group_by", "top"),
         "compare_months" to listOf("period_a", "period_b", "category"),
         "category_trend" to listOf("category", "months"),
@@ -87,7 +101,7 @@ abstract class PlaybookReplayFixture {
         "streak_status" to emptyList(),
         "top_categories" to listOf("period", "count"),
         "no_spend_days" to listOf("period"),
-        "get_budget_status" to listOf("period"),
+        "get_budget_status" to listOf("period", "category"),
         "spending_by_day" to listOf("period"),
         "budget_basis" to listOf("basis", "target_period"),
         "recurring_detector" to emptyList(),
@@ -132,6 +146,10 @@ abstract class PlaybookReplayFixture {
 
         override suspend fun run(tool: String, resultId: String, args: JsonObject, input: ToolInput, locked: Boolean): PennyResult<ToolResult> {
             calls += tool to args
+            // As strict as AppActionProvider: an argument the card does not take fails the step (P17 part A, budget_tight `only`).
+            args.keys.firstOrNull { it !in toolNames[tool].orEmpty() }?.let {
+                return PennyResult.Err(app.pennypulse.domain.result.PennyError.Validation(mapOf(it to "invalid_tool_argument")))
+            }
             active++
             peak = maxOf(peak, active)
             delay(5)
@@ -203,6 +221,10 @@ abstract class PlaybookReplayFixture {
             AgentModel { _, body ->
                 modelCalls++
                 bodies += body
+                if (modelDelayMs > 0) {
+                    delay(modelDelayMs)
+                    elapsedMs += modelDelayMs
+                }
                 replies.getOrNull(i++)
             },
             LedgerStore(dir.root, kotlinx.coroutines.Dispatchers.Unconfined), AppLockState { locked }, clock, { LoopLimits.from(it) },

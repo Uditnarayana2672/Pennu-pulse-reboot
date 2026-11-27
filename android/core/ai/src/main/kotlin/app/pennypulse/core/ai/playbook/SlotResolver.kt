@@ -2,7 +2,6 @@ package app.pennypulse.core.ai.playbook
 
 import app.pennypulse.core.ai.context.MoneySnapshot
 import app.pennypulse.domain.ai.PreparedInput
-import app.pennypulse.domain.budget.BudgetStatus
 import app.pennypulse.domain.port.ProfileReader
 import app.pennypulse.domain.result.getOrNull
 import kotlinx.coroutines.flow.first
@@ -23,8 +22,8 @@ class SnapshotSlotResolver(private val snapshot: MoneySnapshot, private val prof
         fun idOf(categoryName: String?) =
             question.categories.firstOrNull { !it.income && !it.archived && it.name.equals(categoryName, ignoreCase = true) }?.id
         return when (name) {
-            "over_pace_categories" ->
-                idOf(facts?.pace?.categories?.firstOrNull { it.status == BudgetStatus.Breached || it.status == BudgetStatus.OverPace }?.name)
+            // A commitment (EMI, rent) is paid or due, never the answer to "where am I overspending" (SB6).
+            "over_pace_categories" -> idOf(facts?.pace?.categories?.firstOrNull { it.overPace && !it.fixed }?.name)
             "top_categories" -> idOf(facts?.top?.firstOrNull()?.name)
             "last_entries" -> facts?.recent?.firstOrNull()?.category?.let(::idOf)
             "default_period" -> "this"

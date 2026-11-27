@@ -388,6 +388,8 @@ private fun BudgetRowCard(row: BudgetedRow, paceTenths: Int, enabled: Boolean, o
             BudgetStatus.OverPace -> R.string.status_over_pace
             BudgetStatus.UnderPace -> R.string.status_under_pace
             BudgetStatus.OnPace -> R.string.status_on_pace
+            BudgetStatus.Paid -> R.string.status_paid
+            BudgetStatus.Due -> R.string.status_due
             BudgetStatus.NoLimit -> R.string.status_no_limit
         },
     )
@@ -429,8 +431,10 @@ private fun BudgetRowCard(row: BudgetedRow, paceTenths: Int, enabled: Boolean, o
             PaceProgressBar(
                 spentTenths,
                 Modifier.padding(top = PennyTheme.spacing.s11),
-                paceTenths = paceTenths,
+                // A fixed commitment is paid or due; comparing it with the share of the period gone means nothing (SB6).
+                paceTenths = paceTenths.takeUnless { row.fixed },
                 fill = BarFill.Ramp,
+                reserveMarkerSpace = true,
                 description = stringResource(
                     R.string.budget_row_desc,
                     statusLabel,

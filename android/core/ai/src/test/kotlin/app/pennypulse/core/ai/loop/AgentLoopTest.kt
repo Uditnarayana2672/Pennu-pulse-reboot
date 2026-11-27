@@ -346,6 +346,23 @@ class AgentLoopTest {
         assertEquals(1, bodies.size)
     }
 
+    /** P17 part A (SB3): the cloud times out; the question whose read succeeded shows that read, the other one alone says it couldn't. */
+    @Test fun aTimeoutKeepsEachSectionsOwnReadInsteadOfCouldNotFinish() = runTest {
+        modelDelay = 21_000
+        val r = request(2)
+        val goals = listOf(r.goals.first().copy(simple = read), r.goals.last())
+        loop(answer("g2")).run(r.copy(goals = goals, template = null), trace)
+        val sections = events.filterIsInstance<HarnessEvent.Replied>().single().sections
+        assertTrue("629" in sections[0].text && "couldn’t" !in sections[0].text, sections[0].text)
+        assertEquals("I couldn’t finish checking this.", sections[1].text)
+    }
+
+    @Test fun aTimeoutWithOnlyATemplateShowsTheTemplateNotTheBareLine() = runTest {
+        modelDelay = 21_000
+        val result = assertIs<LoopOutcome.Reply>(loop(answer("g1")).run(request(), trace))
+        assertTrue(result.text.startsWith("Template") && "couldn’t finish" !in result.text, result.text)
+    }
+
     @Test fun al62EmptyReadIsDistinctFromAnErrorAndItsFactSurvivesFallback() = runTest {
         emptyRead = true
         val result = loop(tools("read"), null).run(request(), trace)

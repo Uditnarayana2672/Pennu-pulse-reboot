@@ -49,7 +49,6 @@ import app.pennypulse.core.actions.review.StreakStatusAction
 import app.pennypulse.core.ai.privacy.FieldValue
 import app.pennypulse.core.ai.privacy.PlaceholderType
 import app.pennypulse.domain.accounts.AccountWithBalance
-import app.pennypulse.domain.budget.BudgetStatus
 import app.pennypulse.domain.budget.Percent
 import app.pennypulse.domain.money.Money
 
@@ -137,7 +136,7 @@ object WorkflowBindings {
                 EmptyReason.NO_BUDGET,
                 call = { a -> a.period()?.let { Call(it, a.category()) } },
             ) { r, category, o ->
-                val rows = if (category == null) r.categories else r.categories.filter { it.name.equals(category, ignoreCase = true) }
+                val rows = r.forCategory(category).categories
                 if (rows.isEmpty()) {
                     o.empty = EmptyReason.NO_BUDGET
                     o.summary = "no limit"
@@ -169,9 +168,7 @@ object WorkflowBindings {
                     o.empty = EmptyReason.NO_BUDGET
                     return@narrowed
                 }
-                val rows = r.categories
-                    .filter { filter.category == null || it.name.equals(filter.category, ignoreCase = true) }
-                    .filter { !filter.overOnly || it.status == BudgetStatus.OverPace || it.status == BudgetStatus.Breached }
+                val rows = r.narrow(filter.overOnly, filter.category).categories
                 o.series("progress", "categories", rows.map { it.name to (it.spentPct?.tenths?.toLong()?.coerceAtLeast(0L) ?: 0L) * TEN })
                 o.count("count", "categories", rows.size.toLong())
                 o.text("names", "categories", rows.take(NAMES).joinToString(", ") { it.name })

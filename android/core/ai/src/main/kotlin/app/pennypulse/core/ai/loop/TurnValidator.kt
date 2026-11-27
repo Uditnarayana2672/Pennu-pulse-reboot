@@ -13,7 +13,6 @@ import app.pennypulse.core.ai.tools.ToolDescriptor
 import app.pennypulse.core.ai.tools.ToolsetSelector
 import app.pennypulse.core.ai.tools.ledgerQuery
 import app.pennypulse.domain.ai.Language
-import app.pennypulse.domain.budget.BudgetStatus
 import app.pennypulse.domain.money.Money
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -100,7 +99,7 @@ internal class TurnValidator(val input: ContextInput, val privacy: AgentPrivacy)
                 .ifEmpty { input.question.recentEntries.map { "${privacy.wireId(it.id)} (${it.date})" } }
                 .take(5).takeIf { it.isNotEmpty() }?.joinToString(prefix = "Recent entries: ")
             "which_category" -> snapshot?.pace?.categories.orEmpty()
-                .filter { it.status in setOf(BudgetStatus.Breached, BudgetStatus.OverPace) }.map { it.name }
+                .filter { it.overPace && !it.fixed }.map { it.name }
                 .ifEmpty { snapshot?.top.orEmpty().map { it.name } }.take(3).takeIf { it.isNotEmpty() }?.joinToString()
             "income_amount" -> monthlyIncome?.let { privacy.ref("S.profile_income", it, core = true) }
             else -> null

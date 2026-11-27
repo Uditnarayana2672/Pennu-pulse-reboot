@@ -12,6 +12,8 @@ import app.pennypulse.core.actions.analysis.SpendingQuery
 import app.pennypulse.core.actions.analysis.TopCategoriesQuery
 import app.pennypulse.core.actions.analysis.TrendQuery
 import app.pennypulse.core.actions.budget.BasisQuery
+import app.pennypulse.core.actions.budget.BudgetPaceReport
+import app.pennypulse.core.actions.budget.BudgetStatusReport
 import app.pennypulse.core.actions.budget.PlanTarget
 import app.pennypulse.core.actions.budget.SafeToSpendQuery
 import app.pennypulse.core.actions.budget.SuggestQuery
@@ -62,7 +64,7 @@ class AppActionProvider(actions: ActionCatalog, private val executor: ActionExec
         }
         val result = executor.execute(descriptor.spec.name, resolved, ctx)
         return when (result) {
-            is PennyResult.Ok -> PennyResult.Ok(project(tool, resultId, input, result.value))
+            is PennyResult.Ok -> PennyResult.Ok(project(tool, resultId, input, Arguments(descriptor, args, input).narrow(tool, result.value)))
             is PennyResult.Err -> if (result.error == PennyError.NotFound) {
                 PennyResult.Ok(project(tool, resultId, input, null, empty = true))
             } else {
@@ -102,6 +104,13 @@ private suspend fun Arguments.bind(tool: String, ledger: LedgerReader): Any? = w
     "suggest_limits" -> suggestQuery()
     "list_accounts", "list_open_proposals", "list_learned", "streak_status", "recurring_detector" -> Unit
     else -> error("No argument binding for $tool")
+}
+
+/** Filters a read's own output by the card's narrowing arguments, the same way the v1 runner does (WorkflowBindings). */
+private fun Arguments.narrow(tool: String, value: Any?): Any? = when (tool) {
+    "budget_pace" -> (value as BudgetPaceReport).narrow(text("only") == "over_pace", categoryName())
+    "get_budget_status" -> (value as BudgetStatusReport).forCategory(categoryName())
+    else -> value
 }
 
 internal class BadArg(val key: String) : IllegalArgumentException()
@@ -164,6 +173,9 @@ internal class Arguments(descriptor: ToolDescriptor, args: JsonObject, val input
     }
 
     fun planTarget(): PlanTarget = enum("target_period")
+
+    /** The `category` argument as a name: a slot resolves to a category id, the model may send the name. */
+    fun categoryName(): String? = text("category")?.let { value -> input.prepared.categories.firstOrNull { it.id == value }?.name ?: value }
 
     fun suggestQuery(): SuggestQuery {
         val adjustments = buildList {

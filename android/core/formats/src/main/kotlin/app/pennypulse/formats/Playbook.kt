@@ -75,6 +75,9 @@ object Playbooks {
     /** The code resolvers a slot may name (LLD 22 §7.4). The phone implements them; an unknown name makes the file unusable. */
     val RESOLVERS = setOf("over_pace_categories", "top_categories", "default_period", "default_account", "last_entries", "profile_income")
 
+    /** v1 step arguments whose tool-card name differs (`compare_months` periodA/periodB). Every other v1 name is already the card's. */
+    private val V1_ARG_NAMES = mapOf("periodA" to "period_a", "periodB" to "period_b")
+
     /** A v1 file read as a v2 playbook: its steps open it, it explains when it had an instruction, and it may do nothing else. */
     fun fromV1(file: WorkflowFile): PlaybookFile = PlaybookFile(
         format = FORMAT,
@@ -86,7 +89,7 @@ object Playbooks {
         returns = "",
         examples = file.examples,
         slots = file.slots.map { PlaybookSlot(it.name, it.type, required = false, default = it.default) },
-        open = file.steps.mapIndexed { index, step -> PlaybookStep("r${index + 1}", step.action, step.args) },
+        open = file.steps.mapIndexed { index, step -> PlaybookStep("r${index + 1}", step.action, step.args.mapKeys { (key, _) -> V1_ARG_NAMES[key] ?: key }) },
         agent = PlaybookAgent(
             mode = if (file.explain.instruction != null) MODE_EXPLAIN else MODE_NONE,
             guidance = file.explain.instruction.orEmpty(),

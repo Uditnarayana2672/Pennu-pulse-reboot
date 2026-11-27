@@ -19,11 +19,13 @@ import app.pennypulse.core.actions.records.QueryLedgerAction
 import app.pennypulse.core.actions.review.NoSpendDaysAction
 import app.pennypulse.core.actions.review.StreakStatusAction
 import app.pennypulse.core.ai.tools.AppActionProvider
+import app.pennypulse.core.ai.tools.READ_DEFINITIONS
 import app.pennypulse.core.ai.tools.ToolCatalog
 import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.formats.ConfigPayloadParser
 import app.pennypulse.formats.FormatJson
 import app.pennypulse.formats.PlaybookFile
+import app.pennypulse.formats.Playbooks
 import app.pennypulse.formats.WorkflowFile
 import java.io.File
 import java.lang.reflect.Proxy
@@ -63,7 +65,7 @@ class ShippedPlaybooksTest {
 
     @Test fun aStepWithAnArgumentTheToolDoesNotTakeIsNotRunnable() {
         val file = playbooks.first { it.id == "budget_health" }
-        val bad = file.copy(open = listOf(file.open.first().copy(args = mapOf("category" to "x"))) + file.open.drop(1))
+        val bad = file.copy(open = listOf(file.open.first().copy(args = mapOf("nope" to "x"))) + file.open.drop(1))
         assertNull(PlaybookLibrary({ listOf(bad) }, catalog, "0.3.0").runnable("budget_health"))
         assertNotNull(PlaybookLibrary({ listOf(file) }, catalog, "0.3.0").runnable("budget_health"))
     }
@@ -89,6 +91,43 @@ class ShippedPlaybooksTest {
         assertTrue("suggest_limits" in plan.agent.extraTools)
         playbooks.filter { it.id != "plan_budget" && it.id != "overspend_why" }.forEach { assertEquals(emptyList(), it.agent.mayPropose, it.id) }
     }
+
+    /**
+     * P17 part A: every step a phone may run from a shipped file (v2 as written, v1 through [Playbooks.fromV1]) names only arguments its
+     * real tool card takes, with literal values the card accepts. `budget_tight`'s `only: over_pace` failed here before.
+     */
+    @Test fun everyShippedV1AndV2StepValidatesAgainstItsToolCard() {
+        val steps = playbooks.flatMap { file -> file.open.map { "${file.id} (v2)" to it } } +
+            v1.flatMap { file -> Playbooks.fromV1(file).open.map { "${file.id} (v1)" to it } }
+        val problems = steps.flatMap { (where, step) ->
+            val card = cardArgs(step.action) ?: return@flatMap listOf("$where ${step.action}: no tool card")
+            step.args.mapNotNull { (key, value) ->
+                val arg = card.firstOrNull { it.name == key } ?: return@mapNotNull "$where ${step.action}: unknown argument $key"
+                if (value.startsWith("$")) return@mapNotNull null
+                val ok = when (arg.type) {
+                    "integer" -> value.toIntOrNull()?.let { it in (arg.minimum ?: Int.MIN_VALUE)..(arg.maximum ?: Int.MAX_VALUE) } == true
+                    "string" -> arg.choices.isEmpty() || value in arg.choices
+                    else -> true
+                }
+                if (ok) null else "$where ${step.action}: $key=$value not accepted"
+            }
+        }
+        assertEquals(emptyList(), problems)
+    }
+
+    @Test fun budgetTightConvertsToARunnableOverPaceStep() {
+        val tight = Playbooks.fromV1(v1.first { it.id == "budget_tight" })
+        assertEquals(mapOf("period" to "this", "only" to "over_pace"), tight.open.single().args)
+        assertEquals(listOf("all", "over_pace"), catalog.find("budget_pace")!!.args.first { it.name == "only" }.choices)
+    }
+
+    @Test fun compareMonthsV1ArgumentsAreRenamedToTheCardsNames() {
+        val compare = Playbooks.fromV1(v1.first { it.id == "compare_last_month" }).open.single()
+        assertEquals(setOf("period_a", "period_b", "category"), compare.args.keys)
+    }
+
+    /** The real card's arguments: the playbook catalog's reads, or any other shipped read card. */
+    private fun cardArgs(action: String) = catalog.find(action)?.args ?: READ_DEFINITIONS[action]?.args
 
     private inline fun <reified T : Any> port(): T =
         Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, _, _ -> error("Unexpected read") } as T

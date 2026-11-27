@@ -624,6 +624,10 @@ interface Phase2Daos {
     @Query("SELECT COUNT(*) FROM recurring")
     suspend fun recurringCount(): Int
 
+    /** Categories with an active recurring payment: their spending is a commitment (LLD 23 §4.3 rule 1). */
+    @Query("SELECT DISTINCT category_id FROM recurring WHERE is_active = 1 AND deleted_at IS NULL")
+    suspend fun recurringCategoryIds(): List<String>
+
     @Query("SELECT COUNT(*) FROM merchant_rule")
     suspend fun merchantRuleCount(): Int
 

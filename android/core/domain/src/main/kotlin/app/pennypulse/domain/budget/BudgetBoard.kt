@@ -19,12 +19,17 @@ data class BoardLimit(
     val rollover: RolloverMode,
     /** The part of [spent] that occurred on the as-of day; safe-to-spend holds its figure steady through the day with it. */
     val spentToday: Money = Money.ZERO,
+    /** The category's template key, when it came from one. */
+    val templateKey: String? = null,
+    /** A commitment by template, flexibility 1 or a recurring row (LLD 23 §4.3); see [app.pennypulse.domain.behaviour.Commitments]. */
+    val fixed: Boolean = false,
 )
 
 /** An expense category without a limit in the viewed period (S-BU-12). */
 data class BoardUnbudgeted(val categoryId: String, val name: String, val icon: String, val spent: Money)
 
-data class BudgetedRow(val limit: BoardLimit, val figures: LimitFigures, val committed: Boolean)
+/** [fixed]: paid / due instead of a pace verdict (SB6). Every [committed] row is fixed; a fixed row may still count in safe-to-spend. */
+data class BudgetedRow(val limit: BoardLimit, val figures: LimitFigures, val committed: Boolean, val fixed: Boolean = committed)
 
 data class BucketRow(val bucket: Bucket, val pct: Int, val target: Money, val allocated: Money, val spent: Money) {
     val overTarget: Money get() = (allocated - target).coerceAtLeast(Money.ZERO)
@@ -66,7 +71,11 @@ object BudgetBoardBuilder {
     ): BoardModel {
         val clock = PaceCalculator.clock(period, asOf)
         val pace = if (asOf.isAfter(period.endsOn)) Percent.ratio(clock.daysInPeriod.toLong(), clock.daysInPeriod.toLong()) else clock.pace
-        val rows = limits.map { BudgetedRow(it, LimitMath.figures(it.limit, it.carriedIn, it.spent, pace), isCommitted(it.bucket, it.flexibility)) }
+        val rows = limits.map {
+            val committed = isCommitted(it.bucket, it.flexibility)
+            val fixed = committed || it.fixed
+            BudgetedRow(it, LimitMath.figures(it.limit, it.carriedIn, it.spent, pace, fixed), committed, fixed)
+        }
             .sortedWith(compareByDescending<BudgetedRow> { it.committed }.thenBy { it.limit.name.lowercase() })
         val allocated = Money(limits.sumOf { it.limit.minor })
         val buckets = Bucket.userSelectable.map { b ->

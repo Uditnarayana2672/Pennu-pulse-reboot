@@ -2,9 +2,16 @@ package app.pennypulse.core.ai.playbook
 
 import app.pennypulse.core.ai.harness.HarnessEvent
 import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.review.Proposal
+import app.pennypulse.formats.ConfigPayloadParser
+import app.pennypulse.formats.FormatJson
+import app.pennypulse.formats.Playbooks
+import app.pennypulse.formats.WorkflowFile
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
@@ -13,6 +20,40 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 
 class PlaybookRunnerTest : PlaybookReplayFixture() {
+    private val v1 = (ConfigPayloadParser.parse(File("../../../config/source/test.json").readBytes()) as PennyResult.Ok).value.workflows.let {
+        (it as JsonArray).map { e -> FormatJson.decodeFromJsonElement(WorkflowFile.serializer(), e) }.associateBy { f -> f.id }
+    }
+
+    /** 25 Nov: budget_tight → "Tell me more" → "Could not check budget_pace". The converted step now runs; the answer keeps its read. */
+    @Test fun budgetTightTellMeMoreRunsTheOverPaceStep() = runTest {
+        val tight = Playbooks.fromV1(v1.getValue("budget_tight"))
+        val more = tight.copy(agent = tight.agent.copy(mode = Playbooks.MODE_EXPLAIN))
+        val outcome = runner(answer("Food is running ahead")).run(more, request("Tell me more"), trace)
+        assertEquals(PlaybookOutcome.Done, outcome)
+        assertEquals(JsonPrimitive("over_pace"), calls.single().second["only"])
+        val text = events.filterIsInstance<HarnessEvent.Replied>().last().text
+        assertFalse("Could not check" in text, text)
+        assertEquals("Food is running ahead", text)
+    }
+
+    /** SB3 / LLD 23 §11.1: the loop times out after the opening reads succeeded. The reply is those reads, never only "couldn't finish". */
+    @Test fun aTimeoutAfterASuccessfulReadShowsTheRead() = runTest {
+        modelDelayMs = 60_000
+        runner(answer("too late")).run(playbooks.getValue("overspend_why"), request(slots = mapOf("category" to "food")), trace)
+        val text = events.filterIsInstance<HarnessEvent.Replied>().last().text
+        assertTrue("budget_pace done" in text && "query_ledger done" in text, text)
+        assertFalse("couldn’t finish" in text, text)
+        assertFalse("too late" in text)
+    }
+
+    /** Decision 11: the Free 20 s counts loop time only. Seconds already spent understanding the message do not shorten the loop. */
+    @Test fun theLoopClockStartsAfterUnderstanding() = runTest {
+        elapsedMs = 15_000 // the understand call took 15 s before the playbook started
+        modelDelayMs = 10_000 // the first turn takes 10 s: 25 s since the message, 10 s of loop time
+        runner(answer("Food ran over")).run(playbooks.getValue("overspend_why"), request(slots = mapOf("category" to "food")), trace)
+        assertEquals("Food ran over", events.filterIsInstance<HarnessEvent.Replied>().last().text)
+    }
+
     @Test fun overspendWhyRunsItsThreeOpeningStepsTogetherThenTheLoopAnswersWithThePlaybookCard() = runTest {
         val file = playbooks.getValue("overspend_why")
         val outcome = runner(answer("Food ran over")).run(file, request(slots = mapOf("category" to "food")), trace)

@@ -1,6 +1,8 @@
 package app.pennypulse.feature.budget
 
 import app.pennypulse.core.ui.preview.DevData
+import app.pennypulse.domain.behaviour.BehaviourRules
+import app.pennypulse.domain.behaviour.Commitments
 import app.pennypulse.domain.budget.BoardLimit
 import app.pennypulse.domain.budget.BoardUnbudgeted
 import app.pennypulse.domain.budget.BoardView
@@ -38,6 +40,9 @@ object BudgetFixtures {
                 BoardLimit(
                     it.id, it.name, it.icon, it.bucket ?: Bucket.NEEDS, it.flexibility ?: 3, Money(limits.getValue(it.templateKey!!)), Money.ZERO,
                     Money(spent.getValue(it.templateKey!!)), RolloverMode.NONE,
+                    templateKey = it.templateKey,
+                    // As the data layer decides it (BoardQueries): Bills & Utilities is a commitment template, so it is paid / due.
+                    fixed = Commitments.isFixed(it.templateKey, it.flexibility ?: 3, hasRecurring = false, BehaviourRules()),
                 )
             }
         } else {

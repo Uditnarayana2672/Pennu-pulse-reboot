@@ -3,6 +3,7 @@ package app.pennypulse.core.config
 import android.content.Context
 import android.util.Log
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import app.pennypulse.domain.behaviour.BehaviourRulesSource
 import app.pennypulse.domain.content.ContentSource
 import app.pennypulse.formats.ConfigVerifier
 import dagger.Module
@@ -63,6 +64,9 @@ object ConfigModule {
 
     @Provides @Singleton
     fun allowance(gate: ConfigFeatureGate): AllowanceSource = gate
+
+    @Provides @Singleton
+    fun behaviour(repository: ConfigRepository): BehaviourRulesSource = ConfigBehaviourRules(repository)
 
     private const val BUNDLED_ASSET = "config/bundled.json"
     private const val BUNDLED_CONTENT = "content/bundled.json"

@@ -113,3 +113,13 @@ summaries. An oversized body after compaction returns `agent_context_budget`.
 The Part B encoder produces `prompt_version`, `lane` and `layers` with C2 through C11 in order, skipping C10.
 Part C supplies the server prompt and connects the relay. The phone checks the encoded body for sensitive values before
 returning it. The reference table stays on the phone.
+
+## behaviour (P17, LLD 23)
+
+An optional top-level section with the spending behaviour engine's numbers. Phones older than P17 ignore it, because unknown sections are skipped. The phone reads it leniently: if a key is missing or invalid, the phone uses its built-in default, the LLD 23 value. A bad value is never treated as "nothing".
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `commitmentTemplates` | array of category template keys (`[a-z][a-z0-9_]*`) | `emi_loans`, `rent_housing`, `bills`, `insurance`, `subscriptions`, `mobile_internet` | Categories created from these templates are fixed commitments. They show as paid or due, never as over pace (LLD 23 §4.3, P17 Phase 0 Q3). If one element is invalid, the phone ignores the whole list and keeps the default. |
+
+P17 parts C–E add the routine, coverage, forecast and claim-guard thresholds under this section, with the defaults listed in the P17 Phase 0 report. The source files don't carry the section yet: the defaults in code apply until Udit publishes a config that has it.

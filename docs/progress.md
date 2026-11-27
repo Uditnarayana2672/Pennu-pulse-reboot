@@ -1778,3 +1778,55 @@ Today
   Whether to add a "nothing spent today" action (new UI) is still to be asked separately before anything is built.
 
 P17 next part: A
+
+### P17 part A (2026-11-27): fixes that don't need the engine (LLD 23 §11.1)
+
+Read LLD 23 v1.1 end to end. Since Phase 0 it gained §5.11 (category kinds, pace by kind, daily allowance) and §6.5 (the month-end answer). Part A builds only the "Fixed" kind. The gradual, lumpy and mixed kinds and the daily allowance come with the engine in parts C–E.
+
+- **Committed spend is paid or due, never over pace (SB6).**
+  - New pure package `domain/behaviour`: `BehaviourRules`, `BehaviourRulesSource` and `Commitments.isFixed`. This is where the engine will live.
+  - A category is fixed when any of these holds:
+    - it has an active `recurring` row (new DAO query `recurringCategoryIds`);
+    - its template key is in the commitment list (`emi_loans`, `rent_housing`, `bills`, `insurance`, `subscriptions`, `mobile_internet`);
+    - its flexibility is 1;
+    - it was already "committed" on the Budget screen.
+  - `LimitMath.figures(…, fixed)` gives a fixed row the status `Paid` or `Due`, or `Breached` when it was paid above its limit (over plan). A fixed row never gets a pace verdict.
+  - `BoardLimit` and `BudgetedRow` carry `fixed`, and `BoardQueries` decides it.
+  - Planning (`PlanReads`) uses the same flag.
+- **Config.** New optional top-level `behaviour` section, read by `BehaviourConfig` and bound through `ConfigModule`. Documented in [config.md](formats/config.md#behaviour-p17-lld-23). Its defaults live in code; nothing was published.
+- **Budget screen.**
+  - Fixed rows show a Paid / Due pill (new strings) and no pace tick.
+  - `PaceProgressBar.reserveMarkerSpace` keeps those rows the same height.
+  - The screenshots were re-recorded: Rent and Bills now show PAID with no tick. Every other row is unchanged and row heights didn't move.
+- **`budget_pace` and `get_budget_status` tool cards.**
+  - `budget_pace` now takes `category` and `only` (`all` | `over_pace`). Its rows gain a `fixed` flag, and its status text names Paid / Due.
+  - `get_budget_status` now takes `category`.
+  - The agent boundary narrows the output with the same helpers the v1 runner uses (`BudgetPaceReport.narrow`, `BudgetStatusReport.forCategory`).
+- **v1 → v2 conversion.** `Playbooks.fromV1` renames `compare_months`' `periodA`/`periodB` to `period_a`/`period_b`.
+  - `ShippedPlaybooksTest.everyShippedV1AndV2StepValidatesAgainstItsToolCard` checks every shipped step (6 v2 files, 26 v1 files) against the real cards.
+- **Slot and snapshot readers.**
+  - `over_pace_categories` and the `which_category` ask hint skip fixed categories.
+  - The snapshot's "near limit" list no longer counts a paid commitment.
+- **`AgentLoop` fallback.**
+  - Each section shows the facts of its own successful reads.
+  - The bare "I couldn't finish checking this" (and "I can't answer that yet") appears only when no local result, template or successful read exists.
+- **Free wall clock (decision 11).** The device deadline already starts when the loop session begins, after understanding and after the playbook's opening reads.
+  - `PlaybookRunnerTest.theLoopClockStartsAfterUnderstanding` pins this down.
+  - What still limits a slow turn is the per-request 20 s timeout in the relay client (`ServerHttp`) and on the server (`ica_haiku.ts`). Part F's local-first rendering (SB3) answers that. Raising those timeouts would need a server deploy by Udit, and nothing was changed.
+- **Tests.**
+  - `CommitmentsTest`: EMI paid on day 1 is Paid, unpaid is Due, over plan, part paid, ordinary pace unchanged.
+  - `CommittedBoardTest`: on the real Room board, rent is Paid, templates are Due, the config list applies, and a recurring row makes its category fixed.
+  - `BehaviourConfigTest`.
+  - `PaceNarrowingTest`.
+  - `OverPaceResolverTest`: EMI is skipped and Food is picked.
+  - `PlaybookRunnerTest`:
+    - `budgetTightTellMeMoreRunsTheOverPaceStep`. The replay fixture now rejects unknown arguments the way `AppActionProvider` does.
+    - `aTimeoutAfterASuccessfulReadShowsTheRead`.
+  - `AgentLoopTest`: `aTimeoutKeepsEachSectionsOwnReadInsteadOfCouldNotFinish`, `aTimeoutWithOnlyATemplateShowsTheTemplateNotTheBareLine`.
+- **Checks:** ktlintCheck, detekt, test, verifyRoborazziDebug, assembleDebug/Internal/Release, `tools/check_tokens.sh` and `scripts/check-no-sample-data.sh` all passed. Server code was not touched, so the deno and supabase checks were not run. Two flakes were outside this part's code:
+  - `AddViewModelTest.theExpressionGrammarIsLive` failed once on a timing race (it reads the state before the second "+" lands) and passed three reruns.
+  - One run of `RecordsViewModelTest` hung in its Robolectric setup; a rerun in every variant passed in 30 s.
+  - Both are worth fixing on their own.
+- **Not changed:** the "couldn't finish" line is still English only, which is a Phase 0 Q4 limit. Templates in three languages arrive with part C.
+
+P17 next part: B
