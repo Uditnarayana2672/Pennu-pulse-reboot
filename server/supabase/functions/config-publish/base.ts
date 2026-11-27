@@ -1000,6 +1000,39 @@ export const BASE: Record<Channel, BaseConfig> = {
           "body": "{category} कम हो रहा है: पिछले महीने {last_month}, उससे पहले औसतन {previous_average}।",
         },
         {
+          "id": "t-tmpl.diagnose_spending-en",
+          "type": "template",
+          "lang": "en",
+          "tags": {
+            "situation": [
+              "tmpl.diagnose_spending",
+            ],
+          },
+          "body": "Here is what your logged spending shows.",
+        },
+        {
+          "id": "t-tmpl.diagnose_spending-hinglish",
+          "type": "template",
+          "lang": "hinglish",
+          "tags": {
+            "situation": [
+              "tmpl.diagnose_spending",
+            ],
+          },
+          "body": "Aapke logged kharch se yeh dikhta hai.",
+        },
+        {
+          "id": "t-tmpl.diagnose_spending-hi",
+          "type": "template",
+          "lang": "hi",
+          "tags": {
+            "situation": [
+              "tmpl.diagnose_spending",
+            ],
+          },
+          "body": "आपके दर्ज खर्च से यह दिखता है।",
+        },
+        {
           "id": "t-tmpl.overspend_why-en",
           "type": "template",
           "lang": "en",
@@ -5396,6 +5429,52 @@ export const BASE: Record<Channel, BaseConfig> = {
           ],
         },
       },
+      {
+        "format": 2,
+        "id": "diagnose_spending",
+        "version": 1,
+        "minAppVersion": "0.3.0",
+        "featureKey": "workflows",
+        "goal": "Say where, when and why spending went over, and where the period will end",
+        "returns":
+          "The overrun or change with its size, the days and entries behind it, the 1 or 2 strongest explanations with evidence, the period-end forecast, and what changes would save",
+        "examples": [
+          "where did I overspend this month apart from EMI",
+          "why is food so high",
+          "which day did I spend most on food",
+          "will I stay within budget",
+          "what are my spending habits",
+          "is mahine kahan zyada kharch hua EMI chhod ke",
+          "food pe itna kyun gaya",
+          "kis din sabse zyada kharch hua",
+          "इस महीने EMI छोड़कर कहाँ ज़्यादा खर्च हुआ",
+          "खाने पर इतना क्यों गया",
+        ],
+        "slots": [],
+        "open": [
+          {
+            "id": "r1",
+            "action": "diagnose_spending",
+            "args": {},
+          },
+        ],
+        "agent": {
+          "mode": "explain",
+          "extraTools": [],
+          "maxExtraSteps": 0,
+          "mayAsk": false,
+          "mayPropose": [],
+          "mayRevisePlan": false,
+          "knowledge": [],
+          "guidance":
+            "Lead with the verdict. Use only the findings' amounts (as refs), counts, dates and claims, in the order given. Merge and smooth them; add nothing. Say changes only as \"if you…, you'd save…\".",
+        },
+        "answer": {
+          "template": "tmpl.diagnose_spending",
+          "maxWords": 120,
+          "followups": [],
+        },
+      },
     ],
   },
   "prod": {
@@ -6352,6 +6431,39 @@ export const BASE: Record<Channel, BaseConfig> = {
             ],
           },
           "body": "{category} कम हो रहा है: पिछले महीने {last_month}, उससे पहले औसतन {previous_average}।",
+        },
+        {
+          "id": "t-tmpl.diagnose_spending-en",
+          "type": "template",
+          "lang": "en",
+          "tags": {
+            "situation": [
+              "tmpl.diagnose_spending",
+            ],
+          },
+          "body": "Here is what your logged spending shows.",
+        },
+        {
+          "id": "t-tmpl.diagnose_spending-hinglish",
+          "type": "template",
+          "lang": "hinglish",
+          "tags": {
+            "situation": [
+              "tmpl.diagnose_spending",
+            ],
+          },
+          "body": "Aapke logged kharch se yeh dikhta hai.",
+        },
+        {
+          "id": "t-tmpl.diagnose_spending-hi",
+          "type": "template",
+          "lang": "hi",
+          "tags": {
+            "situation": [
+              "tmpl.diagnose_spending",
+            ],
+          },
+          "body": "आपके दर्ज खर्च से यह दिखता है।",
         },
         {
           "id": "t-tmpl.overspend_why-en",

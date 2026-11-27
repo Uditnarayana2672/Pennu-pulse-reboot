@@ -52,6 +52,7 @@
     <string name="chat_note_locked_answer">That answer is part of a paid plan. See plans to turn it on.</string>
     <string name="chat_note_notice_declined">Nothing was sent. The suggestions and the + page work without Penny cloud.</string>
     <string name="chat_note_feedback_no">Thanks. Telling Penny what it got wrong comes in a later update.</string>
+    <string name="chat_polishing">Penny is polishing this…</string>
     <string name="chat_feedback_ask">Did I get that right?</string>
     <string name="chat_feedback_yes">Yes</string>
     <string name="chat_feedback_no">No</string>

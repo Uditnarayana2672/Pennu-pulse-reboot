@@ -533,6 +533,27 @@
       "body": "{category} कम हो रहा है: पिछले महीने {last_month}, उससे पहले औसतन {previous_average}।"
     },
     {
+      "id": "t-tmpl.diagnose_spending-en",
+      "type": "template",
+      "lang": "en",
+      "tags": { "situation": ["tmpl.diagnose_spending"] },
+      "body": "Here is what your logged spending shows."
+    },
+    {
+      "id": "t-tmpl.diagnose_spending-hinglish",
+      "type": "template",
+      "lang": "hinglish",
+      "tags": { "situation": ["tmpl.diagnose_spending"] },
+      "body": "Aapke logged kharch se yeh dikhta hai."
+    },
+    {
+      "id": "t-tmpl.diagnose_spending-hi",
+      "type": "template",
+      "lang": "hi",
+      "tags": { "situation": ["tmpl.diagnose_spending"] },
+      "body": "आपके दर्ज खर्च से यह दिखता है।"
+    },
+    {
       "id": "t-tmpl.overspend_why-en",
       "type": "template",
       "lang": "en",

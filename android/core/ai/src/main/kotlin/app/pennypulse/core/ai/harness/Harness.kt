@@ -3,9 +3,12 @@ package app.pennypulse.core.ai.harness
 import app.pennypulse.core.ai.harness.ConversationState.RowAsk
 import app.pennypulse.core.ai.harness.ConversationState.WaitingQuestion
 import app.pennypulse.core.ai.models.AgentMetrics
+import app.pennypulse.core.ai.playbook.SpendReply
+import app.pennypulse.core.ai.prepare.FrameParser
 import app.pennypulse.core.ai.prepare.PrepareRequest
 import app.pennypulse.core.ai.prepare.Preparer
 import app.pennypulse.core.ai.privacy.KeptItem
+import app.pennypulse.core.ai.tools.BehaviourRequest
 import app.pennypulse.domain.ai.AskTemplate
 import app.pennypulse.domain.ai.Intent
 import app.pennypulse.domain.ai.PendingAsk
@@ -145,15 +148,10 @@ class Harness(
             if (grouped?.resumeOption(m.text, this) == true) return
             // On the phone (part I): the cloud's gates don't apply to a message the local model understands.
             val ctx = context.snapshot()
-            grouped?.activeAsk?.let { ask ->
-                val parsed = Preparer.prepare(PrepareRequest(m.text, ctx.language, ctx.today, ctx.categories, ctx.accounts))
-                AskResolver.parse(ask, parsed)?.let {
-                    AgentMetrics.record("model.ask_reply.code")
-                    begin(StepName.CHECK, Where.PHONE, "AskResolver.parse").finish("Matched ${ask.kind}")
-                    return grouped.accept(it, this)
-                }
-            }
-            if (!local.ready()) cloudStop(ctx, agentId)?.let { return emit(HarnessEvent.Stopped(it)) }
+            if (answeredByCode(m.text, ctx)) return
+            state.ageSpend()
+            if (followUp(m.text, ctx)) return
+            if (!local.ready() && heldAtGate(m.text, ctx, agentId)) return
             val open = state.openAsk
             val prepare = begin(StepName.PREPARE, Where.PHONE, "Preparer.prepare")
             val input = Preparer.prepare(
@@ -197,6 +195,72 @@ class Harness(
             if (open != null && plan.any { it !is Task.AnswerAsk && it !is Task.Propose }) parkAsks()
             performPlan(checked, input, executionId, ctx, plan)
         }
+
+        /** A reply to the agent's open ask that code can read, without a model. */
+        private suspend fun answeredByCode(text: String, ctx: ContextSnapshot): Boolean {
+            val waiting = grouped ?: return false
+            val ask = waiting.activeAsk ?: return false
+            val parsed = Preparer.prepare(PrepareRequest(text, ctx.language, ctx.today, ctx.categories, ctx.accounts))
+            val reply = AskResolver.parse(ask, parsed) ?: return false
+            AgentMetrics.record("model.ask_reply.code")
+            begin(StepName.CHECK, Where.PHONE, "AskResolver.parse").finish("Matched ${ask.kind}")
+            waiting.accept(reply, this)
+            return true
+        }
+
+        /** Whether a cloud gate ends the message here. Out of uses, a spending question is still answered by the phone (DS-21). */
+        private suspend fun heldAtGate(text: String, ctx: ContextSnapshot, agentId: String?): Boolean {
+            val stop = cloudStop(ctx, agentId) ?: return false
+            val answered = stop is Stop.LimitReached && localSpending(prepared(text, ctx), newRequestId(), ctx)
+            if (!answered) emit(HarnessEvent.Stopped(stop))
+            return true
+        }
+
+        private fun prepared(text: String, ctx: ContextSnapshot): PreparedInput = Preparer.prepare(
+            PrepareRequest(text, ctx.language, ctx.today, ctx.categories, ctx.accounts, ctx.learned, ctx.recentEntries, ctx.workflows),
+        )
+
+        /**
+         * "And weekends?", "without that dinner?", "tell me more" (LLD 23 §8.6): read on the phone against the last frame, so no
+         * understanding call is made. A message that isn't clearly a follow-up goes the usual way.
+         */
+        private suspend fun followUp(text: String, ctx: ContextSnapshot): Boolean {
+            val spending = grouped?.takeIf { it.activeAsk == null && state.openAsk == null && it.answersSpending() } ?: return false
+            val session = state.spend ?: return false
+            val input = prepared(text, ctx)
+            val next = FrameParser.followUp(input, session.frame, session.seen) ?: return false
+            begin(StepName.CHECK, Where.PHONE, "FrameParser.followUp").finish("A follow-up to your last question")
+            val spend = BehaviourRequest(next.frame, if (next.more) session.said else emptySet(), next.more)
+            // A lookup needs no cloud at all; the rest is polished only when the cloud may be used now.
+            val unreachable = cloudStop(ctx, null) != null
+            spending.answer(
+                spendTask(input, newRequestId(), ctx, spend, unreachable),
+                this,
+                keepSlots = {},
+                keepSpend = { state.spend = it },
+            )
+            return true
+        }
+
+        /** The answer when understanding can't be reached (offline, no uses, server trouble): only what code reads with confidence. */
+        private suspend fun localSpending(input: PreparedInput, requestId: String, ctx: ContextSnapshot): Boolean {
+            val spending = grouped?.takeIf { it.answersSpending() } ?: return false
+            val parsed = FrameParser.parse(input)?.takeIf { it.confident } ?: return false
+            begin(StepName.ROUTE, Where.PHONE, "FrameParser.parse").finish("Answered on this phone")
+            spending.answer(
+                spendTask(input, requestId, ctx, BehaviourRequest(parsed.frame), localOnly = true),
+                this,
+                keepSlots = {},
+                keepSpend = { state.spend = it },
+            )
+            return true
+        }
+
+        private fun spendTask(input: PreparedInput, requestId: String, ctx: ContextSnapshot, spend: BehaviourRequest, localOnly: Boolean) =
+            QuestionTask(
+                SegmentFields.Question(SpendReply.PLAYBOOK), input, requestId, 0, state.lastWorkflow, ctx.identity, ctx.accountNames,
+                ctx.profile, spend = spend, localOnly = localOnly,
+            )
 
         private fun cloudStop(ctx: ContextSnapshot, agentId: String?): Stop? {
             when (val g = gate.canUse(FeatureKeys.CLOUD_ALLOWANCE)) {
@@ -348,7 +412,7 @@ class Harness(
                 is PennyResult.Err -> {
                     val s = stop ?: Stop.Failed(errorCode(result.error))
                     step?.fail(s.toString())
-                    emit(HarnessEvent.Stopped(s))
+                    if (!(s.answerable() && localSpending(input, requestId, ctx))) emit(HarnessEvent.Stopped(s))
                     null
                 }
             }
@@ -538,15 +602,26 @@ class Harness(
 
         /** The answerer runs the workflow and writes its own steps; the slots it used are kept for a follow-up (§8.11). */
         private suspend fun answer(q: QuestionTask) {
-            if (grouped !=
-                null
-            ) {
-                return grouped.answer(q, this) { slots -> q.question.workflowId?.let { state.lastWorkflow = ConversationState.LastWorkflow(it, slots) } }
+            if (grouped != null) {
+                return grouped.answer(
+                    q,
+                    this,
+                    keepSlots = { slots -> q.question.workflowId?.let { state.lastWorkflow = ConversationState.LastWorkflow(it, slots) } },
+                    keepSpend = { state.spend = it },
+                )
             }
             val slots = questions.answer(q, this)
             q.question.workflowId?.let { state.lastWorkflow = ConversationState.LastWorkflow(it, slots) }
         }
     }
+
+    /** Stops that only mean "the model can't be reached now". Privacy, sign-in, the notice and the lock are never worked around. */
+    private fun Stop.answerable() = this == Stop.Offline ||
+        this == Stop.Busy ||
+        this == Stop.RateLimited ||
+        this is Stop.LimitReached ||
+        this == Stop.LocalUnavailable ||
+        this is Stop.Failed
 
     private fun keyFor(intent: Intent): String? =
         when (intent) {

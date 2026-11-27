@@ -220,6 +220,7 @@ private fun Thread(
                 is ChatItem.User -> UserBubble(item.text, item.byVoice)
                 is ChatItem.Answer -> Answer(item, item.key in state.openTraces, steps(state, item.key), actions)
                 is ChatItem.Note -> SystemNote(noteText(item.text))
+                is ChatItem.Draft -> Draft(item)
                 is ChatItem.Form -> Form(item, state.busy, actions)
                 is ChatItem.Live -> TracePanel(
                     item.trace,
@@ -278,6 +279,16 @@ private fun steps(
     state: ChatUiState,
     key: String,
 ): Set<Int> = state.openSteps.mapNotNull { s -> s.substringAfterLast('#').toIntOrNull()?.takeIf { s.substringBeforeLast('#') == key } }.toSet()
+
+/** The phone's answer as it will read, with a short mark while Penny polishes the words. */
+@Composable
+private fun Draft(item: ChatItem.Draft) {
+    Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10)) {
+        BasicText(item.text, style = PennyTheme.type.s135.leading(1.55f))
+        item.visuals.forEach { VisualCard(it) }
+        if (item.polishing) BasicText(stringResource(R.string.chat_polishing), style = PennyTheme.type.s105.colored(PennyTheme.colors.muted))
+    }
+}
 
 /**
  * The trace, then the answer as plain text (13.5sp, 1.55), its charts (LLD 11 §1), the latest answer's chips and, under a workflow

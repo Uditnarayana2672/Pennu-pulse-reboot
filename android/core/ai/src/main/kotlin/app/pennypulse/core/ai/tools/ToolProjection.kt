@@ -95,6 +95,8 @@ internal class Projection(private val descriptor: ToolDescriptor, private val id
     var empty = false
     var matchedRows: Int? = null
     var claims: ClaimGrant? = null
+    var behaviour: BehaviourAnswer? = null
+    val request: BehaviourRequest? get() = input.behaviour
 
     /** The question's language and day, for fact sentences written on the phone (LLD 23 SB3). */
     val language get() = input.prepared.language
@@ -140,7 +142,7 @@ internal class Projection(private val descriptor: ToolDescriptor, private val id
             }
             if (meta.isNotEmpty()) put("meta", JsonObject(meta))
         }
-        return ToolResult(id, listOf(fact) + extraFacts, data, refs.toMap(), coreRefs.toSet(), claims)
+        return ToolResult(id, listOf(fact) + extraFacts, data, refs.toMap(), coreRefs.toSet(), claims, behaviour)
     }
 
     private fun project(

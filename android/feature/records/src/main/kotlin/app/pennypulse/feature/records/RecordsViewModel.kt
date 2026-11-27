@@ -44,6 +44,8 @@ data class RecordsUiState(
     val filter: RecordFilter = RecordFilter.ALL,
     /** Saved rows that still deserve a look (LLD 07 §6), by transaction id: the To review chip, its count and each row's tag. */
     val toReview: Map<String, ReviewReason> = emptyMap(),
+    /** The entries a chat answer pointed at; only they are listed while this isn't empty. */
+    val evidence: Set<String> = emptySet(),
 )
 
 sealed interface RecordsEffect {
@@ -68,6 +70,7 @@ class RecordsViewModel @Inject constructor(
     private val confirmDelete = MutableStateFlow(false)
     private val busy = MutableStateFlow(false)
     private val filter = MutableStateFlow(saved.get<String>("filter")?.let(RecordFilter::valueOf) ?: RecordFilter.ALL)
+    private val evidence = MutableStateFlow(saved.get<Array<String>>("evidence")?.toSet().orEmpty())
     private val effects = Channel<RecordsEffect>(Channel.BUFFERED)
     val effectFlow = effects.receiveAsFlow()
 
@@ -77,7 +80,7 @@ class RecordsViewModel @Inject constructor(
 
     private val flags = combine(confirmDelete, busy, filter, marks.observe()) { confirm, isBusy, f, r -> Flags(confirm, isBusy, f, r) }
 
-    val state = combine(data, selectedId, flags) { d, sel, fl ->
+    val state = combine(data, selectedId, flags, evidence) { d, sel, fl, shownOnly ->
         RecordsUiState(
             data = d,
             selected = sel?.let { id -> d?.model?.days?.firstNotNullOfOrNull { day -> day.rows.firstOrNull { it.txn.id == id } } },
@@ -86,6 +89,7 @@ class RecordsViewModel @Inject constructor(
             busy = fl.busy,
             filter = fl.filter,
             toReview = fl.toReview,
+            evidence = shownOnly,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecordsUiState())
 
@@ -102,17 +106,35 @@ class RecordsViewModel @Inject constructor(
         saved["period"] = id
     }
 
+    /** A chat evidence chip: its period (the current one when null) with only those entries. */
+    fun showEvidence(period: String?, ids: Set<String>) {
+        period?.let(::select)
+        filter.value = RecordFilter.ALL
+        saved["filter"] = RecordFilter.ALL.name
+        keepEvidence(ids)
+    }
+
+    fun clearEvidence() = keepEvidence(emptySet())
+
+    private fun keepEvidence(ids: Set<String>) {
+        evidence.value = ids
+        saved["evidence"] = ids.toTypedArray()
+    }
+
     fun previous() {
+        clearEvidence()
         val id = periodId.value ?: return
         viewModelScope.launch { periods.previousPeriodId(id)?.let(::select) }
     }
 
     fun next() {
+        clearEvidence()
         val id = periodId.value ?: return
         viewModelScope.launch { periods.nextPeriodId(id)?.let(::select) }
     }
 
     fun setFilter(f: RecordFilter) {
+        clearEvidence()
         filter.value = f
         saved["filter"] = f.name
     }

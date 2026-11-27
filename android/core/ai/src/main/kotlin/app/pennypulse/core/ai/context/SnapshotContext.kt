@@ -1,10 +1,13 @@
 package app.pennypulse.core.ai.context
 
 import app.pennypulse.core.ai.privacy.AgentPrivacy
+import app.pennypulse.domain.ai.Language
+import app.pennypulse.domain.behaviour.FindingTemplates
 import app.pennypulse.domain.budget.BudgetStatus
 import app.pennypulse.domain.rules.BudgetWarningLimits
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -47,6 +50,8 @@ internal fun SnapshotFacts.project(privacy: AgentPrivacy, detail: Boolean, nearP
     )
     put("complete_periods", completePeriods)
     if (detail) {
+        // With the details, so a trimmed snapshot is no bigger than before (the layer's budget fails the whole turn).
+        behaviour?.let { put("spending_habits", habits(it, privacy)) }
         put(
             "recent",
             JsonArray(
@@ -73,6 +78,25 @@ internal fun SnapshotFacts.project(privacy: AgentPrivacy, detail: Boolean, nearP
             },
         )
     }
+}
+
+/** The habit's name is the user's own words, masked like any note; amounts are references. */
+private fun habits(h: SpendingHabits, privacy: AgentPrivacy): JsonObject = buildJsonObject {
+    h.topHabit?.let { habit ->
+        put(
+            "top",
+            buildJsonObject {
+                put("name", privacy.mask(FindingTemplates.routineName(habit.routine.key, habit.categoryName, Language.EN)))
+                put("category", privacy.mask(habit.categoryName))
+                put("so_far", privacy.ref("S.habit_so_far", habit.soFar, core = false))
+                put("expected_by_period_end", privacy.ref("S.habit_month_end", habit.monthEnd, core = false))
+            },
+        )
+    }
+    put("committed_paid", JsonArray(h.committedPaid.map { JsonPrimitive(privacy.mask(it)) }))
+    put("committed_due", JsonArray(h.committedDue.map { JsonPrimitive(privacy.mask(it)) }))
+    put("observed_days", h.observedDays)
+    put("days_so_far", h.days)
 }
 
 private fun SnapshotFacts.budgets(privacy: AgentPrivacy, nearPercent: Int): JsonObject {

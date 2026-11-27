@@ -11,6 +11,7 @@ import app.pennypulse.core.actions.analysis.SpendingQuery
 import app.pennypulse.core.actions.analysis.SpendingReport
 import app.pennypulse.core.actions.analysis.TopCategoriesAction
 import app.pennypulse.core.actions.analysis.TopCategoriesQuery
+import app.pennypulse.core.actions.behaviour.DiagnoseSpendingAction
 import app.pennypulse.core.actions.budget.BudgetPaceAction
 import app.pennypulse.core.actions.budget.BudgetPaceReport
 import app.pennypulse.core.actions.budget.DaysLeftInPeriodAction
@@ -27,6 +28,11 @@ import app.pennypulse.core.actions.records.QueryLedgerAction
 import app.pennypulse.core.actions.records.TransactionHit
 import app.pennypulse.core.actions.review.StreakStatus
 import app.pennypulse.core.actions.review.StreakStatusAction
+import app.pennypulse.domain.behaviour.Analysis
+import app.pennypulse.domain.behaviour.HabitForecast
+import app.pennypulse.domain.behaviour.PaceVerdict
+import app.pennypulse.domain.behaviour.QuestionFrame
+import app.pennypulse.domain.behaviour.SpendAsk
 import app.pennypulse.domain.budget.BudgetStatus
 import app.pennypulse.domain.gate.Channel
 import app.pennypulse.domain.lock.AppLockState
@@ -46,6 +52,36 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/**
+ * What the snapshot says about how money is spent (LLD 23 §11.4), so "any habits I should know about?" needs no loop: the habit
+ * with the largest month-end total, the fixed payments paid or still due, and how much of the period was observed.
+ */
+data class SpendingHabits(
+    val topHabit: HabitForecast?,
+    val committedPaid: List<String>,
+    val committedDue: List<String>,
+    val observedDays: Int,
+    val days: Int,
+    val periodEnd: LocalDate,
+) {
+    companion object {
+        /** The engine call these come from: where the running period is heading. */
+        val QUESTION = QuestionFrame(asks = setOf(SpendAsk.FORECAST))
+
+        fun of(analysis: Analysis): SpendingHabits? {
+            val period = analysis.window.budget ?: return null
+            return SpendingHabits(
+                analysis.forecast?.habits?.firstOrNull(),
+                analysis.verdicts.filter { it.verdict == PaceVerdict.PAID }.map { it.name },
+                analysis.verdicts.filter { it.verdict == PaceVerdict.DUE }.map { it.name },
+                analysis.coverage.observed,
+                analysis.coverage.days,
+                period.endsOn,
+            )
+        }
+    }
+}
+
 /** The same action results serve the existing local templates and the masked C5 layer. */
 data class SnapshotFacts(
     val asOf: Instant,
@@ -62,6 +98,7 @@ data class SnapshotFacts(
     val streak: StreakStatus?,
     val toReview: Int,
     val completePeriods: Int,
+    val behaviour: SpendingHabits? = null,
 ) {
     fun read(action: ActionName, input: Any?): Any? = when (action) {
         StreakStatusAction.NAME -> streak.takeIf { input == Unit }
@@ -127,9 +164,10 @@ class MoneySnapshot(
         val top = read<List<RankedCategory>>(TopCategoriesAction.NAME, TopCategoriesQuery(id)).orEmpty()
         val recent = read<List<TransactionHit>>(LastEntriesAction.NAME, 5).orEmpty()
         val streak = read<StreakStatus>(StreakStatusAction.NAME, Unit)
+        val behaviour = read<Analysis>(DiagnoseSpendingAction.NAME, SpendingHabits.QUESTION)?.let(SpendingHabits::of)
         return SnapshotFacts(
             clock.instant(), period, days, spending, comparison?.comparison?.changeHundredths, income, safe, pace,
-            without, top, recent, streak, review.observe().first().size, history.periods.count { it.endsOn < today },
+            without, top, recent, streak, review.observe().first().size, history.periods.count { it.endsOn < today }, behaviour,
         )
     }
 

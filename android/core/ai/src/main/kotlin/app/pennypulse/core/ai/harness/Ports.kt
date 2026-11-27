@@ -4,6 +4,7 @@ import app.pennypulse.core.ai.prepare.WorkflowCard
 import app.pennypulse.core.ai.privacy.AccountName
 import app.pennypulse.core.ai.privacy.Identity
 import app.pennypulse.core.ai.privacy.KeptItem
+import app.pennypulse.core.ai.tools.BehaviourRequest
 import app.pennypulse.domain.ai.AccountOption
 import app.pennypulse.domain.ai.CategoryOption
 import app.pennypulse.domain.ai.EntryOption
@@ -171,6 +172,10 @@ data class QuestionTask(
     val confidence: Int? = null,
     val segmentConfidence: Map<Int, Int> = emptyMap(),
     val alreadyCounted: Boolean = false,
+    /** A spending follow-up the phone already read ("and weekends?"). */
+    val spend: BehaviourRequest? = null,
+    /** No model turn for this question: it can't be reached (offline, no uses left, not signed in), so the phone's answer stands. */
+    val localOnly: Boolean = false,
 )
 
 /** One step a port opened in the trace; ends once, finished or failed (S7-C11). */

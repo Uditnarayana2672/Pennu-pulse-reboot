@@ -1,0 +1,48 @@
+27 dec ko kitna kharch hua? | total period=date:2025-12-27
+kal kitna kharch hua | total period=date:2026-11-23
+is mahine food pe kitna kharch hua | total cat=food
+pichle mahine total kitna kharcha tha | total period=last
+pehle 20 din mein kitna kharch hua | total period=first20
+khane pe kitna paisa gaya | total cat=food
+travel pe pichle mahine kitna kharch kiya | total cat=transport period=last
+kis din sabse zyada kharch hua | peak_day
+food pe kis din sabse zyada kharch hua | peak_day cat=food
+sabse bada kharcha kaunsa tha | biggest_entry
+pichle mahine ki sabse badi payment kya thi | biggest_entry period=last
+sabse zyada kharch kis pe hua | rank
+kis cheez pe sabse zyada paisa gaya | rank
+teesra sabse zyada kharch kis category mein hai, third highest | rank rank=3
+doosre number ka kharcha EMI chhod ke, second highest | rank rank=2 ex=emi
+is mahine kahan zyada kharch hua EMI chhod ke | overrun,when ex=emi
+kahan zyada kharch hua | overrun,when
+EMI ke alawa kahan zyada kharch kiya | overrun,when ex=emi
+rent aur EMI chhodkar budget se upar kahan gaya | overrun,when ex=rent,emi
+budget se zyada kharch kab hua | overrun,when
+food ka budget cross hua kya | overrun,when cat=food
+budget kyun tight hai | overrun,when,why
+food pe itna kyun gaya | overrun,why cat=food
+mera kharch kyun badh gaya | why
+khane pe zyada kharch kyu hua | overrun,when,why cat=food
+usual se zyada kharch kyun ho raha hai | overrun,when,why cmp=usual
+pichle mahine se kharch zyada kyun hai | why cmp=last
+meri kharche ki aadatein kya hain | patterns
+koi spending pattern dikhta hai kya | patterns
+chhote kharche kahan ho rahe hain | patterns
+food ka kharch pattern hai ya ek kharab hafta | total cat=food cmp=weekly
+us shaam ka kharcha kitna tha | occasion_cost
+kya main budget ke andar rahunga | forecast
+mahine ke end tak kharch kitna hoga | forecast
+isi raftaar se budget bachega kya | forecast
+mahina kaise niklega kharche ke hisaab se | forecast
+kharch kam karne ke liye kya karu | forecast,what_if
+food mein kahan kam karu | forecast,what_if cat=food
+weekend pe kitna kharch hota hai | total days=weekend
+weekdays pe khane pe kitna gaya | total cat=food days=weekday
+# not spending questions
+kya main 10000 ka phone le sakta hu | none
+mera balance kitna hai | none
+khana 180 | none
+200 rupaye auto pe kharch kiye | none
+agle mahine ka budget bana do | none
+meri salary kitni aayi | none
+aaj mausam kaisa hai | none

@@ -112,6 +112,14 @@ sealed interface ChatItem {
 
     data class Note(override val key: String, val text: String) : ChatItem
 
+    /**
+     * The phone's complete answer while the model polishes it (LLD 23 §8.2, SB3). Never stored: the saved answer replaces it.
+     * [polishing] is the short "Penny is polishing this…" mark.
+     */
+    data class Draft(val text: String, val visuals: List<VisualSpec>, val polishing: Boolean) : ChatItem {
+        override val key: String get() = "draft"
+    }
+
     /** The review form under a message that proposed entries; [savedCount] once it was saved. */
     data class Form(
         override val key: String,
@@ -191,7 +199,7 @@ sealed interface ChatEffect {
     data class SettingApplied(val text: String, val undoLabel: String, val undoId: String) : ChatEffect
 
     /** Chat opens a screen for the person (navigation, and every account-level action: H9). */
-    data class OpenScreen(val screenId: String, val periodId: String?, val categoryId: String?) : ChatEffect
+    data class OpenScreen(val screenId: String, val periodId: String?, val categoryId: String?, val entryIds: List<String> = emptyList()) : ChatEffect
 
     /** The entry is deleted, after the person said yes. */
     data object Deleted : ChatEffect
@@ -247,6 +255,7 @@ class ChatViewModel @Inject constructor(
         val saved: Map<String, Int> = emptyMap(),
         val working: Boolean = false,
         val live: Trace? = null,
+        val draft: ChatItem.Draft? = null,
         val thinkingShown: Boolean = false,
         val thinking: List<String> = emptyList(),
         val chips: Map<String, List<Chip>> = emptyMap(),
@@ -424,7 +433,9 @@ class ChatViewModel @Inject constructor(
         }
         val live = listOfNotNull(
             x.live?.takeIf { x.working }?.let { ChatItem.Live(it) },
-            x.thinking.takeIf { x.working && x.thinkingShown && it.isNotEmpty() }?.let { ChatItem.Thinking(it) },
+            x.draft?.takeIf { x.working },
+            // With the answer already on screen, there is nothing to wait for behind a quote.
+            x.thinking.takeIf { x.working && x.draft == null && x.thinkingShown && it.isNotEmpty() }?.let { ChatItem.Thinking(it) },
             x.notice?.let { ChatItem.Notice(it) },
         )
         return thread + live
@@ -453,8 +464,14 @@ class ChatViewModel @Inject constructor(
 
     /** A chip under the latest answer. It acts once; the chips go away. */
     fun tapChip(chip: Chip) {
+        val action = chip.action
+        // Looking at a finding's entries keeps the answer's other chips for when the person comes back.
+        if (action is ChipAction.Evidence) {
+            viewModelScope.launch { effects.send(ChatEffect.OpenScreen("records", action.periodId, null, action.entryIds)) }
+            return
+        }
         local.update { it.copy(chips = emptyMap()) }
-        when (val a = chip.action) {
+        when (val a = action) {
             is ChipAction.Say -> send(a.text)
             is ChipAction.AnswerOption, is ChipAction.Escalate, is ChipAction.Resume -> runChip(chip.label, a)
             is ChipAction.Paid, ChipAction.NotPaid, is ChipAction.RunWorkflow -> runChip(chip.label, a)
@@ -462,6 +479,7 @@ class ChatViewModel @Inject constructor(
             ChipAction.PaidDifferent -> Unit
             is ChipAction.UndoSetting -> undoSetting(a.undoId)
             is ChipAction.Open -> viewModelScope.launch { effects.send(ChatEffect.OpenScreen(a.screenId, null, null)) }
+            is ChipAction.Evidence -> Unit
         }
     }
 
@@ -517,13 +535,24 @@ class ChatViewModel @Inject constructor(
         try {
             run.collect { e ->
                 events += e
+                if (e is HarnessEvent.Draft) draft(e)
                 TraceRecorder.fold(events)?.let { t -> local.update { it.copy(live = t) } }
             }
         } finally {
             thinking.cancel()
         }
+        local.update { it.copy(draft = null) }
         write(events)
         local.update { it.copy(working = false, live = null, thinkingShown = false) }
+    }
+
+    private fun draft(e: HarnessEvent.Draft) {
+        val shown = ChatItem.Draft(e.text, e.visuals.mapNotNull(VisualCodec::decode), polishing = true)
+        local.update { it.copy(draft = shown) }
+        viewModelScope.launch {
+            delay(POLISH_MARK_MS)
+            local.update { if (it.draft == shown) it.copy(draft = shown.copy(polishing = false)) else it }
+        }
     }
 
     private suspend fun write(events: List<HarnessEvent>) {
@@ -854,6 +883,9 @@ class ChatViewModel @Inject constructor(
 
     companion object {
         private const val STOP_MS = 5_000L
+
+        /** "Penny is polishing this…" stays this long over the phone's answer, then the answer reads plain (LLD 23 §8.2). */
+        private const val POLISH_MARK_MS = 1_000L
 
         /** The thinking line shows only for waits over about a second, and never adds delay (THEME.md §6). */
         private const val THINK_AFTER_MS = 1_000L

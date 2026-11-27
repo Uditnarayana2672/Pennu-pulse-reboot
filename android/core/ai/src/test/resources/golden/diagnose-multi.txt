@@ -1,0 +1,31 @@
+# language | the parts understanding would split a message into, each with whether the playbook takes it (yes/no)
+en | where did I overspend apart from EMI :yes | can I afford a 10000 phone :no | set next month's budget :no
+en | which day did I spend the most :yes | what is my balance :no
+en | why is food so high :yes | plan my budget for next month :no
+en | how much did I spend on transport :yes | will I stay within budget :yes
+en | what are my spending habits :yes | can I afford a trip :no
+en | did I cross my budget :yes | how much did I save :no
+en | what was my biggest expense :yes | set a budget for food :no
+en | where did I overspend :yes | what can I do :yes
+en | will I make it to month end :yes | can I buy shoes :no | plan next month's budget :no
+en | what did I spend on weekends :yes | what is my net worth :no
+hinglish | kahan zyada kharch hua :yes | kya main phone le sakta hu :no | agle mahine ka budget bana do :no
+hinglish | kis din sabse zyada kharch hua :yes | mera balance kitna hai :no
+hinglish | food pe itna kyun gaya :yes | budget bana do :no
+hinglish | kya main budget ke andar rahunga :yes | meri salary kitni hai :no
+hinglish | meri kharche ki aadatein kya hain :yes | kya main trip le sakta hu :no
+hinglish | budget se zyada kharch kab hua :yes | kitni bachat hui, how much did I save :no
+hinglish | sabse bada kharcha kaunsa tha :yes | agle mahine ka budget banao :no
+hinglish | EMI chhod ke kahan zyada kharch hua :yes | main kya karu kharch kam karne ke liye :yes
+hinglish | mahine ke end tak kharch kitna hoga :yes | kya main shoes le sakta hu :no
+hinglish | weekend pe kitna kharch hota hai :yes | balance kitna :no
+hi | कहाँ ज़्यादा खर्च हुआ :yes | क्या मैं फ़ोन खरीद सकता हूँ :no | अगले महीने का बजट बनाओ :no
+hi | किस दिन सबसे ज़्यादा खर्च हुआ :yes | मेरा बैलेंस कितना है :no
+hi | खाने पर इतना क्यों गया :yes | बजट बना दो :no
+hi | क्या मैं बजट के अंदर रहूँगा :yes | मेरी आय कितनी है :no
+hi | मेरी खर्च की आदतें क्या हैं :yes | क्या मैं यात्रा पर जा सकता हूँ, खर्च afford :no
+hi | बजट से ज़्यादा खर्च कब हुआ :yes | बचत हुई कितनी :no
+hi | सबसे बड़ा खर्च कौन सा था :yes | अगले महीने का बजट बनाओ :no
+hi | EMI छोड़कर कहाँ ज़्यादा खर्च हुआ :yes | खर्च कम करने के लिए क्या करूँ :yes
+hi | महीने के अंत तक खर्च कितना होगा :yes | क्या मैं जूते खरीद सकती हूँ :no
+hi | वीकेंड पर कितना खर्च होता है :yes | बैलेंस कितना है :no

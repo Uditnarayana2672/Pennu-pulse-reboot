@@ -1,0 +1,387 @@
+package app.pennypulse.core.ai.harness
+
+import app.pennypulse.core.actions.ActionExecutor
+import app.pennypulse.core.actions.PolicyEngine
+import app.pennypulse.core.actions.SetActionCatalog
+import app.pennypulse.core.actions.behaviour.BehaviourLoader
+import app.pennypulse.core.actions.behaviour.DiagnoseSpendingAction
+import app.pennypulse.core.actions.behaviour.ProfileCache
+import app.pennypulse.core.actions.behaviour.SpendForecastAction
+import app.pennypulse.core.actions.records.QueryLedgerAction
+import app.pennypulse.core.ai.context.ContextBudget
+import app.pennypulse.core.ai.context.ContextBuilder
+import app.pennypulse.core.ai.context.MoneySnapshot
+import app.pennypulse.core.ai.loop.AgentLoop
+import app.pennypulse.core.ai.loop.AgentModel
+import app.pennypulse.core.ai.loop.LedgerStore
+import app.pennypulse.core.ai.loop.LoopLimits
+import app.pennypulse.core.ai.playbook.PlaybookLibrary
+import app.pennypulse.core.ai.playbook.PlaybookRunner
+import app.pennypulse.core.ai.playbook.SlotResolver
+import app.pennypulse.core.ai.tools.AppActionProvider
+import app.pennypulse.core.ai.tools.ToolCatalog
+import app.pennypulse.core.ai.tools.ToolsetSelector
+import app.pennypulse.core.ai.workflow.WorkflowLibrary
+import app.pennypulse.core.ai.workflow.WorkflowRunner
+import app.pennypulse.domain.ai.CategoryOption
+import app.pennypulse.domain.ai.Intent
+import app.pennypulse.domain.ai.Language
+import app.pennypulse.domain.ai.PreparedInput
+import app.pennypulse.domain.ai.Segment
+import app.pennypulse.domain.ai.SegmentFields
+import app.pennypulse.domain.ai.Understanding
+import app.pennypulse.domain.behaviour.BehaviourRules
+import app.pennypulse.domain.budget.BoardLimit
+import app.pennypulse.domain.budget.BoardView
+import app.pennypulse.domain.budget.BudgetBoardBuilder
+import app.pennypulse.domain.budget.LimitKey
+import app.pennypulse.domain.budget.LimitSeed
+import app.pennypulse.domain.budget.RecordTxn
+import app.pennypulse.domain.budget.RolloverMode
+import app.pennypulse.domain.chat.ChatMessage
+import app.pennypulse.domain.chat.ChatRole
+import app.pennypulse.domain.chat.ChatStore
+import app.pennypulse.domain.chat.Trace
+import app.pennypulse.domain.gate.GateDecision
+import app.pennypulse.domain.lock.AppLockState
+import app.pennypulse.domain.model.Bucket
+import app.pennypulse.domain.model.BucketPercentages
+import app.pennypulse.domain.model.Category
+import app.pennypulse.domain.model.CategoryKind
+import app.pennypulse.domain.model.CategoryStats
+import app.pennypulse.domain.model.CategoryWithStats
+import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.period.PeriodSpan
+import app.pennypulse.domain.port.BudgetBoardReader
+import app.pennypulse.domain.port.LedgerEntry
+import app.pennypulse.domain.port.LedgerHistory
+import app.pennypulse.domain.port.LedgerReader
+import app.pennypulse.domain.port.PeriodNavigator
+import app.pennypulse.domain.repo.CategoryReader
+import app.pennypulse.domain.repo.IdGenerator
+import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.review.ReviewMarks
+import app.pennypulse.domain.review.ReviewReason
+import app.pennypulse.formats.ConfigPayloadParser
+import app.pennypulse.formats.FormatJson
+import app.pennypulse.formats.PlaybookFile
+import app.pennypulse.formats.VisualCodec
+import app.pennypulse.formats.VisualSpec
+import app.pennypulse.formats.WorkflowFile
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonArray
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
+
+/**
+ * P17 part F through the real chat entry point: the shipped playbook, the real engine and skills over a fake ledger, the real
+ * loop and privacy floor, and a scripted model. LLD 23 §14 "Follow-up chain", SB3 and DS-21.
+ */
+class DiagnoseSpendingFlowTest {
+    @get:Rule val dir = TemporaryFolder()
+
+    private val clock = MutableClock(Instant.parse("2026-11-24T10:00:00Z"))
+    private fun d(s: String) = LocalDate.parse(s)
+    private val periods = (8..11).map { m -> PeriodSpan("p$m", LocalDate.of(2026, m, 1), LocalDate.of(2026, m, 1).plusMonths(1).minusDays(1)) }
+
+    private val txns = mutableListOf<LedgerEntry>()
+
+    private fun spend(date: LocalDate, rupees: Long, category: String, note: String?, id: String = "txn-secret-${txns.size}") {
+        val name = category.replaceFirstChar(Char::uppercase)
+        txns += LedgerEntry(
+            RecordTxn(
+                id, "out", null,
+                Money.rupees(
+                    rupees,
+                ),
+                date, Instant.EPOCH, date, Instant.EPOCH, "manual", false, category, name, null, "WANTS", note, null, null, null, 1,
+            ),
+            null,
+            false,
+        )
+    }
+
+    private fun word(i: Int) = "${'a' + i / 26}${'a' + i % 26}"
+
+    init {
+        var day = d("2026-08-01")
+        var i = 0
+        while (day <= d("2026-11-24")) {
+            spend(day, 250, "food", "meal ${word(i)}")
+            i++
+            day = day.plusDays(1)
+        }
+        (8..11).forEach { spend(LocalDate.of(2026, it, 1), 12_000, "emi", null) }
+        spend(d("2026-11-21"), 3_000, "food", "dinner with friends", "txn-secret-dinner")
+    }
+
+    private val categories = listOf("food" to null, "emi" to "emi_loans")
+    private val limits = mapOf("food" to 8_000L, "emi" to 12_000L)
+
+    private val ledger = object : LedgerReader {
+        override suspend fun history() = LedgerHistory(periods, d("2026-08-01"))
+
+        override suspend fun entries(from: LocalDate, to: LocalDate) = txns.filter { it.txn.occurredOn in from..to }
+
+        override suspend fun entry(id: String) = null
+    }
+
+    private val board = object : BudgetBoardReader {
+        override fun observeBoard(periodId: String): Flow<BoardView?> {
+            val span = periods.firstOrNull { it.id == periodId } ?: return flowOf(null)
+            val pct = BucketPercentages(50, 30, 15, 5)
+            val rows = categories.map { (id, template) ->
+                val spent = txns.filter { it.txn.categoryId == id && it.txn.occurredOn in span }.sumOf { it.txn.amount.minor }
+                BoardLimit(
+                    id, id.replaceFirstChar(Char::uppercase), "i", Bucket.NEEDS, if (template == null) 3 else 1,
+                    Money.rupees(limits.getValue(id)), Money.ZERO, Money(spent), RolloverMode.NONE, templateKey = template ?: id,
+                    fixed = template != null,
+                )
+            }
+            val model = BudgetBoardBuilder.build(span, d("2026-11-24"), Money.rupees(50_000), pct, rows, emptyList(), false)
+            return flowOf(BoardView(periodId, span, false, true, true, false, pct, model))
+        }
+
+        override suspend fun limitSeed(key: LimitKey): LimitSeed? = null
+    }
+    private val navigator = object : PeriodNavigator {
+        override suspend fun prepareCurrent() = "p11"
+
+        override suspend fun previousPeriodId(fromId: String) = null
+
+        override suspend fun nextPeriodId(fromId: String) = null
+    }
+    private val categoryReader = object : CategoryReader {
+        override fun observe(kind: CategoryKind): Flow<List<CategoryWithStats>> = flowOf(
+            categories.map { (id, template) ->
+                CategoryWithStats(
+                    Category(
+                        id, id.replaceFirstChar(Char::uppercase), null, "i", "c", CategoryKind.EXPENSE, null, 3, false, false, false,
+                        templateKey =
+                        template ?: id,
+                    ),
+                    CategoryStats(0, Money.ZERO, null),
+                )
+            },
+        )
+
+        override suspend fun get(id: String) = null
+
+        override suspend fun transactionCount(id: String) = 0
+    }
+
+    private val policy = PolicyEngine { GateDecision.Allowed }
+    private lateinit var executor: ActionExecutor
+    private val loader = BehaviourLoader(ledger, board, navigator, categoryReader, { BehaviourRules() }, ProfileCache { 0 }, clock)
+    private val actions = SetActionCatalog(setOf(DiagnoseSpendingAction(loader), SpendForecastAction(loader), QueryLedgerAction(ledger)))
+
+    private val payload = (ConfigPayloadParser.parse(File("../../../config/source/test.json").readBytes()) as PennyResult.Ok).value
+    private val playbooks = (payload.playbooks as JsonArray).map { FormatJson.decodeFromJsonElement(PlaybookFile.serializer(), it) }
+    private val workflows = (payload.workflows as JsonArray).map { FormatJson.decodeFromJsonElement(WorkflowFile.serializer(), it) }
+
+    private val sent = mutableListOf<String>()
+    private var reply: String? = null
+    private val model = ScriptedModel()
+    private val messages = mutableListOf<ChatMessage>()
+
+    private val chats = object : ChatStore {
+        override fun observeCurrent(): Flow<List<ChatMessage>> = flowOf(messages.toList())
+
+        override suspend fun append(role: ChatRole, text: String, trace: Trace?, visuals: List<String>, proposalBatchId: String?) = error(
+            "The harness doesn't write chat",
+        )
+
+        override suspend fun startNew() = Unit
+
+        override suspend fun deleteBefore(cutoff: Instant) = 0
+
+        override suspend fun deleteAll() = Unit
+    }
+    private val noMarks = object : ReviewMarks {
+        override fun observe(): Flow<Map<String, ReviewReason>> = flowOf(emptyMap())
+
+        override suspend fun mark(txnId: String, reason: ReviewReason) = Unit
+
+        override suspend fun clear(txnId: String) = Unit
+    }
+
+    private var requests = 0
+    private val harness: Harness by lazy { build() }
+
+    private fun build(): Harness {
+        executor = ActionExecutor(actions, policy) { _, _, _ -> error("No writes") }
+        val provider = AppActionProvider(actions, executor, ledger, policy)
+        val tools = ToolCatalog(provider)
+        val selector = ToolsetSelector(tools, policy)
+        val lock = AppLockState { false }
+        val loop = AgentLoop(
+            tools, selector,
+            // The budgets the app ships with (Free): an answer that doesn't fit them never reaches the model.
+            ContextBuilder({ ContextBudget.from(payload, it) }),
+            AgentModel { _, body ->
+                sent += body.toString()
+                reply
+            },
+            LedgerStore(dir.root, kotlinx.coroutines.Dispatchers.Unconfined), lock, clock, { LoopLimits.from(it) }, { false }, { null },
+        )
+        val books = PlaybookLibrary({ playbooks }, tools, "0.3.0")
+        val library = WorkflowLibrary({ workflows }, actions, "0.3.0", books)
+        val texts = Texts()
+        val gate = Fixture.allowAll
+        val runner = WorkflowRunner(library, executor, actions, navigator, gate, texts)
+        val snapshot = MoneySnapshot(executor, ledger, navigator, noMarks, clock, lock)
+        val desk = FakeDesk()
+        val play = PlaybookRunner(tools, selector, loop, desk, IdGenerator { "row" }, SlotResolver.NONE, navigator, texts, lock)
+        val grouped =
+            GroupedQuestions(loop, library, runner, selector, snapshot, chats, { "free" }, clock, lock, books, play, gate, { false }, { "sid" }, tools)
+        val context = HarnessContext {
+            ContextSnapshot(
+                language = Language.EN,
+                today = d("2026-11-24"),
+                categories = listOf(CategoryOption("food", "Food", false), CategoryOption("emi", "EMI", false)),
+            )
+        }
+        return Harness(
+            context, model, UnderstandingValidator(library, gate), Router(Fixture.ids()), desk, gate, clock, { "req-${++requests}" },
+            texts = texts, grouped = grouped,
+        )
+    }
+
+    /** The model understands the message as these questions: (the words of the segment, the workflow it picks). */
+    private fun understands(vararg parts: Pair<String, String?>) {
+        model.onCall = {}
+        model.next = { input ->
+            PennyResult.Ok(Understanding(parts.map { (words, workflow) -> segment(input, words, workflow) }, "fake"))
+        }
+    }
+
+    private fun segment(input: PreparedInput, words: String, workflow: String?): Segment {
+        val start = input.text.indexOf(words).also { require(it >= 0) }
+        val range = input.words.indices.filter { input.words[it].start >= start && input.words[it].end <= start + words.length }
+        return Segment(range.first()..range.last(), Intent.QUESTION, SegmentFields.Question(workflow))
+    }
+
+    private suspend fun say(text: String): List<HarnessEvent> = harness.handle(UserMessage(text)).toList()
+
+    private fun List<HarnessEvent>.reply() = filterIsInstance<HarnessEvent.Replied>().last()
+
+    private fun List<HarnessEvent>.never(words: String) = assertTrue(filterIsInstance<HarnessEvent.Replied>().none { words in it.text }, words)
+
+    private val question = "Where and when did I overspend, excluding EMI?"
+
+    @Test fun theFollowUpChainKeepsItsScopeAndNeedsNoUnderstandingCall() = runTest {
+        understands(question to "overspend_why")
+        val first = say(question)
+        val answer = first.reply()
+        assertTrue(answer.text.startsWith("Food is "), answer.text)
+        assertFalse("{" in answer.text, answer.text)
+        assertFalse("Emi" in answer.text, "excluded before ranking: ${answer.text}")
+        assertTrue(sent.isEmpty(), "an old overspending pick goes to the new playbook, and a lookup needs no model")
+        assertEquals(1, model.calls.size)
+        assertTrue(answer.chips.any { it.action == ChipAction.Say("Tell me more") }, answer.chips.toString())
+
+        reply = null // the cloud fails on every turn from here on
+        val more = say("Tell me more")
+        val moreAnswer = more.reply()
+        assertEquals(1, model.calls.size, "a follow-up is read on the phone")
+        val draft = more.filterIsInstance<HarnessEvent.Draft>().single()
+        assertEquals(draft.text, moreAnswer.text, "provider failure after local reads keeps the local answer")
+        assertTrue("dinner with friends" in moreAnswer.text, moreAnswer.text)
+        assertFalse(moreAnswer.text.lines().any { it in answer.text.lines() && "To review" !in it }, "only what wasn't said yet")
+        assertTrue(sent.isNotEmpty())
+        sent.forEach { body ->
+            assertFalse("txn-secret" in body, "entry ids never leave the phone")
+        }
+        more.never("couldn’t finish")
+        more.never("unavailable")
+
+        val weekends = say("What about weekends?").reply()
+        assertFalse("Emi" in weekends.text, "the exclusion survives the follow-up: ${weekends.text}")
+        assertTrue("per weekend day" in weekends.text, weekends.text)
+
+        val without = say("Without that dinner?").reply()
+        assertEquals(1, model.calls.size)
+        assertFalse("dinner with friends" in without.text, without.text)
+        sent.forEach { assertFalse("txn-secret" in it, "an excluded entry's id stays on the phone") }
+
+        val third = say("And the third highest?").reply()
+        assertTrue("number 3" in third.text || "Number 3" in third.text, third.text)
+    }
+
+    @Test fun theModelsPolishedTextStandsOnlyWhenItPassesTheGuards() = runTest {
+        understands("why is food so high" to null)
+        reply = """{"action":"answer","note":"","answer":{"text":"You partied too much at Church Street.","covers":["g1"]}}"""
+        val events = say("why is food so high")
+        val draft = events.filterIsInstance<HarnessEvent.Draft>().single()
+        assertEquals(draft.text, events.reply().text, "made-up claims are never shown")
+        assertEquals(2, sent.size, "one rewrite, then the phone's answer")
+    }
+
+    @Test fun aForecastQuestionCarriesTheMonthEndChartAndCards() = runTest {
+        understands("will I stay within budget" to "diagnose_spending")
+        val answer = say("will I stay within budget").reply()
+        val specs = answer.visuals.map { checkNotNull(VisualCodec.decode(it)) }
+        assertEquals(VisualSpec.VARIANT_FORECAST, specs.first().variant)
+        assertTrue(specs.size > 1, "something is heading over, so the cards come too: ${specs.map { it.variant }}")
+        assertTrue(answer.text.contains("At this pace"), answer.text)
+    }
+
+    @Test fun offlineASpendingQuestionIsStillAnswered() = runTest {
+        model.fail(Stop.Offline)
+        val events = say("Where did I overspend this month apart from EMI?")
+        assertTrue(events.none { it is HarnessEvent.Stopped }, events.toString())
+        assertTrue(events.reply().text.startsWith("Food is "), events.reply().text)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun offlineAnythingElseStillSaysItIsOffline() = runTest {
+        model.fail(Stop.Offline)
+        assertTrue(say("Can I afford a 10000 phone?").any { it == HarnessEvent.Stopped(Stop.Offline) })
+    }
+
+    @Test fun anEvidenceChipNamesTheDayAndHoldsItsEntries() = runTest {
+        understands("which day did I spend most on food" to null)
+        val chip = say("which day did I spend most on food").reply().chips.first { it.action is ChipAction.Evidence }
+        assertEquals("21 Nov · ₹3,250", chip.label)
+        val evidence = chip.action as ChipAction.Evidence
+        assertEquals("p11", evidence.periodId)
+        assertTrue("txn-secret-dinner" in evidence.entryIds)
+    }
+
+    @Test fun threeQuestionsKeepTheirOwnSectionsWhenTheCloudFails() = runTest {
+        val message = "Where did I overspend apart from EMI? Can I afford a phone? Plan my budget for next month"
+        understands(
+            "Where did I overspend apart from EMI?" to "overspend_why",
+            "Can I afford a phone?" to "can_i_spend",
+            "Plan my budget for next month" to "plan_budget",
+        )
+        reply = null
+        val answer = say(message).reply()
+        assertEquals(3, answer.sections.size, answer.text)
+        val spending = answer.sections.first()
+        assertTrue(spending.text.startsWith("Food is "), spending.text)
+        assertFalse("{" in spending.text, spending.text)
+        assertTrue(answer.sections.drop(1).all { "Food is " !in it.text }, "another goal's failure never takes this answer, or copies it")
+        sent.forEach { assertFalse("txn-secret" in it) }
+    }
+
+    @Test fun theFrameLapsesAfterFiveMessages() = runTest {
+        understands(question to "overspend_why")
+        say(question)
+        understands("hello there" to null)
+        repeat(6) { say("hello there") }
+        val before = model.calls.size
+        say("What about weekends?".also { understands(it to null) })
+        assertEquals(before + 1, model.calls.size, "with no frame left, the message goes to understanding as usual")
+    }
+}

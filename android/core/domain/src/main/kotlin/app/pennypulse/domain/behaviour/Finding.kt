@@ -121,6 +121,10 @@ enum class FindingType(val key: String) {
     FORECAST_MAKEUP("forecast_makeup"),
     FORECAST_RANGE("forecast_range"),
     EXCESS_REST("excess_rest"),
+
+    // Part F: what a follow-up asks for (LLD 23 §8.6)
+    PER_DAY("per_day"),
+    WEEKLY("weekly"),
     ;
 
     /** Said once at the end, and never crowded out of the answer. */
@@ -154,6 +158,9 @@ data class Finding(
     val pinned: Boolean = type.isPinned,
 ) {
     val templateKey: String get() = if (variant.isEmpty()) type.key else "${type.key}.$variant"
+
+    /** The same finding in a later run, whatever id it gets there: "Tell me more" skips what was already said. */
+    val key: String get() = "$templateKey|${categoryIds.joinToString()}|${metrics.values.joinToString()}"
 }
 
 /** What a detector sees (SB13): the slice, the frame, the window's kept entries, the profile and the shared patterns. */

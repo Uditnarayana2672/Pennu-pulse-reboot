@@ -251,9 +251,10 @@ object AiCloudModule {
         books: PlaybookLibrary,
         play: PlaybookRunner,
         converse: AiConverse,
+        tools: ToolCatalog,
     ) = GroupedQuestions(loop, workflows, runner, selector, snapshot, chats, {
         gate.agentBudgetTier()
-    }, clock, lock, books, play, gate, converse::alreadyCounted) { (auth.state.value as? AuthState.SignedIn)?.sid }
+    }, clock, lock, books, play, gate, converse::alreadyCounted, { (auth.state.value as? AuthState.SignedIn)?.sid }, tools)
 
     /** One harness for the one chat; its conversation state lives as long as the app process (LLD 21 §9.3). */
     // A Hilt provider: each parameter is one collaborator the harness needs; a wrapper type would only move the list.

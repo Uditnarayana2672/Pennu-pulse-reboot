@@ -22,7 +22,7 @@ fun ChatHost(
     viewModel: ChatViewModel,
     onClose: () -> Unit,
     onSeePlans: () -> Unit = {},
-    onOpenScreen: (screenId: String, periodId: String?, categoryId: String?) -> Unit = { _, _, _ -> },
+    onOpenScreen: (screenId: String, periodId: String?, categoryId: String?, entryIds: List<String>) -> Unit = { _, _, _, _ -> },
     onVoiceModel: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -61,7 +61,7 @@ fun ChatHost(
                     e.text,
                     action = ToastAction(e.undoLabel) { viewModel.undoSetting(e.undoId) },
                 )
-                is ChatEffect.OpenScreen -> onOpenScreen(e.screenId, e.periodId, e.categoryId)
+                is ChatEffect.OpenScreen -> onOpenScreen(e.screenId, e.periodId, e.categoryId, e.entryIds)
                 ChatEffect.OpenVoiceModel -> {
                     toast.show(res.getString(R.string.chat_voice_download))
                     onVoiceModel()

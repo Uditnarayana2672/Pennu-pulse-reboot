@@ -63,7 +63,14 @@ data class AgentRequest(
     /** A playbook's `maxExtraSteps`: reads the agent may add on top of the opening steps. Null leaves the plan's tool budget as it is. */
     val maxCalls: Int? = null,
     val topicChanged: () -> Boolean = { false },
+    /** The answer made on the phone: shown as it is unless the model's polished text passes the guards (SB3). */
+    val local: LocalAnswer? = null,
+    /** Charts by goal id for a reply in sections. Kept beside the goals because goals go to the model and charts hold real names. */
+    val goalVisuals: Map<String, String> = emptyMap(),
 )
+
+/** An answer complete without the model: its text (amounts as references), charts and chips (LLD 23 §8.5). */
+data class LocalAnswer(val text: String, val visuals: List<String> = emptyList(), val chips: List<Chip> = emptyList())
 
 sealed interface LoopOutcome {
     /**
@@ -473,7 +480,7 @@ class AgentLoop(
                 val title = req.goals.find { it.id == goal.id }?.text ?: goal.text
                 // SB3: a goal whose read succeeded keeps that read's facts; the bare line is only for a goal nothing answered.
                 val line = goal.localResult ?: part?.text ?: sole?.text ?: factsFor(goal) ?: COULD_NOT_FINISH
-                val visual = (part?.visual ?: sole?.visual)?.toString()?.takeIf { VisualCodec.decode(it) != null }
+                val visual = req.goalVisuals[goal.id] ?: (part?.visual ?: sole?.visual)?.toString()?.takeIf { VisualCodec.decode(it) != null }
                 AnswerSection(title, privacy.fill(line).text, visual, (part?.followups ?: sole?.followups).orEmpty().map { privacy.fill(it).text })
             }
         }
@@ -492,6 +499,7 @@ class AgentLoop(
                 return LoopOutcome.Reply(line, emptyList(), degraded = value)
             }
             val answer = action as? TurnAction.Answer
+            req.local?.let { return localReply(it, answer, value) }
             if (value == "cloud") trace.emit(HarnessEvent.RetryDraft(context.question.text))
             if (value == "budget") trace.emit(HarnessEvent.Reasoning("Stopped after ${ledger.plan.size} steps", onPhone = true))
             val facts = ledger.plan.filter { it.status == "done" }.joinToString("\n") { it.result }
@@ -515,12 +523,7 @@ class AgentLoop(
                 missing().takeIf { it.isNotEmpty() }?.let { add("Couldn’t cover: ${it.joinToString { goal -> goal.text }}") }
                 ledger.plan.filter { it.status in setOf("failed", "empty") }.forEach { add(it.result) }
             }.joinToString("\n")
-            val nextSteps = when (value) {
-                "needs_user_data" -> listOf(Chip("Open budgets", ChipAction.Open("budget")))
-                "cannot_answer", "invalid" -> context.question.workflows.take(2).map { Chip(it.examples.firstOrNull() ?: it.id, ChipAction.RunWorkflow(it.id)) }
-                else -> emptyList()
-            }
-            val chips = nextSteps + deferred.distinctBy { it.segment }.map { Chip("Ask now · ${it.text}", ChipAction.Say(it.text)) } +
+            val chips = nextSteps(value) + deferred.distinctBy { it.segment }.map { Chip("Ask now · ${it.text}", ChipAction.Say(it.text)) } +
                 missing().map { Chip("Ask this next · ${it.text}", ChipAction.Say(it.text)) } +
                 answer?.followups.orEmpty().map { Chip(privacy.fill(it).text, ChipAction.Say(privacy.fill(it).text)) }
             val filled = privacy.fill(text).text
@@ -529,6 +532,23 @@ class AgentLoop(
             val display = if (sections.isEmpty()) filled else sections.joinToString("\n\n") { "${it.title}\n${it.text}" }
             trace.emit(HarnessEvent.Replied(display, chips, listOfNotNull(visuals), sections = sections))
             return LoopOutcome.Reply(filled, chips, answer?.visual, degraded = value.takeIf { answer == null && it != "local" })
+        }
+
+        private fun nextSteps(value: String): List<Chip> = when (value) {
+            "needs_user_data" -> listOf(Chip("Open budgets", ChipAction.Open("budget")))
+            "cannot_answer", "invalid" -> context.question.workflows.take(2).map { Chip(it.examples.firstOrNull() ?: it.id, ChipAction.RunWorkflow(it.id)) }
+            else -> emptyList()
+        }
+
+        /**
+         * SB3 and §8.2: the engine's answer stands unless the model's text passed the number and claim guards. Its chart and chips
+         * are the phone's either way, and "couldn't finish" is never said.
+         */
+        private suspend fun localReply(local: LocalAnswer, answer: TurnAction.Answer?, value: String): LoopOutcome {
+            val text = privacy.fill(answer?.text ?: local.text).text
+            val chips = local.chips + deferred.distinctBy { it.segment }.map { Chip("Ask now · ${it.text}", ChipAction.Say(it.text)) }
+            trace.emit(HarnessEvent.Replied(text, chips, local.visuals))
+            return LoopOutcome.Reply(text, chips, degraded = value.takeIf { answer == null && it != "local" })
         }
     }
 }

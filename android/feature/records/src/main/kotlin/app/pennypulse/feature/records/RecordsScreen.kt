@@ -59,6 +59,7 @@ import app.pennypulse.core.ui.theme.tightLine
 import app.pennypulse.domain.budget.DayGroup
 import app.pennypulse.domain.budget.RecordFilter
 import app.pennypulse.domain.budget.RecordRow
+import app.pennypulse.domain.budget.RecordsModel
 import app.pennypulse.domain.budget.RecordsView
 import app.pennypulse.domain.budget.filtered
 import app.pennypulse.domain.format.DateLabels
@@ -79,11 +80,25 @@ class RecordsActions(
     val onKeep: () -> Unit = {},
     val onDelete: () -> Unit = {},
     val onFilter: (RecordFilter) -> Unit = {},
+    val onClearEvidence: () -> Unit = {},
 )
 
 /** [onEditTransaction] opens the logger in edit mode on that transaction (P7 §0.2.1). */
 @Composable
-fun RecordsRoute(onLogExpense: () -> Unit, onEditTransaction: (String) -> Unit, viewModel: RecordsViewModel = hiltViewModel()) {
+fun RecordsRoute(
+    onLogExpense: () -> Unit,
+    onEditTransaction: (String) -> Unit,
+    /** From a chat evidence chip: the period (blank for the current one) and then the entry ids to show. */
+    evidence: List<String>? = null,
+    onEvidenceShown: () -> Unit = {},
+    viewModel: RecordsViewModel = hiltViewModel(),
+) {
+    LaunchedEffect(evidence) {
+        if (evidence != null && evidence.size > 1) {
+            viewModel.showEvidence(evidence.first().ifBlank { null }, evidence.drop(1).toSet())
+            onEvidenceShown()
+        }
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val toast = LocalToast.current
     val res = LocalContext.current.resources
@@ -106,6 +121,7 @@ fun RecordsRoute(onLogExpense: () -> Unit, onEditTransaction: (String) -> Unit, 
         RecordsActions(
             viewModel::previous, viewModel::next, viewModel::open, viewModel::close, onLogExpense,
             { viewModel.startEdit()?.let(onEditTransaction) }, viewModel::askDelete, viewModel::keep, viewModel::delete, viewModel::setFilter,
+            viewModel::clearEvidence,
         ),
     )
 }
@@ -116,12 +132,12 @@ fun RecordsContent(state: RecordsUiState, actions: RecordsActions) {
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize()) {
             val data = state.data
-            CapFontScale { Header(data, state.filter, state.toReview.size, actions) }
+            CapFontScale { Header(data, state.filter, state.toReview.size, state.evidence.size, actions) }
             if (data != null) {
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(PennyTheme.spacing.s14),
                 ) {
-                    val shown = data.model.filtered(state.filter, state.toReview.keys)
+                    val shown = data.model.filtered(state.filter, state.toReview.keys).only(state.evidence)
                     if (data.model.isEmpty) {
                         Empty(actions.onLogExpense)
                     } else if (shown.isEmpty) {
@@ -138,8 +154,15 @@ fun RecordsContent(state: RecordsUiState, actions: RecordsActions) {
     }
 }
 
+/** The rows a chat answer pointed at; everything when there are none. */
+private fun RecordsModel.only(ids: Set<String>) = if (ids.isEmpty()) {
+    this
+} else {
+    copy(days = days.map { day -> day.copy(rows = day.rows.filter { it.txn.id in ids }) }.filter { it.rows.isNotEmpty() })
+}
+
 @Composable
-private fun Header(data: RecordsView?, filter: RecordFilter, toReview: Int, actions: RecordsActions) {
+private fun Header(data: RecordsView?, filter: RecordFilter, toReview: Int, evidence: Int, actions: RecordsActions) {
     val c = PennyTheme.colors
     val s = data?.model?.summary
     val footer = s?.let {
@@ -173,13 +196,14 @@ private fun Header(data: RecordsView?, filter: RecordFilter, toReview: Int, acti
             ),
         ),
         footer = footer,
-        below = { FilterChips(filter, toReview, actions.onFilter) },
+        below = { FilterChips(filter, toReview, evidence, actions) },
     )
 }
 
 /** `.fchips`: All / Expense / Income / To review, 6dp apart (PP-D64). To review carries its count in a `signal` badge (comp `.fchips em`). */
 @Composable
-private fun FilterChips(filter: RecordFilter, toReview: Int, onFilter: (RecordFilter) -> Unit) {
+private fun FilterChips(filter: RecordFilter, toReview: Int, evidence: Int, actions: RecordsActions) {
+    val onFilter = actions.onFilter
     val labels = listOf(
         RecordFilter.ALL to R.string.records_filter_all,
         RecordFilter.EXPENSE to R.string.records_filter_expense,
@@ -190,7 +214,11 @@ private fun FilterChips(filter: RecordFilter, toReview: Int, onFilter: (RecordFi
         horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        labels.forEach { (f, label) -> ChoiceChip(stringResource(label), selected = f == filter, onClick = { onFilter(f) }) }
+        // Only while showing a chat answer's entries; tapping it, or any other chip, shows everything again.
+        if (evidence > 0) {
+            ChoiceChip(stringResource(R.string.records_filter_evidence, evidence), selected = true, onClick = actions.onClearEvidence)
+        }
+        labels.forEach { (f, label) -> ChoiceChip(stringResource(label), selected = evidence == 0 && f == filter, onClick = { onFilter(f) }) }
         val reviewLabel = stringResource(R.string.records_filter_review)
         val description = if (toReview > 0) stringResource(R.string.records_filter_review_count, toReview) else reviewLabel
         Box(Modifier.semantics(mergeDescendants = true) { contentDescription = description }) {

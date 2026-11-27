@@ -1,5 +1,6 @@
 package app.pennypulse.core.ai.harness
 
+import app.pennypulse.core.ai.playbook.SpendSession
 import app.pennypulse.domain.ai.AskTemplate
 import app.pennypulse.domain.ai.Language
 import app.pennypulse.domain.money.Money
@@ -42,6 +43,9 @@ class ConversationState(private val clock: Clock) {
     var lastSavedBatchId: String? = null
     var lastSavedAt: Instant? = null
     var lastWorkflow: LastWorkflow? = null
+
+    /** The last spending question's frame and what it showed (SB12), for follow-ups. */
+    var spend: SpendSession? = null
     var waiting: WaitingQuestion? = null
     private var lastAt: Instant? = null
 
@@ -53,6 +57,11 @@ class ConversationState(private val clock: Clock) {
         val last = lastAt
         if (last != null && Duration.between(last, now) >= IDLE) clear()
         lastAt = now
+    }
+
+    /** A spending frame lasts [SpendSession.TURNS] messages unless a new answer replaces it (LLD 23 §8.1). */
+    fun ageSpend() {
+        spend = spend?.takeIf { it.turns < SpendSession.TURNS }?.let { it.copy(turns = it.turns + 1) }
     }
 
     fun addTurn(masked: String) {
@@ -71,6 +80,7 @@ class ConversationState(private val clock: Clock) {
         lastSavedBatchId = null
         lastSavedAt = null
         lastWorkflow = null
+        spend = null
         waiting = null
     }
 

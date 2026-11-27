@@ -83,6 +83,17 @@ object ForecastTemplates {
         "excess_rest.habits" to "Habits outside the over-budget categories make up {amount} of the {over} excess.",
         "excess_rest.other" to "Everything else makes up {amount} of the {over} excess.",
         "excess_rest.offset" to "Spending under other limits takes back {amount}, leaving the {over} excess.",
+        "per_day" to "That is about {avg} a day over {days} of these.",
+        "per_day.weekend" to "That is about {avg} per weekend day, over {days} observed.",
+        "per_day.weekday" to "That is about {avg} per weekday, over {days} observed.",
+        "weekly.thin" to "There aren't enough logged weeks to compare week by week.",
+        "weekly.none_budget" to "None of the last {weeks} weeks was above a week's share of the budget, {typical}.",
+        "weekly.none_usual" to "None of the last {weeks} weeks was above your usual week of {typical}.",
+        "weekly.one_budget" to
+            "Only one of the last {weeks} weeks was above a week's share of the budget ({typical}): {from} to {to}, with {amount}.",
+        "weekly.one_usual" to "Only one of the last {weeks} weeks was above your usual week ({typical}): {from} to {to}, with {amount}.",
+        "weekly.many_budget" to "{above} of the last {weeks} weeks were above a week's share of the budget, {typical}.",
+        "weekly.many_usual" to "{above} of the last {weeks} weeks were above your usual week of {typical}.",
     ) + standings("what_if.less_", "With that change, you'd finish at about {total} instead of {was}, {change} less", EN_TAILS) +
         standings("what_if.extra_", "With that added, you'd finish at about {total} instead of {was}, {change} more", EN_TAILS) +
         standings(
@@ -133,6 +144,17 @@ object ForecastTemplates {
         "excess_rest.habits" to "{over} extra mein se {amount} un aadaton ka hai jo limit se upar wali categories ke bahar hain.",
         "excess_rest.other" to "{over} extra mein se {amount} baaki sab ka hai.",
         "excess_rest.offset" to "Doosri limits ke andar raha kharch {amount} wapas kaat deta hai, to extra {over} bachta hai.",
+        "per_day" to "Yeh {days} par lagbhag {avg} roz hai.",
+        "per_day.weekend" to "Yeh weekend ke har din lagbhag {avg} hai, {days} dekhe gaye.",
+        "per_day.weekday" to "Yeh har weekday lagbhag {avg} hai, {days} dekhe gaye.",
+        "weekly.thin" to "Hafte-dar-hafte compare karne ke liye logged hafte kam hain.",
+        "weekly.none_budget" to "Pichhle {weeks} hafton mein koi bhi budget ke hafte wale hisse {typical} se upar nahi tha.",
+        "weekly.none_usual" to "Pichhle {weeks} hafton mein koi bhi aapke aam hafte {typical} se upar nahi tha.",
+        "weekly.one_budget" to
+            "Pichhle {weeks} hafton mein sirf ek budget ke hafte wale hisse ({typical}) se upar tha: {from} se {to}, {amount}.",
+        "weekly.one_usual" to "Pichhle {weeks} hafton mein sirf ek aapke aam hafte ({typical}) se upar tha: {from} se {to}, {amount}.",
+        "weekly.many_budget" to "Pichhle {weeks} hafton mein se {above} budget ke hafte wale hisse {typical} se upar the.",
+        "weekly.many_usual" to "Pichhle {weeks} hafton mein se {above} aapke aam hafte {typical} se upar the.",
     ) + standings("what_if.less_", "Is badlaav ke saath {was} ki jagah lagbhag {total} hoga, {change} kam", HINGLISH_TAILS) +
         standings("what_if.extra_", "Yeh jodne par {was} ki jagah lagbhag {total} hoga, {change} zyada", HINGLISH_TAILS) +
         standings(
@@ -183,6 +205,16 @@ object ForecastTemplates {
         "excess_rest.habits" to "{over} की अधिकता में से {amount} उन आदतों का है जो लिमिट से ऊपर वाली श्रेणियों के बाहर हैं।",
         "excess_rest.other" to "{over} की अधिकता में से {amount} बाकी सब का है।",
         "excess_rest.offset" to "दूसरी लिमिटों के अंदर रहा खर्च {amount} वापस घटाता है, तो अधिकता {over} बचती है।",
+        "per_day" to "यह {days} पर लगभग {avg} रोज़ है।",
+        "per_day.weekend" to "यह सप्ताहांत के हर दिन लगभग {avg} है, {days} देखे गए।",
+        "per_day.weekday" to "यह हर कामकाजी दिन लगभग {avg} है, {days} देखे गए।",
+        "weekly.thin" to "हफ़्ते-दर-हफ़्ते तुलना के लिए दर्ज हफ़्ते कम हैं।",
+        "weekly.none_budget" to "पिछले {weeks} हफ़्तों में कोई भी बजट के साप्ताहिक हिस्से {typical} से ऊपर नहीं था।",
+        "weekly.none_usual" to "पिछले {weeks} हफ़्तों में कोई भी आपके आम हफ़्ते {typical} से ऊपर नहीं था।",
+        "weekly.one_budget" to "पिछले {weeks} हफ़्तों में सिर्फ़ एक बजट के साप्ताहिक हिस्से ({typical}) से ऊपर था: {from} से {to}, {amount}।",
+        "weekly.one_usual" to "पिछले {weeks} हफ़्तों में सिर्फ़ एक आपके आम हफ़्ते ({typical}) से ऊपर था: {from} से {to}, {amount}।",
+        "weekly.many_budget" to "पिछले {weeks} हफ़्तों में से {above} बजट के साप्ताहिक हिस्से {typical} से ऊपर थे।",
+        "weekly.many_usual" to "पिछले {weeks} हफ़्तों में से {above} आपके आम हफ़्ते {typical} से ऊपर थे।",
     ) + standings("what_if.less_", "इस बदलाव के साथ {was} की जगह लगभग {total} होगा, {change} कम", HI_TAILS) +
         standings("what_if.extra_", "यह जोड़ने पर {was} की जगह लगभग {total} होगा, {change} ज़्यादा", HI_TAILS) +
         standings(

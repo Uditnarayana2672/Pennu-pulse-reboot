@@ -18,6 +18,9 @@ sealed interface FramePeriod {
 
     data class Dates(val from: LocalDate, val to: LocalDate) : FramePeriod
 
+    /** The first [days] days of the running budget period ("first 20 days"). */
+    data class FirstDays(val days: Int) : FramePeriod
+
     /** From the start of one selection to the end of another ("from last period to today"). */
     data class Between(val from: FramePeriod, val to: FramePeriod) : FramePeriod
 }
@@ -29,7 +32,8 @@ data class Exclusions(val categoryIds: Set<String> = emptySet(), val entryIds: S
 
 enum class RankBy { SPEND, OVERRUN }
 
-enum class Comparison { BUDGET, LAST_PERIOD_SAME_ELAPSED, USUAL, SIMILAR_OCCASIONS }
+/** [WEEKLY]: week by week over the latest six ("a pattern or one bad week?", §8.6). */
+enum class Comparison { BUDGET, LAST_PERIOD_SAME_ELAPSED, USUAL, SIMILAR_OCCASIONS, WEEKLY }
 
 enum class SpendMetric { GROSS, PERSONAL_COST, CASH }
 
@@ -74,6 +78,8 @@ object FrameWindows {
         FramePeriod.LastPeriod -> periods.lastOrNull { it.endsOn < today }?.let { it.startsOn to it.endsOn }
         is FramePeriod.Period -> periods.firstOrNull { it.id == period.id }?.let { it.startsOn to it.endsOn }
         is FramePeriod.Dates -> (period.from to period.to).takeIf { period.from <= period.to }
+        is FramePeriod.FirstDays -> periods.firstOrNull { today in it }?.takeIf { period.days > 0 }
+            ?.let { it.startsOn to minOf(it.endsOn, it.startsOn.plusDays(period.days - 1L)) }
         is FramePeriod.Between -> {
             val start = range(period.from, periods, today)?.first
             val end = range(period.to, periods, today)?.second

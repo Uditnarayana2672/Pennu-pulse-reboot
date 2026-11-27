@@ -41,3 +41,10 @@ the v1 file of the same id from `workflows`; that is why each converted playbook
 ## Shipped in `config/source/test.json` (test channel only, as the v1 workflows are)
 `overspend_why`, `budget_health`, `month_summary`, `can_i_spend`, `compare_last_month` (converted from v1; their v1 files stay) and the new
 `plan_budget`. The other 21 workflows stay v1.
+
+`diagnose_spending` (P17 part F, LLD 23 §8.3) is new and has no v1 twin. It answers the overspending questions of `overspend_why`
+and `budget_tight` on phones that can run it; their v1 files stay for older phones (SB14). It differs from the others:
+- its opening step has no `args`: the phone builds the question frame from the user's words and hands it to the tool beside the
+  arguments, because a follow-up can exclude entry ids and those never leave the phone;
+- the phone's own answer is complete before the model turn, and replaces a model reply that fails a guard;
+- it has no `extraTools`: with any other card beside its own, the turn doesn't fit the tool-card context budget.

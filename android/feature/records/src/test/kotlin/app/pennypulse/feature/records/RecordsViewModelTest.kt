@@ -96,6 +96,21 @@ class RecordsViewModelTest {
         assertEquals("Today · Tue 11 Aug", s.data!!.model.days.single().label)
     }
 
+    /** P17 part F: a chat evidence chip lists only its entries; any other chip, or moving period, shows everything again. */
+    @Test fun anEvidenceChipListsOnlyItsEntriesUntilAnotherChipIsTapped() = runBlocking<Unit> {
+        log("a", "food", 19_000)
+        log("b", "groceries", 45_000)
+        val saved = SavedStateHandle()
+        val vm = model(saved)
+        vm.await { it.data?.model?.summary?.transactionCount == 2 }
+        vm.showEvidence(null, setOf("a"))
+        assertEquals(setOf("a"), vm.await { it.evidence.isNotEmpty() }.evidence)
+        assertEquals(setOf("a"), model(saved).await { it.evidence.isNotEmpty() }.evidence, "kept across process death")
+        vm.setFilter(RecordFilter.ALL)
+        assertEquals(emptySet(), vm.await { it.evidence.isEmpty() }.evidence)
+        assertEquals(2, vm.state.value.data?.model?.summary?.transactionCount, "the period itself never changes")
+    }
+
     /** P7 §0.2.1: Edit closes the sheet and hands the row to the logger; the sheet itself edits nothing. */
     @Test fun editClosesTheSheetAndHandsTheRowToTheLogger() = runBlocking<Unit> {
         log("a", "food", 19_000)

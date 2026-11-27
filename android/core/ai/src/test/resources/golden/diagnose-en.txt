@@ -1,0 +1,54 @@
+# question | expected: asks, then optional ex= cat= rank= by= period= days= cmp= fixed ; "none" = must not be routed
+How much did I spend on 27 Dec? | total period=date:2025-12-27
+How much did I spend yesterday? | total period=date:2026-11-23
+how much have i spent on food this month | total cat=food
+Total spending last month? | total period=last
+How much did I spend in the first 20 days? | total period=first20
+how much did I spend on transport last month | total cat=transport period=last
+Which day did I spend the most? | peak_day
+which day did i spend most on food | peak_day cat=food
+What was my biggest expense this month? | biggest_entry
+largest single purchase last month | biggest_entry period=last
+Where did I spend the most? | rank
+What's the third highest category? | rank rank=3
+Which category is furthest over budget? | rank by=overrun
+which is my second highest category apart from EMI | rank rank=2 ex=emi
+Where did I overspend this month? | overrun,when
+Where did I overspend this month apart from EMI? | overrun,when ex=emi
+where did i overspend excluding rent and EMI | overrun,when ex=rent,emi
+Where and when did I overspend, excluding EMI? | overrun,when ex=emi
+am I over budget on food | overrun,when cat=food
+Did I cross my budget? | overrun,when
+did I go above my limit this month | overrun,when
+Where did I overspend without fixed payments? | overrun,when fixed
+When did I overspend on shopping? | overrun,when cat=shopping
+Why is food so high? | overrun,why cat=food
+why did I overspend on food | overrun,when,why cat=food
+Why did my spending go up this month? | why
+why is my spending higher than last month | why cmp=last
+why is food higher than usual | why cat=food cmp=usual
+What are my spending habits? | patterns
+any spending patterns I should know about | patterns
+do I have small leaks in my spending | patterns
+Is my food spending a pattern or one bad week? | total cat=food cmp=weekly
+How much did that evening cost? | occasion_cost
+Will I stay within budget? | forecast
+will i make it to month end | forecast
+At this rate where will I end the month? | forecast
+Am I on track this month? | forecast
+Will I cross my food budget? | forecast cat=food
+What can I do to stay within budget? | forecast,what_if
+Where can I cut my spending? | forecast,what_if
+how do i save on food spending | forecast,what_if cat=food
+what did I spend on weekends this month | total days=weekend
+how much do I spend on weekdays | total days=weekday
+# not spending questions
+Can I afford a 10k AirPods? | none
+What is my balance? | none
+I spent 200 on food | none
+lunch 180 | none
+Set a budget for next month based on this month | none
+How much salary did I get? | none
+How much did I save this month? | none
+delete that entry | none
+what is the weather today | none

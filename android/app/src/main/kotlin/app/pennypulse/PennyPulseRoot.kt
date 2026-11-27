@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -212,10 +213,10 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
                         chatOpen = false
                         nav.navigate(Routes.plans("pro"))
                     },
-                    onOpenScreen = { screen, _, _ ->
+                    onOpenScreen = { screen, periodId, _, entryIds ->
                         // Chat only opens the screen (H9); what happens there is the person's own tap.
                         chatOpen = false
-                        if (screen == "add") logger.openAdd() else routeForChat(screen)?.let { nav.navigate(it) { launchSingleTop = true } }
+                        if (screen == "add") logger.openAdd() else nav.openFromChat(screen, periodId, entryIds)
                     },
                 )
             }
@@ -299,7 +300,16 @@ private fun AppNavContent(
                     )
                 }
                 composable(Routes.HOME) { HomeEntry(nav, logger, onAskPenny) }
-                composable(Routes.RECORDS) { RecordsRoute(onLogExpense = { logger.openAdd() }, onEditTransaction = logger::openEdit) }
+                composable(Routes.RECORDS) { entry ->
+                    // The period (blank for the current one), then the entry ids.
+                    val evidence by entry.savedStateHandle.getStateFlow<Array<String>?>(EVIDENCE, null).collectAsStateWithLifecycle()
+                    RecordsRoute(
+                        onLogExpense = { logger.openAdd() },
+                        onEditTransaction = logger::openEdit,
+                        evidence = evidence?.toList(),
+                        onEvidenceShown = { entry.savedStateHandle[EVIDENCE] = null },
+                    )
+                }
                 composable(Routes.ANALYSIS) { AnalysisRoute(onAddTransaction = { logger.openAdd() }) }
                 composable(Routes.BUDGET) { entry -> BudgetEntry(entry, onBudgetNewCategory) }
                 composable(Routes.SETTINGS) {
@@ -533,6 +543,14 @@ private fun NavItem(tab: Tab, selected: Boolean, modifier: Modifier, onNavigate:
         TablerIcon(tab.glyph, size = 20.dp, tint = tint, contentDescription = stringResource(tab.label))
         BasicText(stringResource(tab.label), style = PennyTheme.type.s95.colored(tint))
     }
+}
+
+private const val EVIDENCE = "evidence"
+
+/** Opens the screen chat asked for; with a finding's entries (an evidence chip), Records shows just those (LLD 23 §8.5). */
+private fun NavController.openFromChat(screen: String, periodId: String?, entryIds: List<String>) {
+    routeForChat(screen)?.let { navigate(it) { launchSingleTop = true } }
+    if (screen == "records" && entryIds.isNotEmpty()) getBackStackEntry(Routes.RECORDS).savedStateHandle[EVIDENCE] = arrayOf(periodId.orEmpty()) + entryIds
 }
 
 /** The screen a chat message asked to open (P13 part G). Sections of Settings open Settings itself; chat never goes deeper. */

@@ -9,6 +9,10 @@ import app.pennypulse.core.actions.analysis.CompareMonthsAction
 import app.pennypulse.core.actions.analysis.SavingsThisMonthAction
 import app.pennypulse.core.actions.analysis.SpendingByDayAction
 import app.pennypulse.core.actions.analysis.TopCategoriesAction
+import app.pennypulse.core.actions.behaviour.BehaviourLoader
+import app.pennypulse.core.actions.behaviour.DiagnoseSpendingAction
+import app.pennypulse.core.actions.behaviour.ProfileCache
+import app.pennypulse.core.actions.behaviour.SpendForecastAction
 import app.pennypulse.core.actions.budget.BudgetBasisAction
 import app.pennypulse.core.actions.budget.BudgetPaceAction
 import app.pennypulse.core.actions.budget.GetBudgetStatusAction
@@ -45,8 +49,10 @@ class ShippedPlaybooksTest {
         SafeToSpendAction(port()), SavingsThisMonthAction(port()), StreakStatusAction(port()), TopCategoriesAction(port()),
         NoSpendDaysAction(port(), port(), port(), clock), GetBudgetStatusAction(port()), SpendingByDayAction(port(), clock),
         BudgetBasisAction(port(), port(), port(), port(), clock), RecurringDetectorAction(port(), port(), port(), port(), clock),
-        SuggestLimitsAction(port(), port(), port(), port(), clock),
+        SuggestLimitsAction(port(), port(), port(), port(), clock), DiagnoseSpendingAction(loader()), SpendForecastAction(loader()),
     )
+
+    private fun loader() = BehaviourLoader(port(), port(), port(), port(), port(), ProfileCache { 0 }, Clock.systemUTC())
     private val policy = PolicyEngine { GateDecision.Allowed }
     private val actions = SetActionCatalog(reads.toSet())
     private val catalog = ToolCatalog(AppActionProvider(actions, ActionExecutor(actions, policy) { _, _, _ -> error("No writes") }, port(), policy))
@@ -77,11 +83,20 @@ class ShippedPlaybooksTest {
     }
 
     @Test fun theFiveConvertedPlaybooksKeepTheirV1FilesAndTheOtherTwentyOneStayV1() {
-        val converted = playbooks.map { it.id }.filter { it != "plan_budget" }
+        val converted = playbooks.map { it.id }.filter { it != "plan_budget" && it != "diagnose_spending" }
         assertEquals(listOf("overspend_why", "budget_health", "month_summary", "can_i_spend", "compare_last_month"), converted)
         assertEquals(26, v1.size)
         assertEquals(21, v1.count { it.id !in converted })
         converted.forEach { id -> assertTrue(v1.first { it.id == id }.steps.isNotEmpty(), "$id v1 file still has its steps") }
+    }
+
+    /** LLD 23 §8.3: one turn over an answer that is already complete, with nothing to ask or propose during a diagnosis. */
+    @Test fun diagnoseSpendingExplainsAndNeverAsksOrProposes() {
+        val file = playbooks.single { it.id == "diagnose_spending" }
+        assertEquals(Playbooks.MODE_EXPLAIN, file.agent.mode)
+        assertEquals(listOf("diagnose_spending"), file.open.map { it.action })
+        assertTrue(!file.agent.mayAsk && file.agent.mayPropose.isEmpty())
+        assertTrue(library().runnable("diagnose_spending") != null)
     }
 
     @Test fun planBudgetMayProposeOnlyLimitsAndOpensOnTheBudgetSkills() {

@@ -2108,3 +2108,75 @@ thread draws them all, so there is **no Room change and no port change**.
   - Hindi weekday headings and the Hinglish and Hindi card words have not been proofread by Udit.
 
 P17 next part: F
+
+### P17 part F (2026-11-28): the `diagnose_spending` playbook in chat (LLD 23 §8, §11.4)
+
+No Room change. No port gained a method. No new dependency. Nothing was deployed or published.
+
+- **Frame (`FrameParser`, on the phone).** English, Hinglish and Hindi give the asks, categories, exclusions ("apart from",
+  "chhod ke", "के अलावा"), dates, budget periods, "first N days", weekends, rank, comparison and "one bad week". Hindi month
+  names were added to the date reader. "What can I do?" answers with the forecast and its what-ifs; suggestions by flexibility
+  are part G.
+- **Routing (`SpendRoute`).** `overspend_why` and `budget_tight` picks go to the new playbook when it can run (SB14). A simpler
+  workflow keeps its question unless the words need the engine. Lookups use no model; why, habits and forecast get one turn.
+- **Local first (SB3).** The engine's sentences and cards are on screen while the model works ("Penny is polishing this…" for
+  1 s). The draft lives only on screen. A failed, late or guard-breaking model reply leaves the phone's answer, never "couldn't
+  finish". `ForecastCards` is now attached to answers that say where the period is heading.
+- **Offline and out of uses (DS-21).** If understanding can't be reached, a question the phone reads with confidence is still
+  answered. Sign-in, the cloud notice, the privacy block and the app lock are not worked around.
+- **Follow-ups (§8.6).** The frame is kept for 5 messages and ends when the subject changes. "Tell me more" (occasion and pattern
+  details first), weekends or weekdays (with a per-day figure), "without that dinner", "the third highest?", "pattern or one bad
+  week?" (new weekly finding over 6 weeks), "what can I do?", and a new period, date or category. They are read on the phone,
+  with no understanding call.
+- **Several questions.** Each spending part gets its own section, answered on the phone first, so another part's failure can't
+  take it. A section shows one visual, the chart. No saved-chat change.
+- **Evidence chips.** Up to 3 one-day findings ("21 Nov · ₹3,250") open Records on just those entries, shown as a
+  "From Penny: N ✕" chip in the existing filter row. Entry ids stay on the phone.
+- **Money snapshot (§11.4).** Top habit, fixed payments paid or due, and observed days. They sit with the snapshot's details, so
+  trimming drops them first.
+- **Config (source files only).** The playbook is in `config/source/test.json`; its template line is in test, prod and the bundled
+  content. `base.ts` was regenerated.
+- **Where this differs from the LLD §8.3 file.**
+  - `minAppVersion` is `0.3.0`: the app is 0.3.0, and a phone without the skill already skips the file.
+  - `extraTools` is empty. **With the LLD's tools the turn never fits:** their cards are about 2,560 tokens against a 1,800
+    layer, so no model turn would be sent on any plan. `DiagnoseContextBudgetTest` now checks the shipped budgets.
+  - `mayAsk` is false and `mayPropose` is empty. The three new proposals are parts G and H, and `explain` mode can't propose.
+  - The open step has no `frame` argument (see [playbook-v2.md](formats/playbook-v2.md)).
+- **Tests.**
+  - `DiagnoseSpendingFlowTest`, through the real `Harness` with the shipped file and Free budgets: the §14 follow-up chain, the
+    cloud failing after local reads, claim-guard fallback, forecast cards, offline, evidence chip, three questions with
+    affordability and budget goals, frame expiry.
+  - `DiagnoseGoldenTest`: 52 English, 47 Hinglish and 47 Hindi single questions (including ones it must not claim), 31 follow-up
+    chains, 31 multi-question messages and every follow-up chip. All pass. **First run, before any fix: 86.5% / 87% / 85%.**
+    The parser was then tuned on these same cases, so this is not a held-out score, and the multi-question parts are split by
+    hand (in the app the understanding model splits them).
+  - `DiagnoseContextBudgetTest`, `ShippedPlaybooksTest`, `PlaybookFormatTest`, `RecordsViewModelTest`.
+- **Checks.** ktlintCheck, detekt, test, verifyRoborazziDebug, assembleDebug/Internal/Release, `tools/check_tokens.sh`,
+  `scripts/check-no-sample-data.sh`, `deno task check` and `deno task test` passed. `supabase test db` was not run (no database
+  change). Nothing was run on a phone. No new screenshot for the draft answer or the Records chip.
+  - **The single combined Gradle command did not finish: it hung twice** (about 10 and 19 minutes) in the `@Before` of
+    `RecordsViewModelTest`, the place part A saw hang once. The same command without the Records tests passed. The Records tests
+    passed 5 of 5 alone, and all unit tests forced to rerun together passed in 60 s. It was not run on the pre-F commit, so
+    whether part F makes the hang more frequent is not known.
+- **Found, not changed (from P16a).** By card size, `plan_budget` (about 3,100 tokens) and `overspend_why` (about 2,100) also
+  exceed the 1,800-token tool-card layer, so their model turns are probably never sent. This is an estimate, not a test.
+- **For Udit to decide.**
+  - DS-20 (diagnosis while locked) is not built: chat still needs unlock (R15). Changing it would show money on a locked phone.
+  - When the cloud picks `diagnose_spending` for a plain lookup, the relay counts a use unless the model also marks it
+    `simple_read` (`relay.ts` `isFree`; it only knows v1 template workflows). The phone then answers with no further call.
+- **Not built.** The DS-18 "other year" chip (typing the date with its year works as a follow-up). Metrics are part I.
+
+**Commands for Udit (nothing was run).** From the repo root, after reviewing:
+
+```
+cd server
+supabase functions deploy ai-converse --yes --project-ref snrkfyncxakbkgjfbxxy
+supabase functions deploy config-publish --yes --project-ref snrkfyncxakbkgjfbxxy
+cd ..
+node server/scripts/admin-publish.mjs publish test --dry-run
+node server/scripts/admin-publish.mjs publish test
+```
+
+Both functions bundle `config-publish/base.ts`. Publish the test channel only; the playbook is not in the prod source.
+
+P17 next part: G (after P16b part I)

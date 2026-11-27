@@ -132,6 +132,8 @@ class ToolResult(
     val refs: Map<String, Held>,
     val coreRefs: Set<String> = refs.keys,
     val claims: ClaimGrant? = null,
+    /** The engine's complete local answer, for the phone only: it is never part of [modelPayload]. */
+    val behaviour: BehaviourAnswer? = null,
 ) {
     fun modelPayload(): JsonObject = buildJsonObject {
         put("id", id)
@@ -140,7 +142,14 @@ class ToolResult(
     }
 }
 
-data class ToolInput(val prepared: PreparedInput, val tokens: TokenTable, val refs: Map<String, Held> = emptyMap(), val identity: Identity = Identity()) {
+data class ToolInput(
+    val prepared: PreparedInput,
+    val tokens: TokenTable,
+    val refs: Map<String, Held> = emptyMap(),
+    val identity: Identity = Identity(),
+    /** The frame the phone built, used in place of `diagnose_spending`'s arguments when set. */
+    val behaviour: BehaviourRequest? = null,
+) {
     internal val accounts: List<AccountName> = prepared.accounts.map { AccountName(it.id, it.name) }
 
     init {

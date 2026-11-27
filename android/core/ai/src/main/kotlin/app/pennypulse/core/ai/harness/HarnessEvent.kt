@@ -88,6 +88,9 @@ sealed interface ChipAction {
     /** Opens a screen (help cards, "Open Export"). */
     data class Open(val screenId: String) : ChipAction
 
+    /** Opens Records on exactly these entries (a finding's evidence, LLD 23 §8.5). The ids never leave the phone. */
+    data class Evidence(val periodId: String?, val entryIds: List<String>) : ChipAction
+
     /** Runs a workflow on the phone with no model (the composer's suggestion chips): free, works offline and with the allowance used. */
     data class RunWorkflow(val workflowId: String) : ChipAction
 }
@@ -146,6 +149,9 @@ sealed interface HarnessEvent {
     data class OpenScreen(val screenId: String, val periodId: String? = null, val categoryId: String? = null) : HarnessEvent
 
     data class RetryDraft(val text: String) : HarnessEvent
+
+    /** The complete local answer, shown while the model polishes it (SB3). Never stored: the [Replied] that follows replaces it. */
+    data class Draft(val text: String, val visuals: List<String> = emptyList()) : HarnessEvent
 
     data class AgentAsked(val ask: TurnAction.Ask) : HarnessEvent
 

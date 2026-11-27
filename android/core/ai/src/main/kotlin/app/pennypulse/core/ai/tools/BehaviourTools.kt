@@ -2,11 +2,13 @@ package app.pennypulse.core.ai.tools
 
 import app.pennypulse.core.actions.behaviour.OverrunQuery
 import app.pennypulse.core.actions.records.LedgerDate
+import app.pennypulse.core.ai.playbook.SpendReply
 import app.pennypulse.domain.behaviour.Analysis
 import app.pennypulse.domain.behaviour.Comparison
 import app.pennypulse.domain.behaviour.Exclusions
 import app.pennypulse.domain.behaviour.Finding
 import app.pennypulse.domain.behaviour.FindingSlots
+import app.pennypulse.domain.behaviour.FindingTemplates
 import app.pennypulse.domain.behaviour.FindingValue
 import app.pennypulse.domain.behaviour.FramePeriod
 import app.pennypulse.domain.behaviour.QuestionFrame
@@ -210,8 +212,13 @@ private fun Projection.sentences(analysis: Analysis) {
 
         override fun note(finding: String, key: String, text: String) = quoted(text)
     }
-    analysis.facts(language, slots, today.year).forEach(::fact)
+    val asked = request
+    val told = if (asked?.more == true) analysis.more(asked.said) else analysis.said()
+    val lines = told.map { FindingTemplates.render(it, language, slots, today.year) }
+        .ifEmpty { listOfNotNull(SpendReply.FOLLOW_UP_WORDS.getValue(language).nothingMore.takeIf { asked?.more == true }) }
+    lines.forEach(::fact)
     grant(analysis)
+    behaviour = BehaviourAnswer(analysis, lines, asked?.said.orEmpty() + told.map { it.key }, asked?.more == true)
 }
 
 /** What each finding allows the model to say, with the user's words it may repeat: notes and category names, masked as sent. */
@@ -238,6 +245,8 @@ private fun Finding.mainDate() = metrics.values.firstNotNullOfOrNull { (it as? F
 
 /** The frame from the card's arguments (LLD 23 §8.1). Unknown asks are a bad argument, never silently dropped. */
 internal fun Arguments.spendFrame(): QuestionFrame {
+    // A frame the phone built from the user's words carries what arguments can't (follow-up exclusions of entries).
+    input.behaviour?.let { return it.frame }
     val (date, days) = dateFilter()
     val asks = ids("asks").map { ask -> ENGINE_ASKS.firstOrNull { it.name.lowercase() == ask } ?: throw BadArg("asks") }.toSet()
     return QuestionFrame(

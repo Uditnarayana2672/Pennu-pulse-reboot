@@ -1,0 +1,33 @@
+# language | first question > follow-up => what the frame must then be (keywords), repeated. "none" = not a follow-up.
+# keywords: more weekend weekday weekly forecast last without ex=<id> rank=<n> cat=<id> date=<iso> none
+en | Where did I overspend apart from EMI? > Tell me more => more ex=emi > What about weekends? => weekend ex=emi
+en | Where did I overspend apart from EMI? > And the third highest? => rank=3 ex=emi
+en | why is food so high > Without that dinner? => without cat=food
+en | why is food so high > Is it a pattern or one bad week? => weekly cat=food > What about weekends? => weekend cat=food
+en | how much did I spend on food > and last month? => last cat=food
+en | how much did I spend on food > what about transport? => cat=transport
+en | where did I overspend > What can I do? => forecast
+en | where did I overspend > and weekdays? => weekday > Aur batao => more weekday
+en | how much did I spend on 27 Dec > 27 December 2024 => date=2024-12-27
+en | where did I overspend > I spent 200 on food => none
+en | why is food so high > without that one-off? => without cat=food > can I afford a phone => none
+hinglish | is mahine kahan zyada kharch hua EMI chhod ke > Aur batao => more ex=emi > Aur weekends? => weekend ex=emi
+hinglish | is mahine kahan zyada kharch hua EMI chhod ke > aur teesra? => rank=3 ex=emi
+hinglish | food pe itna kyun gaya > Woh ek baar wala hata ke? => without cat=food
+hinglish | food pe itna kyun gaya > pattern hai ya ek kharab hafta => weekly cat=food
+hinglish | is mahine food pe kitna kharch hua > aur pichle mahine? => last cat=food
+hinglish | is mahine food pe kitna kharch hua > aur transport? => cat=transport
+hinglish | kahan zyada kharch hua > Main kya karu? => forecast
+hinglish | kahan zyada kharch hua > aur weekdays? => weekday > aur batao => more weekday
+hinglish | food pe itna kyun gaya > us dinner ko hata ke => without cat=food
+hinglish | kahan zyada kharch hua > khana 180 => none
+hi | इस महीने EMI छोड़कर कहाँ ज़्यादा खर्च हुआ > और बताओ => more ex=emi > और वीकेंड? => weekend ex=emi
+hi | इस महीने EMI छोड़कर कहाँ ज़्यादा खर्च हुआ > और तीसरा? => rank=3 ex=emi
+hi | खाने पर इतना क्यों गया > उस एक बार वाले को हटाकर? => without cat=food
+hi | खाने पर इतना क्यों गया > आदत है या एक खराब हफ्ता => weekly cat=food
+hi | इस महीने खाने पर कितना खर्च हुआ > और पिछले महीने? => last cat=food
+hi | इस महीने खाने पर कितना खर्च हुआ > और यात्रा? => cat=transport
+hi | कहाँ ज़्यादा खर्च हुआ > मैं क्या करूँ? => forecast
+hi | कहाँ ज़्यादा खर्च हुआ > और कामकाजी दिन? => weekday > और बताओ => more weekday
+hi | खाने पर इतना क्यों गया > उस डिनर के बिना => without cat=food
+hi | कहाँ ज़्यादा खर्च हुआ > खाना 180 => none

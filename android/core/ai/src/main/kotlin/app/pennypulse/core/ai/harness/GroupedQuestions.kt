@@ -12,15 +12,21 @@ import app.pennypulse.core.ai.loop.LoopGoal
 import app.pennypulse.core.ai.loop.LoopOutcome
 import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.core.ai.playbook.*
+import app.pennypulse.core.ai.prepare.FrameParser
 import app.pennypulse.core.ai.prepare.PrepareRequest
 import app.pennypulse.core.ai.prepare.Preparer
+import app.pennypulse.core.ai.privacy.AgentPrivacy
 import app.pennypulse.core.ai.privacy.PrivacyFloor
+import app.pennypulse.core.ai.tools.BehaviourRequest
+import app.pennypulse.core.ai.tools.ToolCatalog
 import app.pennypulse.core.ai.tools.ToolsetSelector
 import app.pennypulse.core.ai.workflow.WorkflowLibrary
 import app.pennypulse.core.ai.workflow.WorkflowRunner
 import app.pennypulse.domain.ai.Intent
+import app.pennypulse.domain.ai.PreparedInput
 import app.pennypulse.domain.ai.SegmentFields
 import app.pennypulse.domain.ai.SlotValue
+import app.pennypulse.domain.behaviour.QuestionFrame
 import app.pennypulse.domain.chat.ChatRole
 import app.pennypulse.domain.chat.ChatStore
 import app.pennypulse.domain.gate.FeatureGate
@@ -50,6 +56,7 @@ class GroupedQuestions(
     private val gate: FeatureGate,
     val alreadyCounted: (String) -> Boolean,
     private val owner: () -> String?,
+    private val catalog: ToolCatalog,
 ) {
     private data class Waiting(
         val id: String,
@@ -200,7 +207,46 @@ class GroupedQuestions(
         )
     }
 
-    suspend fun answer(task: QuestionTask, trace: RunTrace, keepSlots: (Map<String, String>) -> Unit) {
+    /** Whether this build and its config can run `diagnose_spending`. */
+    fun answersSpending(): Boolean = books.runnable(SpendReply.PLAYBOOK) != null
+
+    /** The segment's own words, prepared again so another part's dates and categories don't leak into its frame. */
+    private fun spendFrame(task: QuestionTask, question: SegmentFields.Question, text: String): BehaviourRequest? {
+        if (!answersSpending()) return null
+        val input = task.input
+        val parsed = FrameParser.parse(Preparer.prepare(PrepareRequest(text, input.language, input.today, input.categories, input.accounts)))
+        if (!SpendRoute.diagnose(question.workflowId, parsed)) return null
+        return BehaviourRequest(parsed?.frame ?: QuestionFrame())
+    }
+
+    /**
+     * The new playbook (LLD 23 §8.2): a lookup is answered by the phone alone; why, habits and where the period is heading get
+     * one model turn over an answer that is already complete. When the model can't be reached the phone's answer is the answer.
+     */
+    private suspend fun spending(
+        task: QuestionTask,
+        spend: BehaviourRequest,
+        context: ContextInput,
+        privacy: AgentPrivacy,
+        goals: List<LoopGoal>,
+        trace: RunTrace,
+        keep: (SpendSession?) -> Unit,
+    ) {
+        val file = checkNotNull(books.runnable(SpendReply.PLAYBOOK))
+        if (!allowed(file.featureKey, task.requestId)) return trace.emit(HarnessEvent.Stopped(Stop.Locked(file.featureKey)))
+        val local = task.localOnly || SpendReply.isLookup(spend.frame) && !spend.more
+        AgentMetrics.record("lane.${if (local) AgentLane.L1.name else AgentLane.L2.name}")
+        val mode = if (local) Playbooks.MODE_NONE else Playbooks.MODE_EXPLAIN
+        val request = PlaybookRequest(task.requestId, context, privacy, goals, emptyMap(), owner(), behaviour = spend, answered = keep)
+        play(file.copy(agent = file.agent.copy(mode = mode)), request, trace)
+    }
+
+    suspend fun answer(
+        task: QuestionTask,
+        trace: RunTrace,
+        keepSlots: (Map<String, String>) -> Unit,
+        keepSpend: (SpendSession?) -> Unit = {},
+    ) {
         if (lock.isLocked()) return trace.emit(HarnessEvent.Stopped(Stop.AppLocked))
         val privacy = PrivacyFloor.agentRequest(task.identity, task.accounts)
         val input = task.input
@@ -208,6 +254,10 @@ class GroupedQuestions(
         val tools = mutableSetOf("query_ledger", "get_entry")
         val single = task.segments.size <= 1
         val question = task.question
+        val spend = task.spend ?: if (single) spendFrame(task, question, input.text) else null
+        val sectionVisuals = mutableMapOf<String, String>()
+        // Another subject ends the follow-up frame (§8.1 "until the topic changes").
+        if (spend == null) keepSpend(null)
         val id = question.workflowId
         val book = id?.let(books::runnable)
         val legacy = id?.let(workflows::runnable)
@@ -219,33 +269,8 @@ class GroupedQuestions(
             return
         }
         if (file != null && !allowed(file.featureKey, task.requestId)) return trace.emit(HarnessEvent.Stopped(Stop.Locked(file.featureKey)))
-        val goals = task.segments.mapIndexed { index, segment ->
-            val q = segment.fields as SegmentFields.Question
-            val text = segment.words.joinToString(" ") { input.words[it].text }
-            val segmentLane = lane(q, text, task.segmentConfidence[index])
-            AgentMetrics.record("lane.${segmentLane.name}")
-            q.workflowId?.let(books::runnable)?.let { candidate ->
-                tools += candidate.open.map { it.action }
-                tools += candidate.agent.extraTools
-            }
-            val file = q.workflowId?.let(workflows::runnable)
-            file?.steps?.forEach { tools += it.action }
-            var result: String? = if (segmentLane == AgentLane.L0) "Check the app policy in Settings." else null
-            if (!single && file != null && segmentLane == AgentLane.L1) {
-                if (lock.isLocked()) return trace.emit(HarnessEvent.Stopped(Stop.AppLocked))
-                trace.emit(HarnessEvent.Goal(segment.words.joinToString(" ") { input.words[it].text }))
-                runner.answer(
-                    task.copy(question = q),
-                    object : RunTrace by trace {
-                        override suspend fun emit(e: HarnessEvent) {
-                            if (e is HarnessEvent.Replied) result = privacy.maskAnswer(e.text) else trace.emit(e)
-                        }
-                    },
-                )
-            }
-            trace.emit(HarnessEvent.Goal(null))
-            LoopGoal("g${index + 1}", index, segment.words.joinToString(" ") { input.words[it].text }, localResult = result)
-        }
+        val goals = segmentGoals(task, trace, privacy, tools, sectionVisuals, keepSpend)
+            ?: return trace.emit(HarnessEvent.Stopped(Stop.AppLocked))
         val tags = input.words.map { it.text.lowercase().trimEnd('?') }.toSet()
         val openTools = selector.select(false, intentTags = tags).offered
         val messages = chats.observeCurrent().first()
@@ -266,8 +291,18 @@ class GroupedQuestions(
             ledger = JsonObject(emptyMap()), budget = TurnBudget(0, 0, 0, 0, false),
         )
         val allGoals = goals.ifEmpty { listOf(LoopGoal("g1", 0, input.text)) }
-        val request = AgentRequest(task.requestId, context, allGoals, privacy, mayRevisePlan = true, owner = owner(), intentTags = tags)
+        val request = AgentRequest(
+            task.requestId,
+            context,
+            allGoals,
+            privacy,
+            mayRevisePlan = true,
+            owner = owner(),
+            intentTags = tags,
+            goalVisuals = sectionVisuals,
+        )
         escalation = null
+        if (spend != null) return spending(task, spend, context, privacy, allGoals, trace, keepSpend)
         if (!single || file == null || lane == AgentLane.L3) return deliver(request, trace)
         val slots = slots(task, file)
         val playRequest = PlaybookRequest(task.requestId, context, privacy, allGoals, slots, request.owner)
@@ -298,6 +333,88 @@ class GroupedQuestions(
         } else {
             keepSlots(slots)
             play(file, playRequest, wrapped)
+        }
+    }
+
+    /** One section's local spending answer, with amounts as references, and its chart for the phone. */
+    private suspend fun spendSection(
+        index: Int,
+        text: String,
+        spend: BehaviourRequest,
+        privacy: AgentPrivacy,
+        input: PreparedInput,
+        trace: RunTrace,
+        keep: (SpendSession?) -> Unit,
+        visuals: MutableMap<String, String>,
+    ): String? {
+        val step = trace.begin(StepName.RUN, Where.PHONE, SpendReply.PLAYBOOK)
+        // A result id far above the loop's own (r1, r2, ...), so their references can never collide.
+        val result = catalog.run(
+            SpendReply.PLAYBOOK,
+            "r${SECTION_RESULT + index}",
+            SpendReply.wireArgs(spend.frame),
+            privacy.toolInput(input).copy(behaviour = spend),
+            lock.isLocked(),
+        ).getOrNull()
+        val answer = result?.behaviour?.takeIf { it.lines.isNotEmpty() }
+        if (answer == null) {
+            step.fail("Could not check $text")
+            return null
+        }
+        privacy.include(result)
+        keep(SpendReply.session(answer))
+        step.finish("${answer.lines.size} findings")
+        // A section holds one visual: the first, which is the forecast chart.
+        SpendReply.visuals(answer, input.language, input.today.year).firstOrNull()?.let { visuals["g${index + 1}"] = it }
+        return answer.lines.joinToString("\n")
+    }
+
+    /**
+     * One goal per part of the message (HL29): the tools its playbook needs, and the answers the phone can give before the loop
+     * starts. Null when the app locked on the way.
+     */
+    private suspend fun segmentGoals(
+        task: QuestionTask,
+        trace: RunTrace,
+        privacy: AgentPrivacy,
+        tools: MutableSet<String>,
+        sectionVisuals: MutableMap<String, String>,
+        keepSpend: (SpendSession?) -> Unit,
+    ): List<LoopGoal>? {
+        val input = task.input
+        val single = task.segments.size <= 1
+        return task.segments.mapIndexed { index, segment ->
+            val q = segment.fields as SegmentFields.Question
+            val text = segment.words.joinToString(" ") { input.words[it].text }
+            val segmentLane = lane(q, text, task.segmentConfidence[index])
+            AgentMetrics.record("lane.${segmentLane.name}")
+            q.workflowId?.let(books::runnable)?.let { candidate ->
+                tools += candidate.open.map { it.action }
+                tools += candidate.agent.extraTools
+            }
+            val file = q.workflowId?.let(workflows::runnable)
+            file?.steps?.forEach { tools += it.action }
+            var result: String? = if (segmentLane == AgentLane.L0) "Check the app policy in Settings." else null
+            // Each spending part of a longer message is answered on the phone first, and keeps that answer whatever else fails.
+            val framed = if (single) null else spendFrame(task, q, text)
+            if (framed != null) {
+                if (lock.isLocked()) return null
+                tools += SpendReply.PLAYBOOK
+                result = spendSection(index, text, framed, privacy, input, trace, keepSpend, sectionVisuals)
+            } else if (!single && file != null && segmentLane == AgentLane.L1) {
+                if (lock.isLocked()) return null
+                trace.emit(HarnessEvent.Goal(segment.words.joinToString(" ") { input.words[it].text }))
+                runner.answer(
+                    task.copy(question = q),
+                    object : RunTrace by trace {
+                        override suspend fun emit(e: HarnessEvent) {
+                            if (e is HarnessEvent.Replied) result = privacy.maskAnswer(e.text) else trace.emit(e)
+                        }
+                    },
+                )
+            }
+            trace.emit(HarnessEvent.Goal(null))
+            LoopGoal("g${index + 1}", index, segment.words.joinToString(" ") { input.words[it].text }, localResult = result)
         }
     }
 
@@ -361,6 +478,7 @@ class GroupedQuestions(
         }
     }
     private companion object {
+        const val SECTION_RESULT = 901
         val TOPIC_CHANGE =
             Regex("""^(?:change (?:the )?topic|new topic|never mind|nevermind|forget that|chhodo|छोड़ो|विषय बदलो)(?:[\s,.!?।]|$)""", RegexOption.IGNORE_CASE)
         val REFERENCE = Regex("""\b(that|those|that order|same entry|last month)\b""", RegexOption.IGNORE_CASE)

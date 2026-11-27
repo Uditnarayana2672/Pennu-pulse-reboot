@@ -5,6 +5,7 @@ import app.pennypulse.domain.behaviour.detectors.LEDGER_CLAIMS
 import app.pennypulse.domain.behaviour.detectors.subjectClaims
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.period.PeriodSpan
+import java.time.DayOfWeek
 import java.time.LocalDate
 
 /** One ranked category of the window (or a category's overrun when ranked by overrun). [categoryId] is null for uncategorised spend. */
@@ -41,16 +42,35 @@ data class Analysis(
     val claimWords: Map<String, Map<String, Set<String>>> = emptyMap(),
     /** The period-end forecast, when the question is about the running budget period. The chart reads this too. */
     val forecast: ForecastResult? = null,
+    val forecastRules: ForecastRules = ForecastRules(),
 ) {
     /** The complete local answer: the first findings in answer order, with the data-quality notes never crowded out. */
-    fun facts(language: Language, slots: FindingSlots, currentYear: Int): List<String> {
+    fun facts(language: Language, slots: FindingSlots, currentYear: Int): List<String> =
+        said().map { FindingTemplates.render(it, language, slots, currentYear) }
+
+    /** The findings the local answer says, in answer order. */
+    fun said(): List<Finding> {
         val (pinned, rest) = findings.partition { it.pinned }
         val kept = (rest.take((MAX_FACTS - pinned.size).coerceAtLeast(1)) + pinned).toSet()
-        return findings.filter { it in kept }.map { FindingTemplates.render(it, language, slots, currentYear) }
+        return findings.filter { it in kept }
     }
+
+    /**
+     * "Tell me more" (§8.6): the next [count] findings not said yet ([said] are their [Finding.key]s), the one-offs and patterns
+     * before anything that only restates the totals. Notes aren't repeated.
+     */
+    fun more(said: Set<String>, count: Int = MORE): List<Finding> = findings.filter { !it.type.isNote && it.key !in said }
+        .sortedByDescending { it.type in DETAILS }
+        .take(count)
 
     companion object {
         const val MAX_FACTS = 6
+        const val MORE = 2
+
+        private val DETAILS = setOf(
+            FindingType.OCCASION, FindingType.SAME_DAY, FindingType.SEQUENCE, FindingType.NOTE_LINK, FindingType.SIMILAR_OCCASIONS,
+            FindingType.CLUSTER, FindingType.ROUTINE, FindingType.ADD_ON, FindingType.SMALL_LEAK, FindingType.BURST,
+        )
     }
 }
 
@@ -91,6 +111,7 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = Detectors.A
         val total = Money(kept.sumOf { it.amount.minor })
         val build = Builder(slice, frame, window, lastDay, prof, rules)
         build.answer(total, kept, counted, where, verdicts, overall, days, biggest, asOf)
+        build.followUpAsks(total, today)
         val patterns = shared.takeIf { needsPatterns }
         var change: ChangeBreakdown? = null
         if (patterns != null) {
@@ -104,7 +125,7 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = Detectors.A
         build.notes(scoped.count { it.needsReview })
         return Analysis(
             frame, window, coverage, prof, total, kept, where, days, biggest, verdicts, overall, build.findings,
-            scoped.count { it.needsReview }, patterns, change, rules.claimWords, forecast,
+            scoped.count { it.needsReview }, patterns, change, rules.claimWords, forecast, rules.forecast,
         )
     }
 
@@ -203,6 +224,74 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = Detectors.A
                     // Why, patterns and an occasion's cost follow, from the patterns and detectors.
                     else -> Unit
                 }
+            }
+        }
+
+        /** What only a follow-up asks for (§8.6): a per-day figure for chosen weekdays, and the week by week comparison. */
+        fun followUpAsks(total: Money, today: LocalDate) {
+            if (frame.weekdays.isNotEmpty()) perDay(total, today)
+            if (frame.comparison == Comparison.WEEKLY) weekly(today)
+        }
+
+        /** §8.6 "what about weekends?": the total per observed day of the asked kind; unknown days aren't zeros (P6). */
+        fun perDay(total: Money, today: LocalDate) {
+            val observed = Coverage.statuses(slice, window.from, lastDay, today, rules.coverage)
+                .count { frame.dayMatches(it.key) && it.value.observed }
+            if (observed == 0 || total.isZero) return
+            val variant = when (frame.weekdays) {
+                WEEKEND -> "weekend"
+                WEEK - WEEKEND -> "weekday"
+                else -> ""
+            }
+            add(
+                FindingType.PER_DAY,
+                variant,
+                "avg" to amount(Money((total.minor + observed / 2) / observed)),
+                "days" to FindingValue.Counted(observed, Noun.DAY),
+            )
+        }
+
+        /**
+         * §8.6 "a pattern or one bad week?": the latest six weeks ending today, each against a week's share of the category's
+         * budget, or else the usual (median) week. A week counts only when enough of it was observed.
+         */
+        fun weekly(today: LocalDate) {
+            val weeks = (0 until WEEKS).mapNotNull { back ->
+                val to = lastDay.minusDays(back * DAYS_IN_WEEK)
+                val from = to.minusDays(DAYS_IN_WEEK - 1)
+                if (Coverage.window(slice, from, to, today, rules.coverage).observed < rules.forecast.rangeMinWeekDays) return@mapNotNull null
+                val entries = slice.counted.filter {
+                    it.date in from..to && frame.dayMatches(it.date) && frame.inScope(it, slice) && !frame.excludes(it, profile)
+                }
+                Triple(from, to, entries)
+            }
+            if (weeks.size < MIN_WEEKS) {
+                add(FindingType.WEEKLY, "thin")
+                return
+            }
+            val totals = weeks.map { week -> week.third.sumOf { it.amount.minor } }
+            val limit = frame.categoryIds.singleOrNull()?.let { slice.categories[it]?.limit?.minor }
+            val days = window.budget?.lengthInDays
+            val budgeted = if (limit != null && days != null) limit * DAYS_IN_WEEK / days else null
+            val typical = budgeted ?: OccasionFinder.median(totals.sorted())
+            val above = weeks.indices.filter { totals[it] > typical }
+            val basis = if (budgeted != null) "budget" else "usual"
+            val common = arrayOf("weeks" to FindingValue.Count(weeks.size), "typical" to amount(Money(typical)))
+            when (above.size) {
+                0 -> add(FindingType.WEEKLY, "none_$basis", *common)
+                1 -> {
+                    val (from, to, entries) = weeks[above.single()]
+                    add(
+                        FindingType.WEEKLY,
+                        "one_$basis",
+                        *common,
+                        "from" to FindingValue.Day(from),
+                        "to" to FindingValue.Day(to),
+                        "amount" to amount(Money(totals[above.single()])),
+                        ids = entries.map { it.id },
+                    )
+                }
+                else -> add(FindingType.WEEKLY, "many_$basis", *common, "above" to FindingValue.Count(above.size))
             }
         }
 
@@ -594,6 +683,11 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = Detectors.A
     companion object {
         private val PATTERN_ASKS = setOf(SpendAsk.WHY, SpendAsk.PATTERNS, SpendAsk.OCCASION_COST)
         private const val USUAL_PERIODS = 3
+        private const val WEEKS = 6
+        private const val MIN_WEEKS = 3
+        private const val DAYS_IN_WEEK = 7L
+        private val WEEK = DayOfWeek.entries.toSet()
+        private val WEEKEND = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
         private const val MAX_PARTS = 3
 
         /** The verdict leads (LLD 23 §8.5), then the amounts, then where and when. */

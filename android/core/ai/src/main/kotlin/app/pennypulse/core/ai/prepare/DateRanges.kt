@@ -152,5 +152,8 @@ internal object DateRanges {
     private val MONTHS = Month.entries.flatMap { month ->
         val name = month.name.lowercase()
         listOf(name to month, name.take(3) to month)
-    }.toMap() + ("sept" to Month.SEPTEMBER)
+    }.toMap() + ("sept" to Month.SEPTEMBER) +
+        listOf("जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर")
+            .withIndex().associate { (i, name) -> name to Month.of(i + 1) } +
+        mapOf("फरवरी" to Month.FEBRUARY, "सितम्बर" to Month.SEPTEMBER, "अक्तूबर" to Month.OCTOBER, "नवम्बर" to Month.NOVEMBER, "दिसम्बर" to Month.DECEMBER)
 }

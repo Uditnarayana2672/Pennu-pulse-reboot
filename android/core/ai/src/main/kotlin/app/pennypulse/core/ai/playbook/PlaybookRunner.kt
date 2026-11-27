@@ -12,6 +12,7 @@ import app.pennypulse.core.ai.harness.Texts
 import app.pennypulse.core.ai.loop.AgentLoop
 import app.pennypulse.core.ai.loop.AgentRequest
 import app.pennypulse.core.ai.loop.LedgerStep
+import app.pennypulse.core.ai.loop.LocalAnswer
 import app.pennypulse.core.ai.loop.LoopGoal
 import app.pennypulse.core.ai.loop.LoopOutcome
 import app.pennypulse.core.ai.loop.ProposalFields
@@ -19,6 +20,8 @@ import app.pennypulse.core.ai.loop.TurnValidator
 import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.core.ai.privacy.AgentPrivacy
 import app.pennypulse.core.ai.privacy.Held
+import app.pennypulse.core.ai.tools.BehaviourAnswer
+import app.pennypulse.core.ai.tools.BehaviourRequest
 import app.pennypulse.core.ai.tools.ToolCatalog
 import app.pennypulse.core.ai.tools.ToolResult
 import app.pennypulse.core.ai.tools.ToolsetSelector
@@ -48,6 +51,10 @@ data class PlaybookRequest(
     val slots: Map<String, String> = emptyMap(),
     val owner: String? = null,
     val topicChanged: () -> Boolean = { false },
+    /** The question frame for `diagnose_spending`, built on the phone. */
+    val behaviour: BehaviourRequest? = null,
+    /** What the next follow-up may refer to, once the engine has answered. */
+    val answered: (SpendSession) -> Unit = {},
 )
 
 sealed interface PlaybookOutcome {
@@ -102,6 +109,9 @@ class PlaybookRunner(
         val language = request.context.question.language
         val template = file.answer.template?.let { texts.line(it, language) } ?: BUILT_IN_TEMPLATES[file.id]
         val opening = if (askReply == null && !restored) openingSteps(file, slots, request) else Opening(emptyList(), null)
+        val local = opening.behaviour?.let { local(it, request) }
+        if (local != null) show(local, file, request, trace)
+        if (local != null && file.agent.mode == Playbooks.MODE_NONE) return PlaybookOutcome.Done
         if (file.agent.mode == Playbooks.MODE_NONE) {
             val facts = opening.steps.filter { it.status == "done" }.joinToString("\n") { it.result }
             trace.emit(HarnessEvent.Replied(listOfNotNull(template, facts.takeIf { it.isNotBlank() }).joinToString("\n")))
@@ -128,29 +138,62 @@ class PlaybookRunner(
             owner = request.owner,
             maxCalls = file.agent.maxExtraSteps,
             topicChanged = request.topicChanged,
+            local = local,
         )
         val target = slots["target_period"]?.takeIf { it == NEXT }?.let { periods.nextPeriodId(periods.prepareCurrent()) }
-        return when (val outcome = loop.run(agent, trace, askReply)) {
-            is LoopOutcome.Ask -> PlaybookOutcome.Ask(outcome.ask)
-            LoopOutcome.Locked -> {
-                trace.emit(HarnessEvent.Stopped(Stop.AppLocked))
-                PlaybookOutcome.Locked
-            }
-            is LoopOutcome.Proposal -> propose(outcome.proposal, request, target, trace)
-            is LoopOutcome.Reply -> {
-                if (outcome.degraded != null &&
-                    outcome.degraded != "topic_change" &&
-                    COPY_LAST in file.agent.mayPropose
-                ) {
-                    copyInstead(request, target, trace)
-                } else {
-                    PlaybookOutcome.Done
-                }
+        return finish(loop.run(agent, trace, askReply), file, request, target, trace)
+    }
+
+    private suspend fun finish(
+        outcome: LoopOutcome,
+        file: PlaybookFile,
+        request: PlaybookRequest,
+        target: String?,
+        trace: RunTrace,
+    ): PlaybookOutcome = when (outcome) {
+        is LoopOutcome.Ask -> PlaybookOutcome.Ask(outcome.ask)
+        LoopOutcome.Locked -> {
+            trace.emit(HarnessEvent.Stopped(Stop.AppLocked))
+            PlaybookOutcome.Locked
+        }
+        is LoopOutcome.Proposal -> propose(outcome.proposal, request, target, trace)
+        is LoopOutcome.Reply -> {
+            if (outcome.degraded != null &&
+                outcome.degraded != "topic_change" &&
+                COPY_LAST in file.agent.mayPropose
+            ) {
+                copyInstead(request, target, trace)
+            } else {
+                PlaybookOutcome.Done
             }
         }
     }
 
-    private class Opening(val steps: List<LedgerStep>, val last: ToolResult?)
+    /** With no model turn it is the reply; else, local first (§8.2), it is on screen while the model turn runs. */
+    private suspend fun show(local: LocalAnswer, file: PlaybookFile, request: PlaybookRequest, trace: RunTrace) {
+        val text = request.privacy.fill(local.text).text
+        trace.emit(
+            if (file.agent.mode == Playbooks.MODE_NONE) {
+                HarnessEvent.Replied(text, local.chips, local.visuals)
+            } else {
+                HarnessEvent.Draft(text, local.visuals)
+            },
+        )
+    }
+
+    /** The engine's own answer: every sentence, the cards and the chips. Remembers what a follow-up may point at. */
+    private fun local(answer: BehaviourAnswer, request: PlaybookRequest): LocalAnswer? {
+        if (answer.lines.isEmpty()) return null
+        request.answered(SpendReply.session(answer))
+        val question = request.context.question
+        return LocalAnswer(
+            answer.lines.joinToString("\n"),
+            SpendReply.visuals(answer, question.language, question.today.year),
+            SpendReply.chips(answer, question.language, question.today.year),
+        )
+    }
+
+    private class Opening(val steps: List<LedgerStep>, val last: ToolResult?, val behaviour: BehaviourAnswer? = null)
 
     private suspend fun openingSteps(file: PlaybookFile, slots: Map<String, String>, request: PlaybookRequest): Opening {
         val input = request.privacy.toolInput(request.context.question)
@@ -158,8 +201,10 @@ class PlaybookRunner(
         val results = coroutineScope {
             file.open.map { step ->
                 async {
-                    val args = args(step.action, step.args.mapValues { (_, v) -> if (v.startsWith("$")) slots[v.drop(1)].orEmpty() else v })
-                    args to tools.run(step.action, step.id, args, input, lock.isLocked())
+                    val framed = request.behaviour?.takeIf { step.action == SpendReply.PLAYBOOK }
+                    val args = framed?.let { SpendReply.wireArgs(it.frame) }
+                        ?: args(step.action, step.args.mapValues { (_, v) -> if (v.startsWith("$")) slots[v.drop(1)].orEmpty() else v })
+                    args to tools.run(step.action, step.id, args, input.copy(behaviour = framed), lock.isLocked())
                 }
             }.awaitAll()
         }
@@ -181,7 +226,8 @@ class PlaybookRunner(
                 value?.facts?.joinToString(" ") ?: "Could not check ${step.action}",
             )
         }
-        return Opening(steps, results.mapNotNull { it.second.getOrNull() }.lastOrNull())
+        val done = results.mapNotNull { it.second.getOrNull() }
+        return Opening(steps, done.lastOrNull(), done.firstNotNullOfOrNull { it.behaviour })
     }
 
     /** Argument values are text in the file; the tool's schema says which are numbers, flags or lists. Blank values are left out. */

@@ -1,0 +1,48 @@
+27 दिसंबर को कितना खर्च हुआ? | total period=date:2025-12-27
+कल कितना खर्च हुआ | total period=date:2026-11-23
+इस महीने खाने पर कितना खर्च हुआ | total cat=food
+पिछले महीने कुल कितना खर्च हुआ था | total period=last
+पहले 20 दिन में कितना खर्च हुआ | total period=first20
+किराने पर कितना पैसा गया | total cat=groceries
+पिछले महीने यात्रा पर कितना खर्च किया | total cat=transport period=last
+किस दिन सबसे ज़्यादा खर्च हुआ | peak_day
+खाने पर किस दिन सबसे ज़्यादा खर्च हुआ | peak_day cat=food
+सबसे बड़ा खर्च कौन सा था | biggest_entry
+पिछले महीने का सबसे बड़ा भुगतान क्या था | biggest_entry period=last
+सबसे ज़्यादा खर्च किस पर हुआ | rank
+किस चीज़ पर सबसे ज़्यादा पैसा गया | rank
+खर्च में तीसरा सबसे बड़ा हिस्सा किसका है, तीसरी सबसे ज़्यादा श्रेणी | rank rank=3
+ईएमआई के अलावा दूसरा सबसे ज़्यादा खर्च किस पर हुआ | rank rank=2 ex=emi
+इस महीने EMI छोड़कर कहाँ ज़्यादा खर्च हुआ | overrun,when ex=emi
+कहाँ ज़्यादा खर्च हुआ | overrun,when
+किस्त के अलावा कहाँ ज़्यादा खर्च हुआ | overrun,when ex=emi
+किराया और EMI छोड़कर बजट से ऊपर खर्च कहाँ हुआ | overrun,when ex=rent,emi
+बजट से ज़्यादा खर्च कब हुआ | overrun,when
+क्या खाने का बजट पार हो गया | overrun,when cat=food
+मेरा बजट तंग क्यों है | overrun,when,why
+खाने पर इतना क्यों गया | overrun,why cat=food
+मेरा खर्च क्यों बढ़ गया | why
+खाने पर ज़्यादा खर्च क्यों हुआ | overrun,when,why cat=food
+आम तौर से खर्च ऊपर क्यों है | why cmp=usual
+पिछले महीने से खर्च अलग क्यों है | why cmp=last
+मेरी खर्च की आदतें क्या हैं | patterns
+क्या मेरे खर्च में कोई पैटर्न है | patterns
+छोटे खर्च कहाँ हो रहे हैं | patterns
+खाने का खर्च आदत है या एक खराब हफ्ता | total cat=food cmp=weekly
+उस शाम का खर्च कितना था | occasion_cost
+क्या मैं बजट के अंदर रहूँगा | forecast
+महीने के अंत तक खर्च कितना होगा | forecast
+इसी रफ्तार से बजट का क्या होगा | forecast
+महीने के आखिर में खर्च कहाँ पहुँचेगा | forecast
+खर्च कम करने के लिए क्या करूँ | forecast,what_if
+खाने के खर्च में कहाँ कमी करूँ | forecast,what_if cat=food
+वीकेंड पर कितना खर्च होता है | total days=weekend
+कामकाजी दिनों में खाने पर कितना गया | total cat=food days=weekday
+# not spending questions
+क्या मैं 10000 का फ़ोन खरीद सकता हूँ | none
+मेरा बैलेंस कितना है | none
+खाना 180 | none
+ऑटो पर 200 रुपये दिए | none
+अगले महीने का बजट बनाओ | none
+मेरी आय कितनी हुई | none
+आज मौसम कैसा है | none
