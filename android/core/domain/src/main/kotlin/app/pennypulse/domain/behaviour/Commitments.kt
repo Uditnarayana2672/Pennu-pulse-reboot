@@ -9,6 +9,14 @@ data class BehaviourRules(
     val commitmentTemplates: Set<String> = DEFAULT_COMMITMENT_TEMPLATES,
     val coverage: CoverageRules = CoverageRules(),
     val kinds: KindRules = KindRules(),
+    val routine: RoutineRules = RoutineRules(),
+    val addOn: AddOnRules = AddOnRules(),
+    val smallLeak: SmallLeakRules = SmallLeakRules(),
+    val occasion: OccasionRules = OccasionRules(),
+    val repayment: RepaymentRules = RepaymentRules(),
+    val drift: DriftRules = DriftRules(),
+    /** Extra claim-guard words from config, per language code. They only add to the built-in lists, so config can't weaken the guard. */
+    val claimWords: Map<String, Map<String, Set<String>>> = emptyMap(),
 ) {
     companion object {
         val DEFAULT_COMMITMENT_TEMPLATES = setOf("emi_loans", "rent_housing", "bills", "insurance", "subscriptions", "mobile_internet")

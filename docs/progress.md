@@ -1975,4 +1975,52 @@ Udit approved these changes. **Vault edits to LLD 23, for Udit to copy across (t
    Those entries are committed even inside a category that isn't fixed (Netflix under Entertainment). A first-time charge waits for its second period, or the user's confirmation (part G). The earlier part C note that the history rule covered this was wrong.
 - **Also decided:** the user's "treat this as occasional / this is fixed" correction (§5.11 rule 1) is built in part G, with the confirm-a-bill question. The year note stays a line. Lock-safe behaviour (DS-20) is decided in part F. A name list (Netflix, Prime) is not used.
 
-P17 next part: D
+### P17 part D (2026-11-28): detectors, change decomposer and claim guard (LLD 23 §5.3–5.10)
+
+No Room change. No port gained a method: `LedgerEntry` gained a `time` field, and `LedgerRepository` fills it from each row's own zone (DS-16).
+
+- **Time evidence in the engine.** `SpendEntry` carries basis, clock, daypart, logging session and save time. `TimeUse` applies §4.1: bank, user and alert times count; a save time counts only outside a batch session. `LedgerSlice.incoming` holds income for repayment candidates and the payday pattern only; it is never part of a total.
+- **Occasions (§5.6).**
+  - A spike is a day compared with the category's *other* days (above 3× the median day and above their 90th percentile), or an entry above 3× the median entry.
+  - Cross-category clusters, and similar earlier occasions (the same words or the same part of the day, at least two).
+  - Only **one** same-day link per occasion, best evidence first: the user's own words linking the two (user-confirmed), then usable times in order ("after"), else "the same day". The LLD doesn't cap links; linking every small payment that day padded answers.
+- **Routines (§5.3).**
+  - Grouped by words, else part of day, else amount bands.
+  - A learned ±45-minute window (circular, re-centred twice, no chaining), so two windows at one place are two routines.
+  - The amount split (medians 2× apart, 4 days each), weekday versus any day, frequency over observed days (bracketed days count half), dormancy, and bursts.
+  - No routines when the 28-day window is thin.
+- **Add-ons, small leaks, drift, data quality, repayment candidates** (§5.4, 5.5, 5.8, 5.9), each a `PatternDetector` in `detectors/`, registered in `Detectors.ALL`.
+  - Repayments are read-only candidates and change no number.
+  - A suspected duplicate is only suggested: both entries stay in totals (DS-14).
+- **Change decomposer (§5.7).** The order is bills, occasions, routines, new routines, then the rest. The residual is defined as what's left, so Σ parts = Δ exactly. In whole paise, frequency is computed and price is the remainder. How often versus how much is split only when both sides are at least 50% observed. The baseline is last period's same days, or the average of three periods ("usual").
+- **Claim guard (§5.10).**
+  - `ClaimGuard` (next to `NumberGuard`) checks place, purpose, item, order, time of day, "always", cause and judgment words, in the question's language and English.
+  - A word passes only if a **cited** finding (by its money ref, `{r1.F3.x}`) allows it, or it is the user's own word (a quoted note or a category name). Cause and judgment words pass only as the user's own.
+  - It is active only once behaviour findings reach the model, and its state survives an ask-and-resume.
+  - A violation gets one rewrite with the words named, then the engine's own sentences.
+  - Config can only add words.
+- **Engine and skill.** `diagnose_spending` now answers `why`, `patterns` and `occasion_cost`, with `compare` set to `last_period` or `usual`. Findings have templates in en, Hinglish and Hindi. Data-quality notes are never crowded out of the six facts.
+- **Config.** `behaviour.routine`, `addOn`, `smallLeak`, `occasion`, `repayment`, `drift` and `claimGuard` are documented in [config.md](formats/config.md#behaviour-p17-lld-23). Nothing was published.
+- **Fixed from the part C follow-up:** the repeating-bill rule also needs the payments to be at least 10 days apart. Without that, a new habit starting at the end of a period (two juices two days apart) became a "bill".
+- **Tests.**
+  - `BehaviourPatternsTest`:
+    - lunch: ₹1,440 → ₹1,650, +₹210, 14 payments over 8 days, no "office" or item;
+    - Church Street: ₹600 over, ₹5,600 without the dinner, "same day" when date-only, "after" only with times, and a user's own note links them;
+    - the Hyderabad ticket gets no attribution;
+    - routine boundaries: 2 days, a burst, 4 payments on one day, 5 of 10, dormant, learned windows, midnight, two windows, batch logging with no time claim, weak single logging times, thin data;
+    - small leaks ₹675;
+    - ₹800 frequency + ₹420 price;
+    - the property over 60 random ledgers: parts add up to the change and no entry is counted twice;
+    - price and category drift, duplicates, payday;
+    - repayment candidates;
+    - all asks on 1,500 rows under 150 ms.
+  - `ClaimGuardTest`: every kind in three languages, grants, user words, config additions, resume, and the property that **no finding's own sentence claims more than it allows**, in all three languages.
+  - `AgentLoopTest`: one rewrite, then the engine's facts; other playbooks aren't guarded.
+  - `BehaviourConfigTest`.
+- **LLD points for Udit** (vault is read only here):
+  1. §5.9's price example (₹160 → ₹180, "now ₹180") is 12.5%, below its own 15% threshold. The code uses 15%.
+  2. The values used where the LLD gives no number: period-start "concentrated" means 40% or more in the first 7 days in 2 periods; a cluster day is above 2× its category's median day; a price drift needs 3 entries in each period; a burst needs 4 entries within 4 days.
+  3. Journey dates written in a note aren't parsed yet, so a spike is only linked to a trip once labels exist (part G). A ticket alone is never linked.
+- **Not built (later parts):** the small-leak remaining and month-end figures and the repeat-occasion forecast (E); `spend_patterns` and `occasion_detail` as separate skills, and the confirm chip for repayments (F/H); `confirm_label` "office lunch?" (G).
+
+P17 next part: E

@@ -2,7 +2,9 @@ package app.pennypulse.core.ai.privacy
 
 import app.pennypulse.core.ai.tools.ToolInput
 import app.pennypulse.core.ai.tools.ToolResult
+import app.pennypulse.domain.ai.Language
 import app.pennypulse.domain.ai.PreparedInput
+import app.pennypulse.domain.behaviour.Claim
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.result.PennyError
@@ -25,6 +27,9 @@ internal data class PrivateBindings(
     val ids: Map<String, String>,
     val relations: Map<String, String> = emptyMap(),
     val core: Set<String>,
+    val claims: Map<String, Set<String>> = emptyMap(),
+    val userWords: List<String> = emptyList(),
+    val extraWords: Map<String, Map<String, Set<String>>> = emptyMap(),
 )
 
 @Serializable
@@ -55,6 +60,23 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
 
     fun include(result: ToolResult) {
         result.refs.forEach { (key, value) -> bind(key, value, key in result.coreRefs) }
+        result.claims?.let {
+            claims.putAll(it.findings)
+            userWords.addAll(it.userWords)
+            extraWords.putAll(it.extraWords)
+        }
+    }
+
+    // Claim permissions of the behaviour findings the model was given (LLD 23 §5.10). Empty: nothing to guard.
+    private val claims = linkedMapOf<String, Set<Claim>>()
+    private val userWords = linkedSetOf<String>()
+    private val extraWords = linkedMapOf<String, Map<String, Set<String>>>()
+
+    /** The claim guard on one answer text, before refs are filled: allowed is what the findings it cites allow. */
+    internal fun claimViolations(text: String, language: Language): List<String> {
+        if (claims.isEmpty()) return emptyList()
+        val cited = CITED.findAll(text).mapNotNull { claims[it.groupValues[1]] }.flatten().toSet()
+        return ClaimGuard.violations(text, language, cited, userWords.toList(), extraWords)
     }
 
     // Opaque database ids have no meaning off-device. Only an exact structured id is aliased.
@@ -85,6 +107,9 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
         ids = ids.toMap(),
         relations = relations.toMap(),
         core = protected.toSet(),
+        claims = claims.mapValues { (_, v) -> v.map { it.name }.toSet() },
+        userWords = userWords.toList(),
+        extraWords = extraWords.toMap(),
     )
 
     internal fun restore(state: PrivateBindings) {
@@ -98,6 +123,9 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
         refs.putAll(state.refs.mapValues { it.value.held() })
         protected.addAll(state.core)
         ids.putAll(state.ids)
+        claims.putAll(state.claims.mapValues { (_, v) -> v.map(Claim::valueOf).toSet() })
+        userWords.addAll(state.userWords)
+        extraWords.putAll(state.extraWords)
     }
 
     fun resolve(token: String): Held? = refs[token.removeSurrounding("{", "}")] ?: tokens.valueOf(token)
@@ -291,6 +319,7 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
         )
         val CURRENCY_SUFFIX = Regex("""(?:₹|\brs\.?|\bINR)\s*$""", RegexOption.IGNORE_CASE)
         val PERSON_ID = Regex("""P[1-9][0-9]*""")
+        val CITED = Regex("""\{(r[1-9][0-9]*\.F[1-9][0-9]*)\.[a-zA-Z0-9_.]+\}""")
         val RELATION = Regex("""(?i:\b(friend|colleague)) ([\p{Lu}][\p{L}\p{M}'’-]+(?: [\p{Lu}][\p{L}\p{M}'’-]+){0,2})""")
         val PERSON_CUES = Regex(
             """(?i:\b(?:my friend|my colleague|friend|colleague|with|met) )([\p{Lu}][\p{L}\p{M}'’-]+(?: [\p{Lu}][\p{L}\p{M}'’-]+){0,2})""",

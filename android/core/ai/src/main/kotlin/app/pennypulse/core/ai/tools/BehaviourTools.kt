@@ -3,6 +3,7 @@ package app.pennypulse.core.ai.tools
 import app.pennypulse.core.actions.behaviour.OverrunQuery
 import app.pennypulse.core.actions.records.LedgerDate
 import app.pennypulse.domain.behaviour.Analysis
+import app.pennypulse.domain.behaviour.Comparison
 import app.pennypulse.domain.behaviour.Exclusions
 import app.pennypulse.domain.behaviour.Finding
 import app.pennypulse.domain.behaviour.FindingSlots
@@ -10,6 +11,7 @@ import app.pennypulse.domain.behaviour.FindingValue
 import app.pennypulse.domain.behaviour.FramePeriod
 import app.pennypulse.domain.behaviour.QuestionFrame
 import app.pennypulse.domain.behaviour.RankBy
+import app.pennypulse.domain.behaviour.RoutineKey
 import app.pennypulse.domain.behaviour.SpendAsk
 import app.pennypulse.domain.behaviour.SpendNature
 import app.pennypulse.domain.money.Money
@@ -21,8 +23,11 @@ import kotlinx.serialization.json.JsonPrimitive
  * language (SB3), with every amount as a reference (HL5) and notes masked like any text field. Entry ids never leave the phone.
  */
 
-/** The asks part C answers; WHY, PATTERNS, FORECAST and the rest arrive with parts D–G. */
-private val PART_C_ASKS = listOf(SpendAsk.TOTAL, SpendAsk.RANK, SpendAsk.PEAK_DAY, SpendAsk.BIGGEST_ENTRY, SpendAsk.OVERRUN, SpendAsk.WHEN)
+/** The asks the engine answers so far; FORECAST, WHAT_IF and CUT arrive with parts E–G. */
+private val ENGINE_ASKS = listOf(
+    SpendAsk.TOTAL, SpendAsk.RANK, SpendAsk.PEAK_DAY, SpendAsk.BIGGEST_ENTRY, SpendAsk.OVERRUN, SpendAsk.WHEN, SpendAsk.WHY,
+    SpendAsk.PATTERNS, SpendAsk.OCCASION_COST,
+)
 
 private val excludeCategory = ToolArgument("exclude_category", "ids", "Category ids to leave out before ranking or summing (\"apart from EMI\")")
 private val excludeFixed = ToolArgument("exclude_fixed", "boolean", "Leave out fixed commitments (EMI, rent, bills)", JsonPrimitive(false))
@@ -30,9 +35,10 @@ private val excludeFixed = ToolArgument("exclude_fixed", "boolean", "Leave out f
 internal fun behaviourDefinitions(): Map<String, ToolDefinition> = mapOf(
     "diagnose_spending" to definition<Analysis>(
         Toolset.ANALYSIS,
-        "Totals, rankings, peak days, biggest entries, overruns and when spending went over, computed on the phone with exclusions applied first",
+        "Totals, rankings, peak days, biggest entries, overruns, when and why spending changed, habits and occasions, computed on the " +
+            "phone with exclusions applied first. Say only what the facts say: no place, purpose, item, order or cause of your own",
         listOf(
-            ToolArgument("asks", "ids", "What to answer: ${PART_C_ASKS.joinToString { it.name.lowercase() }}. Default overrun and when"),
+            ToolArgument("asks", "ids", "What to answer: ${ENGINE_ASKS.joinToString { it.name.lowercase() }}. Default overrun and when"),
             textArg("date", "Date/range candidate id or today, yesterday, this, last, last_n_days:N, period:<id>"),
             textArg("from", "Inclusive start date candidate id or token. Use with to"),
             textArg("to", "Inclusive end date candidate id or token. Use with from"),
@@ -48,6 +54,12 @@ internal fun behaviourDefinitions(): Map<String, ToolDefinition> = mapOf(
             excludeFixed,
             integerArg("rank", "Which place in the ranking, 1 for the highest", 1, 1, 10),
             textArg("rank_by", "Rank categories by spend or by how far over their limit", "spend", choices = listOf("spend", "overrun")),
+            textArg(
+                "compare",
+                "For why: against last period's same days, or your usual (the last three periods)",
+                "last_period",
+                choices = listOf("last_period", "usual"),
+            ),
         ),
         fields = listOf(
             date("from", "First date checked"),
@@ -140,9 +152,26 @@ private fun Projection.sentences(analysis: Analysis) {
         override fun note(finding: String, key: String, text: String) = quoted(text)
     }
     analysis.facts(language, slots, today.year).forEach(::fact)
+    grant(analysis)
+}
+
+/** What each finding allows the model to say, with the user's words it may repeat: notes and category names, masked as sent. */
+private fun Projection.grant(analysis: Analysis) {
+    val words = analysis.findings.flatMap { f ->
+        f.metrics.values.flatMap { value ->
+            when (value) {
+                is FindingValue.Note -> listOf(value.text)
+                is FindingValue.Names -> value.names
+                is FindingValue.Subject -> listOfNotNull(value.category, (value.key as? RoutineKey.Words)?.note)
+                else -> emptyList()
+            }
+        }
+    }.distinct().map(::quoted)
+    claims = ClaimGrant(analysis.findings.associate { "$resultId.${it.id}" to it.allowedClaims }, words, analysis.claimWords)
 }
 
 private fun Finding.names(): String? = (metrics["names"] as? FindingValue.Names)?.names?.takeIf { it.isNotEmpty() }?.joinToString(", ")
+    ?: (metrics["subject"] as? FindingValue.Subject)?.category
 
 private fun Finding.mainAmount(): Money? = contribution ?: metrics.values.firstNotNullOfOrNull { (it as? FindingValue.Amount)?.money }
 
@@ -151,7 +180,7 @@ private fun Finding.mainDate() = metrics.values.firstNotNullOfOrNull { (it as? F
 /** The frame from the card's arguments (LLD 23 §8.1). Unknown asks are a bad argument, never silently dropped. */
 internal fun Arguments.spendFrame(): QuestionFrame {
     val (date, days) = dateFilter()
-    val asks = ids("asks").map { ask -> PART_C_ASKS.firstOrNull { it.name.lowercase() == ask } ?: throw BadArg("asks") }.toSet()
+    val asks = ids("asks").map { ask -> ENGINE_ASKS.firstOrNull { it.name.lowercase() == ask } ?: throw BadArg("asks") }.toSet()
     return QuestionFrame(
         asks = asks.ifEmpty { QuestionFrame().asks },
         period = date.toFrame(),
@@ -161,6 +190,7 @@ internal fun Arguments.spendFrame(): QuestionFrame {
         exclusions = exclusions(),
         rank = int("rank"),
         rankBy = enum<RankBy>("rank_by"),
+        comparison = if (text("compare") == "usual") Comparison.USUAL else null,
     )
 }
 

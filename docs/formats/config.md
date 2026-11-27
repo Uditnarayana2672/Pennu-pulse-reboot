@@ -146,4 +146,16 @@ Shares are decimals between 0 and 1 in the config (`0.5`) and whole percents on 
 | `weekendRatio` / `weekendPeriods` | decimal 1–10 / days (count) | `1.3` / `2` | Weekends at or above this many times weekdays, in this many periods, split the daily allowance. |
 | `gradualTemplates` / `lumpyTemplates` / `mixedTemplates` | template-key arrays | `food, groceries, transport, fuel, cafe` / `shopping, gifts, festivals, trips, repairs, health, education, personal_care` / `entertainment, fitness, pets, family_support, other` | Kind with no history yet. A category in none of these (one the user made) projects nothing until its own data decides. |
 
-P17 parts D–E add the routine, occasion, forecast and claim-guard thresholds, with the defaults listed in the P17 Phase 0 report. The source files don't carry the section yet: the defaults in code apply until Udit publishes a config that has it.
+Part D (LLD 23 §5.3–5.10) adds these. Money is minor units; shares are decimals.
+
+| Section | Keys (default) |
+|---|---|
+| `routine` | `windowDays` (28), `minDays` (4), `minSpanDays` (7), `minWeeks` (2), `burstMaxDays` (4), `burstMinEntries` (4), `describeMinDays` (3), `timeMinDays` (4), `timeHalfWindowMin` (45), `bimodalRatio` (2), `bimodalMinDays` (4), `amountBandPct` (35), `weekdayShare` (0.8), `minWeekendObserved` (2), `dormantWeeks` (2) |
+| `addOn` | `maxShareOfAnchor` (0.4), `minDays` (4) |
+| `smallLeak` | `maxMinor` (15000), `maxBudgetShare` (0.05): the smaller of the two |
+| `occasion` | `spikeFactor` (3), `spikePercentile` (90), `minCategoryEntries` (3), `clusterDays` (3), `clusterElevatedFactor` (2), `sequenceHours` (3), `minComparable` (2) |
+| `repayment` | `windowDays` (21), `splitMaxN` (6) |
+| `drift` | `categoryPctPerPeriod` (10), `categoryPeriods` (3, at most 3: the slice holds three finished periods), `pricePct` (15), `priceMinEntries` (3), `paydayDays` (5), `paydayFactor` (1.5), `paydayPeriods` (2), `lateNightFrom` (`22:00`), `lateNightTo` (`02:00`), `duplicateMinutes` (2), `periodStartDays` (7), `periodStartShare` (0.4), `periodStartPeriods` (2) |
+| `claimGuard` | `{"<en, hinglish or hi>": {"<place, purpose, item, sequence, time, always, causation or judgment>": ["word", …]}}`. These words are **added** to the app's built-in lists. Config can't remove a word, so it can't weaken the guard. |
+
+Part E adds the forecast thresholds. The source files don't carry the section yet: the defaults in code apply until Udit publishes a config that has it.

@@ -94,10 +94,12 @@ internal class Projection(private val descriptor: ToolDescriptor, private val id
     private var rowCount = 0
     var empty = false
     var matchedRows: Int? = null
+    var claims: ClaimGrant? = null
 
     /** The question's language and day, for fact sentences written on the phone (LLD 23 SB3). */
     val language get() = input.prepared.language
     val today get() = input.prepared.today
+    val resultId get() = id
 
     fun field(vararg pairs: Pair<String, Any?>) = project(fields, descriptor.returns.fields, "", pairs)
 
@@ -138,7 +140,7 @@ internal class Projection(private val descriptor: ToolDescriptor, private val id
             }
             if (meta.isNotEmpty()) put("meta", JsonObject(meta))
         }
-        return ToolResult(id, listOf(fact) + extraFacts, data, refs.toMap(), coreRefs.toSet())
+        return ToolResult(id, listOf(fact) + extraFacts, data, refs.toMap(), coreRefs.toSet(), claims)
     }
 
     private fun project(

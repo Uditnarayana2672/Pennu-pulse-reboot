@@ -12,6 +12,7 @@ import app.pennypulse.core.ai.privacy.Held
 import app.pennypulse.core.ai.privacy.Identity
 import app.pennypulse.core.ai.privacy.TokenTable
 import app.pennypulse.domain.ai.PreparedInput
+import app.pennypulse.domain.behaviour.Claim
 import app.pennypulse.domain.gate.Channel
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
@@ -117,8 +118,21 @@ data class ToolDescriptor(
     }
 }
 
+/**
+ * What behaviour findings let the model say (LLD 23 §5.10): each finding's claims by its ref prefix ("r1.F3"), the user's own words
+ * that were sent (quoted notes and category names), and the claim-guard words config added. Kept on the phone.
+ */
+data class ClaimGrant(val findings: Map<String, Set<Claim>>, val userWords: List<String>, val extraWords: Map<String, Map<String, Set<String>>> = emptyMap())
+
 /** Safe structured values and facts are separate from the values held on the phone. */
-class ToolResult(val id: String, val facts: List<String>, val data: JsonObject, val refs: Map<String, Held>, val coreRefs: Set<String> = refs.keys) {
+class ToolResult(
+    val id: String,
+    val facts: List<String>,
+    val data: JsonObject,
+    val refs: Map<String, Held>,
+    val coreRefs: Set<String> = refs.keys,
+    val claims: ClaimGrant? = null,
+) {
     fun modelPayload(): JsonObject = buildJsonObject {
         put("id", id)
         put("facts", JsonArray(facts.map(::JsonPrimitive)))

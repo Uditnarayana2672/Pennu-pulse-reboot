@@ -4,7 +4,9 @@ import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.period.PeriodSpan
 import app.pennypulse.domain.port.LedgerEntry
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 
 /**
  * One outgoing entry as the engine sees it (LLD 23 §5.1). Only real spending: transfers, excluded entries and the EXCLUDED bucket
@@ -20,6 +22,11 @@ data class SpendEntry(
     /** When the row was saved. The user's logging record (coverage, §4.5) is made of these days. */
     val createdOn: LocalDate,
     val needsReview: Boolean = false,
+    val basis: TimeBasis = TimeBasis.UNKNOWN,
+    val clock: LocalTime? = null,
+    val daypart: Daypart? = null,
+    val loggingSessionId: String? = null,
+    val createdAt: Instant? = null,
 )
 
 /** What the engine knows about a category. [limit] is the effective limit (limit + carried in) of the analysed period, null without one. */
@@ -43,6 +50,8 @@ data class LedgerSlice(
     val categories: Map<String, CategoryFacts>,
     val zeroConfirmed: Set<LocalDate> = emptySet(),
     val smsHealthy: Set<LocalDate> = emptySet(),
+    /** Money that came in: only for repayment candidates and the payday pattern. Never part of any spending total. */
+    val incoming: List<SpendEntry> = emptyList(),
 ) {
     /** Entries that count in totals: everything but rows waiting in To review. */
     val counted: List<SpendEntry> by lazy { entries.filter { !it.needsReview } }
@@ -56,9 +65,18 @@ data class LedgerSlice(
         fun spending(entries: List<LedgerEntry>): List<SpendEntry> = entries.filter { e ->
             val txn = e.txn
             txn.direction == "out" && !txn.isExcluded && txn.transferRole == null && bucketOf(txn.bucket) != Bucket.EXCLUDED
-        }.map { e ->
+        }.map(::entryOf)
+
+        /** Income received: not transfers, not excluded rows, not To-review rows. */
+        fun income(entries: List<LedgerEntry>): List<SpendEntry> =
+            entries.filter { it.txn.direction == "in" && !it.txn.isExcluded && it.txn.transferRole == null && !it.needsReview }.map(::entryOf)
+
+        private fun entryOf(e: LedgerEntry): SpendEntry {
             val txn = e.txn
-            SpendEntry(txn.id, txn.occurredOn, txn.amount, txn.categoryId, txn.categoryName, txn.note, txn.createdOn, e.needsReview)
+            return SpendEntry(
+                txn.id, txn.occurredOn, txn.amount, txn.categoryId, txn.categoryName, txn.note, txn.createdOn, e.needsReview,
+                e.time?.basis ?: TimeBasis.UNKNOWN, e.time?.clock, e.time?.daypart, e.time?.loggingSessionId, txn.createdAt,
+            )
         }
 
         private fun bucketOf(stored: String?): Bucket? = stored?.let { runCatching { Bucket.parse(it) }.getOrNull() }

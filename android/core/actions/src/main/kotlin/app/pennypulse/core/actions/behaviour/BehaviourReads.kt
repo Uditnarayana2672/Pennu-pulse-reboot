@@ -92,8 +92,8 @@ class BehaviourLoader(
         val from = listOfNotNull(window.from, before.firstOrNull()?.startsOn, budget?.startsOn).min()
         val to = listOfNotNull(minOf(window.to, today), budget?.endsOn?.let { minOf(it, today) }).max()
         if (to < from) return PennyResult.Err(PennyError.NotFound)
-        val entries = LedgerSlice.spending(ledger.entries(from, to))
-        val slice = LedgerSlice(spans, entries, categoryFacts(budget))
+        val read = ledger.entries(from, to)
+        val slice = LedgerSlice(spans, LedgerSlice.spending(read), categoryFacts(budget), incoming = LedgerSlice.income(read))
         val current = rules.rules()
         val resolved = frame.copy(otherYear = frame.otherYear ?: otherYear(window.from, window.singleDay, today, slice))
         val asOf = budget?.let { minOf(today, it.endsOn) }

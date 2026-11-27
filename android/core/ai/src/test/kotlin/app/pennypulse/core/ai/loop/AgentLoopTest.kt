@@ -24,6 +24,7 @@ import app.pennypulse.core.ai.harness.Where
 import app.pennypulse.core.ai.privacy.Held
 import app.pennypulse.core.ai.privacy.Identity
 import app.pennypulse.core.ai.privacy.PrivacyFloor
+import app.pennypulse.core.ai.tools.ClaimGrant
 import app.pennypulse.core.ai.tools.ToolCatalog
 import app.pennypulse.core.ai.tools.ToolDescriptor
 import app.pennypulse.core.ai.tools.ToolInput
@@ -34,6 +35,7 @@ import app.pennypulse.core.ai.tools.Toolset
 import app.pennypulse.core.ai.tools.ToolsetSelector
 import app.pennypulse.domain.ai.Language
 import app.pennypulse.domain.ai.PreparedInput
+import app.pennypulse.domain.behaviour.Claim
 import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.lock.AppLockState
 import app.pennypulse.domain.money.Money
@@ -65,6 +67,7 @@ class AgentLoopTest {
     private var executions = 0
     private var active = 0
     private var emptyRead = false
+    private var guarded = false
     private var failedRead = false
     private var modelDelay = 0L
     private var peak = 0
@@ -88,7 +91,10 @@ class AgentLoopTest {
             active--
             if (failedRead) return PennyResult.Err(app.pennypulse.domain.result.PennyError.Unavailable(retryable = true))
             if (emptyRead) return PennyResult.Ok(ToolResult(resultId, listOf("No data"), empty, emptyMap()))
-            return PennyResult.Ok(ToolResult(resultId, listOf("Spent {$resultId.total}"), empty, mapOf("$resultId.total" to Held.Amount(Money(62950)))))
+            // A behaviour read: its findings allow only ledger facts and "same day".
+            val claims = ClaimGrant(mapOf("$resultId.F1" to setOf(Claim.LEDGER, Claim.SAME_DAY)), listOf("lunch")).takeIf { guarded }
+            val refs = mapOf("$resultId.total" to Held.Amount(Money(62950)), "$resultId.F1.total" to Held.Amount(Money(62950)))
+            return PennyResult.Ok(ToolResult(resultId, listOf("Spent {$resultId.total}"), empty, refs, claims = claims))
         }
     }
     private val catalog = ToolCatalog(provider)
@@ -136,6 +142,31 @@ class AgentLoopTest {
     private fun answer(vararg goals: String, text: String = "Done") =
         """{"action":"answer","note":"","answer":{"text":"$text","covers":[${goals.joinToString { "\"" + it + "\"" }}]}}"""
     private fun layer(index: Int, name: String) = bodies[index].getValue("layers").jsonObject.getValue(name).toString()
+
+    @Test fun wordingNoFindingAllowsGetsOneRewrite() = runTest {
+        guarded = true
+        val reply = loop(
+            tools("read"),
+            answer("g1", text = "You spent {r1.F1.total} after the office lunch"),
+            answer("g1", text = "You spent {r1.F1.total} on lunch the same day"),
+        ).run(request(), trace)
+        assertTrue("wording the findings don" in layer(2, "C7"), layer(2, "C7"))
+        assertTrue("after" in layer(2, "C7") && "office" in layer(2, "C7"))
+        assertTrue("same day" in assertIs<LoopOutcome.Reply>(reply).text)
+    }
+
+    @Test fun aSecondViolationShowsTheEnginesOwnFactsInsteadOfTheModelsWording() = runTest {
+        guarded = true
+        val bad = answer("g1", text = "That was wasteful because of your trip")
+        val reply = assertIs<LoopOutcome.Reply>(loop(tools("read"), bad, bad).run(request(), trace))
+        assertFalse("wasteful" in reply.text || "trip" in reply.text, reply.text)
+        assertTrue("Spent ₹629.50" in reply.text, reply.text)
+    }
+
+    @Test fun otherPlaybooksWithoutBehaviourFindingsAreNotClaimGuarded() = runTest {
+        val reply = loop(tools("read"), answer("g1", text = "Do this after lunch")).run(request(), trace)
+        assertTrue("after lunch" in assertIs<LoopOutcome.Reply>(reply).text)
+    }
 
     @Test fun sectionsStayInQuestionOrderAndRejectForeignGoals() = runTest {
         val wrong = """{"action":"answer","note":"","answer":{"text":"Done","covers":["g1","g2"],"sections":[{"goal":"unknown","text":"Travel"}]}}"""

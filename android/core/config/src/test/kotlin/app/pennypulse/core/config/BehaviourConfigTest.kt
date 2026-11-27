@@ -61,6 +61,26 @@ class BehaviourConfigTest {
         assertEquals(2, rules.kinds.lumpyMaxDays)
     }
 
+    @Test fun detectorThresholdsAreReadAndClaimWordsOnlyAddToTheLists() {
+        val rules = BehaviourConfig.from(
+            payload(
+                """{"routine":{"windowDays":35,"weekdayShare":0.9},"addOn":{"maxShareOfAnchor":0.3},"smallLeak":{"maxMinor":20000},""" +
+                    """"occasion":{"spikeFactor":4},"repayment":{"windowDays":14},"drift":{"lateNightFrom":"23:00","paydayFactor":2},""" +
+                    """"claimGuard":{"en":{"item":["momo"," "],"place":"bad"}}}""",
+            ),
+        )
+        assertEquals(35, rules.routine.windowDays)
+        assertEquals(90, rules.routine.weekdaySharePct)
+        assertEquals(30, rules.addOn.maxShareOfAnchorPct)
+        assertEquals(20_000, rules.smallLeak.maxMinor)
+        assertEquals(4, rules.occasion.spikeFactor)
+        assertEquals(14, rules.repayment.windowDays)
+        assertEquals(java.time.LocalTime.of(23, 0), rules.drift.lateNightFrom)
+        assertEquals(200, rules.drift.paydayFactorPct)
+        assertEquals(mapOf("en" to mapOf("item" to setOf("momo"))), rules.claimWords)
+        assertEquals(BehaviourRules().routine.minDays, rules.routine.minDays)
+    }
+
     @Test fun thePayloadCarriesTheSectionAsIs() {
         val parsed = payload("""{"commitmentTemplates":["bills"]}""")
         assertEquals(FormatJson.parseToJsonElement("""{"commitmentTemplates":["bills"]}"""), parsed.behaviour)

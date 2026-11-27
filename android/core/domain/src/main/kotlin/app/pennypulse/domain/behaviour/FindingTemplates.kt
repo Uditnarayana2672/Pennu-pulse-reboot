@@ -4,6 +4,7 @@ import app.pennypulse.domain.ai.Language
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import java.time.LocalDate
+import java.time.LocalTime
 
 /**
  * How a rendered sentence shows what only the phone may hold (HL5, S11-C16). The tool boundary returns references ("{r1.F2.over}") that
@@ -28,7 +29,7 @@ interface FindingSlots {
 object FindingTemplates {
     fun render(finding: Finding, language: Language, slots: FindingSlots, currentYear: Int): String {
         val template = text(finding.templateKey, language)
-        return PLACEHOLDER.replace(template) { match ->
+        val sentence = PLACEHOLDER.replace(template) { match ->
             val key = match.groupValues[1]
             when (val value = finding.metrics[key]) {
                 is FindingValue.Amount -> slots.money(finding.id, key, value.money)
@@ -39,13 +40,30 @@ object FindingTemplates {
                 is FindingValue.Pct -> "${value.percent.tenths / 10}%"
                 is FindingValue.Names -> join(value.names, language)
                 is FindingValue.Note -> slots.note(finding.id, key, value.text)
+                is FindingValue.Change -> (if (value.money.isNegative) "−" else "+") + slots.money(finding.id, key, value.money.abs())
+                is FindingValue.Time -> time(value.time)
+                is FindingValue.Subject -> subject(finding, key, value, language, slots)
+                is FindingValue.Comparable -> DetectorTemplates.comparable(value.dayType, language)
                 null -> error("Template ${finding.templateKey} needs {$key}")
             }
         }
+        return if (template.startsWith("{subject}")) sentence.replaceFirstChar { it.titlecase() } else sentence
     }
 
     fun text(key: String, language: Language): String =
-        TEMPLATES.getValue(language)[key] ?: error("No ${language.stored} template for $key")
+        TEMPLATES.getValue(language)[key] ?: DetectorTemplates.text(key, language) ?: error("No ${language.stored} template for $key")
+
+    /** "3:05 pm". */
+    fun time(time: LocalTime): String {
+        val hour = (time.hour + 11) % 12 + 1
+        return "$hour:${time.minute.toString().padStart(2, '0')} ${if (time.hour < 12) "am" else "pm"}"
+    }
+
+    private fun subject(finding: Finding, key: String, value: FindingValue.Subject, language: Language, slots: FindingSlots): String {
+        val template = DetectorTemplates.subject(value.key, language)
+        return template.replace("{category}", value.category)
+            .replace("{note}", (value.key as? RoutineKey.Words)?.let { slots.note(finding.id, key, it.note) }.orEmpty())
+    }
 
     /** "27 Nov", with the year only when it isn't the current one. */
     fun date(date: LocalDate, language: Language, currentYear: Int): String {
@@ -79,18 +97,24 @@ object FindingTemplates {
             Noun.DAY to ("day" to "days"),
             Noun.CATEGORY to ("category" to "categories"),
             Noun.PURCHASE to ("purchase" to "purchases"),
+            Noun.PAYMENT to ("payment" to "payments"),
+            Noun.PERIOD to ("period" to "periods"),
         ),
         Language.HINGLISH to mapOf(
             Noun.ENTRY to ("entry" to "entries"),
             Noun.DAY to ("din" to "dinon"),
             Noun.CATEGORY to ("category" to "categories"),
             Noun.PURCHASE to ("kharidari" to "kharidariyon"),
+            Noun.PAYMENT to ("payment" to "payments"),
+            Noun.PERIOD to ("period" to "periods"),
         ),
         Language.HI to mapOf(
             Noun.ENTRY to ("एंट्री" to "एंट्री"),
             Noun.DAY to ("दिन" to "दिनों"),
             Noun.CATEGORY to ("श्रेणी" to "श्रेणियों"),
             Noun.PURCHASE to ("खरीदारी" to "खरीदारियों"),
+            Noun.PAYMENT to ("भुगतान" to "भुगतान"),
+            Noun.PERIOD to ("अवधि" to "अवधियों"),
         ),
     )
 
@@ -281,5 +305,5 @@ object FindingTemplates {
     private val TEMPLATES = mapOf(Language.EN to EN, Language.HINGLISH to HINGLISH, Language.HI to HI)
 
     /** Every template key, for the completeness test. */
-    val KEYS: Set<String> get() = EN.keys
+    val KEYS: Set<String> get() = EN.keys + DetectorTemplates.KEYS
 }

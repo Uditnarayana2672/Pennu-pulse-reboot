@@ -268,6 +268,15 @@ class AgentLoop(
         private fun allowedCall(call: TurnToolCall) =
             validator.allowed(call, offered) && (call.goal == null || ledger.goals.any { it.id == call.goal })
 
+        /** The number and ref checks, then the claim guard (LLD 23 §5.10): one rewrite with the reason, then the engine's facts. */
+        private fun invalidAnswer(action: TurnAction.Answer, body: JsonObject): String? {
+            if (!validator.answer(action, ledger, body)) return "Rewrite using known goal ids and supplied money refs"
+            val words = validator.claimViolations(action)
+            if (words.isEmpty()) return null
+            AgentMetrics.record("claim_rewrite")
+            return "Rewrite without wording the findings don't allow: ${words.joinToString()}. Use only what the facts say."
+        }
+
         private fun invalid(action: TurnAction, final: Boolean, body: JsonObject): String? = when {
             final && action !is TurnAction.Answer -> "Final turn: answer from the completed steps"
             action is TurnAction.Tools &&
@@ -277,7 +286,7 @@ class AgentLoop(
                         ledger.budget.tools - ledger.calls
                     ) ->
                 "Choose valid arguments and ids from the offered cards within budget"
-            action is TurnAction.Answer && !validator.answer(action, ledger, body) -> "Rewrite using known goal ids and supplied money refs"
+            action is TurnAction.Answer -> invalidAnswer(action, body)
             action is TurnAction.Ask &&
                 (
                     action.kind !in TurnValidator.ASK_KINDS ||

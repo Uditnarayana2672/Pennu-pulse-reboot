@@ -1,6 +1,8 @@
 package app.pennypulse.domain.behaviour
 
 import app.pennypulse.domain.ai.Language
+import app.pennypulse.domain.behaviour.detectors.LEDGER_CLAIMS
+import app.pennypulse.domain.behaviour.detectors.subjectClaims
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.period.PeriodSpan
 import java.time.LocalDate
@@ -32,9 +34,18 @@ data class Analysis(
     val overall: OverallPlan?,
     val findings: List<Finding>,
     val reviewWaiting: Int,
+    /** Occasions and routines, when the question needed them (why, patterns, an occasion's cost). */
+    val patterns: Patterns? = null,
+    val change: ChangeBreakdown? = null,
+    /** Claim-guard words the config added (`behaviour.claimGuard`). */
+    val claimWords: Map<String, Map<String, Set<String>>> = emptyMap(),
 ) {
-    fun facts(language: Language, slots: FindingSlots, currentYear: Int): List<String> =
-        findings.take(MAX_FACTS).map { FindingTemplates.render(it, language, slots, currentYear) }
+    /** The complete local answer: the first findings in answer order, with the data-quality notes never crowded out. */
+    fun facts(language: Language, slots: FindingSlots, currentYear: Int): List<String> {
+        val (notes, main) = findings.partition { it.type.isNote }
+        val kept = (main.take((MAX_FACTS - notes.size).coerceAtLeast(1)) + notes).toSet()
+        return findings.filter { it in kept }.map { FindingTemplates.render(it, language, slots, currentYear) }
+    }
 
     companion object {
         const val MAX_FACTS = 6
@@ -45,7 +56,7 @@ data class Analysis(
  * The spending behaviour engine (LLD 23 §5, SB1): pure, deterministic, every number computed here. Playbooks, tools and the UI read its
  * [Analysis]; nothing re-implements the maths. New ideas plug in as [PatternDetector]s (SB13).
  */
-class BehaviourEngine(private val detectors: List<PatternDetector> = emptyList()) {
+class BehaviourEngine(private val detectors: List<PatternDetector> = Detectors.ALL) {
     fun analyse(slice: LedgerSlice, frame: QuestionFrame, today: LocalDate, rules: BehaviourRules, profile: BehaviourProfile? = null): Analysis? {
         val window = FrameWindows.resolve(frame.period, slice.periods, today) ?: return null
         val budget = window.budget
@@ -70,10 +81,20 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = emptyList()
         val total = Money(kept.sumOf { it.amount.minor })
         val build = Builder(slice, frame, window, lastDay, prof, rules)
         build.answer(total, kept, counted, where, verdicts, overall, days, biggest, asOf)
+        val patterns = if (frame.asks.any { it in PATTERN_ASKS }) Patterns.build(slice, prof, asOf, today, rules) else null
+        var change: ChangeBreakdown? = null
+        if (patterns != null) {
+            if (SpendAsk.WHY in frame.asks) change = build.why(kept, coverage, patterns, today)
+            val context = DetectorContext(slice, frame, window, lastDay, kept, prof, patterns, today, rules) {
+                frame.inScope(it, slice) && !frame.excludes(it, prof)
+            }
+            detectors.filter { d -> d.asks.any { it in frame.asks } }.forEach { build.add(it.detect(context, build::nextId)) }
+        }
         build.notes(scoped.count { it.needsReview })
-        val context = DetectorContext(slice, frame, window, kept, prof, today, rules)
-        detectors.forEach { build.add(it.detect(context, build::nextId)) }
-        return Analysis(frame, window, coverage, prof, total, kept, where, days, biggest, verdicts, overall, build.findings, scoped.count { it.needsReview })
+        return Analysis(
+            frame, window, coverage, prof, total, kept, where, days, biggest, verdicts, overall, build.findings,
+            scoped.count { it.needsReview }, patterns, change, rules.claimWords,
+        )
     }
 
     private fun rankCategories(kept: List<SpendEntry>, slice: LedgerSlice): List<RankedCategory> =
@@ -152,9 +173,112 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = emptyList()
                     SpendAsk.WHEN -> whenItHappened(verdicts, days, SpendAsk.PEAK_DAY !in frame.asks)
                     SpendAsk.PEAK_DAY -> peak(days)
                     SpendAsk.BIGGEST_ENTRY -> biggest(biggest)
+                    // Why, patterns and an occasion's cost follow, from the patterns and detectors.
                     else -> Unit
                 }
             }
+        }
+
+        /** §5.7: the window against its baseline (last period's same days by default, or the usual of three). */
+        fun why(kept: List<SpendEntry>, coverage: WindowCoverage, patterns: Patterns, today: LocalDate): ChangeBreakdown? {
+            val usual = frame.comparison == Comparison.USUAL
+            val ranges = baselineRanges(usual)
+            val first = slice.counted.minOfOrNull { it.date }
+            val known = ranges.filter { (_, to) -> first != null && to >= first }
+            if (known.isEmpty()) {
+                add(FindingType.CHANGE_TOO_LITTLE)
+                return null
+            }
+            val baselines = known.map { (from, to) ->
+                slice.counted.filter { it.date in from..to && frame.dayMatches(it.date) && frame.inScope(it, slice) && !frame.excludes(it, profile) }
+            }
+            // How often and how much can only be told apart when both sides were mostly observed (P6).
+            val before = known.map { (from, to) -> Coverage.window(slice, from, to, today, rules.coverage).sharePct }
+            val splittable = coverage.sharePct >= rules.coverage.minSharePct && before.all { it >= rules.coverage.minSharePct }
+            val breakdown = ChangeDecomposer.decompose(kept, baselines, patterns, splittable)
+            changeFindings(breakdown, usual)
+            return breakdown
+        }
+
+        /** The same elapsed days of the previous period(s); for other windows, the equal-length stretch(es) just before. */
+        private fun baselineRanges(usual: Boolean): List<Pair<LocalDate, LocalDate>> {
+            val count = if (usual) USUAL_PERIODS else 1
+            val elapsed = Coverage.days(window.from, lastDay).size.toLong().coerceAtLeast(1)
+            val budget = window.budget
+            if (budget != null && window.from == budget.startsOn) {
+                return slice.periods.filter { it.endsOn < budget.startsOn }.takeLast(count)
+                    .map { it.startsOn to minOf(it.endsOn, it.startsOn.plusDays(elapsed - 1)) }
+            }
+            return (1..count).map { back -> window.from.minusDays(elapsed * back) to window.from.minusDays(elapsed * (back - 1) + 1) }
+        }
+
+        private fun changeFindings(c: ChangeBreakdown, usual: Boolean) {
+            val direction = when {
+                c.delta.minor > 0 -> "more"
+                c.delta.minor < 0 -> "less"
+                else -> "same"
+            }
+            add(
+                FindingType.CHANGE_TOTAL,
+                if (usual) "usual_$direction" else direction,
+                "now" to amount(c.current),
+                "before" to amount(c.baseline),
+                "delta" to amount(c.delta.abs()),
+            )
+            if (c.delta.isZero) return
+            c.parts.filter { it.kind != ChangeKind.RESIDUAL && !it.contribution.isZero }
+                .sortedByDescending { it.contribution.abs() }
+                .take(MAX_PARTS)
+                .forEach { changePart(it, c.baselineWindows) }
+            if (!c.residual.contribution.isZero) changePart(c.residual, c.baselineWindows)
+        }
+
+        private fun changePart(part: ChangePart, windows: Int) {
+            val ids = part.entries.map { it.id }
+            val categories = listOfNotNull(part.categoryId)
+            val change = "change" to FindingValue.Change(part.contribution)
+            val names = "names" to FindingValue.Names(listOf(slice.name(part.categoryId) ?: UNCATEGORISED))
+            val split = part.frequency?.let { f ->
+                arrayOf("frequency" to FindingValue.Change(f), "price" to FindingValue.Change(checkNotNull(part.price)))
+            }
+            val subject = part.routine?.let { "subject" to FindingValue.Subject(it.key, slice.name(it.categoryId) ?: UNCATEGORISED) }
+            val claims = part.routine?.let { subjectClaims(it.key) } ?: LEDGER_CLAIMS
+            val (type, variant, metrics) = when (part.kind) {
+                ChangeKind.COMMITMENT -> Triple(FindingType.CHANGE_COMMITMENT, "", arrayOf(names, change))
+                ChangeKind.OCCASION -> Triple(FindingType.CHANGE_OCCASION, "", arrayOf(names, change))
+                ChangeKind.NEW_ROUTINE -> Triple(FindingType.CHANGE_NEW, "", arrayOf(checkNotNull(subject), change))
+                ChangeKind.ROUTINE -> Triple(
+                    FindingType.CHANGE_ROUTINE,
+                    if (split != null) "split" else "",
+                    arrayOf(checkNotNull(subject), change, *split.orEmpty()),
+                )
+                ChangeKind.RESIDUAL -> if (split != null) {
+                    Triple(
+                        FindingType.CHANGE_RESIDUAL,
+                        "split",
+                        arrayOf(
+                            change,
+                            "days_now" to FindingValue.Counted(part.daysNow, Noun.DAY),
+                            "days_before" to FindingValue.Count((part.daysBefore + windows / 2) / windows),
+                            *split,
+                        ),
+                    )
+                } else {
+                    Triple(FindingType.CHANGE_RESIDUAL, "unclear", arrayOf<Pair<String, FindingValue>>(change))
+                }
+            }
+            findings += Finding(
+                nextId(), type, metrics.toMap(), variant, categories, window.from to lastDay, ids,
+                contribution = part.contribution, overlapGroup = "change", allowedClaims = claims, rank = findings.size,
+                nature = natureOfPart(part.kind),
+            )
+        }
+
+        private fun natureOfPart(kind: ChangeKind) = when (kind) {
+            ChangeKind.COMMITMENT -> SpendNature.COMMITTED
+            ChangeKind.OCCASION -> SpendNature.OCCASION
+            ChangeKind.ROUTINE, ChangeKind.NEW_ROUTINE -> SpendNature.ROUTINE
+            ChangeKind.RESIDUAL -> SpendNature.ORDINARY
         }
 
         fun total(total: Money, kept: List<SpendEntry>, counted: List<SpendEntry>) {
@@ -432,22 +556,26 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = emptyList()
     }
 
     companion object {
+        private val PATTERN_ASKS = setOf(SpendAsk.WHY, SpendAsk.PATTERNS, SpendAsk.OCCASION_COST)
+        private const val USUAL_PERIODS = 3
+        private const val MAX_PARTS = 3
+
         /** The verdict leads (LLD 23 §8.5), then the amounts, then where and when. */
         private val ORDER = listOf(SpendAsk.OVERRUN, SpendAsk.TOTAL, SpendAsk.RANK, SpendAsk.WHEN, SpendAsk.PEAK_DAY, SpendAsk.BIGGEST_ENTRY)
         const val UNCATEGORISED = "Uncategorised"
     }
 }
 
-private fun QuestionFrame.dayMatches(date: LocalDate) = weekdays.isEmpty() || date.dayOfWeek in weekdays
+internal fun QuestionFrame.dayMatches(date: LocalDate) = weekdays.isEmpty() || date.dayOfWeek in weekdays
 
-private fun QuestionFrame.inScope(entry: SpendEntry, slice: LedgerSlice): Boolean {
+internal fun QuestionFrame.inScope(entry: SpendEntry, slice: LedgerSlice): Boolean {
     if (categoryIds.isNotEmpty() && entry.categoryId !in categoryIds) return false
     val needle = words?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return true
     return entry.note?.lowercase()?.contains(needle) == true || (slice.name(entry.categoryId) ?: entry.categoryName)?.lowercase()?.contains(needle) == true
 }
 
 /** Exclusions apply before anything is ranked or summed (S11-C11). */
-private fun QuestionFrame.excludes(entry: SpendEntry, profile: BehaviourProfile?): Boolean =
+internal fun QuestionFrame.excludes(entry: SpendEntry, profile: BehaviourProfile?): Boolean =
     entry.categoryId in exclusions.categoryIds ||
         entry.id in exclusions.entryIds ||
         (exclusions.natures.isNotEmpty() && (profile?.natureOf(entry) ?: SpendNature.ORDINARY) in exclusions.natures)

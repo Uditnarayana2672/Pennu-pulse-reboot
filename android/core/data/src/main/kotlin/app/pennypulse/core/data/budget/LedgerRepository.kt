@@ -4,13 +4,15 @@ import androidx.room.withTransaction
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.entity.TxnEntity
 import app.pennypulse.domain.period.PeriodSpan
+import app.pennypulse.domain.port.EntryTime
 import app.pennypulse.domain.port.LedgerEntry
 import app.pennypulse.domain.port.LedgerHistory
 import app.pennypulse.domain.port.LedgerReader
 import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 
-class LedgerRepository @Inject constructor(private val db: PennyDatabase) : LedgerReader {
+class LedgerRepository @Inject constructor(private val db: PennyDatabase, private val zone: ZoneId) : LedgerReader {
     override suspend fun history(): LedgerHistory = db.withTransaction {
         val periods = db.budgetPeriodDao().all().map { PeriodSpan(it.id, LocalDate.parse(it.startsOn), LocalDate.parse(it.endsOn)) }
         LedgerHistory(periods, db.txnDao().firstLiveDate()?.let(LocalDate::parse))
@@ -39,6 +41,7 @@ class LedgerRepository @Inject constructor(private val db: PennyDatabase) : Ledg
                 row.budgetPeriodId,
                 row.id in marked || row.transferPeerTxnId in marked,
                 peerId,
+                row.storedTime(zone).let { EntryTime(it.basis, it.clock, it.daypart, row.loggingSessionId) },
             )
         }
     }

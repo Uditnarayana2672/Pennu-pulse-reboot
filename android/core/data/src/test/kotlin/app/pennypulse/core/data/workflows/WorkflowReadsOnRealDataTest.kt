@@ -135,7 +135,7 @@ class WorkflowReadsOnRealDataTest {
         val categories = RoomCategoryRepository(db, clock, ids)
         val accounts = AccountRepository(db, clock, ids)
         val records = RecordsRepository(db, clock)
-        val ledger = LedgerRepository(db)
+        val ledger = LedgerRepository(db, java.time.ZoneId.of("Asia/Kolkata"))
         val analysis = AnalysisRepository(db, clock)
         home = HomeRepository(db, clock)
         budget = BudgetRepository(db, clock, ids)

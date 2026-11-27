@@ -3,6 +3,7 @@ package app.pennypulse.domain.behaviour
 import app.pennypulse.domain.budget.Percent
 import app.pennypulse.domain.money.Money
 import java.time.LocalDate
+import java.time.LocalTime
 
 /** How sure Penny is of a claim about the user's life (LLD 23 §5.10, SB4). */
 enum class EvidenceLevel { OBSERVED, INFERRED, USER_CONFIRMED }
@@ -32,9 +33,21 @@ sealed interface FindingValue {
 
     /** Several days, joined by "and". */
     data class Days(val dates: List<LocalDate>) : FindingValue
+
+    /** A signed change in money: the sign is written, the amount goes through the slots. */
+    data class Change(val money: Money) : FindingValue
+
+    /** A clock time ("3:05 pm"), only from usable time evidence. */
+    data class Time(val time: LocalTime) : FindingValue
+
+    /** What a routine may be called (§5.3): the user's words, a part of the day, or similar amounts. Never a guessed item. */
+    data class Subject(val key: RoutineKey, val category: String) : FindingValue
+
+    /** "weekdays" or "days". */
+    data class Comparable(val dayType: DayType) : FindingValue
 }
 
-enum class Noun { ENTRY, DAY, CATEGORY, PURCHASE }
+enum class Noun { ENTRY, DAY, CATEGORY, PURCHASE, PAYMENT, PERIOD }
 
 /** Every finding type and its sentence template key (SB3). Adding one = a type, a template per language and golden cases (SB13). */
 enum class FindingType(val key: String) {
@@ -61,6 +74,41 @@ enum class FindingType(val key: String) {
     DAILY_ALLOWANCE("daily_allowance"),
     REVIEW_WAITING("review_waiting"),
     YEAR_CHOICE("year_choice"),
+
+    // Part D: patterns and why (LLD 23 §5.3–5.9)
+    CHANGE_TOTAL("change_total"),
+    CHANGE_TOO_LITTLE("change_too_little"),
+    CHANGE_COMMITMENT("change_commitment"),
+    CHANGE_OCCASION("change_occasion"),
+    CHANGE_ROUTINE("change_routine"),
+    CHANGE_NEW("change_new"),
+    CHANGE_RESIDUAL("change_residual"),
+    OCCASION("occasion"),
+    SAME_DAY("same_day"),
+    SEQUENCE("sequence"),
+    NOTE_LINK("note_link"),
+    SIMILAR_OCCASIONS("similar_occasions"),
+    CLUSTER("cluster"),
+    ROUTINE("routine"),
+    ROUTINE_DORMANT("routine_dormant"),
+    BURST("burst"),
+    ADD_ON("add_on"),
+    SMALL_LEAK("small_leak"),
+    SMALL_LEAKS_TOGETHER("small_leaks_together"),
+    CATEGORY_DRIFT("category_drift"),
+    PRICE_DRIFT("price_drift"),
+    PAYDAY("payday"),
+    LATE_NIGHT("late_night"),
+    PERIOD_START("period_start"),
+    DUPLICATE("duplicate"),
+    BATCH_LOGGING("batch_logging"),
+    THIN_DATA("thin_data"),
+    NO_PATTERNS("no_patterns"),
+    REPAYMENT_CANDIDATE("repayment_candidate"),
+    ;
+
+    /** Said once at the end, and never crowded out of the answer. */
+    val isNote: Boolean get() = this == REVIEW_WAITING || this == YEAR_CHOICE || this == BATCH_LOGGING || this == THIN_DATA
 }
 
 /**
@@ -87,18 +135,28 @@ data class Finding(
     val templateKey: String get() = if (variant.isEmpty()) type.key else "${type.key}.$variant"
 }
 
-/** What a detector sees (SB13): the slice, the frame, the window's kept entries and the profile. */
+/** What a detector sees (SB13): the slice, the frame, the window's kept entries, the profile and the shared patterns. */
 data class DetectorContext(
     val slice: LedgerSlice,
     val frame: QuestionFrame,
     val window: FrameWindow,
+    /** The last day of the window that has happened. */
+    val lastDay: LocalDate,
     val entries: List<SpendEntry>,
     val profile: BehaviourProfile?,
+    val patterns: Patterns,
     val today: LocalDate,
     val rules: BehaviourRules,
-)
+    /** Whether an entry belongs to the question's scope and is not excluded. */
+    val inScope: (SpendEntry) -> Boolean,
+) {
+    fun name(categoryId: String?): String = slice.name(categoryId) ?: BehaviourEngine.UNCATEGORISED
+}
 
-/** A behaviour idea (routine, add-on, small leak, occasion: part D). It returns findings and touches nothing else. */
-fun interface PatternDetector {
+/** A behaviour idea. It returns findings and touches nothing else: adding one never changes the loop or another detector. */
+interface PatternDetector {
+    /** The asks this detector answers; it only runs when one of them is in the frame. */
+    val asks: Set<SpendAsk>
+
     fun detect(context: DetectorContext, nextId: () -> String): List<Finding>
 }
