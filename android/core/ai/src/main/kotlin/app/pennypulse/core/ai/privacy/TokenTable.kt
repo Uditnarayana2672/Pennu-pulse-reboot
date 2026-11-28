@@ -3,7 +3,7 @@ package app.pennypulse.core.ai.privacy
 import app.pennypulse.domain.money.Money
 
 /** The kinds of financial-core value that leave the phone only as a placeholder (LLD 09 §3). */
-enum class PlaceholderType { ACCOUNT, BALANCE, INCOME, SPENDABLE, NETWORTH, HOLDING, RESULT }
+enum class PlaceholderType { ACCOUNT, BALANCE, INCOME, SPENDABLE, NETWORTH, HOLDING, RESULT, PERSON }
 
 /** `{ACCOUNT_1}`: [name] is `ACCOUNT_1`, [token] is the form written into the request. */
 data class Placeholder(val type: PlaceholderType, val n: Int) {

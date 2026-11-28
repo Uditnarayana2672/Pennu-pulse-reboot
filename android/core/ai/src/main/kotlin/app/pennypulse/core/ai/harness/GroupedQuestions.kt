@@ -10,6 +10,8 @@ import app.pennypulse.core.ai.loop.AgentLoop
 import app.pennypulse.core.ai.loop.AgentRequest
 import app.pennypulse.core.ai.loop.LoopGoal
 import app.pennypulse.core.ai.loop.LoopOutcome
+import app.pennypulse.core.ai.memory.MemoryBook
+import app.pennypulse.core.ai.memory.Recalled
 import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.core.ai.playbook.*
 import app.pennypulse.core.ai.prepare.FrameParser
@@ -30,6 +32,7 @@ import app.pennypulse.domain.behaviour.QuestionFrame
 import app.pennypulse.domain.chat.ChatMessage
 import app.pennypulse.domain.chat.ChatRole
 import app.pennypulse.domain.chat.ChatStore
+import app.pennypulse.domain.chat.ChatSummary
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.lock.AppLockState
@@ -58,6 +61,7 @@ class GroupedQuestions(
     val alreadyCounted: (String) -> Boolean,
     private val owner: () -> String?,
     private val catalog: ToolCatalog,
+    private val memory: MemoryBook? = null,
 ) {
     private data class Waiting(
         val id: String,
@@ -89,6 +93,9 @@ class GroupedQuestions(
     /** The question Penny is waiting on, open or paused. */
     val pendingQuestion: String? get() = (pending ?: parked)?.ask?.text
 
+    /** A reopened chat's stored summary (LLD 22 §10.5), sent ahead of its recent messages. */
+    var historySummary: ChatSummary? = null
+
     private var pending: Waiting? = null
     private var previousId: String? = null
     private var parked: Waiting? = null
@@ -103,6 +110,7 @@ class GroupedQuestions(
         escalation = null
         previousId = null
         historyFrom = null
+        historySummary = null
     }
 
     private fun history(messages: List<ChatMessage>): List<ChatMessage> {
@@ -307,6 +315,8 @@ class GroupedQuestions(
         // A restored earlier result brings its own table back, so this chat's names are added to it again.
         if (previous != null) findPeople(privacy, messages, input)
         previousId = task.requestId
+        val playbooks = (task.segments.mapNotNull { (it.fields as? SegmentFields.Question)?.workflowId } + listOfNotNull(question.workflowId)).toSet()
+        val recalled = memory?.recall(input.text, playbooks) ?: Recalled()
         val context = ContextInput(
             AgentLane.L3, input,
             AgentUserCard(
@@ -318,6 +328,7 @@ class GroupedQuestions(
             snapshot = snapshot.current().getOrNull(), conversation = history(messages), latest = previous,
             currentMessageId = messages.lastOrNull { it.role == ChatRole.USER && it.text == input.text }?.id,
             ledger = JsonObject(emptyMap()), budget = TurnBudget(0, 0, 0, 0, false),
+            memory = recalled.lines, advice = recalled.advice, summary = historySummary,
         )
         val allGoals = goals.ifEmpty { listOf(LoopGoal("g1", 0, input.text)) }
         val request = AgentRequest(

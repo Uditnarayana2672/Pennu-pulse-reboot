@@ -127,6 +127,18 @@ sealed interface ChatItem {
     data class ExpiredForm(override val key: String) : ChatItem
 
     /** Under the last old message of a reopened chat: the numbers Penny uses from here are today's. */
+    data class Remembered(val count: Int) : ChatItem {
+        override val key: String get() = "remembered"
+    }
+
+    /** "Keep this goal?", asked once at the start of a chat (design/p16b I). */
+    data class Goal(val goal: GoalAsk) : ChatItem {
+        override val key: String get() = "goal-ask"
+    }
+
+    /** A notice sits above an empty chat without making it a conversation. */
+    val isNotice: Boolean get() = this is Remembered || this is Goal
+
     data object NumbersUpdated : ChatItem {
         override val key: String = "numbers-updated"
     }
@@ -223,6 +235,7 @@ data class ChatUiState(
     /** The current chat's title; null for a chat with nothing sent yet. */
     val title: String? = null,
     val history: HistoryUi = HistoryUi(),
+    val notices: MemoryNotices = MemoryNotices(),
 ) {
     val typing: Boolean get() = input.isNotBlank()
     val empty: Boolean get() = items.isEmpty()
@@ -281,6 +294,7 @@ class ChatViewModel @Inject constructor(
     private val sessions: ChatSessions,
     private val sessionManager: ChatSessionManager,
     private val clock: Clock,
+    memory: ChatMemory? = null,
 ) : ViewModel() {
     private data class Local(
         val input: String = "",
@@ -311,6 +325,9 @@ class ChatViewModel @Inject constructor(
 
     /** Chat history, rename and delete. */
     val history = ChatHistoryModel(sessions, sessionManager, moneySnapshot, clock, viewModelScope)
+
+    /** What the chat shows about Penny's memory. */
+    val memories = ChatMemoryModel(memory, chat, sessions, sessionManager, proposals, viewModelScope)
 
     private val local = MutableStateFlow(Local())
     private val effects = Channel<ChatEffect>(Channel.BUFFERED)
@@ -365,7 +382,10 @@ class ChatViewModel @Inject constructor(
         )
     }
 
-    val state = combine(thread, history.view) { ui, (title, history) -> ui.copy(title = title, history = history) }
+    val state = combine(thread, history.view, memories.notices) { ui, (title, history), notices ->
+        val top = listOfNotNull(notices.remembered.takeIf { it > 0 }?.let(ChatItem::Remembered), notices.goal?.let(ChatItem::Goal))
+        ui.copy(title = title, history = history, notices = notices, items = top + ui.items)
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), ChatUiState())
 
     private val session = SpeechSession(speech, route, viewModelScope)
@@ -654,8 +674,11 @@ class ChatViewModel @Inject constructor(
         for (e in events) {
             when (e) {
                 is HarnessEvent.RetryDraft -> local.update { if (it.input.isBlank()) it.copy(input = e.text) else it }
-                is HarnessEvent.Proposed -> e.batchIds.filter { !e.joined || it != e.batchIds.first() }.forEach {
-                    chat.append(ChatRole.ASSISTANT, "", traceOnce(), proposalBatchId = it)
+                is HarnessEvent.Proposed -> {
+                    e.advisedBy?.let { memories.advisedBy(e.batchIds, it) }
+                    e.batchIds.filter {
+                        !e.joined || it != e.batchIds.first()
+                    }.forEach { chat.append(ChatRole.ASSISTANT, "", traceOnce(), proposalBatchId = it) }
                 }
                 is HarnessEvent.Asked -> {
                     val m = chat.append(ChatRole.ASSISTANT, e.card.text.orEmpty(), traceOnce())
@@ -665,7 +688,7 @@ class ChatViewModel @Inject constructor(
                     lastReply = writeReply(e, traceOnce(), chips)
                 }
                 is HarnessEvent.OpenScreen -> effects.send(ChatEffect.OpenScreen(e.screenId, e.periodId, e.categoryId))
-                is HarnessEvent.ConfirmDelete -> local.update { it.copy(deleteAsk = DeleteAsk(e.entryId, titleOf(e.entry), e.entry.amount, e.entry.date)) }
+                is HarnessEvent.ConfirmDelete, is HarnessEvent.ConfirmForgetAll -> confirm(e)
                 is HarnessEvent.Waiting -> waitForForm()
                 is HarnessEvent.RenameChat, is HarnessEvent.Topic -> title(e)
                 is HarnessEvent.Stopped -> {
@@ -681,6 +704,22 @@ class ChatViewModel @Inject constructor(
         local.update { x ->
             x.copy(chips = chips, feedback = if (workflow || feedbackRequest?.first == lastReply) setOfNotNull(lastReply) else emptySet())
         }
+    }
+
+    /** Nothing is deleted or forgotten until the person says yes in the dialog this raises. */
+    private suspend fun confirm(e: HarnessEvent) {
+        when (e) {
+            is HarnessEvent.ConfirmDelete ->
+                local.update { it.copy(deleteAsk = DeleteAsk(e.entryId, titleOf(e.entry), e.entry.amount, e.entry.date)) }
+            is HarnessEvent.ConfirmForgetAll -> memories.askForgetAll(e.done)
+            else -> Unit
+        }
+    }
+
+    /** "See" on the remembered line opens "Things Penny knows about you". */
+    fun seeMemory() {
+        memories.seen()
+        viewModelScope.launch { effects.send(ChatEffect.OpenScreen(Harness.MEMORY_SCREEN, null, null)) }
     }
 
     private fun keepsTrace(trace: Trace?, stop: Stop): Boolean =
@@ -931,6 +970,7 @@ class ChatViewModel @Inject constructor(
                 val ids = b.proposals.map { it.id }.toSet()
                 local.update { it.copy(amounts = it.amounts - ids, notes = it.notes - ids) }
                 if (result is PennyResult.Ok) {
+                    memories.saved(b, categoriesNow().associate { it.id to it.name })
                     local.update { it.copy(saved = it.saved + (batchId to result.value.count)) }
                     effects.send(ChatEffect.Saved(result.value))
                     formClosed(batchId, b.logs.map { it.id })

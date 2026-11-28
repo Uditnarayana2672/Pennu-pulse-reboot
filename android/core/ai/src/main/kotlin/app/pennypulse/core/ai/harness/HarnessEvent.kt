@@ -138,7 +138,16 @@ sealed interface HarnessEvent {
     data class Reasoning(val text: String, val onPhone: Boolean = false) : HarnessEvent
 
     /** Rows went into the review form; [joined] when they joined the chat's open batch (R9). */
-    data class Proposed(val batchIds: List<String>, val rows: Int, val joined: Boolean) : HarnessEvent
+    data class Proposed(
+        val batchIds: List<String>,
+        val rows: Int,
+        val joined: Boolean,
+        /** Set when the rows are a playbook's advice: saving them goes into the advice log (LLD 22 §11.4). */
+        val advisedBy: String? = null,
+    ) : HarnessEvent
+
+    /** "Forget everything about me": nothing is forgotten until the person says yes in the dialog (AL-33). */
+    data class ConfirmForgetAll(val done: String) : HarnessEvent
 
     data class Asked(val card: AskCard) : HarnessEvent
 

@@ -105,6 +105,7 @@ data class ChatActions(
     val onSend: (String) -> Unit = {},
     val onNewChat: () -> Unit = {},
     val history: ChatHistoryActions = ChatHistoryActions(),
+    val memory: ChatMemoryActions = ChatMemoryActions(),
     val onToggleTrace: (String) -> Unit = {},
     val onAmount: (String, String) -> Unit = { _, _ -> },
     val onNote: (String, String) -> Unit = { _, _ -> },
@@ -163,6 +164,7 @@ fun ChatOverlay(
         }
         state.picker?.let { Picker(state, it, actions) }
         ChatDialogs(state.history, actions.history)
+        if (state.notices.forgetAll != null) ForgetAllDialog(actions.memory)
     }
 }
 
@@ -230,6 +232,19 @@ private fun Thread(
         Welcome(modifier)
         return
     }
+    // Nothing said yet: the welcome stays, with the memory notices above it (design/p16b H and I).
+    if (state.items.all { it.isNotice }) {
+        Column(modifier.fillMaxWidth()) {
+            Column(
+                Modifier.padding(horizontal = PennyTheme.spacing.s14, vertical = PennyTheme.spacing.s10),
+                verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s12),
+            ) {
+                state.items.forEach { Notice(it, actions.memory) }
+            }
+            Welcome(Modifier.weight(1f))
+        }
+        return
+    }
     LaunchedEffect(state.items.size) { if (state.items.isNotEmpty()) list.animateScrollToItem(state.items.lastIndex) }
     LazyColumn(
         modifier.fillMaxWidth(),
@@ -244,6 +259,7 @@ private fun Thread(
                 is ChatItem.Note -> SystemNote(noteText(item.text))
                 is ChatItem.ExpiredAsk -> ExpiredCard(item.question, stringResource(R.string.chat_ask_expired))
                 is ChatItem.ExpiredForm -> SystemNote(stringResource(R.string.chat_form_expired))
+                is ChatItem.Remembered, is ChatItem.Goal -> Notice(item, actions.memory)
                 ChatItem.NumbersUpdated -> SystemNote(stringResource(R.string.chat_numbers_updated))
                 is ChatItem.Draft -> Draft(item)
                 is ChatItem.Form -> Form(item, state.busy, actions)

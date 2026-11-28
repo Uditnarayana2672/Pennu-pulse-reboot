@@ -7,6 +7,9 @@ enum class ModelTask(val key: String, val defaults: List<String>) {
     ASK_REPLY("ask_reply", listOf("code", "local.understand", "cloud.small")),
     LOOP("loop_turn", listOf("cloud.small")),
     EXPLAIN("explain", listOf("cloud.small")),
+
+    /** Reflection at the end of a chat (LLD 22 §11.3): never counted as a use. */
+    BACKGROUND("reflect", listOf("cloud.small")),
 }
 
 data class DeviceState(val online: Boolean = true, val locked: Boolean = false, val hot: Boolean = false, val saver: Boolean = false)

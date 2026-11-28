@@ -103,7 +103,10 @@ class PlaybookRunnerTest : PlaybookReplayFixture() {
         assertEquals(JsonPrimitive("next"), calls.first().second["target_period"])
         val text = events.filterIsInstance<HarnessEvent.Replied>().last().text
         assertTrue(text.startsWith("Kept rent, trimmed Food.") && text.endsWith("Edit any row before saving."), text)
-        assertEquals(HarnessEvent.Proposed(listOf("batch-1"), 2, joined = false), events.filterIsInstance<HarnessEvent.Proposed>().single())
+        assertEquals(
+            HarnessEvent.Proposed(listOf("batch-1"), 2, joined = false, advisedBy = "plan_budget"),
+            events.filterIsInstance<HarnessEvent.Proposed>().single(),
+        )
     }
 
     @Test fun aProposalWithALiteralAmountIsRefusedTwiceAndOnlyTheFreeCopyReachesTheForm() = runTest {

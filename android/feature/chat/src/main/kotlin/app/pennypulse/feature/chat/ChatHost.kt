@@ -104,17 +104,8 @@ fun ChatHost(
             onInput = viewModel::setInput,
             onSend = viewModel::send,
             onNewChat = viewModel::newChat,
-            history = ChatHistoryActions(
-                onOpen = viewModel.history::open,
-                onClose = viewModel.history::close,
-                onOpenChat = viewModel.history::openChat,
-                onOptions = viewModel.history::options,
-                onAskRename = viewModel.history::askRename,
-                onRename = viewModel.history::rename,
-                onAskRemove = viewModel.history::askRemove,
-                onRemove = viewModel.history::remove,
-                onCloseDialog = viewModel.history::closeDialog,
-            ),
+            memory = memoryActions(viewModel),
+            history = historyActions(viewModel),
             onToggleTrace = viewModel::toggleTrace,
             onAmount = viewModel::setAmount,
             onNote = viewModel::setNote,
@@ -143,6 +134,26 @@ fun ChatHost(
         ),
     )
 }
+
+private fun memoryActions(viewModel: ChatViewModel) = ChatMemoryActions(
+    onSee = viewModel::seeMemory,
+    onKeepGoal = viewModel.memories::keepGoal,
+    onDropGoal = viewModel.memories::dropGoal,
+    onForgetAll = viewModel.memories::forgetEverything,
+    onKeepAll = viewModel.memories::keepEverything,
+)
+
+private fun historyActions(viewModel: ChatViewModel) = ChatHistoryActions(
+    onOpen = viewModel.history::open,
+    onClose = viewModel.history::close,
+    onOpenChat = viewModel.history::openChat,
+    onOptions = viewModel.history::options,
+    onAskRename = viewModel.history::askRename,
+    onRename = viewModel.history::rename,
+    onAskRemove = viewModel.history::askRemove,
+    onRemove = viewModel.history::remove,
+    onCloseDialog = viewModel.history::closeDialog,
+)
 
 /** Whether the page under the chat should be blurred: only when the chat is see-through. */
 @Composable

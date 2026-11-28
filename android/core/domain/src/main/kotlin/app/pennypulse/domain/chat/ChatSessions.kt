@@ -1,6 +1,7 @@
 package app.pennypulse.domain.chat
 
 import app.pennypulse.domain.format.DateLabels
+import app.pennypulse.domain.memory.MemoryValue
 import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
@@ -22,6 +23,12 @@ data class ChatSession(
     val titleSource: TitleSource,
     val preview: String?,
 )
+
+/** A chat's stored summary: masked text, and what its placeholders stand for (kept in chat.db only). */
+data class ChatSummary(val textMasked: String, val values: Map<String, MemoryValue>)
+
+/** An ended chat with messages Penny hasn't learned from: those after [since], up to [lastMessageAt]. */
+data class ReflectionDue(val sessionId: String, val endedAt: Instant, val since: Instant?, val lastMessageAt: Instant)
 
 /**
  * Port: the saved chats (P16b Phase 0 Q5-g), beside [ChatStore] so the store's own signatures stay as they were. "Current" is the chat
@@ -51,6 +58,13 @@ interface ChatSessions {
 
     /** Adds a note to a chat without counting as activity: it doesn't move the chat or restart its 2 months. */
     suspend fun appendNote(id: String, text: String)
+
+    suspend fun awaitingReflection(): List<ReflectionDue>
+
+    /** Records that a chat was reflected on up to [upTo]. A null [summary] keeps any summary it has. */
+    suspend fun saveReflection(id: String, summary: ChatSummary?, upTo: Instant)
+
+    suspend fun summary(id: String): ChatSummary?
 
     /** Marks every chat but the current one as ended, for those whose end was never seen because the process died. */
     suspend fun endStale()

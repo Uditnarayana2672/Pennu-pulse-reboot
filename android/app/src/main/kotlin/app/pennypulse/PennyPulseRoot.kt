@@ -91,6 +91,7 @@ import app.pennypulse.feature.onboarding.lock.SetPinViewModel
 import app.pennypulse.feature.plans.PlansRoute
 import app.pennypulse.feature.records.RecordsRoute
 import app.pennypulse.feature.settings.LicencesScreen
+import app.pennypulse.feature.settings.MemoryRoute
 import app.pennypulse.feature.settings.RestoreRoute
 import app.pennypulse.feature.settings.SettingsDevTools
 import app.pennypulse.feature.settings.SettingsRoute
@@ -322,6 +323,7 @@ private fun AppNavContent(
                         onAppLock = { nav.navigate(Routes.LOCK_SETTINGS) },
                         onPlans = { nav.navigate(Routes.plans()) },
                         onVoiceModel = { nav.navigate(Routes.VOICE_MODEL) },
+                        onMemory = { nav.navigate(Routes.MEMORY) },
                         onLicences = { nav.navigate(Routes.LICENCES) },
                         onDeleted = { nav.navigate(Routes.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } } },
                         onRestored = { nav.navigate(Routes.HOME) { popUpTo(nav.graph.id) { inclusive = true } } },
@@ -333,6 +335,7 @@ private fun AppNavContent(
                     )
                 }
                 composable(Routes.ACCOUNTS) { AccountsRoute(onBack = { nav.popBackStack() }) }
+                composable(Routes.MEMORY) { MemoryRoute(onBack = { nav.popBackStack() }) }
                 composable(Routes.VOICE_MODEL) { VoiceModelRoute(onBack = { nav.popBackStack() }, onPlans = { nav.navigate(Routes.plans()) }) }
                 composable(Routes.LICENCES) { LicencesScreen(onBack = { nav.popBackStack() }) }
                 composable(
@@ -564,7 +567,9 @@ internal fun routeForChat(screenId: String): String? =
         "accounts" -> Routes.ACCOUNTS
         "app_lock" -> Routes.LOCK_SETTINGS
         "plans" -> Routes.plans()
-        "settings", "backup", "export", "account", "delete_data", "learned" -> Routes.SETTINGS
+        "settings", "backup", "export", "account", "delete_data" -> Routes.SETTINGS
+        // "What do you know about me" and the old learned-words screen id (LLD 22 §11).
+        "memory", "learned" -> Routes.MEMORY
         else -> null
     }
 

@@ -96,6 +96,26 @@ interface ChatDao {
     @Query("UPDATE chat_conversation SET message_count = message_count + 1 WHERE id = :id")
     suspend fun countMessage(id: String)
 
+    /** Ended chats with something said since they were last reflected on. */
+    @Query(
+        """
+        SELECT * FROM chat_conversation WHERE ended_at IS NOT NULL AND message_count > 0
+            AND (reflected_at IS NULL OR last_message_at > reflected_at) ORDER BY ended_at, rowid
+        """,
+    )
+    suspend fun awaitingReflection(): List<ChatConversationEntity>
+
+    /** A null summary keeps the one already there. */
+    @Query(
+        """
+        UPDATE chat_conversation SET reflected_at = :upTo, summary_masked = COALESCE(:summary, summary_masked),
+            summary_values = CASE WHEN :summary IS NULL THEN summary_values ELSE :values END,
+            summary_upto_message_id = CASE WHEN :summary IS NULL THEN summary_upto_message_id ELSE :uptoMessageId END
+        WHERE id = :id
+        """,
+    )
+    suspend fun setReflected(id: String, upTo: String, summary: String?, values: String?, uptoMessageId: String?)
+
     @Query("UPDATE chat_conversation SET ended_at = :at WHERE id = :id")
     suspend fun setEnded(id: String, at: String?)
 

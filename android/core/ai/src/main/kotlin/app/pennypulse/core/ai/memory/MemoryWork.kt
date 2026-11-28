@@ -1,0 +1,28 @@
+package app.pennypulse.core.ai.memory
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+/**
+ * Penny's background work: advice outcomes, then reflection. Started when a chat ends, when the app comes to the front and after
+ * unlock; it blocks nothing, and anything that fails is simply tried at a later start.
+ */
+class MemoryWork(private val advice: AdviceBook, private val reflector: Reflector, private val scope: CoroutineScope) {
+    fun kick(): Job = scope.launch {
+        quietly { advice.addOutcomes() }
+        quietly { reflector.run() }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun quietly(work: suspend () -> Unit) {
+        try {
+            work()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Nothing the user is waiting for: the chat is still marked as waiting and is tried again.
+        }
+    }
+}

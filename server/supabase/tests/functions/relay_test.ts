@@ -180,7 +180,7 @@ Deno.test("legacy open_loop gets final text while agent_turn shares one use acro
   assertEquals(deltas(last), "Food leads.");
   assertEquals(kit.store.usedBy(SID), 2);
   assertEquals(provider.requests[1].tools?.map((t) => t.name), ["turn"]);
-  assertEquals(kit.store.questions.at(-1)?.promptVersion, "agent_turn.v1");
+  assertEquals(kit.store.questions.at(-1)?.promptVersion, "agent_turn.v2");
 });
 
 Deno.test("Tell me more uses one allowance and rejecting its playbook answer keeps that use", async () => {
@@ -307,4 +307,41 @@ Deno.test("the starting workflows of the test channel: template answers are free
   }
   for (const id of ["month_summary", "compare_last_month", "can_i_spend", "overspend_why"]) assert(!free.has(id), id);
   assertEquals(free.size, 17);
+});
+
+Deno.test("reflect: one forced tool with the reflect prompt; its arguments go back as written and no use is counted", async () => {
+  const raw = '{"title":"Dinner split","summary":"TOPICS dinner","memories":[]}';
+  const { kit, session, provider } = await arrange([call("reflect", raw), usage(700, 80)]);
+  const events = await readSse(await ask(kit, session, "reflect"));
+  assertEquals(deltas(events), raw);
+  assertEquals(done(events)?.counted, false);
+  assertEquals(kit.store.usedBy(SID), 0);
+  assertEquals(kit.store.questions.length, 0);
+  assertEquals(provider.requests[0].tools?.map((t) => t.name), ["reflect"]);
+  assert(provider.requests[0].system.includes("Never return anything about"));
+});
+
+/** AL-35: the question log keeps the question and the answer, never the memory or history that went with it. */
+Deno.test("al35: an agent turn's memory, summary and history are not written to the question log", async () => {
+  const answer = JSON.stringify({ action: "answer", note: "", answer: { text: "Fine.", covers: ["g1"] } });
+  const { kit, session } = await arrange([call("turn", answer), usage(100, 10)]);
+  const requestId = crypto.randomUUID();
+  const body = {
+    requestId,
+    purpose: "agent_turn",
+    integrityToken: "tok:" + await bindingOf(`${requestId}:agent_turn`),
+    qlog: true,
+    body: {
+      layers: {
+        C4: [{ memory: "MEMORYCANARY {P1} is a friend" }],
+        C6: [{ role: "summary", text: "SUMMARYCANARY" }],
+        C8: { text: "why is food high" },
+      },
+    },
+    context: {},
+  };
+  await readSse(await guarded(() => aiConverse(post(body, auth(session)), kit.deps)));
+  const logged = JSON.stringify(kit.store.questions);
+  assert(logged.includes("why is food high"));
+  assertFalse(logged.includes("MEMORYCANARY") || logged.includes("SUMMARYCANARY"), logged);
 });

@@ -280,3 +280,27 @@ Deno.test("input checks: requestId shape, purpose, body, size", async () => {
   assertEquals(kit.store.usedBy(SID), 0);
   assert(new AppError("BadRequest", "x").status === 400);
 });
+
+// ---------------------------------------------------------------- P16b part I: background calls
+
+Deno.test("reflect is never counted or logged, works with the allowance used up and outside the per-minute limit", async () => {
+  const { kit, session } = await arrange();
+  for (let i = 0; i < 10; i++) await (await ask(kit, session)).text();
+  kit.store.questions.length = 0;
+  for (let i = 0; i < 12; i++) {
+    const res = await ask(kit, session, { purpose: "reflect", body: { messages: [], memory: [], language: "en" } });
+    assertEquals(res.status, 200);
+    assertEquals((await doneOf(res)).counted, false);
+  }
+  assertEquals(kit.store.usedBy(SID), 10);
+  assertEquals(kit.store.questions.length, 0, "a transcript never reaches the question log, even with qlog on");
+});
+
+Deno.test("reflect still needs the circuit closed and a plan with the cloud", async () => {
+  const { kit, session } = await arrange();
+  kit.store.circuitOpen = true;
+  assertEquals((await ask(kit, session, { purpose: "reflect" })).status, 503);
+  kit.store.circuitOpen = false;
+  kit.store.inputs.set(SID, freeInputs(SID, { planFeatures: [] }));
+  assertEquals((await ask(kit, session, { purpose: "reflect" })).status, 403);
+});

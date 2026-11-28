@@ -42,6 +42,13 @@ object WordMasker {
                 spans += hit.range to table.put(PlaceholderType.INCOME, Held.Text(hit.text)).token
             }
         }
+        for (name in PeopleMasker.names(parts.text, parts.identity)) {
+            val regex = wordRegex(name)
+            if (regex.containsMatchIn(text)) add(regex, table.put(PlaceholderType.PERSON, Held.Text(name)).token)
+        }
+        for (hit in PeopleMasker.privateSpans(text, parts.identity.privateAmounts)) {
+            spans += hit to table.put(PlaceholderType.RESULT, Held.Text(text.substring(hit))).token
+        }
         return words.map { w -> spans.firstOrNull { (r, _) -> r.first < w.end && r.last >= w.start }?.second ?: w.text }
     }
 }

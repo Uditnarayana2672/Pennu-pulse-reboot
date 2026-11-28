@@ -29,7 +29,7 @@ class DataExporter @Inject constructor(private val db: PennyDatabase, @Applicati
             JSONObject().put("schema_version", 1).put("database_schema_version", PennyDatabase.VERSION).put(
                 "tables",
                 JSONObject().also { tables ->
-                    PortedSchema.tableNames.forEach { table ->
+                    TABLES.forEach { table ->
                         db.openHelper.writableDatabase.query("SELECT * FROM \"$table\"").use { cursor ->
                             val rows = JSONArray()
                             while (cursor.moveToNext()) {
@@ -48,7 +48,7 @@ class DataExporter @Inject constructor(private val db: PennyDatabase, @Applicati
         val file = exportFile("penny-pulse-csv.zip")
         db.serializedTransaction {
             ZipOutputStream(file.outputStream()).use { zip ->
-                PortedSchema.tableNames.forEach { table ->
+                TABLES.forEach { table ->
                     zip.putNextEntry(ZipEntry("$table.csv"))
                     db.openHelper.writableDatabase.query("SELECT * FROM \"$table\"").use { cursor ->
                         fun line(values: List<String>) {
@@ -79,6 +79,8 @@ class DataExporter @Inject constructor(private val db: PennyDatabase, @Applicati
 
     private fun String.isNumeric() = toLongOrNull() != null || toDoubleOrNull() != null
     private companion object {
+        /** The money tables, and what Penny has learned about the user: it is their data too (P16b Phase 0 Q5-j). */
+        val TABLES: List<String> = PortedSchema.tableNames + PennyDatabase.MEMORY_TABLES
         val FORMULA_TRIGGERS = setOf('=', '+', '-', '@', '\t', '\r')
     }
     private fun Cursor.value(index: Int): Any = when (getType(index)) {

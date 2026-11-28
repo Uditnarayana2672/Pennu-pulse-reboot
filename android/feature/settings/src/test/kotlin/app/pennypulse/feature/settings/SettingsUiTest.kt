@@ -96,8 +96,6 @@ class SettingsUiTest {
         rule.onNodeWithText("Encouraging only").assertDoesNotExist() // the picker closed after the pick
     }
 
-    private val learned = listOf(LearnedRow("1", "rapido", "Transport"), LearnedRow("2", "chai", "Food"))
-
     private val voiceBase = VoiceModelView(VoiceModelOffer.DOWNLOAD, VoiceInstallState.NOT_INSTALLED)
 
     /** P14 E1: the comp's Voice logging row, with its four values; hidden when the gate says Hidden. Open-source licences is in the first group. */
@@ -161,11 +159,11 @@ class SettingsUiTest {
 
     /** Step 5: Settings → Penny AI (chat background, what Penny learned, delete chats) and, in test builds only, Internal testing. */
     @Test fun pennyAiGroup() {
-        screen(penny = PennyAi(learned = learned), devTools = SettingsDevTools({}, {}))
+        screen(penny = PennyAi(known = 2), devTools = SettingsDevTools({}, {}))
         rule.onNodeWithText("Try a chat answer").performScrollTo()
         rule.onNodeWithText("Chat background").assertExists()
         rule.onNodeWithText("See-through").assertExists()
-        rule.onNodeWithText("2 words").assertExists()
+        rule.onNodeWithText("2 things").assertExists()
         rule.onNodeWithText("Delete all chats now").assertExists()
         rule.onRoot().captureRoboImage("src/test/screenshots/settings-penny-ai.png")
     }
@@ -193,12 +191,13 @@ class SettingsUiTest {
         assertEquals(listOf(ChatBackground.SOLID), picked)
     }
 
-    @Test fun learnedWordsCanBeForgottenOneByOne() {
-        val forgotten = mutableListOf<String>()
-        screen(sheet = SHEET_LEARNED, penny = PennyAi(learned = learned, onForget = { forgotten += it }))
-        rule.onRoot().captureRoboImage("src/test/screenshots/dialog-learned.png")
-        rule.onNodeWithContentDescription("Forget rapido").performClick()
-        assertEquals(listOf("1"), forgotten)
+    /** P16b part I: the row replaced the learned-words dialog and opens the memory screen. */
+    @Test fun theMemoryRowSaysHowMuchPennyKnowsAndOpensItsScreen() {
+        var opened = 0
+        screen(penny = PennyAi(known = 6, onMemory = { opened++ }))
+        rule.onNodeWithText("6 things").assertExists()
+        rule.onNodeWithText("Things Penny knows about you").performScrollTo().performClick()
+        assertEquals(1, opened)
     }
 
     @Test fun settings() {

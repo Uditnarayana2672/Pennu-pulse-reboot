@@ -156,13 +156,13 @@ class PlaybookRunner(
             trace.emit(HarnessEvent.Stopped(Stop.AppLocked))
             PlaybookOutcome.Locked
         }
-        is LoopOutcome.Proposal -> propose(outcome.proposal, request, target, trace)
+        is LoopOutcome.Proposal -> propose(outcome.proposal, request, target, trace, file.id)
         is LoopOutcome.Reply -> {
             if (outcome.degraded != null &&
                 outcome.degraded != "topic_change" &&
                 COPY_LAST in file.agent.mayPropose
             ) {
-                copyInstead(request, target, trace)
+                copyInstead(request, target, trace, file.id)
             } else {
                 PlaybookOutcome.Done
             }
@@ -265,6 +265,7 @@ class PlaybookRunner(
         request: PlaybookRequest,
         target: String?,
         trace: RunTrace,
+        playbookId: String,
     ): PlaybookOutcome {
         val question = request.context.question
         val rows: List<Proposal> = when (proposal.action) {
@@ -284,15 +285,15 @@ class PlaybookRunner(
             return PlaybookOutcome.Done
         }
         val batches = desk.propose(question.text, rows, null)
-        trace.emit(HarnessEvent.Proposed(batches, rows.size, joined = false))
+        trace.emit(HarnessEvent.Proposed(batches, rows.size, joined = false, advisedBy = playbookId))
         trace.emit(HarnessEvent.Replied("${request.privacy.fill(proposal.why).text} $EDIT_ROWS"))
         return PlaybookOutcome.Proposed(batches, rows.size)
     }
 
     /** BG-10: with no answer from the cloud, "copy last month's budget" is one free row to check and save. */
-    private suspend fun copyInstead(request: PlaybookRequest, target: String?, trace: RunTrace): PlaybookOutcome {
+    private suspend fun copyInstead(request: PlaybookRequest, target: String?, trace: RunTrace, playbookId: String): PlaybookOutcome {
         val batches = desk.propose(request.context.question.text, listOf(Proposal.CopyBudgets(ids.newId(), periodId = target)), null)
-        trace.emit(HarnessEvent.Proposed(batches, 1, joined = false))
+        trace.emit(HarnessEvent.Proposed(batches, 1, joined = false, advisedBy = playbookId))
         return PlaybookOutcome.Proposed(batches, 1)
     }
 

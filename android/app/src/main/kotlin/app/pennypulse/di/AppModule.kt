@@ -4,13 +4,17 @@ import android.content.Context
 import app.pennypulse.AppDataEraser
 import app.pennypulse.AppLockCoordinator
 import app.pennypulse.BuildConfig
+import app.pennypulse.core.ai.memory.AdviceBook
 import app.pennypulse.core.data.AppBuild
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.chat.ChatDatabase
 import app.pennypulse.domain.chat.ChatRetention
 import app.pennypulse.domain.chat.ChatStore
 import app.pennypulse.domain.lock.AppLockState
+import app.pennypulse.domain.memory.MemoryStore
 import app.pennypulse.domain.port.DataEraser
+import app.pennypulse.domain.review.LearnedPreferences
+import app.pennypulse.feature.chat.ChatMemory
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -40,6 +44,10 @@ object AppModule {
     /** Not yet read counts as locked: a quick add never shows what the lock protects before it knows (PP-D21). */
     @Provides
     fun lockState(coordinator: AppLockCoordinator): AppLockState = AppLockState { coordinator.locked.value != false }
+
+    /** Memory as Ask Penny shows it: its notices, "forget everything" and the advice log (LLD 22 §11). */
+    @Provides
+    fun chatMemory(store: MemoryStore, learned: LearnedPreferences, advice: AdviceBook): ChatMemory = ChatMemory(store, learned, advice)
 
     @Provides
     fun chatRetention(store: ChatStore, clock: Clock): ChatRetention = ChatRetention(store, clock)

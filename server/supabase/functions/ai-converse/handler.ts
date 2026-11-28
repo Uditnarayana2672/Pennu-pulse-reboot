@@ -1,6 +1,8 @@
 // POST (session) { requestId, purpose, integrityToken, qlog, body, context } -> SSE stream.   (LLD 14 §4)
 // Step 7 (P13 part B): the relay calls the real model (relay.ts, S7-C3).
 //
+// `reflect` is background work: see BACKGROUND below.
+//
 // Order: session -> input -> request id state -> per-user rate limit (new questions only, R21) -> circuit breaker,
 // daily use cap and daily token cap -> feature and allowance -> Play Integrity -> relay -> tokens spent
 // -> count (success only, once per requestId) -> question log -> final event with usesLeft.
@@ -14,7 +16,7 @@ import { BASE } from "../config-publish/base.ts";
 import { PROMPTS } from "../_shared/prompts/prompts.ts";
 import { bearer, verifySession } from "../_shared/session.ts";
 
-export const PURPOSES = ["log", "route", "workflow_explain", "open_loop", "agent_turn"] as const;
+export const PURPOSES = ["log", "route", "workflow_explain", "open_loop", "agent_turn", "reflect"] as const;
 type Purpose = typeof PURPOSES[number];
 
 /** Extra feature a purpose needs on top of the shared allowance. */
@@ -26,6 +28,12 @@ const PURPOSE_FEATURE: Partial<Record<Purpose, string>> = {
 /** Purposes that are questions, so the question log applies (typed logging is not a question). */
 const LOGGED: Purpose[] = ["route", "workflow_explain", "open_loop", "agent_turn"];
 const ALLOWANCE = "cloud_allowance";
+/**
+ * Penny's own background calls (P16b part I). They are never counted, never logged, and have no per-user cap (P16b Phase 0 Q3), so
+ * they stay out of the per-minute bucket the user's questions share. Sign-in, a plan with the cloud, integrity, the circuit
+ * breaker and the daily token cap still apply.
+ */
+const BACKGROUND: ReadonlySet<Purpose> = new Set(["reflect"]);
 
 const sse = (event: string, data: unknown): Uint8Array => new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
@@ -50,7 +58,8 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   if (state.requestState === "closed") throw new AppError("RequestIdReused", "That request id was already used.");
   // A later call of a question already answered (an ask-back reply, the explanation after the route) is not a new
   // request (R21); it is bounded by the request id's own 12 calls in 10 minutes.
-  if (state.requestState === "new" && !(await d.store.rateHit(sid, d.env.rateLimitPerMinute))) {
+  const background = BACKGROUND.has(purpose);
+  if (!background && state.requestState === "new" && !(await d.store.rateHit(sid, d.env.rateLimitPerMinute))) {
     throw new AppError("RateLimited", "Too many requests. Try again in a minute.");
   }
   if (
@@ -69,7 +78,7 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
     throw new AppError("FeatureLocked", "Your plan does not include this.", { feature: !allowance ? ALLOWANCE : extra });
   }
   const limit = allowance.limit;
-  if (state.requestState === "new" && limit !== null && state.used >= limit) {
+  if (!background && state.requestState === "new" && limit !== null && state.used >= limit) {
     throw new AppError("QuotaExhausted", "Monthly allowance used.", { resetsOn: state.resetsOn, used: state.used, limit });
   }
 
@@ -106,7 +115,7 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
       // Counted only now, after success, once per requestId (PP-D48). A plain read is never counted.
       let used = state.used;
       let counted = false;
-      if (relay.kind() === "normal") {
+      if (!background && relay.kind() === "normal") {
         const r = await d.store.countUse(sid, requestId, ALLOWANCE, purpose, limit);
         if (r.used !== null) used = r.used;
         counted = r.counted;

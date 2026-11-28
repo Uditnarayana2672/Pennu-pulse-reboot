@@ -93,4 +93,16 @@
     <string name="chat_ask_expired">Expired. Ask again if you still need it.</string>
     <string name="chat_form_expired">Not saved · expired</string>
     <string name="chat_numbers_updated">Numbers updated to today</string>
+    <plurals name="chat_remembered">
+        <item quantity="one">Penny remembered %1$d thing ·</item>
+        <item quantity="other">Penny remembered %1$d things ·</item>
+    </plurals>
+    <string name="chat_remembered_see">See</string>
+    <string name="chat_goal_ask">Keep this goal? %1$s</string>
+    <string name="chat_goal_no">No</string>
+    <string name="chat_goal_keep">Keep</string>
+    <string name="chat_forget_title">Forget everything?</string>
+    <string name="chat_forget_summary">Everything Penny remembers about you, the advice log and the words from your edits. Your entries and budgets stay.</string>
+    <string name="chat_forget_no">Keep</string>
+    <string name="chat_forget_yes">Forget all</string>
 </resources>

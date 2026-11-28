@@ -2439,3 +2439,53 @@ Built in the same session as Phase 0, at Udit's request. Not run on a phone or e
 - **Found, not changed:** the 60-day rule still leaves an old chat's unsaved review rows in the main database (as before). Deleting one chat from history does expire them.
 
 P16b next part: I
+
+### P16b part I (2026-11-28): memory, advice log, reflection, "Things Penny knows about you" (LLD 22 §11)
+
+Not run on a phone, and not against a real model. **The server is not deployed.**
+
+- **No schema change and no database migration** (tables from part G; no server counter, per Q3). No new dependency. New port `MemoryStore`. `ChatSessions` gained `awaitingReflection`, `saveReflection` and `summary` (the "save title or summary" of Q5-g).
+- **Reflection** (`Reflector`). Runs when a chat ends, at process start and after unlock; never while locked, signed out or before the cloud notice. A call needs at least 2 user messages, one about the user; otherwise the chat is marked done. Sends only messages since the last reflection, newest first up to 40,000 bytes and 24,000 characters. Offline or refused: retried at a later start, dropped after 7 days. A malformed reply is not retried. A chat deleted during the call teaches nothing.
+- **What gets saved** (`MemoryValidator`, `SensitiveWords`, `:core:domain`). The evidence is a quote from a user message; the stored span is its place in the real message. The subject, every name and number, and at least half the other words must be in the quote. Sensitive words are checked on the whole sentence as typed. Goals wait for Keep. Replaced and over-40 lines are hard-deleted.
+- **Strictness to watch on the phone test:** a line written in other words or another script than the quote is refused. For example, "Prefers short answers" from "chhote jawab do" is dropped. The prompt asks for the user's language. This errs toward forgetting.
+- **Masking.** Remembered people and goal amounts are in `Identity`, so understanding, explanation, agent and reflection calls all mask them. Understanding and explanation use `{PERSON_n}`; agent and reflection use `{Pn}`, and goals are `{G.n}`. Understanding also masks a name introduced as "friend X" or "colleague X". It does not use the looser cues, which would hide brands. Remembered category meanings go to understanding as category hints (cloud only; the phone's own parsing is unchanged).
+- **C4 and C6.** Up to 10 relevant lines and the last 3 advice entries, ahead of learned words. A reopened chat sends its stored summary, then its last 10 messages; trimming drops the messages before the summary.
+- **Advice log.** Saved `plan_budget` (and other playbook) rows, with the amount the user actually saved. Code adds the outcome after the period. **No `chip` entries:** no answer chip today takes advice.
+- **UI** (`design/p16b` G–I). The memory screen replaces the "Things Penny has learned" dialog; the Settings row shows its value under the label because the label is too long for the fixed column. "Penny remembered N things · See" and the goal card appear at the start of a chat, once. A goal left unanswered is dropped at the next start.
+- **By chat, on the phone:** "what do you know about me", "forget X" (only when something remembered or a learned word matches; otherwise the usual path) and "forget everything about me" with a confirm. "Forget all", on screen or by chat, also clears learned words.
+- **Backup and export.** Both tables are counted and restored from schema 6; older backups restore with memory empty (`formats/backup.md`). Export includes them. Learned words stay out of the backup.
+- **Server.** New purpose `reflect` (not counted, not logged, outside the per-minute limit, no per-user cap), `reflect.v1`, and `agent_turn.v2`, which explains C4 and the summary.
+- **Text not in the approved layouts, for Udit:** the two "Forget everything?" dialogs, the memory screen's empty text, the replies in `MemoryTexts` (en, Hinglish, Hindi), the Settings value "N things", the advice and outcome lines in `AdviceBook`, and "means X" under learned words (the drawing had "→ X").
+- **LLD 22 §19.4:**
+
+| Case | Test |
+|---|---|
+| AL-30, AL-31 | `ChatMemoryTest.reflectionSendsNoCanariesAndSavesWhatTheUserSaid_al30_al31` |
+| AL-32 | `MemoryValidatorTest.al32_refusesAModelsGuess` |
+| AL-33 | `ChatMemoryTest.al33_forgetEverythingWaitsForTheYes` |
+| AL-34 | `MemoryValidatorTest.al34_…`, `ChatMemoryTest.al34_al36_…` |
+| AL-35 | `MemoryOutboundTest.al35_…`, server `relay_test` "al35" and "reflect" |
+| AL-36 | `MemoryValidatorTest.al36_…` (en, Hinglish, Hindi), `ChatMemoryTest.al34_al36_…` |
+| AL-37 | `ChatMemoryTest.al37_…` |
+| AL-38, AL-65 | part G |
+| AL-39 | `ChatMemoryTest.al39_…` |
+| AL-63 | **Not built: part H** (the summarise call) |
+| AL-64 | `ChatMemoryTest.al64_…` |
+| AL-66 | `MemoryValidatorTest.al66_…` |
+
+- **Also tested:** v5 and v1 backups restore, a memory round trip, route and context canaries, C4/C6 layers, the commands, notices, the advice log, the 40-line cap, and screenshots of the new screens.
+- **Checks:** `ktlintCheck detekt test verifyRoborazziDebug assembleDebug assembleInternal assembleRelease`, `tools/check_tokens.sh`, `scripts/check-no-sample-data.sh`, `deno task check` and `deno task test` (111) passed. `supabase test db` was not run (no database change).
+- **Still open:** the question log's docs (part K). PP-Q49 still limits the test gateway to the team, and reflection now sends chat transcripts to it.
+
+**Command for Udit (nothing was deployed).** `config-publish` is unchanged.
+
+```
+cd server
+supabase functions deploy ai-converse --yes --project-ref snrkfyncxakbkgjfbxxy
+```
+
+Until then reflection calls are refused; each chat is retried at later starts for 7 days. The deploy also ships the P17 part F `relay.ts` change if that is not live yet.
+
+P16b part I done
+
+P16b next part: H (after P17 parts G–I)

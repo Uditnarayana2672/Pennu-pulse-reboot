@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.room.withTransaction
 import app.pennypulse.core.data.ThemeDataStore
+import app.pennypulse.core.data.memory.MemoryValuesJson
 import app.pennypulse.core.data.toDbTime
 import app.pennypulse.core.database.chat.ChatConversationEntity
 import app.pennypulse.core.database.chat.ChatDatabase
@@ -21,9 +22,11 @@ import app.pennypulse.domain.chat.ChatRules
 import app.pennypulse.domain.chat.ChatSession
 import app.pennypulse.domain.chat.ChatSessions
 import app.pennypulse.domain.chat.ChatStore
+import app.pennypulse.domain.chat.ChatSummary
 import app.pennypulse.domain.chat.ChatTitles
 import app.pennypulse.domain.chat.CloudDetail
 import app.pennypulse.domain.chat.DataRow
+import app.pennypulse.domain.chat.ReflectionDue
 import app.pennypulse.domain.chat.StepPlace
 import app.pennypulse.domain.chat.StepStatus
 import app.pennypulse.domain.chat.TitleSource
@@ -142,6 +145,21 @@ class RoomChatStore @Inject constructor(
             )
             dao.countMessage(id)
         }
+    }
+
+    override suspend fun awaitingReflection(): List<ReflectionDue> = dao.awaitingReflection().map {
+        ReflectionDue(it.id, Instant.parse(checkNotNull(it.endedAt)), it.reflectedAt?.let(Instant::parse), Instant.parse(it.lastMessageAt))
+    }
+
+    override suspend fun saveReflection(id: String, summary: ChatSummary?, upTo: Instant) {
+        db.withTransaction {
+            val last = dao.messages(id).lastOrNull { Instant.parse(it.createdAt) <= upTo }?.id
+            dao.setReflected(id, upTo.toDbTime(), summary?.textMasked, summary?.values?.let(MemoryValuesJson::encode), last)
+        }
+    }
+
+    override suspend fun summary(id: String): ChatSummary? = dao.conversation(id)?.let { row ->
+        row.summaryMasked?.let { ChatSummary(it, MemoryValuesJson.decode(row.summaryValues)) }
     }
 
     override suspend fun endStale() = switching.withLock { dao.endAllExcept(current.value.orEmpty()) }

@@ -18,6 +18,7 @@ import org.robolectric.RobolectricTestRunner
 class DataExporterTest {
     private lateinit var db: PennyDatabase
     private lateinit var exporter: DataExporter
+    private val exported = PortedSchema.tableNames + PennyDatabase.MEMORY_TABLES
     private val text = "नमस्ते ₹, \"quoted\"\r\nsecond line"
 
     @Before fun open() {
@@ -40,8 +41,8 @@ class DataExporterTest {
         val root = JSONObject(exporter.exportJson().readText())
         assertEquals(1, root.getInt("schema_version"))
         val tables = root.getJSONObject("tables")
-        assertEquals(PortedSchema.tableNames.toSet(), tables.keys().asSequence().toSet())
-        for (table in PortedSchema.tableNames) {
+        assertEquals(exported.toSet(), tables.keys().asSequence().toSet())
+        for (table in exported) {
             val rows = tables.getJSONArray(table)
             db.openHelper.writableDatabase.query("SELECT * FROM \"$table\"").use { cursor ->
                 assertEquals(cursor.count, rows.length(), table)
@@ -59,9 +60,9 @@ class DataExporterTest {
     @Test fun csvZip_hasOneUtf8FilePerTableAndLosslessQuotedUnicodeAndPaise() = runUnit {
         ZipFile(exporter.exportCsv()).use { zip ->
             val entries = zip.entries().asSequence().toList()
-            assertEquals(PortedSchema.tableNames.map { "$it.csv" }.toSet(), entries.map { it.name }.toSet())
-            assertEquals(PortedSchema.tableNames.size, entries.size)
-            for (table in PortedSchema.tableNames) {
+            assertEquals(exported.map { "$it.csv" }.toSet(), entries.map { it.name }.toSet())
+            assertEquals(exported.size, entries.size)
+            for (table in exported) {
                 val rows = parseCsv(zip.getInputStream(zip.getEntry("$table.csv")).bufferedReader(Charsets.UTF_8).readText())
                 db.openHelper.writableDatabase.query("SELECT * FROM \"$table\"").use { cursor ->
                     assertEquals(cursor.columnNames.toList(), rows.first(), table)

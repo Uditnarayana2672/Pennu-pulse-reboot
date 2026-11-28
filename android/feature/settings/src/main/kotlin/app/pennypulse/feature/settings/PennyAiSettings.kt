@@ -2,33 +2,25 @@ package app.pennypulse.feature.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import app.pennypulse.core.ui.components.ButtonSize
 import app.pennypulse.core.ui.components.ButtonStyle
 import app.pennypulse.core.ui.components.DialogHeader
-import app.pennypulse.core.ui.components.EmptyBox
 import app.pennypulse.core.ui.components.PennyButton
 import app.pennypulse.core.ui.components.PennyConfirmDialog
 import app.pennypulse.core.ui.components.PennyDialog
 import app.pennypulse.core.ui.components.PickRow
 import app.pennypulse.core.ui.components.RowDivider
 import app.pennypulse.core.ui.theme.PennyTheme
-import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.domain.chat.ChatBackground
 import app.pennypulse.domain.voice.VoiceInstallState
@@ -52,11 +44,12 @@ data class SettingsDevTools(
     val onRemoveModel: (() -> Unit)? = null,
 )
 
-/** Settings → Penny AI (step 5): how the chat looks, what Penny has learned from your edits, and deleting the chats. */
+/** Settings → Penny AI (step 5): how the chat looks, what Penny knows about you, and deleting the chats. */
 @Composable
 internal fun PennyAiSection(
     background: ChatBackground,
-    learnedCount: Int,
+    known: Int,
+    onMemory: () -> Unit,
     questionLog: Boolean,
     onQuestionLog: (Boolean) -> Unit,
     voice: VoiceModelView?,
@@ -72,12 +65,27 @@ internal fun PennyAiSection(
             SettingsRow(stringResource(R.string.voice_logging), voiceValue(voice), onClick = onVoiceModel)
         }
         SettingsSwitchRow(stringResource(R.string.question_log), questionLog, onQuestionLog)
-        SettingsRow(
-            stringResource(R.string.learned),
-            if (learnedCount == 0) stringResource(R.string.learned_none) else pluralStringResource(R.plurals.learned_count, learnedCount, learnedCount),
-        ) { onSheet(SHEET_LEARNED) }
+        SettingsNavigationValue(
+            stringResource(R.string.memory_title),
+            if (known == 0) stringResource(R.string.memory_none) else pluralStringResource(R.plurals.memory_count, known, known),
+            onMemory,
+        )
         SettingsNavigation(stringResource(R.string.delete_chats), "trash") { onSheet(SHEET_DELETE_CHATS) }
         SettingsNote(stringResource(R.string.chat_history_note))
+    }
+}
+
+/** A row whose label is too long for the fixed label column: the label, then what it holds under it. */
+@Composable
+private fun SettingsNavigationValue(label: String, value: String, onClick: () -> Unit) {
+    RowDivider()
+    Column(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s10),
+        verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s3),
+    ) {
+        BasicText(label, style = PennyTheme.type.s125)
+        BasicText(value, style = PennyTheme.type.s11.colored(PennyTheme.colors.muted))
     }
 }
 
@@ -155,48 +163,6 @@ internal fun ChatBackgroundDialog(
     }
 }
 
-/** Every learned word and where it points, each removable, and "Forget all" (LLD 07 §5). */
-@Composable
-internal fun LearnedDialog(
-    rows: List<LearnedRow>,
-    onForget: (String) -> Unit,
-    onForgetAll: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val c = PennyTheme.colors
-    val title = stringResource(R.string.learned)
-    PennyDialog(title, onDismiss) {
-        DialogHeader(title, onDismiss, subtitle = stringResource(R.string.learned_sub))
-        if (rows.isEmpty()) {
-            EmptyBox(stringResource(R.string.learned_empty))
-            return@PennyDialog
-        }
-        Column {
-            rows.forEachIndexed { i, row ->
-                if (i > 0) RowDivider()
-                Row(Modifier.fillMaxWidth().padding(vertical = PennyTheme.spacing.s6), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        BasicText(row.word, style = PennyTheme.type.s13)
-                        BasicText(stringResource(R.string.learned_target, row.target), style = PennyTheme.type.s11.colored(c.muted))
-                    }
-                    val forget = stringResource(R.string.learned_forget, row.word)
-                    Box(
-                        Modifier.size(48.dp).clickable(role = Role.Button) { onForget(row.id) }.semantics { contentDescription = forget },
-                        contentAlignment = Alignment.Center,
-                    ) { TablerIcon("x", size = 15.dp, tint = c.muted) }
-                }
-            }
-        }
-        PennyButton(
-            stringResource(R.string.learned_forget_all),
-            onForgetAll,
-            Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s12),
-            style = ButtonStyle.Secondary,
-            size = ButtonSize.Compact,
-        )
-    }
-}
-
 @Composable
 internal fun DeleteChatsDialog(
     onNo: () -> Unit,
@@ -214,5 +180,4 @@ internal fun DeleteChatsDialog(
 }
 
 internal const val SHEET_CHAT_BACKGROUND = "chat_background"
-internal const val SHEET_LEARNED = "learned"
 internal const val SHEET_DELETE_CHATS = "delete_chats"

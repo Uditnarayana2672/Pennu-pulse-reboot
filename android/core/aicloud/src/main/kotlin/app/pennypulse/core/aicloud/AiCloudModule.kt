@@ -34,6 +34,11 @@ import app.pennypulse.core.ai.loop.AgentLoop
 import app.pennypulse.core.ai.loop.AgentModel
 import app.pennypulse.core.ai.loop.LedgerStore
 import app.pennypulse.core.ai.loop.LoopLimits
+import app.pennypulse.core.ai.memory.AdviceBook
+import app.pennypulse.core.ai.memory.MemoryBook
+import app.pennypulse.core.ai.memory.MemoryWork
+import app.pennypulse.core.ai.memory.ReflectionModel
+import app.pennypulse.core.ai.memory.Reflector
 import app.pennypulse.core.ai.models.DeviceState
 import app.pennypulse.core.ai.models.ModelRouter
 import app.pennypulse.core.ai.playbook.PlaybookLibrary
@@ -59,6 +64,7 @@ import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.lock.AppLockState
+import app.pennypulse.domain.memory.MemoryStore
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.HomeReader
@@ -84,6 +90,9 @@ import java.time.Clock
 import java.util.UUID
 import javax.inject.Qualifier
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
 
@@ -149,7 +158,8 @@ object AiCloudModule {
         home: HomeReader,
         afterLog: AfterLogPreferences,
         consent: CloudConsent,
-    ): HarnessContext = PhoneContext(categories, accounts, learned, profile, auth, periods, records, clock, workflows, home, afterLog, consent)
+        memory: MemoryStore,
+    ): HarnessContext = PhoneContext(categories, accounts, learned, profile, auth, periods, records, clock, workflows, home, afterLog, consent, memory)
 
     /** The workflows from the signed config this app can run (P13 part F). */
     @Provides @Singleton
@@ -254,9 +264,10 @@ object AiCloudModule {
         play: PlaybookRunner,
         converse: AiConverse,
         tools: ToolCatalog,
+        memory: MemoryBook,
     ) = GroupedQuestions(loop, workflows, runner, selector, snapshot, chats, {
         gate.agentBudgetTier()
-    }, clock, lock, books, play, gate, converse::alreadyCounted, { (auth.state.value as? AuthState.SignedIn)?.sid }, tools)
+    }, clock, lock, books, play, gate, converse::alreadyCounted, { (auth.state.value as? AuthState.SignedIn)?.sid }, tools, memory)
 
     /** One harness for the one chat; its conversation state lives as long as the app process (LLD 21 §9.3). */
     // A Hilt provider: each parameter is one collaborator the harness needs; a wrapper type would only move the list.
@@ -277,12 +288,52 @@ object AiCloudModule {
         entries: EntryDesk,
         local: LocalModelReady,
         grouped: GroupedQuestions,
-    ): Harness = buildHarness(context, understanders, gate, ids, desk, clock, workflows, runner, texts, settings, entries, local, grouped)
+        memory: MemoryBook,
+    ): Harness = buildHarness(context, understanders, gate, ids, desk, clock, workflows, runner, texts, settings, entries, local, grouped, memory)
 
     /** When the chat's sessions start and end (LLD 22 §10.1). It drives the one chat harness, never the voice one. */
     @Provides @Singleton
-    fun chatSessionManager(harness: Harness, chats: ChatStore, sessions: ChatSessions, forms: ProposalService, clock: Clock): ChatSessionManager =
-        ChatSessionManager(harness, chats, sessions, forms, clock)
+    @Suppress("LongParameterList")
+    fun chatSessionManager(
+        harness: Harness,
+        chats: ChatStore,
+        sessions: ChatSessions,
+        forms: ProposalService,
+        clock: Clock,
+        work: MemoryWork,
+    ): ChatSessionManager = ChatSessionManager(harness, chats, sessions, forms, clock) { work.kick() }
+
+    @Provides @Singleton
+    fun memoryBook(store: MemoryStore, learned: LearnedPreferences): MemoryBook = MemoryBook(store, learned)
+
+    @Provides @Singleton
+    @Suppress("LongParameterList")
+    fun adviceBook(store: MemoryStore, executor: ActionExecutor, ledger: LedgerReader, lock: AppLockState, clock: Clock, ids: IdGenerator): AdviceBook =
+        AdviceBook(store, executor, ledger, lock, clock, ids)
+
+    /** Penny's learning step at the end of a chat (LLD 22 §11.3): not a use, and only where a cloud question would be allowed. */
+    @Provides @Singleton
+    @Suppress("LongParameterList")
+    fun memoryWork(
+        advice: AdviceBook,
+        sessions: ChatSessions,
+        store: MemoryStore,
+        context: HarnessContext,
+        converse: AiConverse,
+        gate: FeatureGate,
+        lock: AppLockState,
+        clock: Clock,
+        ids: IdGenerator,
+    ): MemoryWork {
+        val model = ReflectionModel { _, body ->
+            val access = gate.canUse(FeatureKeys.CLOUD_ALLOWANCE)
+            if (access != GateDecision.Allowed && access !is GateDecision.LimitReached) return@ReflectionModel null
+            // A fresh request id in the server's own form.
+            (converse.call(newRequestId(), REFLECT_PURPOSE, body, JsonObject(emptyMap())) as? ConverseResult.Answered)?.text
+        }
+        val reflector = Reflector(sessions, store, context, model, lock, clock, ids)
+        return MemoryWork(advice, reflector, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    }
 
     /**
      * A second harness for spoken entries from the logger and the Speak overlay (P14 E): same gates and the same understanding, but its
@@ -328,6 +379,7 @@ object AiCloudModule {
         entries: EntryDesk,
         local: LocalModelReady,
         grouped: GroupedQuestions? = null,
+        memory: MemoryBook? = null,
     ): Harness = Harness(
         context = context,
         understanders = understanders,
@@ -342,6 +394,7 @@ object AiCloudModule {
         texts = texts,
         local = local,
         grouped = grouped,
+        memory = memory,
     )
 
     /** The chat's review form over the review service (LLD 07). */

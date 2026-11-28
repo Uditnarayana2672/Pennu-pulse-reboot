@@ -14,6 +14,11 @@ import app.pennypulse.domain.ai.CloudConsent
 import app.pennypulse.domain.ai.EntryOption
 import app.pennypulse.domain.ai.Language
 import app.pennypulse.domain.ai.LearnedHint
+import app.pennypulse.domain.memory.MemoryKind
+import app.pennypulse.domain.memory.MemoryLine
+import app.pennypulse.domain.memory.MemoryStatus
+import app.pennypulse.domain.memory.MemoryStore
+import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.HomeReader
@@ -48,6 +53,7 @@ class PhoneContext(
     private val home: HomeReader,
     private val afterLog: AfterLogPreferences,
     private val consent: CloudConsent? = null,
+    private val memory: MemoryStore? = null,
 ) : HarnessContext {
     override suspend fun snapshot(): ContextSnapshot {
         val cats = (categories.observe(CategoryKind.EXPENSE).first() + categories.observe(CategoryKind.INCOME).first()).map { it.category }
@@ -56,6 +62,7 @@ class PhoneContext(
         val signedIn = auth.state.value as? AuthState.SignedIn
         val stored = profile.profile.first()
         val name = stored?.displayName
+        val remembered = memory?.lines().orEmpty()
         return ContextSnapshot(
             language = Language.EN,
             today = LocalDate.now(clock),
@@ -69,7 +76,11 @@ class PhoneContext(
                 names = listOfNotNull(name?.takeIf { it.isNotBlank() }),
                 emails = listOfNotNull(signedIn?.accountEmail),
                 supportId = signedIn?.supportId,
+                // Every cloud call masks these, whether or not the line they come from is sent (HL28, S10b-C7).
+                people = remembered.flatMap { line -> line.values.filterKeys { it.startsWith("P") }.values.mapNotNull { it.text } }.distinct(),
+                privateAmounts = remembered.flatMap { it.privateAmounts },
             ),
+            meanings = meanings(remembered, cats.filterNot { it.archived }),
             profile = profileCard(stored?.createdAt),
             cloud = when {
                 signedIn == null -> CloudReadiness.NEEDS_SIGN_IN
@@ -89,6 +100,15 @@ class PhoneContext(
             zone = clock.zone,
         )
 
+    /** "Kapda means clothes" tells the cloud's understanding that "kapda" is the Clothes category (LLD 22 §9.2). */
+    private fun meanings(lines: List<MemoryLine>, categories: List<Category>): List<LearnedHint> =
+        lines.filter { it.kind == MemoryKind.CATEGORY_MEANING && it.status == MemoryStatus.ACTIVE }.mapNotNull { line ->
+            categories.firstOrNull { names(line.text, it.name) }?.let { LearnedHint(line.key, it.id) }
+        }
+
+    private fun names(text: String, category: String) =
+        Regex(WORD_START + Regex.escape(category) + WORD_END, RegexOption.IGNORE_CASE).containsMatchIn(text)
+
     /** The last entries of the current period, newest first (edits and deletes by chat, part G). */
     private suspend fun recent(): List<EntryOption> {
         val view = records.observe(periods.prepareCurrent()).first() ?: return emptyList()
@@ -99,5 +119,7 @@ class PhoneContext(
 
     private companion object {
         const val RECENT = 5
+        const val WORD_START = """(?<![\p{L}\p{M}])"""
+        const val WORD_END = """(?![\p{L}\p{M}])"""
     }
 }

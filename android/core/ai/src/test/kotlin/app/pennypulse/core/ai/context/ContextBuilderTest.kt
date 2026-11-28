@@ -32,6 +32,13 @@ import app.pennypulse.domain.budget.BudgetStatus
 import app.pennypulse.domain.budget.Percent
 import app.pennypulse.domain.chat.ChatMessage
 import app.pennypulse.domain.chat.ChatRole
+import app.pennypulse.domain.chat.ChatSummary
+import app.pennypulse.domain.memory.AdviceEntry
+import app.pennypulse.domain.memory.AdviceSource
+import app.pennypulse.domain.memory.MemoryKind
+import app.pennypulse.domain.memory.MemoryLine
+import app.pennypulse.domain.memory.MemoryStatus
+import app.pennypulse.domain.memory.MemoryValue
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.period.PeriodSpan
 import app.pennypulse.domain.result.PennyError
@@ -239,6 +246,37 @@ class ContextBuilderTest {
         assertEquals(10000, ContextBudget.from(payload, "max").input)
         assertEquals(1200, ContextBudget.from(payload, "max").forLayer(ContextLayer.C2))
         assertEquals(300, ContextBudget.from(payload, "max").forLayer(ContextLayer.C4))
+    }
+
+    /** P16b part I: C4 leads with memory and advice, masked; a resumed chat's summary leads C6 and outlives the messages. */
+    @Test fun memoryAdviceAndTheSummaryReachTheirLayersMasked() {
+        val line = MemoryLine(
+            "m", MemoryKind.PERSON, "zeenat:friend", "{P1} is a friend", mapOf("P1" to MemoryValue(text = "Zeenat")),
+            MemoryStatus.ACTIVE, "src", 0, 1, now,
+        )
+        val advice = AdviceEntry(
+            "a", "{C} limit set to {A}", mapOf("C" to MemoryValue(text = "Food"), "A" to MemoryValue(minor = 4_321_000)), "plan_budget",
+            AdviceSource.PROPOSAL, day, "p1", "food", "limit kept: 94% used",
+        )
+        val input = request().copy(
+            memory = listOf(line),
+            advice = listOf(advice),
+            summary = ChatSummary("TOPICS dinner with {P3}", mapOf("P3" to MemoryValue(text = "Zeenat"))),
+            conversation = (1..4).map { turn("t$it", ChatRole.USER, "history$it ".repeat(40), now) },
+        )
+        val full = make(input, privacy(), ContextBudget(50_000, ContextLayer.entries.associateWith { 10_000 }))
+        val body = assertIs<PennyResult.Ok<JsonObject>>(TurnCodec.encode(full)).value.toString()
+        assertFalse("Zeenat" in body, body)
+        assertFalse("43,210" in body, body)
+        val learned = full.layers.getValue(ContextLayer.C4).toString()
+        assertTrue(learned.indexOf("\"memory\"") in 0 until learned.indexOf("\"advice\""), learned)
+        assertTrue("limit kept: 94% used" in learned && "{M." in learned, learned)
+        val turns = full.layers.getValue(ContextLayer.C6).toString()
+        assertTrue(turns.indexOf("summary") < turns.indexOf("history1"), turns)
+
+        val tight = ContextLayer.entries.associateWith { 10_000 }.toMutableMap().apply { put(ContextLayer.C6, 150) }
+        val trimmed = make(input, privacy(), ContextBudget(50_000, tight)).layers.getValue(ContextLayer.C6).toString()
+        assertTrue("summary" in trimmed && "history1 " !in trimmed, trimmed)
     }
 
     private fun changed(a: AgentContext, b: AgentContext) = ContextLayer.entries.filter { a.layers[it] != b.layers[it] }.toSet()

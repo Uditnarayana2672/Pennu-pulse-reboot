@@ -171,7 +171,7 @@ class BackupCoordinator @Inject constructor(
                         it.getInt(0)
                     }
                     require(version == PennyDatabase.VERSION)
-                    require(decoded.manifest.rowCounts.keys == PortedSchema.tableNames.toSet()) { "Snapshot is missing tables" }
+                    require(decoded.manifest.rowCounts.keys == backedUpTables(decoded.manifest.schemaVersion).toSet()) { "Snapshot is missing tables" }
                     decoded.manifest.rowCounts.forEach { (table, expected) ->
                         sql.query("SELECT COUNT(*) FROM \"$table\"").use {
                             it.moveToFirst()
@@ -190,8 +190,11 @@ class BackupCoordinator @Inject constructor(
                     try {
                         db.withTransaction {
                             live.execSQL("PRAGMA defer_foreign_keys = ON")
-                            PortedSchema.tableNames.reversed().forEach { live.execSQL("DELETE FROM main.\"$it\"") }
-                            PortedSchema.tableNames.forEach { live.execSQL("INSERT INTO main.\"$it\" SELECT * FROM restored.\"$it\"") }
+                            // The staged copy was migrated first, so an older backup has the newer tables, empty: restoring one
+                            // replaces what Penny remembers with nothing, like any other restored data (P16b Phase 0 Q5-k).
+                            val copied = backedUpTables(PennyDatabase.VERSION)
+                            copied.reversed().forEach { live.execSQL("DELETE FROM main.\"$it\"") }
+                            copied.forEach { live.execSQL("INSERT INTO main.\"$it\" SELECT * FROM restored.\"$it\"") }
                             // The rule and review tables are not in the snapshot; what they held belonged to the replaced data.
                             (PennyDatabase.RULE_TABLES + PennyDatabase.REVIEW_TABLES).forEach { live.execSQL("DELETE FROM main.\"$it\"") }
                             live.query("PRAGMA foreign_key_check").use { require(!it.moveToFirst()) { "Restore reference check failed" } }
@@ -232,7 +235,7 @@ class BackupCoordinator @Inject constructor(
         files["database.db"] = path.readBytes()
         listOf("-wal", "-shm").forEach { suffix -> File(path.path + suffix).takeIf { it.exists() }?.let { files["database.db$suffix"] = it.readBytes() } }
         require(files.values.sumOf { it.size.toLong() } <= SnapshotArchive.MAX_BYTES) { "Database is too large for this backup version" }
-        val counts = PortedSchema.tableNames.associateWith { table ->
+        val counts = backedUpTables(PennyDatabase.VERSION).associateWith { table ->
             sql.query("SELECT COUNT(*) FROM \"$table\"").use {
                 it.moveToFirst()
                 it.getLong(0)
@@ -264,7 +267,12 @@ class BackupCoordinator @Inject constructor(
         }
     }
 
+    /** The tables a backup made at [schemaVersion] counts and restores: Penny's memory joined at 6 (P16b part I). */
+    private fun backedUpTables(schemaVersion: Int): List<String> =
+        PortedSchema.tableNames + if (schemaVersion >= MEMORY_SINCE) PennyDatabase.MEMORY_TABLES else emptyList()
+
     companion object {
+        private const val MEMORY_SINCE = 6
         const val WORK_NAME = "encrypted-drive-backup"
         const val KEEP_LAST = 5
     }

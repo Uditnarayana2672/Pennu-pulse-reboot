@@ -65,6 +65,8 @@ data class ContextSnapshot(
     val profile: ProfileCard = ProfileCard(),
     /** Gates 5 and 6 (LLD 21 §7.3): whether a message may leave the phone now, or first needs sign-in or the one-time cloud notice. */
     val cloud: CloudReadiness = CloudReadiness.READY,
+    /** Words the user told Penny the meaning of, as category hints for the cloud's understanding call only. */
+    val meanings: List<LearnedHint> = emptyList(),
 ) {
     val accountNames: List<AccountName> get() = accounts.map { AccountName(it.id, it.name, accountAliases[it.id].orEmpty()) }
 }
@@ -112,6 +114,7 @@ data class CloudCall(
     val accounts: List<AccountName>,
     val sink: CloudSink,
     val localStep: suspend () -> RunStep? = { null },
+    val meanings: List<LearnedHint> = emptyList(),
 )
 
 /**

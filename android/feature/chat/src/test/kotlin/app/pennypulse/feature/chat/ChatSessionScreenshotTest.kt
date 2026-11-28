@@ -79,4 +79,13 @@ class ChatSessionScreenshotTest {
     @Test fun historyDelete() = shoot("chat-history-delete-lilac", ChatUiState(history = history.copy(removing = chats[1])))
 
     @Test fun aReopenedChat() = shoot("chat-resumed-lilac", resumed)
+
+    @Test fun whatPennyRemembered() = shoot("chat-remembered-lilac", ChatUiState(items = listOf(ChatItem.Remembered(2))))
+
+    @Test fun aGoalAskedOnce() = shoot("chat-goal-lilac", ChatUiState(items = listOf(ChatItem.Goal(GoalAsk("g", "A cycle by March, ₹12,000")))))
+
+    @Test fun forgetEverythingAsksFirst() = shoot(
+        "chat-forget-all-lilac",
+        ChatUiState(items = talk, notices = MemoryNotices(forgetAll = "done")),
+    )
 }

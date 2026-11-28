@@ -38,6 +38,8 @@ class ChatSessionManager(
     private val sessions: ChatSessions,
     private val forms: ProposalService,
     private val clock: Clock,
+    /** Told when a chat has ended, so Penny can learn from it in the background. Never waited for. */
+    private val onChatEnded: () -> Unit = {},
 ) {
     private val lock = Mutex()
     private var started = false
@@ -91,6 +93,8 @@ class ChatSessionManager(
             }
         }
         sessions.endStale()
+        // Also what ended when the process died, or could not be reflected on last time (AL-37).
+        onChatEnded()
     }
 
     fun onBackground() {
@@ -115,7 +119,7 @@ class ChatSessionManager(
         remembered = id
         val messages = sessions.messages(id)
         messages.mapNotNull { it.proposalBatchId }.distinct().forEach { forms.expire(it) }
-        harness.restoreSession(messages)
+        harness.restoreSession(messages, sessions.summary(id))
         resumedChat.value = messages.lastOrNull()?.let { ResumedChat(id, it.id) }
     }
 
@@ -139,6 +143,7 @@ class ChatSessionManager(
         chats.startNew()
         remembered = null
         changed()
+        if (id != null) onChatEnded()
     }
 
     private suspend fun noteExpiredAsk(id: String, question: String) {

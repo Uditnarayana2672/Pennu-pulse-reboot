@@ -7,6 +7,7 @@ import app.pennypulse.core.ai.privacy.IdentityScrubber
 import app.pennypulse.core.ai.privacy.KeptItem
 import app.pennypulse.core.ai.privacy.OutboundLint
 import app.pennypulse.core.ai.privacy.OutboundParts
+import app.pennypulse.core.ai.privacy.PeopleMasker
 import app.pennypulse.core.ai.privacy.PrivacyFloor
 import app.pennypulse.core.ai.privacy.ShapedRequest
 import app.pennypulse.core.ai.privacy.WordMasker
@@ -64,7 +65,10 @@ object RouteRequest {
         val parts = OutboundParts(text = input.text, identity = call.identity, accounts = call.accounts, history = call.turns)
         val shaped = PrivacyFloor.shapeOutbound(parts)
         val table = shaped.table
-        fun mask(text: String) = AccountMasker.mask(IdentityScrubber.scrub(text, call.identity).text, call.accounts, table)
+        fun mask(text: String): String {
+            val accounts = AccountMasker.mask(IdentityScrubber.scrub(text, call.identity).text, call.accounts, table)
+            return PeopleMasker.mask(accounts, PeopleMasker.names(text, call.identity), call.identity, table)
+        }
         val categoryIds = input.categories.map { it.id }.toSet()
         fun span(r: IntRange) = buildJsonArray {
             add(r.first)
@@ -148,7 +152,8 @@ object RouteRequest {
             put("periods", JsonArray(RouteCatalog.periods.map(::JsonPrimitive)))
             put("help", JsonArray(RouteCatalog.helpTopics.map(::JsonPrimitive)))
             putJsonArray("learned") {
-                input.learned.forEachIndexed { i, l ->
+                // What the user told Penny a word means goes along with the words learned from edits (LLD 22 §9.2).
+                (input.learned + call.meanings).distinctBy { it.word.lowercase() }.forEachIndexed { i, l ->
                     val target = if (l.targetId in categoryIds) l.targetId else shaped.accountTokens[l.targetId] ?: return@forEachIndexed
                     addJsonObject {
                         put("id", "l${i + 1}")

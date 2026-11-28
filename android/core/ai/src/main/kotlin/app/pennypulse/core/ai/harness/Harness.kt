@@ -2,6 +2,7 @@ package app.pennypulse.core.ai.harness
 
 import app.pennypulse.core.ai.harness.ConversationState.RowAsk
 import app.pennypulse.core.ai.harness.ConversationState.WaitingQuestion
+import app.pennypulse.core.ai.memory.MemoryBook
 import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.core.ai.playbook.SpendReply
 import app.pennypulse.core.ai.prepare.FrameParser
@@ -21,6 +22,7 @@ import app.pennypulse.domain.ai.Understanding
 import app.pennypulse.domain.chat.ChatMessage
 import app.pennypulse.domain.chat.ChatRole
 import app.pennypulse.domain.chat.ChatRules
+import app.pennypulse.domain.chat.ChatSummary
 import app.pennypulse.domain.chat.ChatTitles
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.FeatureKeys
@@ -57,6 +59,8 @@ class Harness(
     private val grouped: GroupedQuestions? = null,
     /** Whether this harness is a saved chat's, so "rename this chat" means something. The voice harness has no chat. */
     private val renamesChats: Boolean = grouped != null,
+    /** What Penny remembers, for "forget X" and "what do you know about me". The voice harness has none. */
+    private val memory: MemoryBook? = null,
 ) {
     val usesLegacyQuestions get() = grouped == null
     val parkedAgentId get() = grouped?.parkedId
@@ -77,13 +81,14 @@ class Harness(
      * A saved chat is open again (LLD 22 §10.5): its last user messages become the understanding turns, masked afresh, and the model's
      * history starts at the last [ChatRules.RESUME_HISTORY] messages. Old asks, forms and refs are not brought back.
      */
-    suspend fun restoreSession(messages: List<ChatMessage>) {
+    suspend fun restoreSession(messages: List<ChatMessage>, summary: ChatSummary? = null) {
         val ctx = context.snapshot()
         val turns = messages.filter { it.role == ChatRole.USER }.takeLast(ConversationState.TURNS).map {
             PrivacyFloor.shapeOutbound(OutboundParts(text = it.text, identity = ctx.identity, accounts = ctx.accountNames)).text
         }
         mutex.withLock {
             state.restoreTurns(turns)
+            grouped?.historySummary = summary
             grouped?.historyFrom =
                 messages.filter { it.role == ChatRole.USER || it.role == ChatRole.ASSISTANT }.takeLast(ChatRules.RESUME_HISTORY).firstOrNull()?.id
         }
@@ -173,7 +178,7 @@ class Harness(
         suspend fun message(m: UserMessage) {
             settleLapsed()
             // A rename is the chat's own command, read before anything else; it counts as handled.
-            if (m.locked || renamed(m.text)) return refusedWhenLocked(m)
+            if (m.locked || ownCommand(m.text)) return refusedWhenLocked(m)
             val agentId = grouped?.activeId
             if (grouped?.resumeOption(m.text, this) == true) return
             // On the phone (part I): the cloud's gates don't apply to a message the local model understands.
@@ -241,6 +246,32 @@ class Harness(
         private suspend fun topic(plan: List<Task>, checked: Checked, input: PreparedInput) {
             val questions = checked.segments.mapNotNull { it.fields as? SegmentFields.Question }
             ChatTopics.of(plan, questions, input.categories, input.language)?.let { emit(HarnessEvent.Topic(it)) }
+        }
+
+        /** Commands about the chat and Penny's memory, read on the phone before any gate or model (lane L1). */
+        private suspend fun ownCommand(text: String): Boolean = renamed(text) || aboutMemory(text)
+
+        private suspend fun aboutMemory(text: String): Boolean {
+            val book = memory ?: return false
+            val command = MemoryCommand.parse(text) ?: return false
+            val language = context.snapshot().language
+            val events = when (command) {
+                MemoryCommand.About -> {
+                    val lines = book.active().map { it.text }
+                    val see = listOf(Chip(MemoryTexts.see(language), ChipAction.Open(MEMORY_SCREEN))).takeIf { lines.isNotEmpty() }
+                    listOf(HarnessEvent.Replied(MemoryTexts.about(lines, language), see.orEmpty()))
+                }
+                MemoryCommand.ForgetAll -> listOf(HarnessEvent.ConfirmForgetAll(MemoryTexts.forgotAll(language)))
+                is MemoryCommand.Forget -> {
+                    // Nothing remembered by that name: it is some other request, and goes the usual way.
+                    val gone = book.forget(command.subject).ifEmpty { return false }
+                    listOf(HarnessEvent.Replied(MemoryTexts.forgot(gone, language)))
+                }
+            }
+            AgentMetrics.record("lane.L1")
+            begin(StepName.ROUTE, Where.PHONE, "MemoryCommand.parse").finish("About what Penny remembers")
+            events.forEach { emit(it) }
+            return true
         }
 
         /** "Rename this chat to …": done on the phone, with no model and no gate. Only the chat's own harness has chats to rename. */
@@ -444,12 +475,12 @@ class Harness(
             }
             val before = clock.millis()
             var routedLocal = false
-            val call = CloudCall(requestId, state.turns, ctx.identity, ctx.accountNames, sink) {
+            val call = CloudCall(requestId, state.turns, ctx.identity, ctx.accountNames, sink, meanings = ctx.meanings, localStep = {
                 routedLocal = true
                 cloudStep?.fail("Trying the phone model")
                 cloudStep = null
                 begin(StepName.UNDERSTAND, Where.PHONE, if (input.pendingAsk == null) "local.understand" else "local.understand · ask reply")
-            }
+            })
             val result = understanders.forQuestion(call).understand(input)
             val step = cloudStep
             return when (result) {
@@ -688,6 +719,11 @@ class Harness(
             Intent.LOG, Intent.EDIT, Intent.DELETE, Intent.UNDO -> FeatureKeys.CHAT_LOGGING
             else -> null
         }
+
+    companion object {
+        /** The "Things Penny knows about you" screen, as chat opens it. */
+        const val MEMORY_SCREEN = "memory"
+    }
 
     private fun Task.label(): String =
         when (this) {

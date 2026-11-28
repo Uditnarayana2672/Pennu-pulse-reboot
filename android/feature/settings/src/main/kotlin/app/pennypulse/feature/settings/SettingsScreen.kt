@@ -58,6 +58,7 @@ fun SettingsRoute(
     onPlans: () -> Unit = {},
     onVoiceModel: () -> Unit = {},
     onLicences: () -> Unit = {},
+    onMemory: () -> Unit = {},
     devTools: SettingsDevTools? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
     voiceModel: VoiceModelViewModel = hiltViewModel(),
@@ -70,7 +71,7 @@ fun SettingsRoute(
     val afterLog by viewModel.afterLog.collectAsStateWithLifecycle()
     val chatBackground by viewModel.chatBackground.collectAsStateWithLifecycle()
     val questionLog by viewModel.questionLog.collectAsStateWithLifecycle()
-    val learned by viewModel.learnedRows.collectAsStateWithLifecycle()
+    val known by viewModel.known.collectAsStateWithLifecycle()
     val toast = LocalToast.current
     val context = LocalContext.current
     val error = failure?.let { settingsErrorText(it, context.resources) }
@@ -101,9 +102,8 @@ fun SettingsRoute(
             penny = PennyAi(
                 background = chatBackground,
                 onBackground = viewModel::setChatBackground,
-                learned = learned,
-                onForget = viewModel::forget,
-                onForgetAll = viewModel::forgetAll,
+                known = known,
+                onMemory = onMemory,
                 onDeleteChats = viewModel::deleteChats,
                 questionLog = questionLog,
                 onQuestionLog = viewModel::setQuestionLog,
@@ -124,9 +124,9 @@ fun SettingsRoute(
 data class PennyAi(
     val background: ChatBackground = ChatBackground.TRANSLUCENT,
     val onBackground: (ChatBackground) -> Unit = {},
-    val learned: List<LearnedRow> = emptyList(),
-    val onForget: (String) -> Unit = {},
-    val onForgetAll: () -> Unit = {},
+    /** How many things "Things Penny knows about you" lists. */
+    val known: Int = 0,
+    val onMemory: () -> Unit = {},
     val onDeleteChats: () -> Unit = {},
     val questionLog: Boolean = true,
     val onQuestionLog: (Boolean) -> Unit = {},
@@ -261,7 +261,10 @@ fun SettingsScreen(
                     SettingsRow(stringResource(R.string.after_log_quotes), quoteModeLabel(afterLog.quotes)) { sheet = "quotes" }
                     SettingsSwitchRow(stringResource(R.string.after_log_insights), afterLog.insights) { onAfterLog(afterLog.copy(insights = it)) }
                 }
-                PennyAiSection(penny.background, penny.learned.size, penny.questionLog, penny.onQuestionLog, penny.voice, penny.onVoiceModel) { sheet = it }
+                PennyAiSection(penny.background, penny.known, penny.onMemory, penny.questionLog, penny.onQuestionLog, penny.voice, penny.onVoiceModel) {
+                    sheet =
+                        it
+                }
                 devTools?.let { DevToolsSection(it) }
                 backupContent()
                 FieldLabel(stringResource(R.string.your_data), Modifier.padding(top = PennyTheme.spacing.s20))
@@ -312,7 +315,6 @@ fun SettingsScreen(
                 penny.onBackground(it)
                 sheet = null
             }
-            SHEET_LEARNED -> LearnedDialog(penny.learned, penny.onForget, penny.onForgetAll, onDismiss = { sheet = null })
             SHEET_DELETE_CHATS -> DeleteChatsDialog(onNo = { sheet = null }, onYes = {
                 penny.onDeleteChats()
                 sheet = null

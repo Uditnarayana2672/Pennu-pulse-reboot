@@ -13,6 +13,10 @@ data class Identity(
     val emails: List<String> = emptyList(),
     val phones: List<String> = emptyList(),
     val supportId: String? = null,
+    /** People Penny remembers (P16b part I, HL28): their names leave the phone only as placeholders, in every cloud call. */
+    val people: List<String> = emptyList(),
+    /** Amounts of remembered goals: never sent as figures (S10b-C7). */
+    val privateAmounts: List<app.pennypulse.domain.money.Money> = emptyList(),
 )
 
 /** One of the user's accounts: its name, aliases ("HDFC wala") and last four digits become `{ACCOUNT_n}`. */
@@ -199,6 +203,8 @@ object CoreMasker {
             PlaceholderType.BALANCE, PlaceholderType.SPENDABLE -> KeptItem.BALANCES
             PlaceholderType.INCOME, PlaceholderType.RESULT -> KeptItem.SALARY_AND_INCOME
             PlaceholderType.NETWORTH, PlaceholderType.HOLDING -> KeptItem.HOLDINGS_AND_NET_WORTH
+            // A person's name is a contact detail the cloud is not given.
+            PlaceholderType.PERSON -> KeptItem.CONTACT_DETAILS
         }
 
     /** Words between two positions; a clause break (",", ".", ";", "and", "aur") ends the income phrase, so it counts as far. */

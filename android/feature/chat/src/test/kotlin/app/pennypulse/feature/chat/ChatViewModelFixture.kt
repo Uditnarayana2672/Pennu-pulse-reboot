@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.PolicyEngine
 import app.pennypulse.core.actions.SetActionCatalog
+import app.pennypulse.core.actions.budget.BudgetPaceAction
 import app.pennypulse.core.actions.records.DeleteTransactionAction
 import app.pennypulse.core.actions.records.LogTransactionAction
 import app.pennypulse.core.actions.review.ProposalIntake
@@ -25,6 +26,8 @@ import app.pennypulse.core.ai.harness.Texts
 import app.pennypulse.core.ai.harness.UnderstanderFactory
 import app.pennypulse.core.ai.harness.UnderstandingValidator
 import app.pennypulse.core.ai.harness.WorkflowCatalog
+import app.pennypulse.core.ai.memory.AdviceBook
+import app.pennypulse.core.ai.memory.MemoryBook
 import app.pennypulse.core.auth.AuthSession
 import app.pennypulse.core.auth.AuthState
 import app.pennypulse.core.auth.SignInResult
@@ -34,8 +37,11 @@ import app.pennypulse.core.data.RoomCategoryRepository
 import app.pennypulse.core.data.RoomIconCatalogRepository
 import app.pennypulse.core.data.RoomOnboardingRepository
 import app.pennypulse.core.data.accounts.AccountRepository
+import app.pennypulse.core.data.budget.BudgetRepository
+import app.pennypulse.core.data.budget.LedgerRepository
 import app.pennypulse.core.data.budget.TransactionRepository
 import app.pennypulse.core.data.chat.RoomChatStore
+import app.pennypulse.core.data.memory.RoomMemoryStore
 import app.pennypulse.core.data.review.RoomAtomicWrites
 import app.pennypulse.core.data.review.RoomLearnedPreferences
 import app.pennypulse.core.data.review.RoomProposalStore
@@ -250,8 +256,20 @@ abstract class ChatViewModelFixture {
             questions = questions,
             tasks = ChatTaskRunner(settingsDesk, desk, ids, Texts(), entryDesk),
             renamesChats = true,
+            memory = MemoryBook(remembered(), RoomLearnedPreferences(db, clock, ids)),
         )
     }
+
+    protected fun remembered() = RoomMemoryStore(db, clock)
+
+    protected fun adviceBook(): AdviceBook {
+        val board = BudgetRepository(db, clock, ids)
+        val actions = SetActionCatalog(setOf(BudgetPaceAction(board)))
+        val executor = ActionExecutor(actions, PolicyEngine { GateDecision.Allowed }) { _, _, _ -> error("No writes") }
+        return AdviceBook(remembered(), executor, LedgerRepository(db, zone), { false }, clock, ids)
+    }
+
+    protected fun chatMemory() = ChatMemory(remembered(), RoomLearnedPreferences(db, clock, ids), adviceBook())
 
     protected lateinit var sessions: ChatSessionManager
 
@@ -268,6 +286,7 @@ abstract class ChatViewModelFixture {
             sessions = store,
             sessionManager = manager(h),
             clock = clock,
+            memory = chatMemory(),
         ).also { models += it }
     }
 

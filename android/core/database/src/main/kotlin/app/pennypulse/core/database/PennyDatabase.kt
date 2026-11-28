@@ -14,6 +14,7 @@ import app.pennypulse.core.database.dao.CategoryDao
 import app.pennypulse.core.database.dao.HabitLogDao
 import app.pennypulse.core.database.dao.IconDao
 import app.pennypulse.core.database.dao.MaintenanceDao
+import app.pennypulse.core.database.dao.MemoryDao
 import app.pennypulse.core.database.dao.Phase2Daos
 import app.pennypulse.core.database.dao.ProfileDao
 import app.pennypulse.core.database.dao.ReviewDao
@@ -108,6 +109,8 @@ abstract class PennyDatabase : RoomDatabase() {
 
     abstract fun reviewDao(): ReviewDao
 
+    abstract fun memoryDao(): MemoryDao
+
     companion object {
         const val VERSION = 6
         const val FILE_NAME = "penny_pulse.db"
@@ -132,7 +135,7 @@ abstract class PennyDatabase : RoomDatabase() {
         /** The review tables (v4, step 5). Not in [PortedSchema]: never backed up or exported; restore and delete-all empty them. */
         val REVIEW_TABLES: List<String> = listOf("proposal_batch", "proposal", "learned_preference", "txn_review")
 
-        /** Penny's memory (v6, P16b). Delete-all empties them. Part I adds them to the backup restore. */
+        /** Penny's memory (v6, P16b). In the backup and restore since part I; in the export; delete-all empties them. */
         val MEMORY_TABLES: List<String> = listOf("penny_memory", "penny_advice")
 
         fun build(

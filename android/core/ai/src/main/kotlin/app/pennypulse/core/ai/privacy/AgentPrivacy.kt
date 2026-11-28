@@ -5,6 +5,8 @@ import app.pennypulse.core.ai.tools.ToolResult
 import app.pennypulse.domain.ai.Language
 import app.pennypulse.domain.ai.PreparedInput
 import app.pennypulse.domain.behaviour.Claim
+import app.pennypulse.domain.memory.MemoryValue
+import app.pennypulse.domain.memory.PLACEHOLDER
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.result.PennyError
@@ -195,6 +197,8 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
     fun mask(text: String): String {
         val scrubbed = IdentityScrubber.scrub(text, identity.copy(names = emptyList()))
         val clean = if (scrubbed.kept.isEmpty()) text else scrubbed.text
+        // A remembered person gets a placeholder the first time their name turns up, so an absent one protects nothing.
+        identity.people.filter { wordRegex(it).containsMatchIn(clean) }.forEach(::addPerson)
         val names = identity.names.filter(String::isNotBlank).associateWith { "{USER_NAME}" } + people
         // One pass preserves tokens and handles longer names before their component names.
         val qualified = RELATION.replace(clean) { match ->
@@ -212,7 +216,63 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
         val withoutIncome = CoreMasker.maskIncome(withAccounts, CoreMasker.DEFAULT_INCOME_WORDS, tokens)
         val withoutBalances = CoreMasker.maskIncome(withoutIncome, BALANCE_CUES, tokens, PlaceholderType.BALANCE)
         val withoutHoldings = CoreMasker.maskIncome(withoutBalances, HOLDING_CUES, tokens, PlaceholderType.HOLDING)
-        return CoreMasker.maskIncome(withoutHoldings, WEALTH_CUES, tokens, PlaceholderType.NETWORTH)
+        val withoutWealth = CoreMasker.maskIncome(withoutHoldings, WEALTH_CUES, tokens, PlaceholderType.NETWORTH)
+        return maskPrivateAmounts(withoutWealth)
+    }
+
+    private fun maskPrivateAmounts(text: String): String {
+        var safe = text
+        for (span in PeopleMasker.privateSpans(text, identity.privateAmounts).asReversed()) {
+            val amount = Numbers.find(safe.substring(span)).first().value.movePointRight(2).toLong()
+            safe = safe.replaceRange(span, goalRef(Money(amount)))
+        }
+        return safe
+    }
+
+    /** `{G.1}`: a goal's amount, as one protected reference for each figure. */
+    private fun goalRef(amount: Money): String {
+        val known = refs.entries.firstOrNull { it.key.startsWith(GOAL) && it.value == Held.Amount(amount) }?.key
+        return bind(known ?: "$GOAL${refs.keys.count { it.startsWith(GOAL) } + 1}", Held.Amount(amount), core = true)
+    }
+
+    /**
+     * One of the user's own statements for the reflection call. When it talks about a goal, every amount in it becomes a goal
+     * reference before anything else is masked (S10b-C7).
+     */
+    fun maskStatement(input: PreparedInput): String {
+        if (!GOAL_CUE.containsMatchIn(input.text)) return maskQuestion(input)
+        val spans = input.amounts.filterNot { it.computed }.mapNotNull { amount ->
+            val first = input.words.getOrNull(amount.words.first) ?: return@mapNotNull null
+            val last = input.words.getOrNull(amount.words.last) ?: return@mapNotNull null
+            (first.start until last.end) to amount.value
+        }.distinctBy { it.first }.sortedByDescending { it.first.first }
+        var text = input.text
+        for ((span, amount) in spans) text = text.replaceRange(span, goalRef(amount))
+        return mask(text)
+    }
+
+    /**
+     * A stored summary or memory text brought into this request: each placeholder it holds is bound again here, so its numbering
+     * can't clash with this request's own. [values] never leave the phone.
+     */
+    fun remember(textMasked: String, values: Map<String, MemoryValue>): String {
+        val rebound = PLACEHOLDER.replace(textMasked) { hit ->
+            val name = hit.value.removeSurrounding("{", "}")
+            val value = values[name]
+            val words = value?.text
+            val minor = value?.minor
+            when {
+                minor != null -> bind("$REMEMBERED${refs.keys.count { it.startsWith(REMEMBERED) } + 1}", Held.Amount(Money(minor)), core = true)
+                words != null && name.startsWith("P") -> {
+                    addPerson(words)
+                    people[words.trim()] ?: mask(words)
+                }
+                words != null -> mask(words)
+                // A placeholder with nothing behind it is dropped rather than sent as this request's.
+                else -> ""
+            }
+        }
+        return mask(rebound)
     }
 
     /** Legacy final answers were stored with amounts filled. Preserve prose while moving their currency values back to refs. */
@@ -305,7 +365,7 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
     private companion object {
         val ID_FIELDS = setOf("id", "key", "category_id", "period")
         val PAYMENT_NAMES = setOf("google pay", "amazon", "amazon pay", "phonepe", "paytm", "upi", "swiggy", "zomato", "अमेज़न", "पेटीएम", "पे", "भुगतान")
-        val REF = Regex("""\{(USER_NAME|P[1-9][0-9]*|(?:S|r[1-9][0-9]*)\.[a-zA-Z0-9_.]+)\}""")
+        val REF = Regex("""\{(USER_NAME|P[1-9][0-9]*|[GM]\.[1-9][0-9]*|(?:S|r[1-9][0-9]*)\.[a-zA-Z0-9_.]+)\}""")
         val FILL_TOKEN = Regex(REF.pattern + "|" + Unmasker.TOKEN.pattern)
         val DATE = Regex("""\b\d{4}-\d{2}-\d{2}\b""")
         val GROUP_SPACE = Regex("""(?<=\d)[ \u00a0\u202f](?=\d{2,3}(?!\d))""")
@@ -319,6 +379,13 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
         )
         val CURRENCY_SUFFIX = Regex("""(?:₹|\brs\.?|\bINR)\s*$""", RegexOption.IGNORE_CASE)
         val PERSON_ID = Regex("""P[1-9][0-9]*""")
+        const val GOAL = "G."
+        const val REMEMBERED = "M."
+        val GOAL_CUE = Regex(
+            """(?i)\bgoal\b|\bsav(?:e|ing)(?: up)? for\b|\bsaving up\b|\btarget\b|\bby (?:january|february|march|april|may|june|july|""" +
+                """august|september|october|november|december|next year)\b|\bbachan[ae]\b|\bjodn[ae]\b|\blakshya\b|\btak chahiye\b|""" +
+                """लक्ष्य|बचाना|जोड़ना""",
+        )
         val CITED = Regex("""\{(r[1-9][0-9]*\.F[1-9][0-9]*)\.[a-zA-Z0-9_.]+\}""")
         val RELATION = Regex("""(?i:\b(friend|colleague)) ([\p{Lu}][\p{L}\p{M}'’-]+(?: [\p{Lu}][\p{L}\p{M}'’-]+){0,2})""")
         val PERSON_CUES = Regex(

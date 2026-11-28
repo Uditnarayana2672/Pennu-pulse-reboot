@@ -49,6 +49,9 @@ sealed interface ConverseResult {
  * counts it once; a 409 (that id was already closed) starts the question again under one new id. `qlog` follows the person's
  * question-log switch (PP-D60, default on; the first-use notice and Settings, P13 part H).
  */
+/** The purpose of the end-of-chat background call. */
+const val REFLECT_PURPOSE = "reflect"
+
 class AiConverse(
     private val auth: AuthSession,
     private val client: ServerClient,
@@ -95,6 +98,7 @@ class AiConverse(
         val task = when (purpose) {
             TurnCodec.PURPOSE, "open_loop" -> ModelTask.LOOP
             "workflow_explain" -> ModelTask.EXPLAIN
+            REFLECT_PURPOSE -> ModelTask.BACKGROUND
             else -> if (body["pending_ask"] is JsonObject) ModelTask.ASK_REPLY else ModelTask.UNDERSTAND
         }
         unavailable(task, sid, requestId)?.let { return ConverseResult.Stopped(it) }
@@ -123,7 +127,7 @@ class AiConverse(
 
     private fun unavailable(task: ModelTask, sid: String, requestId: String): Stop? = when (val access = gate?.canUse(FeatureKeys.CLOUD_ALLOWANCE)) {
         null, GateDecision.Allowed -> null
-        is GateDecision.LimitReached -> if (counted[sid to requestId] == true || task == ModelTask.ASK_REPLY || task == ModelTask.LOOP) {
+        is GateDecision.LimitReached -> if (counted[sid to requestId] == true || task in UNCOUNTED_AT_THE_LIMIT) {
             null
         } else {
             Stop.LimitReached(access.used, access.limit, access.resetsOn)
@@ -143,7 +147,8 @@ class AiConverse(
             is IntegrityResult.Ok -> t.token
             is IntegrityResult.Unavailable -> return Attempt.Done(ConverseResult.Stopped(Stop.DeviceNotVerified))
         }
-        val qlog = consent?.questionLog?.first() ?: false
+        // A chat's transcript and summary never reach the question log (S10b-C9), whatever the switch says.
+        val qlog = purpose != REFLECT_PURPOSE && (consent?.questionLog?.first() ?: false)
         val request = buildJsonObject {
             put("requestId", requestId)
             put("purpose", purpose)
@@ -236,6 +241,7 @@ class AiConverse(
         }
 
     companion object {
+        private val UNCOUNTED_AT_THE_LIMIT = setOf(ModelTask.ASK_REPLY, ModelTask.LOOP, ModelTask.BACKGROUND)
         const val FUNCTION = "ai-converse"
         const val ATTEMPTS = 2
         const val BAD_STREAM = "bad_stream"

@@ -42,7 +42,8 @@ object PrivacyFloor {
         val accountTokens = parts.accounts.associate { it.id to table.put(PlaceholderType.ACCOUNT, Held.Text(it.name)).name }
         val scrubbed = IdentityScrubber.scrub(parts.text, parts.identity)
         val withAccounts = AccountMasker.mask(scrubbed.text, parts.accounts, table)
-        val masked = CoreMasker.maskIncome(withAccounts, parts.incomeWords, table)
+        val withoutIncome = CoreMasker.maskIncome(withAccounts, parts.incomeWords, table)
+        val masked = PeopleMasker.mask(withoutIncome, PeopleMasker.names(scrubbed.text, parts.identity), parts.identity, table)
         val (results, resultKept) = CoreMasker.project(parts.results, table, parts.accounts)
         val kept = buildSet {
             addAll(scrubbed.kept)

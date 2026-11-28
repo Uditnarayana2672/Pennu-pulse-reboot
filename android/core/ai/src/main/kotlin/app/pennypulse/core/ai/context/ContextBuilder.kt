@@ -7,6 +7,9 @@ import app.pennypulse.core.ai.tools.ToolResult
 import app.pennypulse.domain.ai.PreparedInput
 import app.pennypulse.domain.chat.ChatMessage
 import app.pennypulse.domain.chat.ChatRole
+import app.pennypulse.domain.chat.ChatSummary
+import app.pennypulse.domain.memory.AdviceEntry
+import app.pennypulse.domain.memory.MemoryLine
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import kotlinx.serialization.json.JsonArray
@@ -42,6 +45,11 @@ data class ContextInput(
     val snapshot: SnapshotFacts? = null,
     val conversation: List<ChatMessage> = emptyList(),
     val currentMessageId: String? = null,
+    /** What Penny remembers that bears on this question, and the last advice taken (LLD 22 §11.2). */
+    val memory: List<MemoryLine> = emptyList(),
+    val advice: List<AdviceEntry> = emptyList(),
+    /** A reopened chat's stored summary; it stands for the messages before the history that is sent. */
+    val summary: ChatSummary? = null,
     val ledger: JsonObject,
     val latest: ToolResult? = null,
     val budget: TurnBudget,
@@ -177,20 +185,35 @@ class ContextBuilder(private val budgets: (String) -> ContextBudget, private val
 
 private class Layers(private val input: ContextInput, private val privacy: AgentPrivacy, private val near: Int) {
     val tools = cards(input.offered)
+
+    // Memory first, so a trimmed layer keeps what the user said over words learned from edits.
     val learned = JsonArray(
-        input.question.learned.mapNotNull { hint ->
-            val category = input.question.categories.firstOrNull { it.id == hint.targetId }
-            val account = input.question.accounts.firstOrNull { it.id == hint.targetId }
-            val target = (category?.name ?: account?.name)?.let(privacy::mask) ?: return@mapNotNull null
-            buildJsonObject {
-                put("word", privacy.mask(hint.word))
-                put("target", target)
-            }
-        }.take(10),
+        input.memory.map { line -> buildJsonObject { put("memory", privacy.remember(line.textMasked, line.values)) } } +
+            input.advice.map { entry ->
+                buildJsonObject {
+                    put("advice", privacy.remember(entry.textMasked, entry.values))
+                    entry.outcome?.let { put("outcome", privacy.mask(it)) }
+                }
+            } +
+            input.question.learned.mapNotNull { hint ->
+                val category = input.question.categories.firstOrNull { it.id == hint.targetId }
+                val account = input.question.accounts.firstOrNull { it.id == hint.targetId }
+                val target = (category?.name ?: account?.name)?.let(privacy::mask) ?: return@mapNotNull null
+                buildJsonObject {
+                    put("word", privacy.mask(hint.word))
+                    put("target", target)
+                }
+            }.take(10),
     )
     val snapshot = projectSnapshot(detail = true)
+    private val summaryTurn = input.summary?.let {
+        buildJsonObject {
+            put("role", "summary")
+            put("text", privacy.remember(it.textMasked, it.values))
+        }
+    }
     val conversation = JsonArray(
-        input.conversation.takeWhile { it.id != input.currentMessageId }.filter {
+        listOfNotNull(summaryTurn) + input.conversation.takeWhile { it.id != input.currentMessageId }.filter {
             it.role == ChatRole.USER || it.role == ChatRole.ASSISTANT
         }.map {
             buildJsonObject {
@@ -214,8 +237,11 @@ private class Layers(private val input: ContextInput, private val privacy: Agent
             (minOf(5, hints.size) downTo 0).asSequence().map { JsonArray(hints.take(it)) }
         }
         ContextLayer.C6 -> {
+            // The oldest messages go first; the summary of what came before them goes last.
             val turns = current as JsonArray
-            (1..turns.size).asSequence().map { JsonArray(turns.drop(it)) }
+            val head = listOfNotNull(summaryTurn?.takeIf { it in turns })
+            val rest = turns.drop(head.size)
+            (1..rest.size).asSequence().map { JsonArray(head + rest.drop(it)) } + sequenceOf(JsonArray(emptyList()))
         }
         ContextLayer.C5 -> sequenceOf(projectSnapshot(detail = false))
         else -> emptySequence()

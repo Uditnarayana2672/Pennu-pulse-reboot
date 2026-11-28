@@ -64,7 +64,7 @@ class BackupCoordinatorTest {
         val snapshot = coordinator.listSnapshots().single()
         assertEquals(instant, settings.lastSuccess)
         val decoded = SnapshotArchive.unpack(BackupCrypto.decrypt(drive.download(snapshot.id), secret.toCharArray()), PennyDatabase.VERSION)
-        assertEquals(PortedSchema.tableNames.toSet(), decoded.manifest.rowCounts.keys)
+        assertEquals((PortedSchema.tableNames + PennyDatabase.MEMORY_TABLES).toSet(), decoded.manifest.rowCounts.keys)
         assertEquals(settings.deviceId, decoded.manifest.deviceId)
         assertEquals(instant, decoded.manifest.createdAt)
         val profile = db.profileDao().get()!!
@@ -97,6 +97,55 @@ class BackupCoordinatorTest {
             assertTrue(bases.all { it == "logging" || it == "unknown" }, "$bases")
         }
     }
+
+    /** P16b part I: memory and the advice log travel with the backup; learned words still don't (Phase 0 Q5-i). */
+    @Test fun memoryAndTheAdviceLogRoundTripThroughABackup() = io {
+        remember("m1", "{P1} is a friend")
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO penny_advice VALUES ('a1', 'Food limit {A.1}', '{}', 'plan_budget', 'proposal', '2026-08-11', 'p1', 'food', " +
+                "NULL, NULL, '$instant')",
+        )
+        coordinator.backUpNow()
+        val id = coordinator.listSnapshots().single().id
+        db.memoryDao().delete("m1")
+        db.memoryDao().clearAdvice()
+        remember("m2", "said after the backup")
+        coordinator.restore(id, secret.toCharArray(), confirmed = true)
+        assertEquals(listOf("m1" to "{P1} is a friend"), db.memoryDao().all().map { it.id to it.textMasked })
+        assertEquals(listOf("a1"), db.memoryDao().advice().map { it.id })
+    }
+
+    /** A backup from before memory was backed up (schema 5) restores, and memory ends up empty like the rest of that day's data. */
+    @Test fun aVersion5Backup_restoresAndLeavesMemoryEmpty() = io {
+        coordinator.backUpNow()
+        val id = coordinator.listSnapshots().single().id
+        val decoded = SnapshotArchive.unpack(BackupCrypto.decrypt(drive.download(id), secret.toCharArray()), PennyDatabase.VERSION)
+        val old = context.cacheDir.resolve("v5.db").apply { writeBytes(decoded.files.getValue("database.db")) }
+        android.database.sqlite.SQLiteDatabase.openDatabase(old.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { raw ->
+            PennyDatabase.MEMORY_TABLES.forEach { raw.execSQL("DROP TABLE $it") }
+            raw.version = 5
+            raw.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+        }
+        val bytes = old.readBytes()
+        val manifest = decoded.manifest.copy(
+            schemaVersion = 5,
+            rowCounts = decoded.manifest.rowCounts - PennyDatabase.MEMORY_TABLES.toSet(),
+            databaseHash = SnapshotArchive.hash(bytes),
+        )
+        drive.bytes[id] = BackupCrypto.encrypt(SnapshotArchive.pack(manifest, mapOf("database.db" to bytes)), secret.toCharArray())
+        remember("m2", "said after the backup")
+        db.profileDao().update(db.profileDao().get()!!.copy(displayName = "changed"))
+
+        coordinator.restore(id, secret.toCharArray(), confirmed = true)
+
+        assertEquals("नमस्ते ₹ original", db.profileDao().get()!!.displayName)
+        assertTrue(db.memoryDao().all().isEmpty())
+        old.delete()
+    }
+
+    private fun remember(id: String, text: String) = db.openHelper.writableDatabase.execSQL(
+        "INSERT INTO penny_memory VALUES ('$id', 'person', '$id', '$text', '{}', 'active', 'msg', 0, 1, '$instant', NULL, NULL)",
+    )
 
     @Test fun unknownBackupMagic_failsWithTheFormatKey() {
         val encrypted = BackupCrypto.encrypt(ByteArray(32), secret.toCharArray())

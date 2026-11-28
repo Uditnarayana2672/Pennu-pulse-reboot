@@ -17,7 +17,7 @@ import app.pennypulse.domain.ai.CloudConsent
 import app.pennypulse.domain.chat.ChatBackground
 import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.chat.ChatStore
-import app.pennypulse.domain.model.CategoryKind
+import app.pennypulse.domain.memory.MemoryStore
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.DataEraser
 import app.pennypulse.domain.port.ProfileReader
@@ -35,11 +35,12 @@ import app.pennypulse.domain.theme.ThemeId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
 import java.time.LocalTime
+import java.time.ZoneOffset
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -51,7 +52,8 @@ class SettingsViewModel @Inject constructor(
     afterLogPrefs: AfterLogPreferences,
     chatLook: ChatPreferences,
     consent: CloudConsent,
-    private val learned: LearnedPreferences,
+    learned: LearnedPreferences,
+    memory: MemoryStore,
     private val chats: ChatStore,
     categories: CategoryReader,
     accounts: AccountReader,
@@ -87,29 +89,14 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { actions.run<Unit>(SetPreferenceAction.NAME, Preference.QuestionLog(on)) }
     }
 
-    /** Settings → Penny AI → Things Penny has learned (LLD 07 §5): each word with what it points to, removable. */
-    val learnedRows = combine(
-        learned.observeAll(),
-        categories.observe(CategoryKind.EXPENSE),
-        categories.observe(CategoryKind.INCOME),
-        accounts.observeAccountsWithBalances(),
-    ) { prefs, e, i, a ->
-        val names = (e + i).associate { it.category.id to it.category.name } + a.associate { it.account.id to it.account.name }
-        prefs.mapNotNull { p -> names[p.valueId]?.let { LearnedRow(p.id, p.word, it) } }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** Settings → Penny AI → Things Penny knows about you: how many, for the row (the list is its own screen). */
+    val known = knownAboutUser(memory, learned, categories, accounts, ZoneOffset.UTC).map { it.count }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     /**
-     * Forgetting a learned word and deleting the chats change only Penny's own memory on this phone, never Records, so they call
-     * their ports directly rather than an action (step 5 design note for Udit).
+     * Deleting the chats changes only Penny's own memory on this phone, never Records, so it calls the port directly rather than an
+     * action (step 5 design note for Udit).
      */
-    fun forget(id: String) {
-        viewModelScope.launch { learned.remove(id) }
-    }
-
-    fun forgetAll() {
-        viewModelScope.launch { learned.clear() }
-    }
-
     fun deleteChats() {
         viewModelScope.launch {
             chats.deleteAll()
