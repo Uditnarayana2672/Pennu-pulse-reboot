@@ -13,6 +13,8 @@
 
 Your name (optional), income and salary day, categories, budgets, accounts and balances you type in, and every transaction you log, with its amount, date, merchant and note. This lives only in a private database on your device. It is **not** included in Android's automatic cloud backup.
 
+**Chats with Penny** are kept on your phone in a separate database, which is not part of the Google Drive backup. Each chat is deleted as a whole **60 days after its last message**. If you reopen a chat and keep using it, its older messages stay until 60 days after the newest one. You can delete one chat from Chat history, or all of them in Settings. When you ask a cloud question inside a chat, earlier messages of that chat go with it, masked on your phone first. *(Added 28 Nov 2026, P16b part G.)*
+
 ## What our server holds, only if you sign in
 
 When you sign in, Google tells our server which Google account you are. The server turns that into a **scrambled account id** (a one-way code made with a secret only the server has) and discards the rest. We do **not** keep your email address, name, photo, phone number or device id.

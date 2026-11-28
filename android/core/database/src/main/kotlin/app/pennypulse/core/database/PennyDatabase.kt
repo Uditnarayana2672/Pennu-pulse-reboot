@@ -43,6 +43,8 @@ import app.pennypulse.core.database.entity.LearnedPreferenceEntity
 import app.pennypulse.core.database.entity.MerchantRuleEntity
 import app.pennypulse.core.database.entity.MistakeSuppressionEntity
 import app.pennypulse.core.database.entity.NotificationLedgerEntity
+import app.pennypulse.core.database.entity.PennyAdviceEntity
+import app.pennypulse.core.database.entity.PennyMemoryEntity
 import app.pennypulse.core.database.entity.ProfileEntity
 import app.pennypulse.core.database.entity.ProposalBatchEntity
 import app.pennypulse.core.database.entity.ProposalEntity
@@ -73,6 +75,7 @@ import app.pennypulse.core.database.schema.PortedSchema
         KeywordCategoryStatEntity::class, KeywordAmountStatEntity::class, CategoryAmountStatEntity::class,
         MistakeSuppressionEntity::class, ContentShownEntity::class, ThresholdCrossingEntity::class,
         ProposalBatchEntity::class, ProposalEntity::class, LearnedPreferenceEntity::class, TxnReviewEntity::class,
+        PennyMemoryEntity::class, PennyAdviceEntity::class,
     ],
 )
 abstract class PennyDatabase : RoomDatabase() {
@@ -106,7 +109,7 @@ abstract class PennyDatabase : RoomDatabase() {
     abstract fun reviewDao(): ReviewDao
 
     companion object {
-        const val VERSION = 5
+        const val VERSION = 6
         const val FILE_NAME = "penny_pulse.db"
         const val SEED_ASSET = "penny_seed.sql"
 
@@ -114,7 +117,7 @@ abstract class PennyDatabase : RoomDatabase() {
          * One entry per version bump, appended and NEVER edited once shipped (CLAUDE.md rule 8). Each needs a
          * migration test and a committed schemas/<version>.json.
          */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 
         /** The rule engines' tables (v3). Not in [PortedSchema], so backup, restore and export leave them out; restore empties them. */
         val RULE_TABLES: List<String> = listOf(
@@ -128,6 +131,9 @@ abstract class PennyDatabase : RoomDatabase() {
 
         /** The review tables (v4, step 5). Not in [PortedSchema]: never backed up or exported; restore and delete-all empty them. */
         val REVIEW_TABLES: List<String> = listOf("proposal_batch", "proposal", "learned_preference", "txn_review")
+
+        /** Penny's memory (v6, P16b). Delete-all empties them. Part I adds them to the backup restore. */
+        val MEMORY_TABLES: List<String> = listOf("penny_memory", "penny_advice")
 
         fun build(
             context: Context,

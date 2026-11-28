@@ -2194,3 +2194,248 @@ Both functions bundle `config-publish/base.ts`. Publish the test channel only; t
   locked screen (a comp) and a change to `PP-D21`.
 
 P17 next part: G (after P16b part I)
+
+## P16b Phase 0 (2026-11-28) — research for step 10b, branch `Penny-Pulse-Phase-2-Step-11`
+
+Gate: "P16a done" is recorded and no "P16b next part" exists, so this was Phase 0. Design source: vault `LLD 22.md` v2.1. LLD 22 §24 #1–#9 and #12 were approved in the P16a Phase 0 answers (PP-D107 is still not in the vault's Decision Log). §24 #10 covered only the ask card; the history screen layout is still open. No app or server code changed. No tests were run. Vault read only (`Secrets.md` not opened). Paths are under `android/` unless noted.
+
+### a. Chat storage, state, loading, retention
+- `ChatDatabase` v1 (`chat.db`): `chat_conversation(id, started_at, last_message_at)` and `chat_message(id, conversation_id, role, text, text_masked, trace_json, visuals_json, proposal_batch_id, created_at)`.
+- **`text_masked` is never written** (`RoomChatStore.append` stores null).
+- `ChatStore` has `observeCurrent`, `append`, `startNew`, `deleteBefore`, `deleteAll`. "Current" means the newest `last_message_at`; nothing can open an older chat.
+- **The 6-hour rule is in two places:** `ConversationState.IDLE`, and `ChatRules.NEW_CONVERSATION_AFTER` inside `append`.
+- `startNew()` inserts an empty row at once; §10.1 says an empty session is not saved.
+- `ChatViewModel` is activity-scoped. It reads `observeCurrent()`; chips, feedback, "by voice" marks and the open ask are memory only.
+- Header today: back, "Ask Penny", route chip, **+ (already New chat)**. Only the history entry is new.
+- `ConversationState` (memory only): last 3 masked **user** turns (understanding calls only), asks, open batch, last save, workflow, spend frame, waiting question. Resume loses all of it.
+- **C6** (`ContextBuilder`) keeps only messages from **today**, re-masks `text` (`maskAnswer` for answers) and drops the oldest turns to fit. A chat resumed the next day would send no history.
+- `harness.recovery()` (P16a, AL-17) resumes an interrupted request from the current chat's last message.
+- Retention (`ChatCleanupWorker`, daily and at start) deletes **each message** 60 days after it was written, then empty chats except the newest.
+
+### b. Lifecycle and the Speak handoff
+- `ProcessLifecycleOwner` is in use. `SessionTracker` (`core/rules`, via `SessionLifecycle`) already starts a new post-log session on the first foreground or after ≥ 30 min in the background. Part G can feed a chat `SessionManager` from the same events.
+- A new process has no current chat in memory, which covers "cold start". A swipe from recents doesn't always kill the process, and Android gives no reliable callback for "killed". `ended_at` has to be filled in later, at the next start.
+- WorkManager, the reminder receiver and `QuickAddActivity` can start the process without the user opening chat. This is harmless because nothing is saved before a message.
+- **Speak today:** a second `@VoiceHarness` with **no `GroupedQuestions`** (v1 runner only, no playbooks v2 or loop), its own conversation, and nothing appended to chat. A spoken question is answered inside the overlay.
+- `HarnessVoiceIntake` blocks everything while locked, local logs included; §13 wants locked voice logs to work.
+- `QuickAddActivity` can't show chat, so part J must open `MainActivity`. Part J must also hand over without a second understanding call.
+
+### c. Learned words and Settings
+- `learned_preference(id, kind, key_normalized, value_id, confirmations, updated_at)` maps a word to a category or account id. It has no free text, source or masking, so **the table can't hold memory**.
+- Reusable: the port/repository pattern, the row layout of `LearnedDialog`, `PennyConfirmDialog`, and the existing "forget" path by chat (`LEARNED` intent).
+- Settings → Penny AI already has "Question log", "Things Penny has learned" and "Delete all chats now".
+- "Delete all my data" clears the review tables by name in `Daos.kt`; the new tables must be added there.
+- **People:** only agent turns mask them (from cues in the current message). The understanding call (`RouteRequest.build`) masks no people. Remembered names must be masked there too (P10), and the route prompt must accept `{Pn}`.
+
+### d. Backup
+- Format `PPB1`: an encrypted ZIP of the **whole main database file** plus a manifest (`schema_version`, `row_counts`). `chat.db` is never included.
+- Restore migrates a staged copy, then replaces only `PortedSchema` tables and empties the rule and review tables. So learned words are in the file but are **not restored**.
+- Restore requires `row_counts.keys == PortedSchema.tableNames`.
+- **Adding the two tables:** keep the `PPB1` container and magic; add both to the manifest counts, the restore copy and delete-all; expect their count keys only when `schema_version >= 6`. In an older backup the migration creates them empty, so it still restores and memory ends up empty. Older apps already refuse a newer schema. Needed: an update to `docs/formats/backup.md`, a v5 fixture next to the v1 golden one, and a round trip with memory.
+- **Correction:** P17 Phase 0 said no restore exists. It does: `BackupCoordinator.restore`, the `BackupPanel` screen, and the `goldenV1Backup_alwaysRestores` test.
+- P15 (sign-in, backup, restore fixes) is still open and not on this branch. A later merge could conflict in `core/backup`.
+
+### e. Relay: `summarise` and `reflect`
+- Purposes today: `log`, `route`, `workflow_explain`, `open_loop`, `agent_turn`. Neither new one exists.
+- **No per-user daily cap exists.** `ai_daily_cap` and `ai_daily_token_cap` cover all users together; the per-user limit is 10 a minute.
+- **Server:** two purposes, `summarise.v1` and `reflect.v1` prompts, relay cases, and a migration (per-user, per-day counter, atomic reserve function, `server_setting.ai_background_daily_cap`, purge job).
+- **Handler, for these two purposes:** skip the monthly-allowance check, `countUse` and the 10-a-minute bucket. Keep sign-in, integrity, circuit breaker and token cap. Keep them out of `LOGGED`, so no summary can reach the question log.
+- Bodies are limited to 64 KB. 6k tokens of Devanagari can exceed that, so the phone must trim by bytes.
+- **Phone:** `AiConverse.unavailable` would stop these calls when uses run out, so they need their own task type, plus a small port in `:core:ai` like `AgentModel`. Run only when signed in, cloud notice seen, unlocked and online.
+- Udit deploys the migration and function. Nothing was deployed.
+
+### Other findings
+1. `docs/architecture.md` has **no P16a hybrid-loop ADR**, though the prompt lists it as reading. I used the P16a notes here and LLD 22.
+2. **The question log is already live in code, and the docs say it isn't.** The phone sends `qlog` from the consent setting (default on, with a switch on the first-cloud notice and in Settings), and the relay writes rows. `docs/data-safety.md` and `docs/privacy-policy.md` still say it is off or a placeholder. Hosted rows were not checked. For agent turns, `actions` and `workflowId` arrive empty and notes aren't logged (PP-D91 and S10b-C9 want actions and notes). Fix in part K, or earlier if anyone outside the team has the build.
+3. Reflection sends a chat transcript to the test gateway. PP-Q49 still limits that model to the team.
+
+### Layout proposal (Q2)
+Source: [`design/p16b/`](../design/p16b/) (`python3 design/p16b/build.py && node design/p16b/render.mjs`). Lilac only, hand-drawn HTML with made-up data, not app renders. The composer's suggestion chips and CFO figure are left out and stay unchanged. The empty-chat text is a stand-in; today's empty state stays.
+
+![Header, new chat, history](../design/p16b/sessions-lilac.png)
+![Long-press, rename, resumed chat](../design/p16b/rename-resume-lilac.png)
+![Memory screen, remembered line, goal card](../design/p16b/memory-lilac.png)
+
+- With the history icon, the header title fits about 12 characters before it is cut off (A).
+- G is a full screen because 40 lines plus learned words don't fit a dialog. It replaces the "Things Penny has learned" row and dialog, so Settings gains no row.
+- New text to approve: "Chat history", "Rename chat", "Expired. Ask again if you still need it.", "Numbers updated to today", "Penny remembered N things · See", "Keep this goal? …" with No and Keep, the section names, and "You said this · date".
+
+### Questions for Udit
+
+**Q1. Approve the schema change?** Part G would ship both migrations, each with a migration test and committed schema JSON.
+
+`ChatDatabase` 1→2, `chat_conversation` gains:
+
+| Column | Type |
+|---|---|
+| `title` | TEXT null |
+| `title_source` | TEXT not null, default `'auto'` (`auto`, `user`) |
+| `summary_masked` | TEXT null |
+| `summary_upto_message_id` | TEXT null |
+| `ended_at` | TEXT null |
+| `reflected_at` | TEXT null |
+| `message_count` | INTEGER not null, default 0 |
+| `summary_values` | TEXT null. **Not in S10b-C1** (see Q5-f) |
+
+Backfill: count the messages; set `ended_at` and `reflected_at` to `last_message_at`, so old chats are **never sent for reflection**; leave `title` null (shown as "Chat · 24 Nov"). `pinned` is not added.
+
+`PennyDatabase` 5→6 (P17 G and H then take 6→7 and 7→8):
+
+| `penny_memory` | Type |
+|---|---|
+| `id` | TEXT PK |
+| `kind` | TEXT not null: `person`, `category_meaning`, `preference`, `routine`, `goal` |
+| `key_normalized` | TEXT not null; unique with `kind` (for a person it includes the relation, AL-66) |
+| `text_masked` | TEXT not null |
+| `values_json` | TEXT not null (placeholder → name, or amount in Long minor units) |
+| `status` | TEXT not null: `proposed` (goal awaiting Keep), `active` |
+| `source_message_id` | TEXT not null (no foreign key: it points into `chat.db`) |
+| `source_start`, `source_end` | INTEGER not null (the evidence span) |
+| `created_at` | TEXT not null |
+| `last_used_at`, `announced_at` | TEXT null |
+
+| `penny_advice` | Type |
+|---|---|
+| `id` | TEXT PK |
+| `advice_masked`, `values_json` | TEXT not null |
+| `playbook_id` | TEXT null (open loop) |
+| `source` | TEXT not null: `proposal`, `chip` |
+| `advised_on` | TEXT not null (local date) |
+| `period_id`, `category_id` | TEXT null (what code judges the outcome on) |
+| `outcome_masked`, `outcome_at` | TEXT null |
+| `created_at` | TEXT not null |
+
+Neither table has `deleted_at`. "Forget", "Forget all", replaced contradictions and dropped lines over 40 would be **hard deletes**. That departs from rule 9 (soft delete), so it needs your yes. It follows the learned-words rule that "forget" deletes at once.
+
+**Q2. Layouts.** Approve A–I above, or send changes or a comp. Expired ask-cards show as in F. For the narrow title in A, I recommend keeping the one-line cut-off; the alternative is dropping the "On this phone" chip once a chat has a title.
+
+**Q3. Daily cap.** Recommend 20 per user per India day, shared by `summarise` and `reflect`, counting every accepted attempt, in `server_setting` so you can edit it. These calls cost no uses and still run for a Free user with none left. At the cap, a summary falls back to code, and reflection retries at a later app start, giving up after 7 days. OK?
+
+**Q4. What Penny saves.**
+- **Auto-save:** people (name and relation, plus a harmless habit such as "splits dinners"), category meanings, preferences, routines. A goal asks once.
+- **Only from the user's typed or spoken words.** §11.1 also names "repeated edits" and "recurring" as sources, but those have no message span, so S10b-C6 rules them out.
+- **Never save, about the user or anyone else:** physical or mental health, pregnancy, disability, medicines; family hardship (death, illness, divorce, abuse, job loss); debts and money trouble (loans, who owes whom, defaults, struggling with an EMI; plain "rent is paid on the 1st" is fine); religion or caste; political views; sexual orientation or sex life; legal or criminal matters; ID, card or account numbers, passwords and PINs; details about children.
+- **Enforcement:** the prompt, the kind allow-list, and a phone-side word list in en, Hinglish and Hindi that rejects a candidate. A word list can't catch everything, so every line stays visible and deletable.
+- OK, or change?
+
+**Q5. Ambiguities.** Each has my recommendation.
+- **a. Cold start.** A new process means a new chat. A swipe that leaves the process alive follows the 30-minute rule. Use "30 minutes or more", as `SessionTracker` does.
+- **b. Process killed mid-question.** A new chat on cold start would break P16a recovery. Recommend: if a request was still running and its time budget hasn't passed, reopen that chat and finish it. Open asks expire.
+- **c. Unsaved review forms.** §10.5 closes old forms as "expired" on resume, which discards entries not yet saved. Recommend following §10.5 and showing "Not saved · expired". The alternative keeps the form saveable (no data loss, but it differs from the LLD).
+- **d. Retention.** §10.2 counts 60 days from a chat's last message, but today each message expires on its own. Recommend deleting whole chats 60 days after the last message, and changing the privacy text to match. Under this, old text in a chat you keep resuming lasts longer than 2 months (PP-D69).
+- **e. Masked history.** Part H and LLD 09 want C6 from stored `text_masked`, but it is never written, and placeholder numbers restart with every question. Recommend: part G masks at build time with one table per chat and drops the today-only filter; part H decides whether to store `text_masked`, which changes `ChatStore.append`.
+- **f. Rebuilding placeholders.** `{P1}` and `{M.*}` in a summary can't be rebuilt from the masked summary alone. Recommend the extra `summary_values` column (in `chat.db` only; never sent or backed up).
+- **g. Shared port (S10b-C11).** History needs list, open, current id, rename, delete, mark ended and save title or summary. Recommend a **new `ChatSessions` port** implemented by `RoomChatStore`, so `ChatStore` keeps its signatures. `startNew()` would stop inserting a row, and `append` would lose the 6-hour rule. OK?
+- **h. New chat intents.** Recommend matching "rename this chat to …", "forget X" and "what do you know about me" in code on the phone (en, Hinglish, Hindi). This is L1 with no server change.
+- **i. Learned words.** §11.1 says memory is backed up and lists learned words, which are excluded today (ADR-16). Recommend leaving them excluded; S10b-C6 names only the two new tables.
+- **j. Export.** Should JSON export include memory and the advice log? The LLD is silent. Recommend yes, since it is the user's own data.
+- **k. Restoring an older backup** replaces current memory with nothing, like other restored data. OK?
+
+**Q6. Which database?** Recommend the **main database** for `penny_memory` and `penny_advice`: memory must be in Drive backup, and `chat.db` is left out by design (PP-D69). That makes **two migrations** where S10b-C1 says one (`chat.db` 1→2 and main 5→6). Approve both?
+
+**Q7. Can part H wait?** **Yes, until after P17 G–I.** P17 G needs only part I; its prompt names no summaries.
+- **Part G must still:** replace the today-only C6 filter with "this chat's messages, oldest dropped to fit"; on resume, send the last 10 and rebuild the 3 understanding turns.
+- **Part I then:** sends reflection the newest messages that fit in about 6k tokens and 64 KB. Reflection still writes the title and final summary. The shared background-call server work and daily cap move into part I.
+- **What is lost until H:**
+  - In a very long chat, reflection can miss facts from the oldest messages.
+  - Penny forgets those messages mid-chat, as it does today.
+  - A resumed chat that never got a final summary has only its last 10 messages. One that did can send that summary too.
+  - The 30-message / 6k fold, `summary_upto_message_id` and AL-63 stay unbuilt.
+
+**STOP: waiting for Udit on Q1–Q7.**
+
+### P16b Phase 0 answers, round 1 (Udit, 2026-11-28)
+- **Q1 agreed:** both schema tables as listed, including `summary_values` (settles Q5-f) and hard delete for forgotten, replaced and dropped memory lines.
+- **Q2:** chat titles, automatic or user-set, are limited to about **45 characters** and truncated. A screen with less room cuts with "…" (the header shows about 12 characters beside the chip and two icons). Udit asked for no other layout change; confirmation of A–I and the new text is still to be recorded.
+- **Q3, overrides S10b-C5's daily cap:** background calls (`summarise`, `reflect`) have **no per-user daily cap**. They still cost no uses. Free users get **20 user questions**, and an admin must be able to raise that without an app update.
+- **Q4 lists accepted.** Udit asked for usage examples and a plan (below).
+- **Q7 agreed:** part H waits until after P17 G–I, on the Q7 conditions.
+- **Open:** Q5 a–e and g–k (Udit asked to see them again); Q6 (the "deleted after 60 days" answer, see below).
+
+**Q3 facts (read from the repo; the hosted database was not checked).**
+- Matrix v1 gives Free 10 cloud uses a calendar month (India time). **Matrix v2, from 1 Dec 2026, makes every plan unlimited**, so Free = 20 needs a matrix version 3 that takes effect no earlier than v2 (otherwise v2 replaces it on 1 Dec). v3 = v2 with Free `cloud_allowance` = 20.
+- Admin controls already built: (1) a new plan-matrix version in Supabase Studio, then publish config (everyone on a plan); (2) a per-user `grant` row with `source = 'override'` by Support ID (`server/scripts/grant-tester.sql`). `campaign` grants also exist in the precedence order; no tool for them was checked. There is no admin screen.
+- Without a background cap, what remains is sign-in, Play Integrity, the circuit breaker and `ai_daily_token_cap` (2,000,000 tokens a day **across all users**). One faulty or abusive phone could use that up and pause cloud AI for everyone. With no cap, part I needs no per-user counter migration.
+- Open: is 20 per month (what is built) or per day (new server code)? Do Pro and Max stay unlimited? Is this a separate small server change before 1 Dec (it is outside P16b parts G–K)?
+
+**Q6, open.** Memory in the main database fits "stored on the phone and backed up". "Deleted after 60 days" does not yet fit one design:
+- A (LLD 22, AL-65): **chats** are deleted after 60 days and are not backed up; memory stays until forgotten, dropped over 40 lines, or replaced.
+- B: memory is **also** deleted 60 days after it was last used. This changes AL-65. No extra column needed (`last_used_at`, else `created_at`).
+- C: memory is deleted 60 days after it was saved, used or not. This changes AL-65.
+- D: **chats** are backed up too and deleted after 60 days. This changes PP-D69 and the backup contents.
+
+**Q4: where memory is used (made-up examples).**
+
+| Kind | You say | Later | What the cloud sees |
+|---|---|---|---|
+| Person | "Ravi is my friend, we split dinners" | "Ravi paid for dinner, my share 400": Penny knows who Ravi is and doesn't ask | `{P1}` = friend, splits dinners |
+| Category meaning | "kapda means clothes" | "how much on kapda this month?" reads Clothes | the sentence as saved |
+| Preference | "keep answers short, in Hinglish" | later answers are short and in Hinglish | the preference |
+| Routine | "rent goes out on the 1st" | on the 29th, "can I spend 5k this weekend?" mentions rent is due | the routine |
+| Goal (after **Keep**) | "I want a bike by March, 90 thousand" | "can I buy 8k headphones?" mentions the bike goal | goal and month; the amount only as a reference |
+| Advice | you accept a Food limit | after the period: "last month's Food limit worked" | masked advice and the outcome code computed |
+| Never saved | "my father is in hospital", "I owe Ravi 20,000" | used in that chat only | nothing is stored |
+
+These shape what the model is told. They don't change any computed number, and the phone's own parsing and the P17 forecast don't read them.
+
+**Q4 plan (part I, after part G; not started).**
+1. `penny_memory` and `penny_advice` with their repository (the migration ships in G).
+2. `MemoryValidator`, pure Kotlin: the span is in a user message, allowed kind, sensitive word list (en, Hinglish, Hindi), duplicate, contradiction, 40-line limit. Tests first, using the rows above.
+3. `reflect` purpose and prompt on the relay; the phone sends the trimmed, masked transcript and masked memory.
+4. Run it when a session ends, or at the next start if offline or locked.
+5. C4 gets up to 10 relevant lines and the last 3 advice outcomes; remembered names are masked in **every** cloud call, understanding included.
+6. Advice log, with outcomes added by code.
+7. Memory screen (G), remembered line (H), goal card (I), "forget X" and "what do you know about me".
+8. Backup, restore, delete-all, export if Q5-j is yes; privacy docs.
+
+**Still STOP: Q5 and Q6 are open. Part G has not started.**
+
+### P16b Phase 0 answers, round 2 (Udit, 2026-11-28): Phase 0 closed
+- **Q3:** every plan stays **unlimited for now**; Udit will change limits later. No matrix version 3 and no server change for this (this replaces "20 for Free" from round 1). Background calls have no per-user daily cap, and no switched-off safety limit is added. The shared token cap and circuit breaker stay.
+- **Q4:** the examples and the part I plan are accepted.
+- **Q5:** the recommendations for a–e and g–k are all accepted (f was settled by Q1).
+- **Q6: A.** "Okay" was read as accepting the recommendation. `penny_memory` and `penny_advice` go in the main database and are backed up. Chats stay out of backup and are deleted after 60 days. Memory does not expire with chats (AL-65).
+- **Q2:** layouts A–I and their new text are taken as accepted with the 45-character title limit (Udit was asked to say if not, and raised nothing).
+
+**Where these override the prompt** (the prompt file is unchanged):
+- **S10b-C1:** two migrations, `ChatDatabase` 1→2 and `PennyDatabase` 5→6, with the Phase 0 Q1 columns, including `summary_values`. Both ship in part G.
+- **S10b-C5:** no server-side per-user daily cap. So part I adds no counter table or function; AL-54's cap is not built.
+- **S10b-C11:** the new `ChatSessions` port is approved (Q5-g).
+- **Part H:** waits until after P17 G–I. Part G replaces the today-only C6 filter, sends the last 10 messages on resume and rebuilds the 3 understanding turns.
+
+P16b next part: G
+
+### P16b part G (2026-11-28): sessions, chat history, titles, rename, resume (LLD 22 §10)
+
+Built in the same session as Phase 0, at Udit's request. Not run on a phone or emulator.
+
+- **Schema (Phase 0 Q1, Q6).** `ChatDatabase` 1→2 (8 columns on `chat_conversation`; old chats are marked ended and reflected, old empty rows removed). `PennyDatabase` 5→6 (`penny_memory`, `penny_advice`, empty until part I; "Delete all data" clears them). Schema JSON 2 and 6 committed. No new dependency.
+- **Port.** New `ChatSessions` (Q5-g), implemented by `RoomChatStore`, now one instance for the app. `ChatStore` signatures are unchanged; `startNew()` ends the chat and writes no row.
+- **Sessions.** `ChatSessionManager` (`:core:ai`), driven by `SessionLifecycle` at 30 minutes or more in the background and by **+**. A new process has no current chat. Both 6-hour rules are gone. Each message and its answer are written inside one session. At process start, a chat is reopened only if a question in it was still running with time left; an open question is noted as expired.
+- **Titles.** Code title from the first words, replaced once by "<topic> · date" from the first message's intent or playbook. At most 45 characters; the date isn't cut. A user's title is never replaced (AL-64). Rename from the header, from history, or by chat in en, Hinglish and Hindi. Rename by chat is matched on the phone (Q5-h): **no `RENAME_CHAT` value was added to `Intent`**, and nothing changed on the server.
+- **History and resume.** Layouts `design/p16b` A–F. A reopened chat shows "Numbers updated to today", unsaved forms become "Not saved · expired" (new batch status `expired`; no schema change), and Penny's old question shows as expired. It sends its last 10 old messages plus new ones, and rebuilds the 3 understanding turns.
+- **Model history (Q7, Q5-e).** C6 is now this chat's text, not only today's, oldest dropped to fit. Names found by the existing cues anywhere in the chat are masked in agent turns. `text_masked` is still unused. **More chat history now leaves the phone than before.** A name the cues miss goes as typed, and the understanding call still masks no names (part I).
+- **Retention (Q5-d).** Whole chats go 60 days after their last message. `privacy-policy.md` and `data-safety.md` updated (both still drafts). The in-app footer and Settings wording are unchanged.
+- **Fixed on the way.** After "Delete all chats" (or the 60-day rule removing the open chat), the harness kept that chat's last masked turns and would have sent them with the next message. It now forgets them first.
+- **Differences from the layouts.** Save is the shared primary button (ink in Lilac, not the cobalt drawn). The history icon is drawn in `:core:ui` (`HistoryGlyph`): the Tabler subset has no `history` glyph and can't be rebuilt here.
+- **Text not in the approved layouts, for Udit to check:** "Delete this chat?" with "Keep", "No chats yet", "Rename or delete" (TalkBack only), the three "Renamed this chat to …" replies, and the title topics in `ChatTopics` (English and Hindi).
+- **§10.1 tests** (`ChatSessionsTest` unless noted):
+
+| Row | Test |
+|---|---|
+| Cold start | `sessions_coldStartOpensANewChatAndKeepsTheOldOne` |
+| Background 30 minutes or more; less | `sessions_thirtyMinutesInTheBackgroundIsANewChatAndLessIsNot` |
+| Voice question | **Part J** |
+| "New chat" | `sessions_newChatTappedAgainAndAgainSavesNoEmptyChat` |
+| Voice log only | `sessions_aVoiceLogMakesNoChat` |
+| Reopen from history | `sessions_reopeningFromHistoryResumesItAndExpiresTheUnsavedForm` |
+| Empty session not saved | as "New chat"; `ChatStoreTest.onlyEndingAChatStartsAnother` |
+
+- **Other tests:** `ChatMigration1To2Test`, `Migration5To6Test`, `ChatStoreTest` (retention, AL-65, titles), `titles_*` and `history_*` in `ChatSessionsTest`, `RenameCommandTest`, five session cases in `DiagnoseSpendingFlowTest` (older history and masking, last 10, expired and still-running questions, rename without a model), `ChatSessionScreenshotTest` (9 images).
+- **AL-38:** the resume test covers the line and the expired form without changing data in between. The rebuild after a write is covered by `MoneySnapshotTest.savedEditedDeletedAndSetupActionsInvalidateWhileReadsAndUnconfirmedWritesDoNot`.
+- **Changed expectations:** the two six-hour tests now expect no idle reset; `ContextBuilderTest` now expects an earlier day's message in history. 57 chat screenshots were re-recorded; a pixel comparison found differences only in the header strip. `ChatViewModelTest` was split (shared `ChatViewModelFixture`).
+- **Checks:** `ktlintCheck detekt`, then `test verifyRoborazziDebug assembleDebug assembleInternal assembleRelease`, `tools/check_tokens.sh` and `scripts/check-no-sample-data.sh` passed. The old v1 backup still restores. The server is unchanged, so Deno and `supabase test db` were not run.
+- **For part I:** backup restore doesn't yet copy the memory tables (they are empty).
+- **Found, not changed:** the 60-day rule still leaves an old chat's unsaved review rows in the main database (as before). Deleting one chat from history does expire them.
+
+P16b next part: I

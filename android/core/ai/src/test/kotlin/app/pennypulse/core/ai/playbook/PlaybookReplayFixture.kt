@@ -244,7 +244,6 @@ abstract class PlaybookReplayFixture {
             AgentLane.L2,
             question,
             AgentUserCard("plain", plan = "free", monthsUsing = 1),
-            clock.zone,
             emptyList(),
             catalog.descriptors,
             ledger = empty,

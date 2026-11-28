@@ -22,6 +22,8 @@ Processed but not stored: the Google ID token (checked, then discarded; it conta
 
 Today the question text sent to the server is a fixed placeholder, not anything the user typed: the model relay is a stub until step 7, and the question log is switched off (`qlog=false`) until its Settings opt-out and the privacy layer exist.
 
+**Chats (P16b part G, 28 Nov 2026).** Chats are stored only on the phone, outside the Drive backup. A chat is deleted as a whole 60 days after its last message, so a chat that is reopened and used keeps its older messages longer. A cloud question now carries the earlier messages of the same chat (not only today's), masked on the phone and dropped oldest-first to fit the size limit. The server does not store them.
+
 ## Answers
 
 | Question | Answer | Why |

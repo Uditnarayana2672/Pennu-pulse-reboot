@@ -127,3 +127,22 @@ private val V5_STATEMENTS = listOf(
     "ALTER TABLE txn ADD COLUMN logging_session_id TEXT",
     "UPDATE txn SET time_basis = 'logging' WHERE occurred_at = created_at AND occurred_on_local = created_on_local",
 )
+
+/** v5 -> v6 (P16b Phase 0 Q1): Penny's two memory tables, empty. Nothing existing changes. The DDL is Room's own (schemas/6.json). */
+internal val MIGRATION_5_6 =
+    object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            V6_TABLES.forEach(db::execSQL)
+        }
+    }
+
+private val V6_TABLES = listOf(
+    "CREATE TABLE IF NOT EXISTS `penny_memory` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `key_normalized` TEXT NOT NULL, " +
+        "`text_masked` TEXT NOT NULL, `values_json` TEXT NOT NULL, `status` TEXT NOT NULL, `source_message_id` TEXT NOT NULL, " +
+        "`source_start` INTEGER NOT NULL, `source_end` INTEGER NOT NULL, `created_at` TEXT NOT NULL, `last_used_at` TEXT, " +
+        "`announced_at` TEXT, PRIMARY KEY(`id`))",
+    "CREATE UNIQUE INDEX IF NOT EXISTS `penny_memory_key` ON `penny_memory` (`kind`, `key_normalized`)",
+    "CREATE TABLE IF NOT EXISTS `penny_advice` (`id` TEXT NOT NULL, `advice_masked` TEXT NOT NULL, `values_json` TEXT NOT NULL, " +
+        "`playbook_id` TEXT, `source` TEXT NOT NULL, `advised_on` TEXT NOT NULL, `period_id` TEXT, `category_id` TEXT, " +
+        "`outcome_masked` TEXT, `outcome_at` TEXT, `created_at` TEXT NOT NULL, PRIMARY KEY(`id`))",
+)

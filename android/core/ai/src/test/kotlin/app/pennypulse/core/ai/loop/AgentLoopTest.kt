@@ -114,7 +114,6 @@ class AgentLoopTest {
             AgentLane.L2,
             PreparedInput("Why food?", Language.EN, emptyList(), LocalDate.now(clock)),
             AgentUserCard("plain", plan = "free", monthsUsing = 1),
-            clock.zone,
             emptyList(),
             catalog.descriptors,
             ledger = empty,

@@ -98,6 +98,9 @@ class AgentLoop(
 ) {
     private val locks = Array(32) { Mutex() }
 
+    /** The unfinished or finished checkpoint of one message, read without clearing any other. */
+    internal suspend fun find(messageId: String, owner: String?): Checkpoint? = store.find(messageId, owner)
+
     internal suspend fun recover(messageId: String, owner: String?, liveMessages: Set<String>) = store.forMessage(messageId, owner, liveMessages)
 
     internal suspend fun previousResult(id: String, owner: String?, live: Set<String>, privacy: AgentPrivacy): ToolResult? {

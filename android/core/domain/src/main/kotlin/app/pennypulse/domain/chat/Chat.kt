@@ -94,7 +94,7 @@ interface ChatStore {
     /** The messages of the current conversation, oldest first. */
     fun observeCurrent(): Flow<List<ChatMessage>>
 
-    /** Adds a message to the current conversation, or to a new one when the last message is [ChatRules.NEW_CONVERSATION_AFTER] old. */
+    /** Adds a message to the current chat; with no current chat, starts one. When that happens is [ChatSessions]'s business. */
     suspend fun append(
         role: ChatRole,
         text: String,
@@ -103,10 +103,10 @@ interface ChatStore {
         proposalBatchId: String? = null,
     ): ChatMessage
 
-    /** "New chat": the next message starts a fresh conversation; the old one stays until it expires. */
+    /** Ends the current chat: the next message starts a fresh one. Nothing is saved for a chat nobody writes in. */
     suspend fun startNew()
 
-    /** Deletes messages created before [cutoff], then conversations left empty. Returns how many messages went. */
+    /** Deletes whole chats whose last message is before [cutoff]. Returns how many messages went. */
     suspend fun deleteBefore(cutoff: Instant): Int
 
     /** Settings → Penny AI → Delete all chats now. */
@@ -119,8 +119,23 @@ object ChatRules {
     /** PP-D69: chats are kept on the phone for 2 months. */
     val RETENTION: Duration = Duration.ofDays(60)
 
-    /** LLD 11 §2: a new conversation starts after 6 hours idle. */
-    val NEW_CONVERSATION_AFTER: Duration = Duration.ofHours(6)
+    /** LLD 22 §10.1: back after this long in the background, the app opens a new chat. */
+    val NEW_SESSION_AFTER_BACKGROUND: Duration = Duration.ofMinutes(30)
+
+    /** A chat title, Penny's or the user's, is at most this long (P16b Phase 0 Q2). */
+    const val TITLE_MAX = 45
+
+    /** LLD 22 §10.4: the history preview is the start of Penny's last answer. */
+    const val PREVIEW_MAX = 60
+
+    /** LLD 22 §10.5: a resumed chat carries this many of its old messages to the model. */
+    const val RESUME_HISTORY = 10
+
+    /** How many of the user's last messages an understanding call carries (LLD 21 §9.3). */
+    const val UNDERSTANDING_TURNS = 3
+
+    /** The stored code of a note for a question Penny asked in a chat that has since ended: `ask_expired|<question>`. */
+    const val ASK_EXPIRED = "ask_expired"
 }
 
 /** The 2-month rule (PP-D69), run daily and on app start. */

@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.pennypulse.core.ai.harness.Chip
 import app.pennypulse.core.ai.harness.ChipAction
@@ -65,6 +66,8 @@ import app.pennypulse.core.ui.components.ButtonStyle
 import app.pennypulse.core.ui.components.CfoFigure
 import app.pennypulse.core.ui.components.ChoiceChip
 import app.pennypulse.core.ui.components.ChoicePicker
+import app.pennypulse.core.ui.components.ExpiredCard
+import app.pennypulse.core.ui.components.HistoryGlyph
 import app.pennypulse.core.ui.components.LockBadge
 import app.pennypulse.core.ui.components.PennyButton
 import app.pennypulse.core.ui.components.PennyCard
@@ -101,6 +104,7 @@ data class ChatActions(
     val onInput: (String) -> Unit = {},
     val onSend: (String) -> Unit = {},
     val onNewChat: () -> Unit = {},
+    val history: ChatHistoryActions = ChatHistoryActions(),
     val onToggleTrace: (String) -> Unit = {},
     val onAmount: (String, String) -> Unit = { _, _ -> },
     val onNote: (String, String) -> Unit = { _, _ -> },
@@ -141,24 +145,29 @@ fun ChatOverlay(
 ) {
     val c = PennyTheme.colors
     val title = stringResource(R.string.chat_title)
-    BackHandler(onBack = actions.onClose)
+    BackHandler(onBack = if (state.history.open) actions.history.onClose else actions.onClose)
     Box(
         Modifier.fillMaxSize().background(if (state.background == ChatBackground.SOLID) c.bg else c.aiScrim)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
             .semantics { paneTitle = title },
     ) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-            TopBar(actions)
-            val list = rememberLazyListState()
-            Thread(state, actions, Modifier.weight(1f), list)
-            Composer(state, actions, list.canScrollForward)
+        if (state.history.open) {
+            ChatHistoryPage(state.history, actions.history)
+        } else {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+                TopBar(state.title, actions)
+                val list = rememberLazyListState()
+                Thread(state, actions, Modifier.weight(1f), list)
+                Composer(state, actions, list.canScrollForward)
+            }
         }
         state.picker?.let { Picker(state, it, actions) }
+        ChatDialogs(state.history, actions.history)
     }
 }
 
 @Composable
-private fun TopBar(actions: ChatActions) {
+private fun TopBar(chatTitle: String?, actions: ChatActions) {
     val c = PennyTheme.colors
     Row(
         Modifier.fillMaxWidth().padding(
@@ -179,12 +188,25 @@ private fun TopBar(actions: ChatActions) {
         ) {
             TablerIcon("chevron-left", size = 20.dp, tint = c.ink)
         }
-        BasicText(
-            stringResource(R.string.chat_title),
-            style = PennyTheme.type.s17.medium().heading(PennyTheme.type.headingFamily),
-            modifier = Modifier.weight(1f),
-        )
+        // A saved chat shows its own title, cut to one line; a tap renames it (LLD 22 §10.3).
+        val rename = stringResource(R.string.chat_rename_title)
+        Box(
+            Modifier.weight(1f).heightIn(min = 48.dp)
+                .then(if (chatTitle != null) Modifier.clickable(role = Role.Button, onClickLabel = rename) { actions.history.onAskRename(null) } else Modifier),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            BasicText(
+                chatTitle ?: stringResource(R.string.chat_title),
+                style = PennyTheme.type.s17.medium().heading(PennyTheme.type.headingFamily),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         RouteChip(stringResource(R.string.chat_route_phone), cloud = false)
+        val history = stringResource(R.string.chat_history)
+        Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = actions.history.onOpen), contentAlignment = Alignment.Center) {
+            HistoryGlyph(history)
+        }
         val newChat = stringResource(R.string.chat_new)
         Box(
             Modifier.size(48.dp).clickable(role = Role.Button, onClick = actions.onNewChat).semantics {
@@ -220,6 +242,9 @@ private fun Thread(
                 is ChatItem.User -> UserBubble(item.text, item.byVoice)
                 is ChatItem.Answer -> Answer(item, item.key in state.openTraces, steps(state, item.key), actions)
                 is ChatItem.Note -> SystemNote(noteText(item.text))
+                is ChatItem.ExpiredAsk -> ExpiredCard(item.question, stringResource(R.string.chat_ask_expired))
+                is ChatItem.ExpiredForm -> SystemNote(stringResource(R.string.chat_form_expired))
+                ChatItem.NumbersUpdated -> SystemNote(stringResource(R.string.chat_numbers_updated))
                 is ChatItem.Draft -> Draft(item)
                 is ChatItem.Form -> Form(item, state.busy, actions)
                 is ChatItem.Live -> TracePanel(

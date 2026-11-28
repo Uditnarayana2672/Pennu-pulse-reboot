@@ -3,14 +3,15 @@ package app.pennypulse.core.ai.harness
 import app.pennypulse.core.ai.playbook.SpendSession
 import app.pennypulse.domain.ai.AskTemplate
 import app.pennypulse.domain.ai.Language
+import app.pennypulse.domain.chat.ChatRules
 import app.pennypulse.domain.money.Money
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 
 /**
- * What one chat remembers between messages (LLD 21 §9.3). In memory only: nothing here is backed up or sent, except the masked turns
- * that go with the next cloud request. Lifetimes come from the injected clock.
+ * What one chat session remembers between messages (LLD 21 §9.3, LLD 22 §10). In memory only: nothing here is backed up or sent, except
+ * the masked turns that go with the next cloud request. [clear] runs when the session ends (`ChatSessionManager`).
  */
 class ConversationState(private val clock: Clock) {
     /** An ask-back for one row: open now, or queued behind the open one (one open ask per batch, §9.2). */
@@ -47,17 +48,8 @@ class ConversationState(private val clock: Clock) {
     /** The last spending question's frame and what it showed (SB12), for follow-ups. */
     var spend: SpendSession? = null
     var waiting: WaitingQuestion? = null
-    private var lastAt: Instant? = null
 
     fun now(): Instant = clock.instant()
-
-    /** Called at every message: after six idle hours the conversation starts again (§9.3). */
-    fun touch() {
-        val now = now()
-        val last = lastAt
-        if (last != null && Duration.between(last, now) >= IDLE) clear()
-        lastAt = now
-    }
 
     /** A spending frame lasts [SpendSession.TURNS] messages unless a new answer replaces it (LLD 23 §8.1). */
     fun ageSpend() {
@@ -66,6 +58,11 @@ class ConversationState(private val clock: Clock) {
 
     fun addTurn(masked: String) {
         turns = (turns + masked).takeLast(TURNS)
+    }
+
+    /** The turns of a reopened chat, rebuilt from its stored messages (LLD 22 §10.5). */
+    fun restoreTurns(masked: List<String>) {
+        turns = masked.takeLast(TURNS)
     }
 
     /** An open ask older than ten minutes is parked (§9.2). */
@@ -85,8 +82,7 @@ class ConversationState(private val clock: Clock) {
     }
 
     companion object {
-        const val TURNS = 3
-        val IDLE: Duration = Duration.ofHours(6)
+        const val TURNS = ChatRules.UNDERSTANDING_TURNS
         val ASK_TTL: Duration = Duration.ofMinutes(10)
 
         /** R16: "undo that" takes a batch back without a dialog only this long after it was saved. */

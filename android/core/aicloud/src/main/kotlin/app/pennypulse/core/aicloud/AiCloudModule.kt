@@ -13,6 +13,7 @@ import app.pennypulse.core.ai.context.ContextBuilder
 import app.pennypulse.core.ai.context.MoneySnapshot
 import app.pennypulse.core.ai.context.TurnCodec
 import app.pennypulse.core.ai.harness.ActionEntryDesk
+import app.pennypulse.core.ai.harness.ChatSessionManager
 import app.pennypulse.core.ai.harness.ChatSettingsDesk
 import app.pennypulse.core.ai.harness.ChatTaskRunner
 import app.pennypulse.core.ai.harness.ContentTemplates
@@ -51,6 +52,7 @@ import app.pennypulse.core.config.ConfigFeatureGate
 import app.pennypulse.core.config.ConfigRepository
 import app.pennypulse.core.entitlements.UsageTracker
 import app.pennypulse.domain.ai.CloudConsent
+import app.pennypulse.domain.chat.ChatSessions
 import app.pennypulse.domain.chat.ChatStore
 import app.pennypulse.domain.content.ContentSource
 import app.pennypulse.domain.gate.FeatureGate
@@ -276,6 +278,11 @@ object AiCloudModule {
         local: LocalModelReady,
         grouped: GroupedQuestions,
     ): Harness = buildHarness(context, understanders, gate, ids, desk, clock, workflows, runner, texts, settings, entries, local, grouped)
+
+    /** When the chat's sessions start and end (LLD 22 §10.1). It drives the one chat harness, never the voice one. */
+    @Provides @Singleton
+    fun chatSessionManager(harness: Harness, chats: ChatStore, sessions: ChatSessions, forms: ProposalService, clock: Clock): ChatSessionManager =
+        ChatSessionManager(harness, chats, sessions, forms, clock)
 
     /**
      * A second harness for spoken entries from the logger and the Speak overlay (P14 E): same gates and the same understanding, but its

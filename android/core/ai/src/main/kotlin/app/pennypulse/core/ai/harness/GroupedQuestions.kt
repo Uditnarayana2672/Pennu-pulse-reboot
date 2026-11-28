@@ -27,6 +27,7 @@ import app.pennypulse.domain.ai.PreparedInput
 import app.pennypulse.domain.ai.SegmentFields
 import app.pennypulse.domain.ai.SlotValue
 import app.pennypulse.domain.behaviour.QuestionFrame
+import app.pennypulse.domain.chat.ChatMessage
 import app.pennypulse.domain.chat.ChatRole
 import app.pennypulse.domain.chat.ChatStore
 import app.pennypulse.domain.gate.FeatureGate
@@ -82,6 +83,12 @@ class GroupedQuestions(
         }
     }
 
+    /** Where the model's history starts in a reopened chat (LLD 22 §10.5); null for the whole chat. */
+    var historyFrom: String? = null
+
+    /** The question Penny is waiting on, open or paused. */
+    val pendingQuestion: String? get() = (pending ?: parked)?.ask?.text
+
     private var pending: Waiting? = null
     private var previousId: String? = null
     private var parked: Waiting? = null
@@ -95,6 +102,23 @@ class GroupedQuestions(
         parked = null
         escalation = null
         previousId = null
+        historyFrom = null
+    }
+
+    private fun history(messages: List<ChatMessage>): List<ChatMessage> {
+        val from = historyFrom?.let { id -> messages.indexOfFirst { it.id == id } } ?: return messages
+        return if (from < 0) messages else messages.drop(from)
+    }
+
+    suspend fun leftOver(messages: List<ChatMessage>): LeftOver {
+        val message = messages.lastOrNull { it.role == ChatRole.USER } ?: return LeftOver.Nothing
+        val saved = loop.find(message.id, owner())?.takeIf { it.finished == null } ?: return LeftOver.Nothing
+        val asked = saved.waiting?.let { app.pennypulse.core.ai.context.TurnCodec.decode(it).getOrNull()?.action as? TurnAction.Ask }
+        return when {
+            asked != null -> LeftOver.Asked(asked.text)
+            saved.waiting == null && messages.last() == message && saved.deadline > clock.millis() -> LeftOver.Running
+            else -> LeftOver.Nothing
+        }
     }
 
     suspend fun escalate(id: String, trace: RunTrace) {
@@ -134,6 +158,8 @@ class GroupedQuestions(
     suspend fun recovery(context: HarnessContext): (suspend (RunTrace) -> Unit)? {
         if (lock.isLocked()) return null
         val messages = chats.observeCurrent().first()
+        // With no chat open there is nothing to resume, and looking would clear the other chats' checkpoints.
+        if (messages.isEmpty()) return null
         val message = messages.lastOrNull { it.role == ChatRole.USER }
         val sid = owner()
         val (id, saved) = loop.recover(message?.id.orEmpty(), sid, messages.map { it.id }.toSet()) ?: return null
@@ -153,7 +179,7 @@ class GroupedQuestions(
         )
         val turn = ContextInput(
             AgentLane.L3, input, AgentUserCard("plain", plan = plan(), monthsUsing = ctx.profile.monthsUsing),
-            clock.zone, selector.capabilityMap(), selector.select(false, saved.offered).offered, conversation = messages,
+            selector.capabilityMap(), selector.select(false, saved.offered).offered, conversation = history(messages),
             currentMessageId = message.id, ledger = JsonObject(emptyMap()), budget = TurnBudget(0, 0, 0, 0, false),
         )
         val request = AgentRequest(
@@ -250,7 +276,9 @@ class GroupedQuestions(
         if (lock.isLocked()) return trace.emit(HarnessEvent.Stopped(Stop.AppLocked))
         val privacy = PrivacyFloor.agentRequest(task.identity, task.accounts)
         val input = task.input
-        privacy.findPeople(input.text, input.categories.map { it.name })
+        val messages = chats.observeCurrent().first()
+        // Before anything is masked, the phone's own section answers included.
+        findPeople(privacy, messages, input)
         val tools = mutableSetOf("query_ledger", "get_entry")
         val single = task.segments.size <= 1
         val question = task.question
@@ -273,10 +301,11 @@ class GroupedQuestions(
             ?: return trace.emit(HarnessEvent.Stopped(Stop.AppLocked))
         val tags = input.words.map { it.text.lowercase().trimEnd('?') }.toSet()
         val openTools = selector.select(false, intentTags = tags).offered
-        val messages = chats.observeCurrent().first()
         val previous = previousId?.takeIf { REFERENCE.containsMatchIn(input.text) }?.let {
             loop.previousResult(it, owner(), messages.map { m -> m.id }.toSet(), privacy)
         }
+        // A restored earlier result brings its own table back, so this chat's names are added to it again.
+        if (previous != null) findPeople(privacy, messages, input)
         previousId = task.requestId
         val context = ContextInput(
             AgentLane.L3, input,
@@ -285,8 +314,8 @@ class GroupedQuestions(
                 plan = plan(),
                 monthsUsing = task.profile.monthsUsing,
             ),
-            clock.zone, selector.capabilityMap(), (openTools + selector.select(false, tools).offered).distinctBy { it.id },
-            snapshot = snapshot.current().getOrNull(), conversation = messages, latest = previous,
+            selector.capabilityMap(), (openTools + selector.select(false, tools).offered).distinctBy { it.id },
+            snapshot = snapshot.current().getOrNull(), conversation = history(messages), latest = previous,
             currentMessageId = messages.lastOrNull { it.role == ChatRole.USER && it.text == input.text }?.id,
             ledger = JsonObject(emptyMap()), budget = TurnBudget(0, 0, 0, 0, false),
         )
@@ -334,6 +363,13 @@ class GroupedQuestions(
             keepSlots(slots)
             play(file, playRequest, wrapped)
         }
+    }
+
+    /** One table per chat (P16b Phase 0 Q5-e): every name typed in it stays masked, in the same order each time. */
+    private fun findPeople(privacy: AgentPrivacy, messages: List<ChatMessage>, input: PreparedInput) {
+        val labels = input.categories.map { it.name }
+        messages.filter { it.role == ChatRole.USER }.forEach { privacy.findPeople(it.text, labels) }
+        privacy.findPeople(input.text, labels)
     }
 
     /** One section's local spending answer, with amounts as references, and its chart for the phone. */

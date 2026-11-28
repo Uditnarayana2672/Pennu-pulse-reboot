@@ -27,6 +27,9 @@ enum class BatchStatus(val stored: String) {
     OPEN("open"),
     CONFIRMED("confirmed"),
     UNDONE("undone"),
+
+    /** Left unsaved in a chat that ended and was opened again (LLD 22 §10.5): it can no longer be saved. */
+    EXPIRED("expired"),
     ;
 
     companion object {

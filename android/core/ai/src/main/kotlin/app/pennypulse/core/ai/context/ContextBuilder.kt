@@ -9,7 +9,6 @@ import app.pennypulse.domain.chat.ChatMessage
 import app.pennypulse.domain.chat.ChatRole
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
-import java.time.ZoneId
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -35,7 +34,6 @@ data class ContextInput(
     val lane: AgentLane,
     val question: PreparedInput,
     val user: AgentUserCard,
-    val zone: ZoneId,
     val capabilityMap: List<String>,
     /** Cards are already ordered by relevance. Playbook cards are retained when trimming. */
     val offered: List<ToolDescriptor>,
@@ -193,7 +191,7 @@ private class Layers(private val input: ContextInput, private val privacy: Agent
     val snapshot = projectSnapshot(detail = true)
     val conversation = JsonArray(
         input.conversation.takeWhile { it.id != input.currentMessageId }.filter {
-            (it.role == ChatRole.USER || it.role == ChatRole.ASSISTANT) && it.createdAt.atZone(input.zone).toLocalDate() == input.question.today
+            it.role == ChatRole.USER || it.role == ChatRole.ASSISTANT
         }.map {
             buildJsonObject {
                 put("role", it.role.name.lowercase())
@@ -251,5 +249,5 @@ private fun wireContext(lane: AgentLane, layers: Map<ContextLayer, JsonElement>)
     put("layers", JsonObject(layers.filterKeys { it != ContextLayer.C1 }.mapKeys { it.key.name }))
 }
 
-// LLD 22 §9.4. C10 is out of scope. C6 drops oldest turns until P16b supplies rolling summaries.
+// LLD 22 §9.4. C10 is out of scope. C6 is this chat's text and drops the oldest turns until P16b part H supplies rolling summaries.
 private val TRIM_ORDER = listOf(ContextLayer.C9, ContextLayer.C2, ContextLayer.C4, ContextLayer.C6, ContextLayer.C5)

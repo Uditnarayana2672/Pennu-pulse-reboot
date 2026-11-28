@@ -74,6 +74,7 @@ import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -383,5 +384,76 @@ class DiagnoseSpendingFlowTest {
         val before = model.calls.size
         say("What about weekends?".also { understands(it to null) })
         assertEquals(before + 1, model.calls.size, "with no frame left, the message goes to understanding as usual")
+    }
+
+    // ------------------------------------------------------------------ P16b part G: sessions (LLD 22 §10)
+
+    private fun said(id: String, role: ChatRole, text: String) = ChatMessage(id, "c1", role, text, Instant.parse("2026-11-20T10:00:00Z"))
+
+    private val asks = """{"action":"ask","note":"","ask":{"kind":"future_plan","text":"Going ahead?",
+        "options":[{"label":"Yes","value":"yes"},{"label":"No","value":"no"}],"why_user_only":"future choice","looked_at":["S"]}}"""
+
+    /** P16b Phase 0 Q5-e: older days of the chat reach the model, with every name typed anywhere in it still masked. */
+    @Test fun theWholeChatIsHistoryAndNamesTypedEarlierInItStayMasked() = runTest {
+        messages += said("u1", ChatRole.USER, "I met Ravina yesterday")
+        messages += said("a1", ChatRole.ASSISTANT, "Noted that you saw Ravina.")
+        messages += said("u2", ChatRole.USER, "why is food so high")
+        understands("why is food so high" to null)
+        reply = null
+        say("why is food so high")
+        val body = sent.first()
+        assertTrue("Noted that you saw {P1}." in body, body)
+        assertFalse("Ravina" in body, body)
+    }
+
+    /** LLD 22 §10.5: a reopened chat carries its last 10 old messages, then grows. */
+    @Test fun aReopenedChatSendsItsLastTenOldMessages() = runTest {
+        (1..14).forEach { messages += said("m$it", if (it % 2 == 1) ChatRole.USER else ChatRole.ASSISTANT, "line number$it end") }
+        harness.restoreSession(messages.toList())
+        messages += said("now", ChatRole.USER, "why is food so high")
+        understands("why is food so high" to null)
+        reply = null
+        say("why is food so high")
+        val body = sent.first()
+        (5..14).forEach { assertTrue("number$it end" in body, "number$it: $body") }
+        (1..4).forEach { assertFalse("number$it end" in body, "number$it") }
+    }
+
+    /** §10.5 and Phase 0 Q5-b: a question Penny is waiting on expires with the session; after a restart it is only reported. */
+    @Test fun anOpenQuestionIsReportedForTheEndingChatAndAfterAProcessDeath() = runTest {
+        messages += said("u1", ChatRole.USER, "should I buy a phone later")
+        understands("should I buy a phone later" to null)
+        reply = asks
+        say("should I buy a phone later")
+        assertEquals("Going ahead?", harness.pendingQuestion)
+        assertEquals(LeftOver.Asked("Going ahead?"), build().leftOver(messages.toList()))
+        harness.newSession()
+        assertNull(harness.pendingQuestion)
+    }
+
+    /** Phase 0 Q5-b: only a question that was still running, with time left, brings its chat back. */
+    @Test fun onlyAnUnfinishedQuestionWithTimeLeftIsStillRunning() = runTest {
+        messages += said("u1", ChatRole.USER, "why is food so high")
+        understands("why is food so high" to null)
+        reply = null
+        say("why is food so high")
+        assertEquals(LeftOver.Nothing, harness.leftOver(messages.toList()), "it finished")
+
+        val store = LedgerStore(dir.root, kotlinx.coroutines.Dispatchers.Unconfined)
+        val file = dir.root.listFiles()!!.single()
+        val done = checkNotNull(store.load(file.name))
+        store.save(file.name, done.copy(finished = null, deadline = clock.millis() + 1_000))
+        assertEquals(LeftOver.Running, harness.leftOver(messages.toList()))
+        assertEquals(LeftOver.Nothing, harness.leftOver(messages + said("a1", ChatRole.ASSISTANT, "answered")), "its answer is there")
+        store.save(file.name, done.copy(finished = null, deadline = clock.millis() - 1))
+        assertEquals(LeftOver.Nothing, harness.leftOver(messages.toList()), "its time is up")
+        assertEquals(LeftOver.Nothing, harness.leftOver(listOf(said("other", ChatRole.USER, "x"))))
+        assertTrue(file.exists(), "looking at one chat never clears another's checkpoint")
+    }
+
+    @Test fun renameByChatEmitsTheTitleWithoutCallingAnyModel() = runTest {
+        val events = say("rename this chat to Dec plan")
+        assertEquals("Dec plan", events.filterIsInstance<HarnessEvent.RenameChat>().single().title)
+        assertTrue(model.calls.isEmpty() && sent.isEmpty())
     }
 }

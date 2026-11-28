@@ -78,4 +78,19 @@
     <string name="chat_answer_hint">Answer Penny or ask something</string>
     <string name="chat_other">Something else…</string>
     <string name="chat_asked">Penny asked: %1$s</string>
+    <string name="chat_history">Chat history</string>
+    <string name="chat_history_empty">No chats yet</string>
+    <string name="chat_history_options">Rename or delete</string>
+    <string name="chat_untitled">Chat · %1$s</string>
+    <string name="chat_today">Today</string>
+    <string name="chat_yesterday">Yesterday</string>
+    <string name="chat_rename">Rename</string>
+    <string name="chat_rename_title">Rename chat</string>
+    <string name="chat_rename_save">Save</string>
+    <string name="chat_remove">Delete</string>
+    <string name="chat_remove_title">Delete this chat?</string>
+    <string name="chat_remove_keep">Keep</string>
+    <string name="chat_ask_expired">Expired. Ask again if you still need it.</string>
+    <string name="chat_form_expired">Not saved · expired</string>
+    <string name="chat_numbers_updated">Numbers updated to today</string>
 </resources>

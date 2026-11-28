@@ -15,12 +15,15 @@ import app.pennypulse.domain.ai.Segment
 import app.pennypulse.domain.ai.SegmentFields
 import app.pennypulse.domain.ai.SetupKind
 import app.pennypulse.domain.ai.Understanding
+import app.pennypulse.domain.chat.ChatMessage
+import app.pennypulse.domain.chat.ChatRole
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -371,13 +374,37 @@ class HarnessTest {
         assertEquals(listOf("I can't do that from chat yet."), events.replies())
     }
 
-    @Test fun aNewConversationStartsAfterSixIdleHours() = runTest {
+    /** P16b part G: idle time no longer ends a chat; only the session ending does (LLD 22 §10.1). */
+    @Test fun idleHoursKeepTheTurnsAndANewSessionStartsClean() = runTest {
         model.onCall = { it.sink.shaped("{}", "turn", emptySet(), 0, 1) }
         reply { _ -> listOf() }
         send("hi")
         clock.advance(Duration.ofHours(7))
         send("hi again")
+        assertEquals(listOf("turn"), model.calls.last().turns)
+        harness.newSession()
+        send("hello")
         assertEquals(emptyList(), model.calls.last().turns)
+    }
+
+    @Test fun aReopenedChatRebuildsItsLastThreeUserTurns() = runTest {
+        reply { _ -> listOf() }
+        val old = (1..5).flatMap { n ->
+            listOf(
+                ChatMessage("u$n", "c1", ChatRole.USER, "question $n", Instant.EPOCH),
+                ChatMessage("a$n", "c1", ChatRole.ASSISTANT, "answer $n", Instant.EPOCH),
+            )
+        }
+        harness.restoreSession(old)
+        send("and now?")
+        assertEquals(listOf("question 3", "question 4", "question 5"), model.calls.last().turns)
+    }
+
+    /** LLD 22 §10.3: "rename this chat" is read on the phone (L1): no model, nothing sent. A harness without chats ignores it. */
+    @Test fun renamingByChatNeedsChatsToRename() = runTest {
+        reply { _ -> listOf() }
+        val events = send("rename this chat to Dec plan")
+        assertTrue(events.none { it is HarnessEvent.RenameChat }, "this harness has no chat history (the voice harness is the same)")
     }
 
     // ------------------------------------------------------------------ AI-U06 (part G)

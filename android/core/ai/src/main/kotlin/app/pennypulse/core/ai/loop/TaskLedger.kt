@@ -126,6 +126,12 @@ class LedgerStore(private val dir: File, private val io: CoroutineDispatcher = D
         null
     }
 
+    internal suspend fun find(messageId: String, owner: String?): Checkpoint? = withContext(io) {
+        dir.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(".tmp") }.firstNotNullOfOrNull { candidate ->
+            read(candidate)?.takeIf { it.messageId == messageId && it.owner == owner }
+        }
+    }
+
     /** Drop checkpoints belonging to conversations already cleared from the local chat store. */
     internal suspend fun forMessage(messageId: String, owner: String?, liveMessages: Set<String>): Pair<String, Checkpoint>? = withContext(io) {
         var found: Pair<String, Checkpoint>? = null

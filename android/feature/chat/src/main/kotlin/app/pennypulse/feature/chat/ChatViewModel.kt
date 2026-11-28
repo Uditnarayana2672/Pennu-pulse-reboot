@@ -6,6 +6,7 @@ import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.actions.review.SavedBatch
 import app.pennypulse.core.ai.context.MoneySnapshot
 import app.pennypulse.core.ai.context.TurnAction
+import app.pennypulse.core.ai.harness.ChatSessionManager
 import app.pennypulse.core.ai.harness.Chip
 import app.pennypulse.core.ai.harness.ChipAction
 import app.pennypulse.core.ai.harness.EntryDesk
@@ -28,8 +29,13 @@ import app.pennypulse.domain.chat.ChatBackground
 import app.pennypulse.domain.chat.ChatMessage
 import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.chat.ChatRole
+import app.pennypulse.domain.chat.ChatRules
+import app.pennypulse.domain.chat.ChatSession
+import app.pennypulse.domain.chat.ChatSessions
 import app.pennypulse.domain.chat.ChatStore
+import app.pennypulse.domain.chat.ChatTitles
 import app.pennypulse.domain.chat.StepPlace
+import app.pennypulse.domain.chat.TitleSource
 import app.pennypulse.domain.chat.Trace
 import app.pennypulse.domain.content.ContentSource
 import app.pennypulse.domain.content.ContentTone
@@ -60,6 +66,7 @@ import app.pennypulse.domain.voice.SpeechUi
 import app.pennypulse.formats.VisualCodec
 import app.pennypulse.formats.VisualSpec
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Clock
 import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -69,6 +76,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -111,6 +119,17 @@ sealed interface ChatItem {
     ) : ChatItem
 
     data class Note(override val key: String, val text: String) : ChatItem
+
+    /** A question Penny had asked when the chat ended (LLD 22 §10.5). */
+    data class ExpiredAsk(override val key: String, val question: String) : ChatItem
+
+    /** Entries still unsaved when the chat was reopened: they can no longer be saved. */
+    data class ExpiredForm(override val key: String) : ChatItem
+
+    /** Under the last old message of a reopened chat: the numbers Penny uses from here are today's. */
+    data object NumbersUpdated : ChatItem {
+        override val key: String = "numbers-updated"
+    }
 
     /**
      * The phone's complete answer while the model polishes it (LLD 23 §8.2, SB3). Never stored: the saved answer replaces it.
@@ -156,6 +175,20 @@ data class DeleteAsk(val entryId: String, val title: String?, val amount: Money,
 /** Which picker is open over the thread, for which row of which batch. */
 data class ChatPicker(val batchId: String, val rowId: String, val account: Boolean, val income: Boolean)
 
+/**
+ * Chat history over the thread (LLD 22 §10.4): its [chats], newest first, and the one dialog open about a chat. [renaming] can also
+ * be open over the thread, from a tap on the header title.
+ */
+data class HistoryUi(
+    val open: Boolean = false,
+    val chats: List<ChatSession> = emptyList(),
+    val today: java.time.LocalDate = java.time.LocalDate.EPOCH,
+    val zone: java.time.ZoneId = java.time.ZoneOffset.UTC,
+    val options: ChatSession? = null,
+    val renaming: ChatSession? = null,
+    val removing: ChatSession? = null,
+)
+
 /** A composer suggestion: its words and the workflow it runs on the phone with no model (free, offline, allowance used up). */
 data class Suggestion(val label: String, val workflowId: String)
 
@@ -187,6 +220,9 @@ data class ChatUiState(
     val micShown: Boolean = false,
     val voice: SpeechUi = SpeechUi.Idle,
     val voiceLocked: Boolean = false,
+    /** The current chat's title; null for a chat with nothing sent yet. */
+    val title: String? = null,
+    val history: HistoryUi = HistoryUi(),
 ) {
     val typing: Boolean get() = input.isNotBlank()
     val empty: Boolean get() = items.isEmpty()
@@ -219,6 +255,9 @@ sealed interface ChatEffect {
  * is a note until step 10). Sign-in (gate 5) and the one-time cloud notice (gate 6) stop a message before anything is prepared, and
  * it is asked again once they are done. Composer suggestions run their workflows on the phone, so they work offline and with the
  * allowance used up. Logged entries save only when the person taps Save (LLD 07).
+ *
+ * Chats are sessions (LLD 22 §10, P16b part G): [ChatSessionManager] decides when one starts and ends, and every message and its
+ * answer are written inside one session. What this class keeps in memory for a chat is dropped when the chat is replaced.
  */
 @HiltViewModel
 class ChatViewModel @Inject constructor(
@@ -239,6 +278,9 @@ class ChatViewModel @Inject constructor(
     private val route: SpeechRoute = NoSpeech,
     private val voiceGate: FeatureGate = FeatureGate { GateDecision.Hidden },
     private val moneySnapshot: MoneySnapshot? = null,
+    private val sessions: ChatSessions,
+    private val sessionManager: ChatSessionManager,
+    private val clock: Clock,
 ) : ViewModel() {
     private data class Local(
         val input: String = "",
@@ -267,6 +309,9 @@ class ChatViewModel @Inject constructor(
         val voiceIds: Set<String> = emptySet(),
     )
 
+    /** Chat history, rename and delete. */
+    val history = ChatHistoryModel(sessions, sessionManager, moneySnapshot, clock, viewModelScope)
+
     private val local = MutableStateFlow(Local())
     private val effects = Channel<ChatEffect>(Channel.BUFFERED)
     val effectFlow = effects.receiveAsFlow()
@@ -285,13 +330,23 @@ class ChatViewModel @Inject constructor(
         Lookups((e + i).map { it.category }, a.filter { !it.account.isArchived }, a)
     }
 
-    val state = combine(chat.observeCurrent(), proposals.observeOpen(), looks.background, lookups, local) { messages, open, background, l, x ->
+    /** A thread with what is known about its review forms: the open ones, and those that expired when it was reopened. */
+    private data class Forms(val messages: List<ChatMessage>, val open: List<ProposalBatch>, val expired: Set<String>, val resumedAfter: String?)
+
+    private val forms = combine(chat.observeCurrent(), proposals.observeOpen(), sessionManager.resumed) { messages, open, resumed ->
+        val openIds = open.map { it.id }.toSet()
+        val expired = messages.mapNotNull { it.proposalBatchId }.filter { it !in openIds }
+            .filterTo(mutableSetOf()) { proposals.observe(it).first()?.status == BatchStatus.EXPIRED }
+        Forms(messages, open, expired, resumed?.takeIf { r -> messages.firstOrNull()?.conversationId == r.sessionId }?.afterMessageId)
+    }
+
+    private val thread = combine(forms, looks.background, lookups, local) { f, background, l, x ->
         ChatUiState(
             agentAsk = harness.agentAsk,
             agentId = harness.agentId,
             optionsOnly = harness.optionsOnly,
             deleteAsk = x.deleteAsk,
-            items = items(messages, open.associateBy { it.id }, l, x),
+            items = items(f, l, x),
             input = x.input,
             background = background,
             openTraces = x.openTraces,
@@ -308,16 +363,23 @@ class ChatViewModel @Inject constructor(
             voice = x.voice,
             voiceLocked = x.voiceLocked,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), ChatUiState())
+    }
+
+    val state = combine(thread, history.view) { ui, (title, history) -> ui.copy(title = title, history = history) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), ChatUiState())
 
     private val session = SpeechSession(speech, route, viewModelScope)
 
     init {
         viewModelScope.launch {
+            sessionManager.start()
             moneySnapshot?.current()
-            harness.recovery()?.let { show(it) }
+            sessionManager.inSession {
+                harness.recovery()?.let { show(it) }
+            }
             tick()
         }
+        viewModelScope.launch { sessionManager.switches.drop(1).collect { forgetChat() } }
         viewModelScope.launch { local.update { it.copy(thinking = thinkingLines()) } }
         viewModelScope.launch { refreshMic() }
         viewModelScope.launch {
@@ -381,19 +443,36 @@ class ChatViewModel @Inject constructor(
         val message = text.trim()
         if (message.isEmpty()) return
         local.update { it.copy(chips = emptyMap(), feedback = emptySet()) }
-        viewModelScope.launch {
+        inSession {
             val m = chat.append(ChatRole.USER, message)
             local.update { it.copy(voiceIds = it.voiceIds + m.id) }
             ask(message, Channel_VOICE)
         }
     }
 
+    /** Writes and runs inside one chat session, so the chat can't change between a message and its answer. */
+    private fun inSession(block: suspend () -> Unit) {
+        viewModelScope.launch { sessionManager.inSession(block) }
+    }
+
+    /** The chat on screen was replaced: what was kept in memory for the old one goes. What is typed stays. */
+    private fun forgetChat() {
+        history.close()
+        waitJob?.cancel()
+        lastAsked = null
+        feedbackRequest = null
+        local.update {
+            Local(input = it.input, micShown = it.micShown, voice = it.voice, voiceLocked = it.voiceLocked, thinking = it.thinking, voiceIds = it.voiceIds)
+        }
+    }
+
     private fun items(
-        messages: List<ChatMessage>,
-        open: Map<String, ProposalBatch>,
+        f: Forms,
         l: Lookups,
         x: Local,
     ): List<ChatItem> {
+        val messages = f.messages
+        val open = f.open.associateBy { it.id }
         val cats = l.categories.associateBy { it.id }
         val names = l.all.associate { it.account.id to it.account.name }
         val thread = messages.flatMap { m ->
@@ -411,9 +490,11 @@ class ChatViewModel @Inject constructor(
                     },
                     askFeedback = m.id in x.feedback,
                 )
-                ChatRole.NOTE -> ChatItem.Note(m.id, m.text)
+                ChatRole.NOTE -> noteItem(m)
             }
-            val batchId = m.proposalBatchId ?: return@flatMap listOf(item)
+            // The line about today's numbers sits under the last old message and its form.
+            val after = listOfNotNull(ChatItem.NumbersUpdated.takeIf { m.id == f.resumedAfter })
+            val batchId = m.proposalBatchId ?: return@flatMap listOf(item) + after
             val batch = open[batchId]
             val form = when {
                 batch != null && batch.status == BatchStatus.OPEN -> {
@@ -427,9 +508,12 @@ class ChatViewModel @Inject constructor(
                     )
                 }
                 x.saved[batchId] != null -> ChatItem.Form("form-$batchId", batchId, emptyList(), Money.ZERO, 0, savedCount = x.saved[batchId])
+                batchId in f.expired -> ChatItem.ExpiredForm("form-$batchId")
                 else -> null
             }
-            listOfNotNull(item, form)
+            // A message that only held the form has nothing of its own left once the form has expired.
+            val own = item.takeUnless { form is ChatItem.ExpiredForm && m.text.isBlank() && m.trace == null }
+            listOfNotNull(own, form) + after
         }
         val live = listOfNotNull(
             x.live?.takeIf { x.working }?.let { ChatItem.Live(it) },
@@ -439,6 +523,12 @@ class ChatViewModel @Inject constructor(
             x.notice?.let { ChatItem.Notice(it) },
         )
         return thread + live
+    }
+
+    private fun noteItem(m: ChatMessage): ChatItem = if (m.text.startsWith("${ChatRules.ASK_EXPIRED}|")) {
+        ChatItem.ExpiredAsk(m.id, m.text.substringAfter('|'))
+    } else {
+        ChatItem.Note(m.id, m.text)
     }
 
     fun setInput(text: String) {
@@ -453,7 +543,7 @@ class ChatViewModel @Inject constructor(
         val message = text.trim()
         if (message.isEmpty()) return
         local.update { it.copy(input = "", chips = emptyMap(), feedback = emptySet()) }
-        viewModelScope.launch {
+        inSession {
             chat.append(ChatRole.USER, message)
             ask(message)
         }
@@ -488,7 +578,7 @@ class ChatViewModel @Inject constructor(
         action: ChipAction,
     ) {
         local.update { it.copy(chips = emptyMap(), feedback = emptySet()) }
-        viewModelScope.launch {
+        inSession {
             chat.append(ChatRole.USER, label)
             show(harness.chip(action, label))
             tick()
@@ -577,12 +667,10 @@ class ChatViewModel @Inject constructor(
                 is HarnessEvent.OpenScreen -> effects.send(ChatEffect.OpenScreen(e.screenId, e.periodId, e.categoryId))
                 is HarnessEvent.ConfirmDelete -> local.update { it.copy(deleteAsk = DeleteAsk(e.entryId, titleOf(e.entry), e.entry.amount, e.entry.date)) }
                 is HarnessEvent.Waiting -> waitForForm()
+                is HarnessEvent.RenameChat, is HarnessEvent.Topic -> title(e)
                 is HarnessEvent.Stopped -> {
                     // A cloud call that really went out and then failed keeps its trace above the note (`design/ai-trace` screen 5).
-                    val calledCloud = trace?.steps?.any { it.place == StepPlace.CLOUD } == true
-                    if (!traced && calledCloud && e.stop != Stop.NeedsSignIn && e.stop != Stop.NeedsCloudNotice) {
-                        chat.append(ChatRole.ASSISTANT, "", traceOnce())
-                    }
+                    if (!traced && keepsTrace(trace, e.stop)) chat.append(ChatRole.ASSISTANT, "", traceOnce())
                     stopped(e.stop)
                 }
                 else -> Unit
@@ -593,6 +681,24 @@ class ChatViewModel @Inject constructor(
         local.update { x ->
             x.copy(chips = chips, feedback = if (workflow || feedbackRequest?.first == lastReply) setOfNotNull(lastReply) else emptySet())
         }
+    }
+
+    private fun keepsTrace(trace: Trace?, stop: Stop): Boolean =
+        trace?.steps?.any { it.place == StepPlace.CLOUD } == true && stop != Stop.NeedsSignIn && stop != Stop.NeedsCloudNotice
+
+    private suspend fun title(e: HarnessEvent) {
+        val id = sessions.currentId.value ?: return
+        when (e) {
+            is HarnessEvent.RenameChat -> sessions.rename(id, e.title, TitleSource.USER)
+            is HarnessEvent.Topic -> titleFrom(id, e.title)
+            else -> Unit
+        }
+    }
+
+    /** The first message names the chat (LLD 22 §10.3): "<topic> · <date>". Later topics don't, and a user's title stays. */
+    private suspend fun titleFrom(id: String, topic: String) {
+        val first = sessions.messages(id).filter { it.role == ChatRole.USER }.singleOrNull() ?: return
+        ChatTitles.code(topic, first.createdAt.atZone(clock.zone).toLocalDate())?.let { sessions.rename(id, it, TitleSource.AUTO) }
     }
 
     private suspend fun writeReply(e: HarnessEvent.Replied, folded: Trace?, chips: MutableMap<String, List<Chip>>): String {
@@ -640,7 +746,7 @@ class ChatViewModel @Inject constructor(
         waitJob?.cancel()
         waitJob = viewModelScope.launch {
             delay(WAIT_MS)
-            show(harness.waitingDue())
+            sessionManager.inSession { show(harness.waitingDue()) }
         }
     }
 
@@ -648,7 +754,7 @@ class ChatViewModel @Inject constructor(
         batchId: String,
         savedRowIds: List<String>,
     ) {
-        viewModelScope.launch { show(harness.formClosed(batchId, savedRowIds)) }
+        inSession { show(harness.formClosed(batchId, savedRowIds)) }
     }
 
     /** Gate 5's sheet: "Continue with Google" opens Google's own sheet through the host. */
@@ -665,7 +771,7 @@ class ChatViewModel @Inject constructor(
     /** The host opened Google's sheet because a question needed sign-in; a good sign-in asks again, anything else says so. */
     fun signInDone(result: SignInResult) {
         local.update { it.copy(signIn = false) }
-        viewModelScope.launch {
+        inSession {
             when (result) {
                 is SignInResult.Done -> lastAsked?.let { ask(it) }
                 SignInResult.Cancelled -> chat.append(ChatRole.NOTE, SIGNIN_NEEDED)
@@ -684,7 +790,7 @@ class ChatViewModel @Inject constructor(
     fun acceptNotice() {
         val log = local.value.notice ?: return
         local.update { it.copy(notice = null) }
-        viewModelScope.launch {
+        inSession {
             consent.accept(log)
             lastAsked?.let { ask(it) }
         }
@@ -700,8 +806,9 @@ class ChatViewModel @Inject constructor(
     val authSession: AuthSession get() = auth
 
     fun leaveChat() {
+        history.close()
         if (harness.agentAsk != null) {
-            viewModelScope.launch {
+            inSession {
                 show(harness.leaveWithAsk())
                 tick()
             }
@@ -709,11 +816,7 @@ class ChatViewModel @Inject constructor(
     }
 
     fun newChat() {
-        local.update { it.copy(chips = emptyMap(), feedback = emptySet(), notice = null) }
-        viewModelScope.launch {
-            harness.newSession()
-            chat.startNew()
-        }
+        viewModelScope.launch { sessionManager.newChat() }
     }
 
     fun toggleTrace(key: String) {

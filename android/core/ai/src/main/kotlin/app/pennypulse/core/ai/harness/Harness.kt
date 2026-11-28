@@ -8,6 +8,8 @@ import app.pennypulse.core.ai.prepare.FrameParser
 import app.pennypulse.core.ai.prepare.PrepareRequest
 import app.pennypulse.core.ai.prepare.Preparer
 import app.pennypulse.core.ai.privacy.KeptItem
+import app.pennypulse.core.ai.privacy.OutboundParts
+import app.pennypulse.core.ai.privacy.PrivacyFloor
 import app.pennypulse.core.ai.tools.BehaviourRequest
 import app.pennypulse.domain.ai.AskTemplate
 import app.pennypulse.domain.ai.Intent
@@ -16,6 +18,10 @@ import app.pennypulse.domain.ai.PreparedInput
 import app.pennypulse.domain.ai.Segment
 import app.pennypulse.domain.ai.SegmentFields
 import app.pennypulse.domain.ai.Understanding
+import app.pennypulse.domain.chat.ChatMessage
+import app.pennypulse.domain.chat.ChatRole
+import app.pennypulse.domain.chat.ChatRules
+import app.pennypulse.domain.chat.ChatTitles
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.gate.GateDecision
@@ -49,6 +55,8 @@ class Harness(
     private val texts: Texts = Texts(),
     private val local: LocalModelReady = LocalModelReady.NONE,
     private val grouped: GroupedQuestions? = null,
+    /** Whether this harness is a saved chat's, so "rename this chat" means something. The voice harness has no chat. */
+    private val renamesChats: Boolean = grouped != null,
 ) {
     val usesLegacyQuestions get() = grouped == null
     val parkedAgentId get() = grouped?.parkedId
@@ -56,10 +64,33 @@ class Harness(
     val optionsOnly get() = grouped?.optionsOnly == true
     val agentAsk get() = grouped?.activeAsk
     fun leaveWithAsk(): Flow<HarnessEvent> = run { grouped?.park(this) }
+
+    /** The question Penny is waiting on, open or paused. It expires with the session (LLD 22 §10.5). */
+    val pendingQuestion: String? get() = grouped?.pendingQuestion
+
     suspend fun newSession() = mutex.withLock {
         state.clear()
         grouped?.clear()
     }
+
+    /**
+     * A saved chat is open again (LLD 22 §10.5): its last user messages become the understanding turns, masked afresh, and the model's
+     * history starts at the last [ChatRules.RESUME_HISTORY] messages. Old asks, forms and refs are not brought back.
+     */
+    suspend fun restoreSession(messages: List<ChatMessage>) {
+        val ctx = context.snapshot()
+        val turns = messages.filter { it.role == ChatRole.USER }.takeLast(ConversationState.TURNS).map {
+            PrivacyFloor.shapeOutbound(OutboundParts(text = it.text, identity = ctx.identity, accounts = ctx.accountNames)).text
+        }
+        mutex.withLock {
+            state.restoreTurns(turns)
+            grouped?.historyFrom =
+                messages.filter { it.role == ChatRole.USER || it.role == ChatRole.ASSISTANT }.takeLast(ChatRules.RESUME_HISTORY).firstOrNull()?.id
+        }
+    }
+
+    /** What a chat left behind when the process died: a question still running, one Penny had asked, or nothing. */
+    suspend fun leftOver(messages: List<ChatMessage>): LeftOver = grouped?.leftOver(messages) ?: LeftOver.Nothing
 
     val state = ConversationState(clock)
     private val mutex = Mutex()
@@ -140,10 +171,9 @@ class Harness(
         suspend fun done() = emit(HarnessEvent.Done(clock.millis() - start, lastStep))
 
         suspend fun message(m: UserMessage) {
-            state.touch()
-            if (state.askExpired()) parkAsks()
-            if (state.waiting != null) answerWaiting()
-            if (m.locked) return emit(HarnessEvent.Stopped(Stop.AppLocked))
+            settleLapsed()
+            // A rename is the chat's own command, read before anything else; it counts as handled.
+            if (m.locked || renamed(m.text)) return refusedWhenLocked(m)
             val agentId = grouped?.activeId
             if (grouped?.resumeOption(m.text, this) == true) return
             // On the phone (part I): the cloud's gates don't apply to a message the local model understands.
@@ -190,10 +220,38 @@ class Harness(
             }
             val plan = router.route(checked, input)
             route.finish(plan.joinToString(" · ") { it.label() })
+            topic(plan, checked, input)
 
             // §9.2: a new log joins the batch and the ask stays open; anything else parks it.
             if (open != null && plan.any { it !is Task.AnswerAsk && it !is Task.Propose }) parkAsks()
             performPlan(checked, input, executionId, ctx, plan)
+        }
+
+        /** Before a new message: an old ask is parked, and a question that was waiting for a form is answered. */
+        private suspend fun settleLapsed() {
+            if (state.askExpired()) parkAsks()
+            if (state.waiting != null) answerWaiting()
+        }
+
+        private suspend fun refusedWhenLocked(m: UserMessage) {
+            if (m.locked) emit(HarnessEvent.Stopped(Stop.AppLocked))
+        }
+
+        /** What the chat's title could say about this message (LLD 22 §10.3); the chat uses it only for its first one. */
+        private suspend fun topic(plan: List<Task>, checked: Checked, input: PreparedInput) {
+            val questions = checked.segments.mapNotNull { it.fields as? SegmentFields.Question }
+            ChatTopics.of(plan, questions, input.categories, input.language)?.let { emit(HarnessEvent.Topic(it)) }
+        }
+
+        /** "Rename this chat to …": done on the phone, with no model and no gate. Only the chat's own harness has chats to rename. */
+        private suspend fun renamed(text: String): Boolean {
+            if (!renamesChats) return false
+            val title = RenameCommand.parse(text)?.let(ChatTitles::clip) ?: return false
+            AgentMetrics.record("lane.L1")
+            begin(StepName.ROUTE, Where.PHONE, "RenameCommand.parse").finish("Rename this chat")
+            emit(HarnessEvent.RenameChat(title))
+            emit(HarnessEvent.Replied(RenameCommand.reply(title, context.snapshot().language)))
+            return true
         }
 
         /** A reply to the agent's open ask that code can read, without a model. */
@@ -565,8 +623,8 @@ class Harness(
             workflowId: String,
             label: String,
         ) {
-            state.touch()
             val ctx = context.snapshot()
+            ChatTopics.question(SegmentFields.Question(workflowId), ctx.categories, ctx.language)?.let { emit(HarnessEvent.Topic(it)) }
             val route = begin(StepName.ROUTE, Where.PHONE, "chip → $workflowId")
             val input = Preparer.prepare(
                 PrepareRequest(text = label, language = ctx.language, today = ctx.today, categories = ctx.categories, accounts = ctx.accounts),

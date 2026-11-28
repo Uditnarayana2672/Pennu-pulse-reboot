@@ -40,7 +40,6 @@ import app.pennypulse.formats.ConfigMeta
 import app.pennypulse.formats.ConfigPayload
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -148,7 +147,7 @@ class ContextBuilderTest {
         val input = request(question).copy(
             ledger = buildJsonObject { put("goal", "$person asked $userName about salary ₹738261.91.") },
             conversation = listOf(
-                turn("yesterday", ChatRole.USER, "excluded past day", now.minusSeconds(50_000)),
+                turn("yesterday", ChatRole.USER, "asked on a past day", now.minusSeconds(50_000)),
                 turn("assistant", ChatRole.ASSISTANT, "Your balance at $bank was ₹845,297.75.", now.minusSeconds(30)),
                 turn("trace", ChatRole.NOTE, "private tool result", now.minusSeconds(20)),
                 turn("current", ChatRole.USER, question, now),
@@ -160,10 +159,12 @@ class ContextBuilderTest {
         val result = assertIs<PennyResult.Ok<JsonObject>>(TurnCodec.encode(make(input, p))).value.toString()
         for (raw in listOf(
             userName, person, bank, email, phone, "738261.91", "7,38,261.91", "73826191", "845,297.75",
-            "excluded past day", "private tool result", "\"refs\"",
+            "private tool result", "\"refs\"",
         )) {
             assertFalse(raw in result, raw)
         }
+        // A reopened chat's older text is history too (P16b part G): only the budget drops it.
+        assertTrue("asked on a past day" in result)
         assertTrue("{USER_NAME}" in result)
         assertTrue("{P1}" in result)
         assertTrue("{ACCOUNT_1}" in result)
@@ -250,8 +251,12 @@ class ContextBuilderTest {
             PrepareRequest(text, language, day, listOf(CategoryOption("food", "Food", false)), listOf(AccountOption("bank", bank, false))),
         ).copy(learned = (1..10).map { LearnedHint("h$it", "food") })
         return ContextInput(
-            AgentLane.L2, prepared, AgentUserCard("encouraging", plan = "pro", monthsUsing = 5), ZoneId.of("Asia/Kolkata"),
-            listOf("Records — find entries"), cards(1), snapshot = figures,
+            AgentLane.L2,
+            prepared,
+            AgentUserCard("encouraging", plan = "pro", monthsUsing = 5),
+            listOf("Records — find entries"),
+            cards(1),
+            snapshot = figures,
             ledger = json("""{"goals":[{"id":"g1","text":"Explain food spending"}]}"""),
             budget = TurnBudget(3, 3, 0, 0, true),
         )

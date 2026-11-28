@@ -97,6 +97,11 @@ class ProposalService(
         return PennyResult.Ok(Unit)
     }
 
+    /** Closes an unsaved form of a reopened chat (LLD 22 §10.5). The row stays so the chat can say so; the transcript is cleared. */
+    suspend fun expire(batchId: String) {
+        if (openBatch(batchId) != null) store.close(batchId, BatchStatus.EXPIRED)
+    }
+
     /** Discard or close: nothing is saved and the batch, transcript included, is deleted at once (LLD 07 §1, FC-50). */
     suspend fun discard(batchId: String) = store.delete(batchId)
 

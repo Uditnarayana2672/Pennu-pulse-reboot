@@ -31,6 +31,7 @@ import app.pennypulse.core.data.settings.SalaryDateService
 import app.pennypulse.core.data.settings.SettingsRepository
 import app.pennypulse.domain.ai.CloudConsent
 import app.pennypulse.domain.chat.ChatPreferences
+import app.pennypulse.domain.chat.ChatSessions
 import app.pennypulse.domain.chat.ChatStore
 import app.pennypulse.domain.content.ContentHistory
 import app.pennypulse.domain.port.AccountReader
@@ -163,6 +164,8 @@ abstract class DataBindings {
 
     // Step 5: the chat history in chat.db and how the chat looks (LLD 11).
     @Binds abstract fun chatStore(impl: RoomChatStore): ChatStore
+
+    @Binds abstract fun chatSessions(impl: RoomChatStore): ChatSessions
 
     @Binds abstract fun chatLook(impl: ChatLookStore): ChatPreferences
 

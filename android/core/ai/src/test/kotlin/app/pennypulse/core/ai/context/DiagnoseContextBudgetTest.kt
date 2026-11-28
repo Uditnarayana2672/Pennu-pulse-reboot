@@ -32,7 +32,6 @@ import java.lang.reflect.Proxy
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -93,7 +92,7 @@ class DiagnoseContextBudgetTest {
         val tools = file.open.map { it.action } + file.agent.extraTools
         val offered = tools.map { checkNotNull(catalog().find(it)) }
         val input = ContextInput(
-            AgentLane.L2, question, AgentUserCard("plain", plan = plan, monthsUsing = 4), ZoneOffset.UTC,
+            AgentLane.L2, question, AgentUserCard("plain", plan = plan, monthsUsing = 4),
             listOf("Records: find entries and totals", "Budgets: limits and pace", "Analysis: compare periods and trends"),
             offered, playbookTools = tools.toSet(), playbook = card, snapshot = snapshot, ledger = JsonObject(emptyMap()),
             budget = TurnBudget(1, 3, 0, 0, false), includeToolIds = true,

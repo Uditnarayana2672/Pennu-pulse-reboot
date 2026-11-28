@@ -47,7 +47,7 @@ class Migration4To5Test {
         val db = PennyDatabase.build(context, name)
         try {
             val sql = db.openHelper.writableDatabase
-            assertEquals(5, sql.version)
+            assertEquals(PennyDatabase.VERSION, sql.version, "v4 migrates through v5 to the current version")
             val rows = sql.query("SELECT id, time_basis, time_window_min, daypart, source_at, logging_session_id, occurred_at FROM txn ORDER BY id").use {
                 buildMap { while (it.moveToNext()) put(it.getString(0), (1..6).map { c -> it.getString(c) }) }
             }

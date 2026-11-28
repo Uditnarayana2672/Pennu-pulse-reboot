@@ -166,6 +166,12 @@ sealed interface HarnessEvent {
     /** A question waits until the form [batchId] is saved or discarded, at most two minutes (R8). */
     data class Waiting(val batchId: String) : HarnessEvent
 
+    /** The user asked to rename this chat (LLD 22 §10.3). The chat holds the title; nothing is sent anywhere. */
+    data class RenameChat(val title: String) : HarnessEvent
+
+    /** What this message turned out to be about; the chat's first one gives it its title (LLD 22 §10.3). */
+    data class Topic(val title: String) : HarnessEvent
+
     data class Stopped(val stop: Stop) : HarnessEvent
 
     data class Done(val totalMs: Long, val steps: Int) : HarnessEvent
