@@ -2506,3 +2506,21 @@ P16b next part: H (after P17 parts G–I)
 **STOP: waiting for Udit on the part G questions (asked in chat, 2026-11-28).**
 
 P17 next part: G (continued)
+
+### P17 part G answers (Udit, 2026-11-28): all recommendations agreed. The part G STOP is cleared.
+1. **Ask card (LLD 23 §7.2), what each button saves** in `spend_preference`:
+
+   | Button | `value` | `scope` |
+   |---|---|---|
+   | Usually flexible | `4` | `usual` |
+   | Only this month | `4` | the current budget period id (asked again next period) |
+   | Keep them | `protect` | `usual` (never suggested until the user changes it) |
+
+   A typed "keep it this month" saves `protect` for the current period only.
+2. **"Don't show this again"** hides the finding for good (`behaviour_dismissal.until` null). It can be undone on the memory screen.
+3. **How it is triggered:** only by typing or saying it, then a confirm row in the review form (`dismiss_finding`). No new chip or button.
+4. **Naming a habit:** if the user's own notes already hold a suitable name, ask yes or no using their words; otherwise ask "What do you call these ₹35 payments?" (the real amount). Asked once per pattern, and only when the user asks about that pattern. Code never invents a name.
+5. **Memory screen:** new sections **"What you keep or can cut"** and **"Names for your habits"**, plus **"Hidden"** shown only when something is hidden. Existing list design (`MemoryGroup`).
+- **Next session:** the rest of part G ("Not built in G" in the slice 1 notes), then H, then I up to its STOP at I1. One part per session, one commit each.
+
+P17 next part: G (continued; answers recorded, no STOP)
