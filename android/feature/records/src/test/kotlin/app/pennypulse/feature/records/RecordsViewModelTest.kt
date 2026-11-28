@@ -2,6 +2,7 @@ package app.pennypulse.feature.records
 
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.NoReviewSink
@@ -37,7 +38,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -66,9 +69,23 @@ class RecordsViewModelTest {
         }
     }
 
+    /** Every model made by [model], so [close] can stop them. */
+    private val models = mutableListOf<RecordsViewModel>()
+
     @After fun close() {
+        stopModels()
         Dispatchers.resetMain()
         db.close()
+    }
+
+    /**
+     * Waits for the models' work to end while Main is still the test dispatcher. A new model writes straight away
+     * ([RecordsViewModel.refresh]) holding the database lock every test in this process shares. Left running past [resetMain], that
+     * write resumes on Android's main looper, which here is the test thread: the next test's first write then blocks it for good.
+     */
+    private fun stopModels() = runBlocking {
+        withTimeout(10_000) { models.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
+        models.clear()
     }
 
     private val transactions get() = TransactionRepository(db, clock, ids)
@@ -80,7 +97,7 @@ class RecordsViewModelTest {
         ActionExecutor(SetActionCatalog(setOf(DeleteTransactionAction(transactions))), PolicyEngine { GateDecision.Allowed }, NoReviewSink),
         clock,
         saved,
-    )
+    ).also(models::add)
 
     private suspend fun RecordsViewModel.await(what: (RecordsUiState) -> Boolean) = withTimeout(10_000) { state.first(what) }
     private suspend fun cat(key: String) = db.categoryDao().allLive().first { it.templateKey == key }.id
