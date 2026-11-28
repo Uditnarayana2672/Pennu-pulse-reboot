@@ -36,6 +36,8 @@ These are not refinements. Each one would have cost a rewrite later.
 
 **v2 decision (ADR-02):** the limit sheet writes `budget_limit.flexibility_override`. Effective flexibility = `limit.flexibility_override ?: category.flexibility`. The category form still edits the category default. Closed periods never change. (This is the earlier project decision D1, which v1 lost.)
 
+Chat may set a *usual* preference in `spend_preference`; the limit sheet still writes only the override.
+
 ### A3. `budget_limit → category` is RESTRICT, not CASCADE
 
 **v1's ER diagram implied CASCADE.** Migration `0002` is explicit: *"RESTRICT, not CASCADE. CASCADE only ever fires for a category that has limits but no transactions — precisely the case where it does maximum damage: it silently erases the allocated_total of every CLOSED period."*

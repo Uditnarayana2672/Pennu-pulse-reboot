@@ -64,7 +64,10 @@ class BackupCoordinatorTest {
         val snapshot = coordinator.listSnapshots().single()
         assertEquals(instant, settings.lastSuccess)
         val decoded = SnapshotArchive.unpack(BackupCrypto.decrypt(drive.download(snapshot.id), secret.toCharArray()), PennyDatabase.VERSION)
-        assertEquals((PortedSchema.tableNames + PennyDatabase.MEMORY_TABLES).toSet(), decoded.manifest.rowCounts.keys)
+        assertEquals(
+            (PortedSchema.tableNames + PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES).toSet(),
+            decoded.manifest.rowCounts.keys,
+        )
         assertEquals(settings.deviceId, decoded.manifest.deviceId)
         assertEquals(instant, decoded.manifest.createdAt)
         val profile = db.profileDao().get()!!
@@ -105,14 +108,22 @@ class BackupCoordinatorTest {
             "INSERT INTO penny_advice VALUES ('a1', 'Food limit {A.1}', '{}', 'plan_budget', 'proposal', '2026-08-11', 'p1', 'food', " +
                 "NULL, NULL, '$instant')",
         )
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO spend_preference VALUES ('s1', 'category', 'food', '4', 'usual', 'chat', '$instant', '$instant', NULL)",
+        )
         coordinator.backUpNow()
         val id = coordinator.listSnapshots().single().id
+        db.openHelper.writableDatabase.execSQL("UPDATE spend_preference SET value = 'protect'")
         db.memoryDao().delete("m1")
         db.memoryDao().clearAdvice()
         remember("m2", "said after the backup")
         coordinator.restore(id, secret.toCharArray(), confirmed = true)
         assertEquals(listOf("m1" to "{P1} is a friend"), db.memoryDao().all().map { it.id to it.textMasked })
         assertEquals(listOf("a1"), db.memoryDao().advice().map { it.id })
+        db.openHelper.writableDatabase.query("SELECT value FROM spend_preference").use {
+            assertTrue(it.moveToFirst())
+            assertEquals("4", it.getString(0), "a spending choice comes back as it was backed up")
+        }
     }
 
     /** A backup from before memory was backed up (schema 5) restores, and memory ends up empty like the rest of that day's data. */
@@ -122,14 +133,14 @@ class BackupCoordinatorTest {
         val decoded = SnapshotArchive.unpack(BackupCrypto.decrypt(drive.download(id), secret.toCharArray()), PennyDatabase.VERSION)
         val old = context.cacheDir.resolve("v5.db").apply { writeBytes(decoded.files.getValue("database.db")) }
         android.database.sqlite.SQLiteDatabase.openDatabase(old.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { raw ->
-            PennyDatabase.MEMORY_TABLES.forEach { raw.execSQL("DROP TABLE $it") }
+            (PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES).forEach { raw.execSQL("DROP TABLE $it") }
             raw.version = 5
             raw.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
         }
         val bytes = old.readBytes()
         val manifest = decoded.manifest.copy(
             schemaVersion = 5,
-            rowCounts = decoded.manifest.rowCounts - PennyDatabase.MEMORY_TABLES.toSet(),
+            rowCounts = decoded.manifest.rowCounts - (PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES).toSet(),
             databaseHash = SnapshotArchive.hash(bytes),
         )
         drive.bytes[id] = BackupCrypto.encrypt(SnapshotArchive.pack(manifest, mapOf("database.db" to bytes)), secret.toCharArray())

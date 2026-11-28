@@ -2489,3 +2489,20 @@ Until then reflection calls are refused; each chat is retried at later starts fo
 P16b part I done
 
 P16b next part: H (after P17 parts G–I)
+
+### Udit, 2026-11-28
+- **Approved** the P16b part I text that wasn't in the layouts (the list in the part I notes).
+- **P17 parts G–I:** start them. They are done in one session at Udit's request, one commit each, with the prompt's STOP at I1.
+
+### P17 part G, slice 1 (2026-11-28): tables and which preference wins (LLD 23 §7.1, §7.4, §10). **Part G is not finished.**
+- **Room 6→7** (approved: P17 Phase 0 Q1): `spend_preference`, `behaviour_label`, `behaviour_dismissal`, empty, soft-delete columns. LLD 23 §10 names the fields; the column types and unique keys are this build's. Schema 7 committed, `Migration6To7Test`.
+- **Backup, export and delete-all** include them. Restore expects them from schema 7; older backups restore with them empty (`formats/backup.md`).
+- **ADR-02** gained exactly the §7.4 line.
+- **`SpendChoices.resolve`** (`:core:domain`): the §7.1 order, period and usual scope, committed and seeded-protected spending, unknown means ask. `SpendChoicesTest` (6): protect-this-month expires, usual carries forward, a limit override is not made usual, protected is never a cut. **Nothing calls it yet.**
+- **Not built in G:** reading and writing the tables, pattern signatures, the CUT ask, suggestions, the three proposals, the label question, the memory-screen sections, dismissals in the engine.
+- **Checks:** `ktlintCheck detekt test verifyRoborazziDebug assembleDebug assembleInternal assembleRelease`, token and sample-data guards passed. `BehaviourPatternsTest.everyPatternAskOn1500RowsStaysUnder150Ms` failed once (157–249 ms) while all builds ran together; it passed 3 of 3 alone and in the full rerun. No server change.
+- **Parts H and I1:** not started.
+
+**STOP: waiting for Udit on the part G questions (asked in chat, 2026-11-28).**
+
+P17 next part: G (continued)

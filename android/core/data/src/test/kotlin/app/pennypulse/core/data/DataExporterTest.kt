@@ -18,7 +18,7 @@ import org.robolectric.RobolectricTestRunner
 class DataExporterTest {
     private lateinit var db: PennyDatabase
     private lateinit var exporter: DataExporter
-    private val exported = PortedSchema.tableNames + PennyDatabase.MEMORY_TABLES
+    private val exported = PortedSchema.tableNames + PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES
     private val text = "नमस्ते ₹, \"quoted\"\r\nsecond line"
 
     @Before fun open() {

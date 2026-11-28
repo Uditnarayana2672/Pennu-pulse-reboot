@@ -590,6 +590,16 @@ interface MaintenanceDao {
     @Query("DELETE FROM txn_review")
     suspend fun clearTxnReviews()
 
+    // The user's spending choices (Room v7).
+    @Query("DELETE FROM spend_preference")
+    suspend fun clearSpendPreferences()
+
+    @Query("DELETE FROM behaviour_label")
+    suspend fun clearBehaviourLabels()
+
+    @Query("DELETE FROM behaviour_dismissal")
+    suspend fun clearBehaviourDismissals()
+
     // What Penny has learned (Room v6).
     @Query("DELETE FROM penny_memory")
     suspend fun clearPennyMemory()
@@ -599,6 +609,9 @@ interface MaintenanceDao {
 
     @Transaction
     suspend fun clearAllUserData() {
+        clearSpendPreferences()
+        clearBehaviourLabels()
+        clearBehaviourDismissals()
         clearPennyMemory()
         clearPennyAdvice()
         clearKeywordCategoryStats()

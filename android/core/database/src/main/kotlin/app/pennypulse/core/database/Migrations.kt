@@ -146,3 +146,25 @@ private val V6_TABLES = listOf(
         "`playbook_id` TEXT, `source` TEXT NOT NULL, `advised_on` TEXT NOT NULL, `period_id` TEXT, `category_id` TEXT, " +
         "`outcome_masked` TEXT, `outcome_at` TEXT, `created_at` TEXT NOT NULL, PRIMARY KEY(`id`))",
 )
+
+/** v6 -> v7 (P17 part G, LLD 23 §10): the three tables for the user's spending choices, empty. Nothing existing changes. */
+internal val MIGRATION_6_7 =
+    object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            V7_TABLES.forEach(db::execSQL)
+        }
+    }
+
+private val V7_TABLES = listOf(
+    "CREATE TABLE IF NOT EXISTS `spend_preference` (`id` TEXT NOT NULL, `target_kind` TEXT NOT NULL, `target` TEXT NOT NULL, " +
+        "`value` TEXT NOT NULL, `scope` TEXT NOT NULL, `source` TEXT NOT NULL, `created_at` TEXT NOT NULL, `updated_at` TEXT NOT NULL, " +
+        "`deleted_at` TEXT, PRIMARY KEY(`id`))",
+    "CREATE UNIQUE INDEX IF NOT EXISTS `spend_preference_key` ON `spend_preference` (`target_kind`, `target`, `scope`)",
+    "CREATE TABLE IF NOT EXISTS `behaviour_label` (`id` TEXT NOT NULL, `signature` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
+        "`label` TEXT NOT NULL, `scope` TEXT NOT NULL, `source_message_id` TEXT, `created_at` TEXT NOT NULL, `updated_at` TEXT NOT NULL, " +
+        "`deleted_at` TEXT, PRIMARY KEY(`id`))",
+    "CREATE UNIQUE INDEX IF NOT EXISTS `behaviour_label_key` ON `behaviour_label` (`signature`, `kind`, `scope`)",
+    "CREATE TABLE IF NOT EXISTS `behaviour_dismissal` (`id` TEXT NOT NULL, `signature` TEXT NOT NULL, `until` TEXT, " +
+        "`created_at` TEXT NOT NULL, `deleted_at` TEXT, PRIMARY KEY(`id`))",
+    "CREATE UNIQUE INDEX IF NOT EXISTS `behaviour_dismissal_key` ON `behaviour_dismissal` (`signature`)",
+)

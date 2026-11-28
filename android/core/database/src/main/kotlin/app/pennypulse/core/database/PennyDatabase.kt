@@ -26,6 +26,8 @@ import app.pennypulse.core.database.dao.TxnDao
 import app.pennypulse.core.database.entity.AccountEntity
 import app.pennypulse.core.database.entity.AnalysisBlockEntity
 import app.pennypulse.core.database.entity.BalanceAnchorEntity
+import app.pennypulse.core.database.entity.BehaviourDismissalEntity
+import app.pennypulse.core.database.entity.BehaviourLabelEntity
 import app.pennypulse.core.database.entity.BudgetLimitEntity
 import app.pennypulse.core.database.entity.BudgetPeriodEntity
 import app.pennypulse.core.database.entity.CategoryAmountStatEntity
@@ -50,6 +52,7 @@ import app.pennypulse.core.database.entity.ProfileEntity
 import app.pennypulse.core.database.entity.ProposalBatchEntity
 import app.pennypulse.core.database.entity.ProposalEntity
 import app.pennypulse.core.database.entity.RecurringEntity
+import app.pennypulse.core.database.entity.SpendPreferenceEntity
 import app.pennypulse.core.database.entity.StreakEntity
 import app.pennypulse.core.database.entity.ThresholdCrossingEntity
 import app.pennypulse.core.database.entity.TxnEntity
@@ -77,6 +80,7 @@ import app.pennypulse.core.database.schema.PortedSchema
         MistakeSuppressionEntity::class, ContentShownEntity::class, ThresholdCrossingEntity::class,
         ProposalBatchEntity::class, ProposalEntity::class, LearnedPreferenceEntity::class, TxnReviewEntity::class,
         PennyMemoryEntity::class, PennyAdviceEntity::class,
+        SpendPreferenceEntity::class, BehaviourLabelEntity::class, BehaviourDismissalEntity::class,
     ],
 )
 abstract class PennyDatabase : RoomDatabase() {
@@ -112,7 +116,7 @@ abstract class PennyDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
 
     companion object {
-        const val VERSION = 6
+        const val VERSION = 7
         const val FILE_NAME = "penny_pulse.db"
         const val SEED_ASSET = "penny_seed.sql"
 
@@ -120,7 +124,7 @@ abstract class PennyDatabase : RoomDatabase() {
          * One entry per version bump, appended and NEVER edited once shipped (CLAUDE.md rule 8). Each needs a
          * migration test and a committed schemas/<version>.json.
          */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 
         /** The rule engines' tables (v3). Not in [PortedSchema], so backup, restore and export leave them out; restore empties them. */
         val RULE_TABLES: List<String> = listOf(
@@ -137,6 +141,9 @@ abstract class PennyDatabase : RoomDatabase() {
 
         /** Penny's memory (v6, P16b). In the backup and restore since part I; in the export; delete-all empties them. */
         val MEMORY_TABLES: List<String> = listOf("penny_memory", "penny_advice")
+
+        /** The user's choices about their spending (v7, P17 part G): backed up, exported, and emptied by delete-all. */
+        val CHOICE_TABLES: List<String> = listOf("spend_preference", "behaviour_label", "behaviour_dismissal")
 
         fun build(
             context: Context,
