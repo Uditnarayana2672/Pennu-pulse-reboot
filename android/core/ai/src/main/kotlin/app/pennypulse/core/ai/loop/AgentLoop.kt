@@ -548,6 +548,7 @@ class AgentLoop(
          * are the phone's either way, and "couldn't finish" is never said.
          */
         private suspend fun localReply(local: LocalAnswer, answer: TurnAction.Answer?, value: String): LoopOutcome {
+            if (answer == null) AgentMetrics.record("answer.local_only")
             val text = privacy.fill(answer?.text ?: local.text).text
             val chips = local.chips + deferred.distinctBy { it.segment }.map { Chip("Ask now · ${it.text}", ChipAction.Say(it.text)) }
             trace.emit(HarnessEvent.Replied(text, chips, local.visuals))

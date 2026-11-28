@@ -109,12 +109,12 @@ object ForecastTemplates {
         standings("scenario_combined.habits_", "If those habits all came half as often, you'd save about {saving} and finish at {total}", EN_TAILS) +
         standings(
             "scenario_combined.limits_",
-            "If the over-budget categories all kept to their daily rate, you'd save about {saving} and finish at {total}",
+            "If the over-budget categories all kept to their per-day rate, you'd save about {saving} and finish at {total}",
             EN_TAILS,
         ) +
         standings(
             "scenario_combined.both_",
-            "If you did both (habits half as often, over-budget categories at their daily rate), you'd save about {saving} and finish at {total}",
+            "If you did both (habits half as often, over-budget categories at their per-day rate), you'd save about {saving} and finish at {total}",
             EN_TAILS,
         )
 
@@ -145,7 +145,7 @@ object ForecastTemplates {
         "excess_rest.other" to "{over} extra mein se {amount} baaki sab ka hai.",
         "excess_rest.offset" to "Doosri limits ke andar raha kharch {amount} wapas kaat deta hai, to extra {over} bachta hai.",
         "per_day" to "Yeh {days} par lagbhag {avg} roz hai.",
-        "per_day.weekend" to "Yeh weekend ke har din lagbhag {avg} hai, {days} dekhe gaye.",
+        "per_day.weekend" to "Yeh weekend ke ek din par lagbhag {avg} hai, {days} dekhe gaye.",
         "per_day.weekday" to "Yeh har weekday lagbhag {avg} hai, {days} dekhe gaye.",
         "weekly.thin" to "Hafte-dar-hafte compare karne ke liye logged hafte kam hain.",
         "weekly.none_budget" to "Pichhle {weeks} hafton mein koi bhi budget ke hafte wale hisse {typical} se upar nahi tha.",
@@ -206,7 +206,7 @@ object ForecastTemplates {
         "excess_rest.other" to "{over} की अधिकता में से {amount} बाकी सब का है।",
         "excess_rest.offset" to "दूसरी लिमिटों के अंदर रहा खर्च {amount} वापस घटाता है, तो अधिकता {over} बचती है।",
         "per_day" to "यह {days} पर लगभग {avg} रोज़ है।",
-        "per_day.weekend" to "यह सप्ताहांत के हर दिन लगभग {avg} है, {days} देखे गए।",
+        "per_day.weekend" to "यह सप्ताहांत के एक दिन पर लगभग {avg} है, {days} देखे गए।",
         "per_day.weekday" to "यह हर कामकाजी दिन लगभग {avg} है, {days} देखे गए।",
         "weekly.thin" to "हफ़्ते-दर-हफ़्ते तुलना के लिए दर्ज हफ़्ते कम हैं।",
         "weekly.none_budget" to "पिछले {weeks} हफ़्तों में कोई भी बजट के साप्ताहिक हिस्से {typical} से ऊपर नहीं था।",

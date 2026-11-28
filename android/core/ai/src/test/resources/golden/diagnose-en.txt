@@ -37,9 +37,9 @@ will i make it to month end | forecast
 At this rate where will I end the month? | forecast
 Am I on track this month? | forecast
 Will I cross my food budget? | forecast cat=food
-What can I do to stay within budget? | forecast,what_if
-Where can I cut my spending? | forecast,what_if
-how do i save on food spending | forecast,what_if cat=food
+What can I do to stay within budget? | forecast,what_if,cut
+Where can I cut my spending? | forecast,what_if,cut
+how do i save on food spending | forecast,what_if,cut cat=food
 what did I spend on weekends this month | total days=weekend
 how much do I spend on weekdays | total days=weekday
 # not spending questions

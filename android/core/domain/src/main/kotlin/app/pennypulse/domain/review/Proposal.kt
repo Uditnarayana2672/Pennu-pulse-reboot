@@ -138,7 +138,14 @@ sealed interface ChoiceProposal : Proposal {
     }
 
     /** "Don't show this again". */
-    data class Dismiss(override val id: String, val signature: String, override val title: String, override val words: String? = null) : ChoiceProposal {
+    data class Dismiss(
+        override val id: String,
+        val signature: String,
+        override val title: String,
+        override val words: String? = null,
+        /** The finding type being hidden: a fixed word, for the dismissal counts. */
+        val detector: String = "",
+    ) : ChoiceProposal {
         override val actionName: String get() = ActionNames.DISMISS_FINDING
     }
 }

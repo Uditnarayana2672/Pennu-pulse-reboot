@@ -293,7 +293,13 @@ class GroupedQuestions(
         if (!mayAsk || pending != null || choices == null || task.segments.size > 1) return
         // §7.2: one question, after the diagnosis is on screen. The answer re-runs the same calculation: same request, no new use.
         val again: suspend (RunTrace) -> Unit = { next -> spending(task.copy(localOnly = true), spend, context, privacy, goals, next, keep, mayAsk = false) }
-        val question = questionAfter(task.requestId, spend, task.input, answered, choices, again) ?: return
+        val question = questionAfter(task.requestId, spend, task.input, answered, choices, again)
+        // §7.2: "what can I do?" either needed its one question or didn't.
+        if (question == null) {
+            if (SpendAsk.CUT in spend.frame.asks) AgentMetrics.record("ask_avoided.spend_choice")
+            return
+        }
+        AgentMetrics.record("ask.${question.ask.kind}")
         pending = question
         trace.emit(HarnessEvent.AgentAsked(question.ask))
     }

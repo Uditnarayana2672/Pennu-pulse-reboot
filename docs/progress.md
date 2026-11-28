@@ -2582,3 +2582,26 @@ Not run on a phone, and not against a real model. No server change, no config ch
 - **Not changed:** `ReviewViewModelTest` resets Main without waiting; its model writes only on an action, and no hang has been seen. `AddViewModelTest` keeps Main set for the whole class, a different guard.
 
 P17 next part: I
+
+### P17 part I, up to I1 (2026-11-29): golden set, case tests, counts, phone test plan, APK
+Not run on a phone or emulator, and not against a real model. **Nothing deployed or published.**
+
+- **Case index:** [P17-edge-cases.md](test-plans/P17-edge-cases.md) maps every LLD 23 §13 row, §14 fixture and property to its test.
+  - **Definition of done is not fully met.** DS-20 (diagnosis while locked) is not built (PP-D21; Udit's decision is still open). Partly built: DS-13 (no SMS reconciliation), DS-18 (no "other year" chip), DS-23 ("that wasn't one outing" isn't read), ticket-and-spike with confirmed trip dates.
+- **New tests:** `SpendingEdgeCasesTest` (DS-13, 15, 22, 23, 24; time evidence changes no total), `FindingClaimsPropertyTest` (2), and in `DiagnoseSpendingFlowTest` 3 recorded-turn replays, the counts, and DS-20's current refusal. The recorded replies are hand-written.
+- **Bug found by the claim property test, fixed.** The engine's own sentences used words its claim guard forbids: tied peak days (Hinglish, Hindi "har din"), the weekend per-day line (Hinglish, Hindi) and the two combined what-ifs ("daily rate", now "per-day rate"). A model repeating one would have had its answer rejected.
+- **Golden questions:** English 52/52, Hinglish 47/47, Hindi 47/47, chains 31/31, multi-question no wrong part. Seven expected frames were stale since part G ("what can I do" also asks CUT); updated. They were failing inside the 90% bar.
+- **Counts (internal build only, fixed names, no content):** `findings.shown`, `answer.local_only`, `claim_rewrite` (already there), `ask.spend_choice`, `ask.spend_label`, `ask_avoided.spend_choice`, `dismissed.<finding type>` (when saved), `dismissed.repayment_candidate`. `ChoiceProposal.Dismiss` carries the finding type.
+- **Test config:** the internal build's bundled copy is now **version 9**, signed `dev-1` (Udit, 29 Nov: sign a bundled copy for testing). Base: `config/source/test.json`, with `features`, `plans`, `planLimits` and `killSwitches` from the verified live version 8. Signature verified; `BundledConfigTest` passes. Debug and release copies are unchanged. Before this, neither the bundled nor the live test config had `diagnose_spending`, so parts F–H could not run on a phone.
+  - Publishing later makes the live file version 9, which a phone with this APK ignores; publish again for 10 if it must receive the change.
+- **Found while preparing the demos** (entries run through the engine on a computer):
+  - The exact demo figures need the phone dated 20 or 24 Nov. Setting the date back hasn't been tried on a phone.
+  - Church Street: the same-day ride comes with "Tell me more", not in the first answer.
+  - The phone doesn't read "what if I skip all the tea?", and offline answers don't state the ₹680 gap. The engine computes it (`ForecastTest`).
+- **Phone test:** [P17-part-I.md](test-plans/P17-part-I.md).
+- **APK:** `Phone builds/P17-I/PennyPulse-P17-internal.apk` (outside the repo), 0.3.0 (5), arm64, release key, SHA-256 `a34a1ee328d30e7a1d629585beab23ee4084bf93ccc2440f1bb8e881f2a7462a`.
+- **Checks:** `ktlintCheck detekt test verifyRoborazziDebug assembleDebug assembleInternal assembleRelease verifyNoDebugEntitlements`, token and sample-data guards, `deno task check`, `deno task test` (111 passed, 3 ignored) and `supabase test db` (166, local stack) passed.
+
+**STOP (I1): waiting for Udit's phone results.** I2 follows them: the behaviour-engine ADR, final notes, deploy and publish commands, the list of vault notes to update, then "P17 done".
+
+P17 next part: I (I2, after Udit's results)

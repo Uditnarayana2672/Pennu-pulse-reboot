@@ -111,7 +111,10 @@ class PlaybookRunner(
         val opening = if (askReply == null && !restored) openingSteps(file, slots, request) else Opening(emptyList(), null)
         val local = opening.behaviour?.let { local(it, request) }
         if (local != null) show(local, file, request, trace)
-        if (local != null && file.agent.mode == Playbooks.MODE_NONE) return PlaybookOutcome.Done
+        if (local != null && file.agent.mode == Playbooks.MODE_NONE) {
+            AgentMetrics.record("answer.local_only")
+            return PlaybookOutcome.Done
+        }
         if (file.agent.mode == Playbooks.MODE_NONE) {
             val facts = opening.steps.filter { it.status == "done" }.joinToString("\n") { it.result }
             trace.emit(HarnessEvent.Replied(listOfNotNull(template, facts.takeIf { it.isNotBlank() }).joinToString("\n")))
@@ -184,6 +187,7 @@ class PlaybookRunner(
     /** The engine's own answer: every sentence, the cards and the chips. Remembers what a follow-up may point at. */
     private fun local(answer: BehaviourAnswer, request: PlaybookRequest): LocalAnswer? {
         if (answer.lines.isEmpty()) return null
+        AgentMetrics.record("findings.shown", answer.lines.size)
         request.answered(SpendReply.session(answer, request.context.question.language, request.context.question.today.year))
         val question = request.context.question
         return LocalAnswer(

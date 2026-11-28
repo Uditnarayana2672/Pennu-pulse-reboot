@@ -34,8 +34,8 @@ kya main budget ke andar rahunga | forecast
 mahine ke end tak kharch kitna hoga | forecast
 isi raftaar se budget bachega kya | forecast
 mahina kaise niklega kharche ke hisaab se | forecast
-kharch kam karne ke liye kya karu | forecast,what_if
-food mein kahan kam karu | forecast,what_if cat=food
+kharch kam karne ke liye kya karu | forecast,what_if,cut
+food mein kahan kam karu | forecast,what_if,cut cat=food
 weekend pe kitna kharch hota hai | total days=weekend
 weekdays pe khane pe kitna gaya | total cat=food days=weekday
 # not spending questions

@@ -54,6 +54,8 @@ class ProposalService(
     private val settings: ChatSettings? = null,
     /** Saves the setup rows of settings by chat (categories, limits, copy last month, accounts); without it such rows cannot be saved. */
     private val setup: ChatSetup? = null,
+    /** Told each choice row after its batch has saved, for the internal build's counts. */
+    private val savedChoice: (ChoiceProposal) -> Unit = {},
 ) {
     private val categoryMaker = CategoryMaker(executor, icons)
 
@@ -167,6 +169,7 @@ class ProposalService(
         store.replaceProposals(batchId, checked)
         store.close(batchId, BatchStatus.CONFIRMED)
         learn(ready)
+        choices.forEach(savedChoice)
         return PennyResult.Ok(
             SavedBatch(
                 batchId,

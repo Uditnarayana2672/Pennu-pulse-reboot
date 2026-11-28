@@ -34,6 +34,8 @@ data class ShownPattern(
     val suggestedName: String? = null,
     /** A habit with no words and no name that Penny hasn't asked about yet. */
     val mayAskName: Boolean = false,
+    /** The finding type it came from: a fixed word, for counting dismissals per detector. */
+    val detector: String = "",
 )
 
 object ShownPatterns {
@@ -46,9 +48,9 @@ object ShownPatterns {
                 val name = (finding.metrics["names"] as? FindingValue.Names)?.names?.firstOrNull().orEmpty()
                 val label = "$name · ${FindingTemplates.date(day, language, currentYear)}"
                 val amount = (finding.metrics["amount"] as? FindingValue.Amount)?.money
-                ShownPattern(signature, LabelKind.OCCASION, label, label, finding.categoryIds.firstOrNull(), name, amount)
+                ShownPattern(signature, LabelKind.OCCASION, label, label, finding.categoryIds.firstOrNull(), name, amount, detector = finding.type.key)
             } else {
-                routine(analysis, signature, language)
+                routine(analysis, signature, language)?.copy(detector = finding.type.key)
             }
         }.distinctBy { it.signature }
 

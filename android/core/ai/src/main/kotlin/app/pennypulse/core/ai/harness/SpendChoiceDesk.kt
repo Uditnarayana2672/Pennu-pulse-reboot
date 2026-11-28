@@ -5,6 +5,7 @@ import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.Confirmation
 import app.pennypulse.core.actions.behaviour.DismissFindingAction
 import app.pennypulse.core.actions.behaviour.SetSpendPreferenceAction
+import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.core.ai.playbook.ShownPattern
 import app.pennypulse.core.ai.playbook.SpendSession
 import app.pennypulse.domain.ai.CategoryOption
@@ -51,7 +52,9 @@ class SpendChoiceDesk(
     suspend fun reject(chip: ChipAction.RejectLink): Boolean {
         val context = ActionContext(Channel.CHAT, locked = false, confirmedBy = Confirmation.Dialog)
         val signature = LinkRejection.signature(chip.fromId, chip.toId)
-        return executor.execute(DismissFindingAction.NAME, signature, context) is PennyResult.Ok
+        val saved = executor.execute(DismissFindingAction.NAME, signature, context) is PennyResult.Ok
+        if (saved) AgentMetrics.record("dismissed.repayment_candidate")
+        return saved
     }
 
     suspend fun proposeName(pattern: ShownPattern, label: String, transcript: String, language: Language, trace: RunTrace) {
@@ -62,7 +65,7 @@ class SpendChoiceDesk(
     fun row(command: SpendChoiceCommand, session: SpendSession, categories: List<CategoryOption>, language: Language, words: String): Proposal? =
         when (command) {
             is SpendChoiceCommand.Hide -> SpendChoiceCommand.find(command.subject, session.shown)?.let {
-                ChoiceProposal.Dismiss(newId(), it.signature, SpendChoiceTexts.hideRow(it.name, language), words)
+                ChoiceProposal.Dismiss(newId(), it.signature, SpendChoiceTexts.hideRow(it.name, language), words, it.detector)
             }
             is SpendChoiceCommand.Keep -> preference(command.subject, PreferenceValue.Protect, command.thisPeriod, session, categories, language, words)
             is SpendChoiceCommand.Flexible ->

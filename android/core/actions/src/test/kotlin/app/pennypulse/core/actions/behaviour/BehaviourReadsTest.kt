@@ -131,7 +131,8 @@ class BehaviourReadsTest {
         assertEquals(FindingType.YEAR_CHOICE, a.findings.last().type)
     }
 
-    @Test fun theSliceCoversThreePeriodsBeforeTheBudgetPeriod() = runTest {
+    /** DS-25: a long ledger isn't read whole: the slice is three periods and the current one. */
+    @Test fun ds25TheSliceCoversThreePeriodsBeforeTheBudgetPeriod() = runTest {
         spend("2026-10-10", 100)
         spend("2026-11-03", 200)
         val a = ask(QuestionFrame(asks = setOf(SpendAsk.TOTAL)))

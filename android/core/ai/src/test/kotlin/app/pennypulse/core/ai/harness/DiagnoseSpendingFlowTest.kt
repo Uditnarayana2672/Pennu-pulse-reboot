@@ -17,6 +17,7 @@ import app.pennypulse.core.ai.loop.AgentLoop
 import app.pennypulse.core.ai.loop.AgentModel
 import app.pennypulse.core.ai.loop.LedgerStore
 import app.pennypulse.core.ai.loop.LoopLimits
+import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.core.ai.playbook.PlaybookLibrary
 import app.pennypulse.core.ai.playbook.PlaybookRunner
 import app.pennypulse.core.ai.playbook.SlotResolver
@@ -580,6 +581,63 @@ class DiagnoseSpendingFlowTest {
         assertTrue("You paid ₹3,000 in Food on 21 Nov and ₹2,000 came back, so it cost you ₹1,000." in answer.text, answer.text)
         assertFalse("Was it for the" in answer.text)
         assertTrue(answer.chips.none { it.action is ChipAction.ConfirmLink })
+    }
+
+    // ------------------------------------------------------------------ P17 part I: recorded model turns, counts, DS-20
+
+    private fun written(text: String) = """{"action":"answer","note":"","answer":{"text":"$text","covers":["g1"]}}"""
+
+    private suspend fun why(recorded: String?): Pair<HarnessEvent.Draft, HarnessEvent.Replied> {
+        understands("why is food so high" to null)
+        reply = recorded
+        val events = say("why is food so high")
+        return events.filterIsInstance<HarnessEvent.Draft>().single() to events.reply()
+    }
+
+    @Test fun replayACleanPolishedAnswerTakesTheLocalOnesPlaceAndKeepsItsChart() = runTest {
+        val (draft, answer) = why(written("Food has gone over its budget."))
+        assertEquals("Food has gone over its budget.", answer.text)
+        assertEquals(1, sent.size)
+        assertEquals(draft.visuals, answer.visuals, "the chart is the phone's either way")
+    }
+
+    @Test fun replayAnInventedAmountIsNeverShown() = runTest {
+        val (draft, answer) = why(written("Food is ₹9,999 over its budget."))
+        assertEquals(draft.text, answer.text)
+        assertFalse("9,999" in answer.text)
+    }
+
+    @Test fun replayABrokenReplyAndASilentCloudKeepTheLocalAnswer() = runTest {
+        val (draft, answer) = why("not json at all")
+        assertEquals(draft.text, answer.text)
+        val (second, silent) = why(null)
+        assertEquals(second.text, silent.text)
+    }
+
+    @Test fun theInternalBuildsCountsNameNothingTheUserSaid() = runTest {
+        val counted = mutableListOf<String>()
+        AgentMetrics.sink = { event, _ -> counted += event }
+        try {
+            smallDaily("chai")
+            understands(question to "overspend_why")
+            say(question)
+            say("What can I do?")
+            say("Keep them")
+            say("What can I do?")
+        } finally {
+            AgentMetrics.sink = null
+        }
+        listOf("findings.shown", "answer.local_only", "ask.spend_choice", "ask_avoided.spend_choice").forEach { assertTrue(it in counted, "$it: $counted") }
+        assertTrue(counted.none { "chai" in it || "food" in it.lowercase() || "₹" in it }, counted.toString())
+    }
+
+    /** DS-20 is not built (PP-D21: money needs unlock): a locked chat is refused whole, with no model and no local answer. */
+    @Test fun ds20WhileLockedNothingIsDiagnosedLocallyOrInTheCloud() = runTest {
+        understands(question to "overspend_why")
+        val events = harness.handle(UserMessage(question, locked = true)).toList()
+        assertTrue(events.any { it == HarnessEvent.Stopped(Stop.AppLocked) }, events.toString())
+        assertTrue(events.none { it is HarnessEvent.Replied || it is HarnessEvent.Draft })
+        assertTrue(model.calls.isEmpty() && sent.isEmpty())
     }
 
     // ------------------------------------------------------------------ P16b part G: sessions (LLD 22 §10)

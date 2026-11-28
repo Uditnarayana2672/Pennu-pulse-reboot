@@ -7,6 +7,7 @@ import app.pennypulse.core.actions.review.ChatSetup
 import app.pennypulse.core.actions.review.ProposalIntake
 import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.actions.settings.ChatSettings
+import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.FeatureKeys
@@ -17,6 +18,7 @@ import app.pennypulse.domain.port.ThemePreference
 import app.pennypulse.domain.repo.IconCatalogRepository
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.review.AtomicWrites
+import app.pennypulse.domain.review.ChoiceProposal
 import app.pennypulse.domain.review.LearnedPreferences
 import app.pennypulse.domain.review.ProposalStore
 import app.pennypulse.domain.review.ProposalValidator
@@ -71,7 +73,10 @@ object ReviewModule {
         icons: IconCatalogRepository,
         settings: ChatSettings,
         setup: ChatSetup,
-    ): ProposalService = ProposalService(store, validator, executor, atomic, marks, learned, icons, settings, setup)
+    ): ProposalService =
+        ProposalService(store, validator, executor, atomic, marks, learned, icons, settings, setup) { row ->
+            if (row is ChoiceProposal.Dismiss) AgentMetrics.record("dismissed.${row.detector}")
+        }
 
     /** Saves the setup rows of a confirmed chat batch (P13 part G, AI-U06). */
     @Provides @Singleton

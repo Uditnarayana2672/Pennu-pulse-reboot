@@ -161,7 +161,8 @@ internal object ProposalJson {
             ActionNames.CONFIRM_LINK -> o.money("amount_minor")?.let {
                 ChoiceProposal.Link(id, LinkRequest(o.getString("from_id"), o.getString("to_id"), it), o.getString("title"), words)
             }
-            ActionNames.DISMISS_FINDING -> ChoiceProposal.Dismiss(id, o.getString("signature"), o.getString("title"), words)
+            ActionNames.DISMISS_FINDING ->
+                ChoiceProposal.Dismiss(id, o.getString("signature"), o.getString("title"), words, o.optString("detector"))
             ActionNames.SET_PREFERENCE, ActionNames.CHANGE_SALARY_DATE -> Proposal.SettingChange(id, o.getString("key"), o.getString("value"), words)
             else -> null
         }
@@ -174,7 +175,7 @@ internal object ProposalJson {
                 p.preference.periodId?.let { put("period_id", it) }
             }
             is ChoiceProposal.Label -> put("signature", p.label.signature).put("label_kind", p.label.kind.stored).put("label", p.label.label)
-            is ChoiceProposal.Dismiss -> put("signature", p.signature)
+            is ChoiceProposal.Dismiss -> put("signature", p.signature).put("detector", p.detector)
             is ChoiceProposal.Link -> put("from_id", p.link.fromId).put("to_id", p.link.toId).put("amount_minor", p.link.amount.minor)
         }
     }

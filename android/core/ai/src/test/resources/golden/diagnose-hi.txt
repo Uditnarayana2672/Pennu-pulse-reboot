@@ -34,8 +34,8 @@
 महीने के अंत तक खर्च कितना होगा | forecast
 इसी रफ्तार से बजट का क्या होगा | forecast
 महीने के आखिर में खर्च कहाँ पहुँचेगा | forecast
-खर्च कम करने के लिए क्या करूँ | forecast,what_if
-खाने के खर्च में कहाँ कमी करूँ | forecast,what_if cat=food
+खर्च कम करने के लिए क्या करूँ | forecast,what_if,cut
+खाने के खर्च में कहाँ कमी करूँ | forecast,what_if,cut cat=food
 वीकेंड पर कितना खर्च होता है | total days=weekend
 कामकाजी दिनों में खाने पर कितना गया | total cat=food days=weekday
 # not spending questions
