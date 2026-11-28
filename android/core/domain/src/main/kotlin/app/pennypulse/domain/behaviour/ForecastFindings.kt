@@ -54,6 +54,7 @@ internal object ForecastFindings {
                 nature = habit?.let { SpendNature.ROUTINE },
                 allowedClaims = habit?.let { subjectClaims(it.routine.key) } ?: LEDGER_CLAIMS,
                 pinned = keep,
+                pattern = habit?.routine?.signature,
             )
         }
 
@@ -116,7 +117,7 @@ internal object ForecastFindings {
             val plan = f.scope.plan ?: return
             if (f.scopeNames.isEmpty() || !f.scope.over) return
             val left = plan - f.scope.actual
-            val habit = f.habits.firstOrNull { left.minor > 0 && it.remaining > left } ?: return
+            val habit = f.habits.firstOrNull { !it.hidden && left.minor > 0 && it.remaining > left } ?: return
             add(
                 FindingType.HABIT_EXCEEDS_LEFT,
                 metrics = listOf("subject" to subject(habit), "remaining" to amount(habit.remaining), "left" to amount(left)),
@@ -304,7 +305,7 @@ internal object ForecastFindings {
         private fun against(s: Scenario): Array<Pair<String, FindingValue>> =
             listOfNotNull(s.plan?.let { "plan" to amount(it) }, "gap" to amount(s.gap)).toTypedArray()
 
-        private fun subject(habit: HabitForecast) = FindingValue.Subject(habit.routine.key, habit.categoryName)
+        private fun subject(habit: HabitForecast) = FindingValue.Subject(habit.routine.shownAs, habit.categoryName)
 
         private fun amount(money: Money) = FindingValue.Amount(money)
 

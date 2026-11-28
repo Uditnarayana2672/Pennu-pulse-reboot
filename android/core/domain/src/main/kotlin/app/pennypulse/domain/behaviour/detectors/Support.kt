@@ -27,7 +27,7 @@ internal fun List<SpendEntry>.total() = sumOf { it.amount.minor }
 internal fun List<SpendEntry>.days() = map { it.date }.distinct().size
 
 /** A routine's name in sentences, and the claim a name built on the time of day needs. */
-internal fun DetectorContext.subject(routine: Routine): FindingValue.Subject = FindingValue.Subject(routine.key, name(routine.categoryId))
+internal fun DetectorContext.subject(routine: Routine): FindingValue.Subject = FindingValue.Subject(routine.shownAs, name(routine.categoryId))
 
 internal fun subjectClaims(key: RoutineKey): Set<Claim> = if (key is RoutineKey.Part) LEDGER_CLAIMS + Claim.TIME else LEDGER_CLAIMS
 
@@ -48,6 +48,7 @@ internal fun finding(
     overlapGroup: String? = null,
     nature: SpendNature? = null,
     claims: Set<Claim> = LEDGER_CLAIMS,
+    pattern: String? = null,
 ) = Finding(
     id = nextId(),
     type = type,
@@ -61,6 +62,7 @@ internal fun finding(
     overlapGroup = overlapGroup,
     nature = nature,
     allowedClaims = claims,
+    pattern = pattern,
 )
 
 /** Words of at least four letters shared by two notes ("church", "street"). */

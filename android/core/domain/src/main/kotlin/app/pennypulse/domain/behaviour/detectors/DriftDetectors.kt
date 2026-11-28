@@ -129,6 +129,7 @@ object DriftDetector : PatternDetector {
             late.members,
             listOfNotNull(late.categoryId),
             claims = subjectClaims(late.key) + Claim.TIME,
+            pattern = late.signature,
         )
     }
 

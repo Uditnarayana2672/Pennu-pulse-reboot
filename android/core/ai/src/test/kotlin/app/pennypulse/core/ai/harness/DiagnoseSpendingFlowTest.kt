@@ -6,6 +6,7 @@ import app.pennypulse.core.actions.SetActionCatalog
 import app.pennypulse.core.actions.behaviour.BehaviourLoader
 import app.pennypulse.core.actions.behaviour.DiagnoseSpendingAction
 import app.pennypulse.core.actions.behaviour.ProfileCache
+import app.pennypulse.core.actions.behaviour.SetSpendPreferenceAction
 import app.pennypulse.core.actions.behaviour.SpendForecastAction
 import app.pennypulse.core.actions.records.QueryLedgerAction
 import app.pennypulse.core.ai.context.ContextBudget
@@ -31,6 +32,8 @@ import app.pennypulse.domain.ai.Segment
 import app.pennypulse.domain.ai.SegmentFields
 import app.pennypulse.domain.ai.Understanding
 import app.pennypulse.domain.behaviour.BehaviourRules
+import app.pennypulse.domain.behaviour.PreferenceTarget
+import app.pennypulse.domain.behaviour.PreferenceValue
 import app.pennypulse.domain.budget.BoardLimit
 import app.pennypulse.domain.budget.BoardView
 import app.pennypulse.domain.budget.BudgetBoardBuilder
@@ -60,6 +63,7 @@ import app.pennypulse.domain.port.PeriodNavigator
 import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.review.ChoiceProposal
 import app.pennypulse.domain.review.ReviewMarks
 import app.pennypulse.domain.review.ReviewReason
 import app.pennypulse.formats.ConfigPayloadParser
@@ -127,6 +131,11 @@ class DiagnoseSpendingFlowTest {
     }
 
     private val categories = listOf("food" to null, "emi" to "emi_loans")
+
+    /** Categories the user made themselves: no template, so nobody has said whether they can be reduced. */
+    private val ownCategories = mutableSetOf<String>()
+    private val choices = FakeChoices()
+    private val desk = FakeDesk()
     private val limits = mapOf("food" to 8_000L, "emi" to 12_000L)
 
     private val ledger = object : LedgerReader {
@@ -145,7 +154,10 @@ class DiagnoseSpendingFlowTest {
                 val spent = txns.filter { it.txn.categoryId == id && it.txn.occurredOn in span }.sumOf { it.txn.amount.minor }
                 BoardLimit(
                     id, id.replaceFirstChar(Char::uppercase), "i", Bucket.NEEDS, if (template == null) 3 else 1,
-                    Money.rupees(limits.getValue(id)), Money.ZERO, Money(spent), RolloverMode.NONE, templateKey = template ?: id,
+                    Money.rupees(limits.getValue(id)), Money.ZERO, Money(spent), RolloverMode.NONE,
+                    templateKey = (template ?: id).takeIf {
+                        id !in ownCategories
+                    },
                     fixed = template != null,
                 )
             }
@@ -168,8 +180,7 @@ class DiagnoseSpendingFlowTest {
                 CategoryWithStats(
                     Category(
                         id, id.replaceFirstChar(Char::uppercase), null, "i", "c", CategoryKind.EXPENSE, null, 3, false, false, false,
-                        templateKey =
-                        template ?: id,
+                        templateKey = (template ?: id).takeIf { id !in ownCategories },
                     ),
                     CategoryStats(0, Money.ZERO, null),
                 )
@@ -183,8 +194,11 @@ class DiagnoseSpendingFlowTest {
 
     private val policy = PolicyEngine { GateDecision.Allowed }
     private lateinit var executor: ActionExecutor
-    private val loader = BehaviourLoader(ledger, board, navigator, categoryReader, { BehaviourRules() }, ProfileCache { 0 }, clock)
-    private val actions = SetActionCatalog(setOf(DiagnoseSpendingAction(loader), SpendForecastAction(loader), QueryLedgerAction(ledger)))
+    private var revision = 0L
+    private val loader =
+        BehaviourLoader(ledger, board, navigator, categoryReader, { BehaviourRules() }, ProfileCache { revision++ }, clock, choices = choices)
+    private val actions =
+        SetActionCatalog(setOf(DiagnoseSpendingAction(loader), SpendForecastAction(loader), QueryLedgerAction(ledger), SetSpendPreferenceAction(choices)))
 
     private val payload = (ConfigPayloadParser.parse(File("../../../config/source/test.json").readBytes()) as PennyResult.Ok).value
     private val playbooks = (payload.playbooks as JsonArray).map { FormatJson.decodeFromJsonElement(PlaybookFile.serializer(), it) }
@@ -241,10 +255,13 @@ class DiagnoseSpendingFlowTest {
         val gate = Fixture.allowAll
         val runner = WorkflowRunner(library, executor, actions, navigator, gate, texts)
         val snapshot = MoneySnapshot(executor, ledger, navigator, noMarks, clock, lock)
-        val desk = FakeDesk()
+        var rows = 0
+        val choiceDesk = SpendChoiceDesk(executor, choices, desk) { "choice-${++rows}" }
         val play = PlaybookRunner(tools, selector, loop, desk, IdGenerator { "row" }, SlotResolver.NONE, navigator, texts, lock)
-        val grouped =
-            GroupedQuestions(loop, library, runner, selector, snapshot, chats, { "free" }, clock, lock, books, play, gate, { false }, { "sid" }, tools)
+        val grouped = GroupedQuestions(
+            loop, library, runner, selector, snapshot, chats, { "free" }, clock, lock, books, play, gate, { false }, { "sid" }, tools,
+            choices = choiceDesk,
+        )
         val context = HarnessContext {
             ContextSnapshot(
                 language = Language.EN,
@@ -254,7 +271,7 @@ class DiagnoseSpendingFlowTest {
         }
         return Harness(
             context, model, UnderstandingValidator(library, gate), Router(Fixture.ids()), desk, gate, clock, { "req-${++requests}" },
-            texts = texts, grouped = grouped,
+            texts = texts, grouped = grouped, choices = choiceDesk,
         )
     }
 
@@ -384,6 +401,112 @@ class DiagnoseSpendingFlowTest {
         val before = model.calls.size
         say("What about weekends?".also { understands(it to null) })
         assertEquals(before + 1, model.calls.size, "with no frame left, the message goes to understanding as usual")
+    }
+
+    // ------------------------------------------------------------------ P17 part G: flexibility, names and hiding (LLD 23 §7)
+
+    /** ₹35 with nothing written, every weekday since October: a habit with no name, in a category the user made. */
+    private fun smallDaily(note: String? = null) {
+        ownCategories += "food"
+        var day = d("2026-10-01")
+        while (day <= d("2026-11-24")) {
+            if (day.dayOfWeek.value <= 5) spend(day, 35, "food", note)
+            day = day.plusDays(1)
+        }
+    }
+
+    private fun List<HarnessEvent>.asked() = filterIsInstance<HarnessEvent.AgentAsked>().singleOrNull()?.ask
+
+    private fun rows() = desk.proposed.flatMap { it.second }.filterIsInstance<ChoiceProposal>()
+
+    @Test fun nothingIsAskedDuringADiagnosisAndOneQuestionFollowsWhatCanIDo() = runTest {
+        smallDaily("chai")
+        understands(question to "overspend_why")
+        assertNull(say(question).asked(), "a diagnosis never asks")
+
+        val cut = say("What can I do?")
+        val ask = checkNotNull(cut.asked())
+        assertEquals(SpendChoiceTexts.CHOICE_KIND, ask.kind)
+        assertEquals(listOf("Usually flexible", "Only this month", "Keep them"), ask.options.map { it.label })
+        assertTrue("chai" in ask.text && "₹" in ask.text, ask.text)
+        assertTrue(choices.data.value.preferences.isEmpty(), "asking saves nothing")
+
+        val answered = say("Only this month")
+        val saved = choices.data.value.preferences.single()
+        assertEquals(PreferenceValue.Flexibility(4), saved.value)
+        assertEquals("p11", saved.periodId)
+        assertNull(answered.asked())
+        assertTrue("half as often" in answered.reply().text, answered.reply().text)
+        assertEquals(1, model.calls.size, "the answer reruns on the phone under the same request")
+
+        assertNull(say("What can I do?").asked(), "once answered it isn't asked again")
+    }
+
+    @Test fun keepThemIsAUsualChoiceAndTheHabitIsNeverSuggestedAgain() = runTest {
+        smallDaily("chai")
+        understands(question to "overspend_why")
+        say(question)
+        say("What can I do?")
+        say("Keep them")
+        val saved = choices.data.value.preferences.single()
+        assertEquals(PreferenceValue.Protect, saved.value)
+        assertNull(saved.periodId)
+        val again = say("What can I do?")
+        assertNull(again.asked())
+        assertFalse("half as often" in again.reply().text, again.reply().text)
+    }
+
+    @Test fun aQuestionLeftUnansweredDoesNotBlockTheNextFollowUp() = runTest {
+        smallDaily("chai")
+        understands(question to "overspend_why")
+        say(question)
+        checkNotNull(say("What can I do?").asked())
+        val weekends = say("What about weekends?")
+        assertTrue("weekend" in weekends.reply().text, weekends.reply().text)
+        assertEquals(1, model.calls.size)
+        assertTrue(choices.data.value.preferences.isEmpty())
+    }
+
+    @Test fun typedCommandsBecomeReviewRowsAndSaveNothingBySelf() = runTest {
+        smallDaily("chai")
+        understands(question to "overspend_why")
+        say(question)
+        say("Tell me more")
+        say("What can I do?")
+        val keep = say("keep it this month")
+        // While Penny's question is open, those words answer it: protect, this period only.
+        val saved = choices.data.value.preferences.single()
+        assertEquals(PreferenceValue.Protect, saved.value)
+        assertEquals("p11", saved.periodId)
+        assertTrue(keep.filterIsInstance<HarnessEvent.Proposed>().isEmpty())
+
+        say("keep food this month")
+        val row = rows().single() as ChoiceProposal.Preference
+        assertEquals(PreferenceTarget.CATEGORY, row.preference.target)
+        assertEquals("p11", row.preference.periodId)
+        assertEquals(1, choices.data.value.preferences.size, "the row isn't saved until the user saves it")
+
+        say("don't show this again")
+        assertTrue(rows().last() is ChoiceProposal.Dismiss, rows().toString())
+        assertTrue(choices.data.value.dismissals.isEmpty())
+        assertEquals(1, model.calls.size, "commands are read on the phone")
+    }
+
+    @Test fun anUnnamedHabitIsAskedAboutByNameOnceAndOnlyWhenTheUserAsksAboutIt() = runTest {
+        smallDaily()
+        val about = "what are my 35 payments, my habits"
+        understands(about to "diagnose_spending")
+        val first = say(about)
+        val ask = checkNotNull(first.asked()) { first.reply().text }
+        assertEquals(SpendChoiceTexts.NAME_KIND, ask.kind)
+        assertEquals("What do you call these ₹35 payments?", ask.text)
+
+        say("office tea")
+        val row = rows().single() as ChoiceProposal.Label
+        assertEquals("office tea", row.label.label)
+        assertTrue(choices.data.value.labels.isEmpty(), "the name waits in the review form")
+
+        assertNull(say(about).asked(), "asked once per habit")
     }
 
     // ------------------------------------------------------------------ P16b part G: sessions (LLD 22 §10)

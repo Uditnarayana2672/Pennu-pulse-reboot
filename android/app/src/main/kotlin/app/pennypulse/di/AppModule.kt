@@ -8,6 +8,7 @@ import app.pennypulse.core.ai.memory.AdviceBook
 import app.pennypulse.core.data.AppBuild
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.chat.ChatDatabase
+import app.pennypulse.domain.behaviour.SpendChoiceStore
 import app.pennypulse.domain.chat.ChatRetention
 import app.pennypulse.domain.chat.ChatStore
 import app.pennypulse.domain.lock.AppLockState
@@ -47,7 +48,8 @@ object AppModule {
 
     /** Memory as Ask Penny shows it: its notices, "forget everything" and the advice log (LLD 22 §11). */
     @Provides
-    fun chatMemory(store: MemoryStore, learned: LearnedPreferences, advice: AdviceBook): ChatMemory = ChatMemory(store, learned, advice)
+    fun chatMemory(store: MemoryStore, learned: LearnedPreferences, advice: AdviceBook, choices: SpendChoiceStore): ChatMemory =
+        ChatMemory(store, learned, advice, choices)
 
     @Provides
     fun chatRetention(store: ChatStore, clock: Clock): ChatRetention = ChatRetention(store, clock)

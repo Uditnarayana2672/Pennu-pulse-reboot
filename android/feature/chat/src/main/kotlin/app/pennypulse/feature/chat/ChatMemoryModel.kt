@@ -3,6 +3,7 @@ package app.pennypulse.feature.chat
 import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.ai.harness.ChatSessionManager
 import app.pennypulse.core.ai.memory.AdviceBook
+import app.pennypulse.domain.behaviour.SpendChoiceStore
 import app.pennypulse.domain.chat.ChatRole
 import app.pennypulse.domain.chat.ChatSessions
 import app.pennypulse.domain.chat.ChatStore
@@ -21,7 +22,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What the chat needs of Penny's memory. Null in builds and tests without it. */
-class ChatMemory(val store: MemoryStore, val learned: LearnedPreferences, val advice: AdviceBook)
+class ChatMemory(val store: MemoryStore, val learned: LearnedPreferences, val advice: AdviceBook, val choices: SpendChoiceStore? = null)
 
 /** A goal waiting for "Keep this goal?". */
 data class GoalAsk(val id: String, val text: String)
@@ -103,13 +104,14 @@ class ChatMemoryModel internal constructor(
 
     fun keepEverything() = shown.update { it.copy(forgetAll = null) }
 
-    /** The yes of "forget everything about me" (AL-33): memory, the advice log and the learned words. */
+    /** The yes of "forget everything about me" (AL-33): memory, the advice log, the learned words and the spending choices. */
     fun forgetEverything() {
         val done = shown.value.forgetAll ?: return
         keepEverything()
         scope.launch {
             memory?.store?.clear()
             memory?.learned?.clear()
+            memory?.choices?.clear()
             chat.append(ChatRole.ASSISTANT, done)
         }
     }

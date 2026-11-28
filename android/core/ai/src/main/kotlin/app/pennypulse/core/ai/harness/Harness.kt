@@ -5,6 +5,7 @@ import app.pennypulse.core.ai.harness.ConversationState.WaitingQuestion
 import app.pennypulse.core.ai.memory.MemoryBook
 import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.core.ai.playbook.SpendReply
+import app.pennypulse.core.ai.prepare.FollowUp
 import app.pennypulse.core.ai.prepare.FrameParser
 import app.pennypulse.core.ai.prepare.PrepareRequest
 import app.pennypulse.core.ai.prepare.Preparer
@@ -19,6 +20,7 @@ import app.pennypulse.domain.ai.PreparedInput
 import app.pennypulse.domain.ai.Segment
 import app.pennypulse.domain.ai.SegmentFields
 import app.pennypulse.domain.ai.Understanding
+import app.pennypulse.domain.behaviour.SpendAsk
 import app.pennypulse.domain.chat.ChatMessage
 import app.pennypulse.domain.chat.ChatRole
 import app.pennypulse.domain.chat.ChatRules
@@ -61,6 +63,8 @@ class Harness(
     private val renamesChats: Boolean = grouped != null,
     /** What Penny remembers, for "forget X" and "what do you know about me". The voice harness has none. */
     private val memory: MemoryBook? = null,
+    /** "Don't show this again", "keep it this month" and habit names. The voice harness has none. */
+    private val choices: SpendChoiceDesk? = null,
 ) {
     val usesLegacyQuestions get() = grouped == null
     val parkedAgentId get() = grouped?.parkedId
@@ -179,12 +183,14 @@ class Harness(
             settleLapsed()
             // A rename is the chat's own command, read before anything else; it counts as handled.
             if (m.locked || ownCommand(m.text)) return refusedWhenLocked(m)
-            val agentId = grouped?.activeId
             if (grouped?.resumeOption(m.text, this) == true) return
             // On the phone (part I): the cloud's gates don't apply to a message the local model understands.
             val ctx = context.snapshot()
             if (answeredByCode(m.text, ctx)) return
+            grouped?.lapseSpendQuestion()
+            val agentId = grouped?.activeId
             state.ageSpend()
+            if (choiceCommand(m.text, ctx)) return
             if (followUp(m.text, ctx)) return
             if (!local.ready() && heldAtGate(m.text, ctx, agentId)) return
             val open = state.openAsk
@@ -317,7 +323,10 @@ class Harness(
             val spending = grouped?.takeIf { it.activeAsk == null && state.openAsk == null && it.answersSpending() } ?: return false
             val session = state.spend ?: return false
             val input = prepared(text, ctx)
-            val next = FrameParser.followUp(input, session.frame, session.seen) ?: return false
+            // Asking about one of the habits just told ("what are those ₹35 payments?") looks at that habit alone.
+            val about = session.shown.singleOrNull { SpendAskReply.asksAbout(text, it) }
+            val next = about?.let { FollowUp(session.frame.copy(asks = setOf(SpendAsk.PATTERNS), categoryIds = setOfNotNull(it.categoryId))) }
+                ?: FrameParser.followUp(input, session.frame, session.seen) ?: return false
             begin(StepName.CHECK, Where.PHONE, "FrameParser.followUp").finish("A follow-up to your last question")
             val spend = BehaviourRequest(next.frame, if (next.more) session.said else emptySet(), next.more)
             // A lookup needs no cloud at all; the rest is polished only when the cloud may be used now.
@@ -328,6 +337,18 @@ class Harness(
                 keepSlots = {},
                 keepSpend = { state.spend = it },
             )
+            return true
+        }
+
+        /** A command about what the last answer showed (LLD 23 §11.3). It ends as a row in the review form; nothing saves by itself. */
+        private suspend fun choiceCommand(text: String, ctx: ContextSnapshot): Boolean {
+            val desk = choices?.takeIf { grouped?.activeAsk == null && state.openAsk == null } ?: return false
+            val session = state.spend ?: return false
+            val command = SpendChoiceCommand.parse(text) ?: return false
+            val row = desk.row(command, session, ctx.categories, ctx.language, text) ?: return false
+            AgentMetrics.record("lane.L1")
+            begin(StepName.ROUTE, Where.PHONE, "SpendChoiceCommand.parse").finish("About what the last answer showed")
+            state.openBatchId = desk.propose(row, text, state.openBatchId, this) ?: state.openBatchId
             return true
         }
 

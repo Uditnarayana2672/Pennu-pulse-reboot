@@ -43,6 +43,10 @@ data class Analysis(
     /** The period-end forecast, when the question is about the running budget period. The chart reads this too. */
     val forecast: ForecastResult? = null,
     val forecastRules: ForecastRules = ForecastRules(),
+    /** "What can I do?" only, and only when the top candidate's flexibility is unknown: the one thing to ask (§7.2). */
+    val cutQuestion: HabitForecast? = null,
+    /** What the user chose, named and hid. */
+    val choices: SpendChoiceData = SpendChoiceData(),
 ) {
     /** The complete local answer: the first findings in answer order, with the data-quality notes never crowded out. */
     fun facts(language: Language, slots: FindingSlots, currentYear: Int): List<String> =
@@ -122,10 +126,12 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = Detectors.A
             detectors.filter { d -> d.asks.any { it in frame.asks } }.forEach { build.add(it.detect(context, build::nextId)) }
         }
         build.outlook(forecast, today)
+        val question = build.cut(forecast)
+        build.hide(today)
         build.notes(scoped.count { it.needsReview })
         return Analysis(
             frame, window, coverage, prof, total, kept, where, days, biggest, verdicts, overall, build.findings,
-            scoped.count { it.needsReview }, patterns, change, rules.claimWords, forecast, rules.forecast,
+            scoped.count { it.needsReview }, patterns, change, rules.claimWords, forecast, rules.forecast, question, slice.choices,
         )
     }
 
@@ -304,6 +310,21 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = Detectors.A
             add(ForecastFindings.of(forecast, closed, asked, window, lastDay, rules.forecast, ::nextId))
         }
 
+        /** §7.3: what could change, what it would save and what gap would remain. Returns the habit to ask about, if any. */
+        fun cut(forecast: ForecastResult?): HabitForecast? {
+            if (SpendAsk.CUT !in frame.asks || forecast?.projected != true) return null
+            val plan = CutPlan.of(forecast)
+            // The cut sentences say each habit's saving, so the habit what-ifs aren't said a second time.
+            findings.removeAll { it.type == FindingType.SCENARIO_HABIT }
+            add(plan.findings(window.from to lastDay, ::nextId))
+            return plan.question
+        }
+
+        /** "Don't show this again": hidden findings are never said. Totals and verdicts have no signature and always stay. */
+        fun hide(today: LocalDate) {
+            findings.removeAll { slice.choices.hidden(FindingSignatures.of(it), today) }
+        }
+
         /** §5.7: the window against its baseline (last period's same days by default, or the usual of three). */
         fun why(kept: List<SpendEntry>, coverage: WindowCoverage, patterns: Patterns, today: LocalDate): ChangeBreakdown? {
             val usual = frame.comparison == Comparison.USUAL
@@ -366,7 +387,7 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = Detectors.A
             val split = part.frequency?.let { f ->
                 arrayOf("frequency" to FindingValue.Change(f), "price" to FindingValue.Change(checkNotNull(part.price)))
             }
-            val subject = part.routine?.let { "subject" to FindingValue.Subject(it.key, slice.name(it.categoryId) ?: UNCATEGORISED) }
+            val subject = part.routine?.let { "subject" to FindingValue.Subject(it.shownAs, slice.name(it.categoryId) ?: UNCATEGORISED) }
             val claims = part.routine?.let { subjectClaims(it.key) } ?: LEDGER_CLAIMS
             val (type, variant, metrics) = when (part.kind) {
                 ChangeKind.COMMITMENT -> Triple(FindingType.CHANGE_COMMITMENT, "", arrayOf(names, change))

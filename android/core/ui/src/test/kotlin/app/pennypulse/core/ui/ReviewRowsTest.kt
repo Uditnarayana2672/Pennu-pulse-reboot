@@ -5,6 +5,7 @@ import app.pennypulse.core.ui.components.ReviewRowKind
 import app.pennypulse.core.ui.components.ReviewRows
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.review.ChoiceProposal
 import app.pennypulse.domain.review.EntryValues
 import app.pennypulse.domain.review.Proposal
 import java.time.LocalDate
@@ -29,6 +30,7 @@ class ReviewRowsTest {
             Proposal.CreateAccount("5", "SBI", "bank", null),
             Proposal.EditEntry("6", "t", EntryValues(Money(45_000), null, null, day, null), EntryValues(Money(30_000), null, "acc", day, null)),
             Proposal.SettingChange("7", "monthly_income", "6000000"),
+            ChoiceProposal.Dismiss("8", "o|2026-08-10|food", "Don't show Food again"),
         ).map { row(it).kind }
         assertEquals(ReviewRowKind.entries.toList(), kinds)
     }

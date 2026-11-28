@@ -11,6 +11,7 @@ import app.pennypulse.core.database.dao.BalanceAnchorDao
 import app.pennypulse.core.database.dao.BudgetLimitDao
 import app.pennypulse.core.database.dao.BudgetPeriodDao
 import app.pennypulse.core.database.dao.CategoryDao
+import app.pennypulse.core.database.dao.ChoiceDao
 import app.pennypulse.core.database.dao.HabitLogDao
 import app.pennypulse.core.database.dao.IconDao
 import app.pennypulse.core.database.dao.MaintenanceDao
@@ -114,6 +115,8 @@ abstract class PennyDatabase : RoomDatabase() {
     abstract fun reviewDao(): ReviewDao
 
     abstract fun memoryDao(): MemoryDao
+
+    abstract fun choiceDao(): ChoiceDao
 
     companion object {
         const val VERSION = 7

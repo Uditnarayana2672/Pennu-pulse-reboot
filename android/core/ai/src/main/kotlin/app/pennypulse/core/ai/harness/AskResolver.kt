@@ -1,10 +1,13 @@
 package app.pennypulse.core.ai.harness
 
 import app.pennypulse.core.ai.context.TurnAction
+import app.pennypulse.core.ai.prepare.FrameParser
 import app.pennypulse.domain.ai.Intent
 import app.pennypulse.domain.ai.PreparedInput
 
 object AskResolver {
+    private const val ANY_PERIOD = "period"
+
     enum class Outcome { ANSWER, NEW_REQUEST, BOTH, UNCLEAR }
 
     fun classify(intents: List<Intent>): Outcome {
@@ -38,6 +41,12 @@ object AskResolver {
             "confirm_assumption" -> text.lowercase() in setOf("yes", "no", "haan", "nahi", "हाँ", "नहीं")
             "which_category", "category" -> input.categories.any { !it.archived && it.name.equals(text, true) }
             "which_account", "account" -> input.accounts.any { it.name.equals(text, true) }
+            SpendChoiceTexts.CHOICE_KIND -> SpendAskReply.choice(text, ANY_PERIOD) != null
+            // A short phrase that is no question, amount or spending request is the name.
+            SpendChoiceTexts.NAME_KIND -> input.amounts.isEmpty() &&
+                '?' !in text &&
+                FrameParser.parse(input) == null &&
+                SpendAskReply.words(text) in 1..SpendAskReply.NAME_WORDS
             else -> false
         }
         return text.takeIf { fits }

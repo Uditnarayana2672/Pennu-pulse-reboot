@@ -71,7 +71,7 @@ data class SpendingHabits(
         fun of(analysis: Analysis): SpendingHabits? {
             val period = analysis.window.budget ?: return null
             return SpendingHabits(
-                analysis.forecast?.habits?.firstOrNull(),
+                analysis.forecast?.habits?.firstOrNull { !it.hidden },
                 analysis.verdicts.filter { it.verdict == PaceVerdict.PAID }.map { it.name },
                 analysis.verdicts.filter { it.verdict == PaceVerdict.DUE }.map { it.name },
                 analysis.coverage.observed,

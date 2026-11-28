@@ -52,7 +52,12 @@ object FindingTemplates {
 
     fun text(key: String, language: Language): String =
         TEMPLATES.getValue(language)[key] ?: DetectorTemplates.text(key, language)
-            ?: ForecastTemplates.text(key, language) ?: error("No ${language.stored} template for $key")
+            ?: ForecastTemplates.text(key, language) ?: ChoiceTemplates.text(key, language) ?: error("No ${language.stored} template for $key")
+
+    /** A routine's name as it reads inside a sentence ("your \"chai\" payments"). */
+    fun routineInSentence(key: RoutineKey, category: String, language: Language): String = DetectorTemplates.subject(key, language)
+        .replace("{category}", category)
+        .replace("{note}", (key as? RoutineKey.Words)?.note.orEmpty())
 
     /** A routine's name on a card: the same words its sentences use (§5.3), with the user's note as typed. */
     fun routineName(key: RoutineKey, category: String, language: Language): String =
@@ -315,5 +320,5 @@ object FindingTemplates {
     private val TEMPLATES = mapOf(Language.EN to EN, Language.HINGLISH to HINGLISH, Language.HI to HI)
 
     /** Every template key, for the completeness test. */
-    val KEYS: Set<String> get() = EN.keys + DetectorTemplates.KEYS + ForecastTemplates.KEYS
+    val KEYS: Set<String> get() = EN.keys + DetectorTemplates.KEYS + ForecastTemplates.KEYS + ChoiceTemplates.KEYS
 }

@@ -184,7 +184,7 @@ class PlaybookRunner(
     /** The engine's own answer: every sentence, the cards and the chips. Remembers what a follow-up may point at. */
     private fun local(answer: BehaviourAnswer, request: PlaybookRequest): LocalAnswer? {
         if (answer.lines.isEmpty()) return null
-        request.answered(SpendReply.session(answer))
+        request.answered(SpendReply.session(answer, request.context.question.language, request.context.question.today.year))
         val question = request.context.question
         return LocalAnswer(
             answer.lines.joinToString("\n"),

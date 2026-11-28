@@ -2,6 +2,7 @@ package app.pennypulse.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.pennypulse.domain.behaviour.SpendChoiceStore
 import app.pennypulse.domain.memory.MemoryKind
 import app.pennypulse.domain.memory.MemoryLine
 import app.pennypulse.domain.memory.MemoryStatus
@@ -31,8 +32,10 @@ data class MemoryUiState(
     val habits: List<KnownLine> = emptyList(),
     val goals: List<KnownLine> = emptyList(),
     val words: List<LearnedRow> = emptyList(),
+    /** What the user said about their spending (P17 part G). */
+    val spending: SpendChoiceLines = SpendChoiceLines(),
 ) {
-    val count: Int get() = people.size + meanings.size + habits.size + goals.size + words.size
+    val count: Int get() = people.size + meanings.size + habits.size + goals.size + words.size + spending.count
     val empty: Boolean get() = count == 0
 }
 
@@ -43,7 +46,11 @@ internal fun knownAboutUser(
     categories: CategoryReader,
     accounts: AccountReader,
     zone: ZoneId,
+    choices: SpendChoiceStore,
 ): Flow<MemoryUiState> {
+    val spending = combine(choices.observe(), categories.observe(CategoryKind.EXPENSE)) { data, e ->
+        SpendChoiceLines.of(data, e.associate { it.category.id to it.category.name })
+    }
     val words = combine(
         learned.observeAll(),
         categories.observe(CategoryKind.EXPENSE),
@@ -53,7 +60,7 @@ internal fun knownAboutUser(
         val names = (e + i).associate { it.category.id to it.category.name } + a.associate { it.account.id to it.account.name }
         prefs.mapNotNull { p -> names[p.valueId]?.let { LearnedRow(p.id, p.word, it) } }
     }
-    return combine(memory.observeLines(), words) { lines, rows ->
+    return combine(memory.observeLines(), words, spending) { lines, rows, spent ->
         fun of(vararg kinds: MemoryKind) = lines.filter { it.status == MemoryStatus.ACTIVE && it.kind in kinds }.map { it.known(zone) }
         MemoryUiState(
             loaded = true,
@@ -62,6 +69,7 @@ internal fun knownAboutUser(
             habits = of(MemoryKind.PREFERENCE, MemoryKind.ROUTINE),
             goals = of(MemoryKind.GOAL),
             words = rows,
+            spending = spent,
         )
     }
 }
@@ -79,8 +87,9 @@ class MemoryViewModel @Inject constructor(
     categories: CategoryReader,
     accounts: AccountReader,
     zone: ZoneId,
+    private val choices: SpendChoiceStore,
 ) : ViewModel() {
-    val state = knownAboutUser(memory, learned, categories, accounts, zone)
+    val state = knownAboutUser(memory, learned, categories, accounts, zone, choices)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), MemoryUiState())
 
     fun forget(id: String) {
@@ -91,11 +100,23 @@ class MemoryViewModel @Inject constructor(
         viewModelScope.launch { learned.remove(id) }
     }
 
-    /** Every line, the advice log (AL-33) and the learned words listed beside them. */
+    /** Removing a choice, a name or a hidden item puts things back as if it had never been said. */
+    fun forgetChoice(line: ChoiceLine) {
+        viewModelScope.launch {
+            when (line) {
+                is ChoiceLine.Choice -> choices.removePreference(line.preference.target, line.preference.key, line.preference.periodId)
+                is ChoiceLine.Name -> choices.removeLabel(line.signature, line.kind)
+                is ChoiceLine.Hidden -> choices.restore(line.signature)
+            }
+        }
+    }
+
+    /** Every line, the advice log (AL-33), the learned words and the spending choices listed beside them. */
     fun forgetAll() {
         viewModelScope.launch {
             memory.clear()
             learned.clear()
+            choices.clear()
         }
     }
 

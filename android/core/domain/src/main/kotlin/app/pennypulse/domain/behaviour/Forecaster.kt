@@ -105,8 +105,9 @@ object Forecaster {
                 val name = slice.name(routine.categoryId) ?: BehaviourEngine.UNCATEGORISED
                 routine to HabitForecast(
                     "", routine, name, Money(soFar), Money(remaining), days, times, Money(divide(total, matched.toLong())),
-                    !protectedCategory(routine.categoryId),
+                    choiceFor(routine.categoryId, routine.signature),
                     paid.groupBy { it.date }.mapValues { (_, list) -> Money(list.sumOf { it.amount.minor }) },
+                    hidden = slice.choices.hidden(routine.signature, today),
                 )
             }.map { it.second }
                 .filter { it.monthEnd.minor > 0 }
@@ -116,13 +117,23 @@ object Forecaster {
 
         private fun comparable(routine: Routine) = ahead.filter { routine.dayType == DayType.ANY || !it.isWeekend() }
 
-        private fun protectedCategory(categoryId: String?): Boolean {
-            val facts = categoryId?.let { slice.categories[it] } ?: return false
-            return facts.flexibility == 1 ||
-                facts.fixedOnBoard ||
-                facts.templateKey in rules.forecast.protectedTemplates ||
-                profile.kind(categoryId)?.fixed == true
+        /** §7.1: the user's own choice for the pattern or category, else the seeded default, else unknown. */
+        private fun choiceFor(categoryId: String?, pattern: String?): Choice {
+            val facts = categoryId?.let { slice.categories[it] }
+            val candidate = Candidate(
+                categoryId = categoryId.orEmpty(),
+                periodId = period.id,
+                pattern = pattern,
+                committed = facts?.fixedOnBoard == true || profile.kind(categoryId)?.fixed == true,
+                periodOverride = facts?.limitOverride,
+                // Only a template's own value is a seeded default: a category the user made is unknown until someone says.
+                seededFlexibility = facts?.flexibility?.takeIf { facts.templateKey != null || it == 1 },
+                seededProtected = facts != null && (facts.flexibility == 1 || facts.templateKey in rules.forecast.protectedTemplates),
+            )
+            return SpendChoices.resolve(candidate, slice.choices.preferencesFor(pattern))
         }
+
+        private fun protectedCategory(categoryId: String?): Boolean = choiceFor(categoryId, null).let { !it.canCut && !it.mustAsk }
 
         private fun habitFlows(): List<Flow> = habits.map { habit ->
             Flow(habit.routine.categoryId, SpendNature.ROUTINE, spread(habit.remaining.minor, comparable(habit.routine)))

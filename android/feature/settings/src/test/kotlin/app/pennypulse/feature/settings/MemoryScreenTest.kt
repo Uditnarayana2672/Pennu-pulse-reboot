@@ -7,6 +7,13 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import app.pennypulse.core.ui.preview.PhoneFrame
 import app.pennypulse.core.ui.preview.PreviewTheme
+import app.pennypulse.domain.behaviour.BehaviourLabel
+import app.pennypulse.domain.behaviour.Dismissal
+import app.pennypulse.domain.behaviour.LabelKind
+import app.pennypulse.domain.behaviour.PreferenceTarget
+import app.pennypulse.domain.behaviour.PreferenceValue
+import app.pennypulse.domain.behaviour.SpendChoiceData
+import app.pennypulse.domain.behaviour.SpendPreference
 import app.pennypulse.domain.theme.ThemeId
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.LocalDate
@@ -50,6 +57,26 @@ class MemoryScreenTest {
     @Test fun listMidnight() {
         show()
         rule.onRoot().captureRoboImage("src/test/screenshots/memory-midnight.png")
+    }
+
+    /** P17 part G answer 5: the three spending sections, in the same list design. */
+    private val spending = SpendChoiceLines.of(
+        SpendChoiceData(
+            listOf(SpendPreference(PreferenceTarget.CATEGORY, "c", PreferenceValue.Protect, null)),
+            listOf(BehaviourLabel("p|c|a|-|any|1", LabelKind.PATTERN, "office tea")),
+            listOf(Dismissal("o|2026-11-21|c"), Dismissal(SpendChoiceData.LABEL_ASKED + "p|c|a|-|any|1")),
+        ),
+        mapOf("c" to "Alpha"),
+    )
+
+    @Test fun spendingSectionsLilac() = PreviewTheme.with(ThemeId.LILAC) {
+        show(MemoryUiState(loaded = true, spending = spending))
+        rule.onRoot().captureRoboImage("src/test/screenshots/memory-spending-lilac.png")
+    }
+
+    @Test fun theNameQuestionsRecordIsNotListedAsHidden() {
+        assertEquals(1, spending.hidden.size)
+        assertEquals(3, spending.count)
     }
 
     @Test fun emptyLilac() = PreviewTheme.with(ThemeId.LILAC) {

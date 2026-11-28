@@ -21,6 +21,8 @@ import app.pennypulse.domain.behaviour.LedgerSlice
 import app.pennypulse.domain.behaviour.ProfileBuilder
 import app.pennypulse.domain.behaviour.QuestionFrame
 import app.pennypulse.domain.behaviour.SpendAsk
+import app.pennypulse.domain.behaviour.SpendChoiceData
+import app.pennypulse.domain.behaviour.SpendChoiceStore
 import app.pennypulse.domain.behaviour.YearResolver
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.period.PeriodSpan
@@ -77,6 +79,8 @@ class BehaviourLoader(
     private val cache: ProfileCache,
     private val clock: Clock,
     private val engine: BehaviourEngine = BehaviourEngine(),
+    /** The user's choices, names and hidden items. Read fresh every time: they aren't part of the cached profile. */
+    private val choices: SpendChoiceStore? = null,
 ) {
     suspend fun analyse(frame: QuestionFrame): PennyResult<Analysis> {
         val today = LocalDate.now(clock)
@@ -93,7 +97,13 @@ class BehaviourLoader(
         val to = listOfNotNull(minOf(window.to, today), budget?.endsOn?.let { minOf(it, today) }).max()
         if (to < from) return PennyResult.Err(PennyError.NotFound)
         val read = ledger.entries(from, to)
-        val slice = LedgerSlice(spans, LedgerSlice.spending(read), categoryFacts(budget), incoming = LedgerSlice.income(read))
+        val slice = LedgerSlice(
+            spans,
+            LedgerSlice.spending(read),
+            categoryFacts(budget),
+            incoming = LedgerSlice.income(read),
+            choices = choices?.load() ?: SpendChoiceData(),
+        )
         val current = rules.rules()
         val resolved = frame.copy(otherYear = frame.otherYear ?: otherYear(window.from, window.singleDay, today, slice))
         val asOf = budget?.let { minOf(today, it.endsOn) }
@@ -111,9 +121,10 @@ class BehaviourLoader(
                 id = c.id,
                 name = c.name,
                 templateKey = c.templateKey,
-                flexibility = row?.limit?.flexibility ?: c.flexibility,
+                flexibility = row?.limit?.flexibility?.takeIf { it != (c.flexibility ?: BOARD_DEFAULT_FLEXIBILITY) } ?: c.flexibility,
                 limit = row?.figures?.effective,
                 fixedOnBoard = row?.fixed == true,
+                limitOverride = row?.limit?.flexibility?.takeIf { it != (c.flexibility ?: BOARD_DEFAULT_FLEXIBILITY) },
             )
         }
     }
@@ -131,6 +142,9 @@ class BehaviourLoader(
 
     private companion object {
         const val HISTORY_PERIODS = 3
+
+        /** What the Budget board shows for a category with no value of its own; it isn't an override. */
+        const val BOARD_DEFAULT_FLEXIBILITY = 3
     }
 }
 

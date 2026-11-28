@@ -9,7 +9,12 @@ import app.pennypulse.core.database.entity.ProposalBatchEntity
 import app.pennypulse.core.database.entity.ProposalEntity
 import app.pennypulse.core.database.entity.TxnReviewEntity
 import app.pennypulse.core.database.serializedTransaction
+import app.pennypulse.domain.behaviour.BehaviourLabel
 import app.pennypulse.domain.behaviour.Daypart
+import app.pennypulse.domain.behaviour.LabelKind
+import app.pennypulse.domain.behaviour.PreferenceTarget
+import app.pennypulse.domain.behaviour.PreferenceValue
+import app.pennypulse.domain.behaviour.SpendPreference
 import app.pennypulse.domain.behaviour.StatedTime
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.money.Money
@@ -19,6 +24,7 @@ import app.pennypulse.domain.review.ActionNames
 import app.pennypulse.domain.review.AtomicWrites
 import app.pennypulse.domain.review.BatchStatus
 import app.pennypulse.domain.review.BudgetPreview
+import app.pennypulse.domain.review.ChoiceProposal
 import app.pennypulse.domain.review.EntryField
 import app.pennypulse.domain.review.EntryValues
 import app.pennypulse.domain.review.FieldFlag
@@ -119,6 +125,7 @@ internal object ProposalJson {
                 JSONObject().put("name", p.name).put("type", p.type).apply { p.opening?.let { put("opening_minor", it.minor) } }
             is Proposal.EditEntry -> JSONObject().put("txn_id", p.txnId).put("before", values(p.before)).put("after", values(p.after))
             is Proposal.SettingChange -> JSONObject().put("key", p.key).put("value", p.value)
+            is ChoiceProposal -> encodeChoice(p)
         }.put("words", p.words ?: JSONObject.NULL).toString()
 
     /** Null for an action name this build does not know, or a row whose JSON is broken: left out, never guessed. */
@@ -148,9 +155,34 @@ internal object ProposalJson {
             ActionNames.CREATE_ACCOUNT -> Proposal.CreateAccount(id, o.getString("name"), o.getString("type"), o.money("opening_minor"), words)
             ActionNames.EDIT_TRANSACTION ->
                 Proposal.EditEntry(id, o.getString("txn_id"), values(o.getJSONObject("before")), values(o.getJSONObject("after")), words)
+            ActionNames.SET_SPEND_PREFERENCE -> decodePreference(id, o, words)
+            ActionNames.CONFIRM_LABEL -> decodeLabel(id, o, words)
+            ActionNames.DISMISS_FINDING -> ChoiceProposal.Dismiss(id, o.getString("signature"), o.getString("title"), words)
             ActionNames.SET_PREFERENCE, ActionNames.CHANGE_SALARY_DATE -> Proposal.SettingChange(id, o.getString("key"), o.getString("value"), words)
             else -> null
         }
+    }
+
+    private fun encodeChoice(p: ChoiceProposal): JSONObject = JSONObject().put("title", p.title).apply {
+        when (p) {
+            is ChoiceProposal.Preference -> {
+                put("target_kind", p.preference.target.stored).put("target", p.preference.key).put("value", p.preference.value.stored)
+                p.preference.periodId?.let { put("period_id", it) }
+            }
+            is ChoiceProposal.Label -> put("signature", p.label.signature).put("label_kind", p.label.kind.stored).put("label", p.label.label)
+            is ChoiceProposal.Dismiss -> put("signature", p.signature)
+        }
+    }
+
+    private fun decodePreference(id: String, o: JSONObject, words: String?): Proposal? {
+        val target = PreferenceTarget.entries.firstOrNull { it.stored == o.getString("target_kind") } ?: return null
+        val value = PreferenceValue.parse(o.getString("value")) ?: return null
+        return ChoiceProposal.Preference(id, SpendPreference(target, o.getString("target"), value, o.text("period_id")), o.getString("title"), words)
+    }
+
+    private fun decodeLabel(id: String, o: JSONObject, words: String?): Proposal? {
+        val kind = LabelKind.entries.firstOrNull { it.stored == o.getString("label_kind") } ?: return null
+        return ChoiceProposal.Label(id, BehaviourLabel(o.getString("signature"), kind, o.getString("label")), o.getString("title"), words)
     }
 
     private fun encodeLog(e: Proposal.Log): JSONObject = JSONObject().apply {

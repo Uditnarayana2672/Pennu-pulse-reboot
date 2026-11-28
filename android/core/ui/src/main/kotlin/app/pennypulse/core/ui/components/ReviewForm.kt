@@ -57,6 +57,9 @@ enum class ReviewRowKind(val hasAmount: Boolean) {
     NEW_ACCOUNT(true),
     EDIT(true),
     SETTING(false),
+
+    /** A choice about spending; [ReviewRowUi.title] is its whole sentence. */
+    CHOICE(false),
 }
 
 /**
@@ -206,6 +209,7 @@ private fun ProposalRow(
         ReviewRowKind.NEW_ACCOUNT -> stringResource(R.string.ui_review_kind_new_account, row.title.orEmpty())
         ReviewRowKind.EDIT -> stringResource(R.string.ui_review_kind_edit, row.detail.orEmpty())
         ReviewRowKind.SETTING -> stringResource(R.string.ui_review_kind_setting, row.title.orEmpty(), row.detail.orEmpty())
+        ReviewRowKind.CHOICE -> row.title.orEmpty()
         ReviewRowKind.LOG -> ""
     }
     Row(Modifier.fillMaxWidth().padding(vertical = PennyTheme.spacing.s10), horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9)) {

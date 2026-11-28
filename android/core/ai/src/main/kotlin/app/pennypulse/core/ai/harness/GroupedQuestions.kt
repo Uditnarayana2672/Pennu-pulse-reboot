@@ -29,6 +29,7 @@ import app.pennypulse.domain.ai.PreparedInput
 import app.pennypulse.domain.ai.SegmentFields
 import app.pennypulse.domain.ai.SlotValue
 import app.pennypulse.domain.behaviour.QuestionFrame
+import app.pennypulse.domain.behaviour.SpendAsk
 import app.pennypulse.domain.chat.ChatMessage
 import app.pennypulse.domain.chat.ChatRole
 import app.pennypulse.domain.chat.ChatStore
@@ -62,6 +63,8 @@ class GroupedQuestions(
     private val owner: () -> String?,
     private val catalog: ToolCatalog,
     private val memory: MemoryBook? = null,
+    /** Saves the answer to Penny's question about a habit, and puts a confirmed name in the review form. */
+    private val choices: SpendChoiceDesk? = null,
 ) {
     private data class Waiting(
         val id: String,
@@ -147,6 +150,14 @@ class GroupedQuestions(
         parked = item
         pending = null
         trace.emit(HarnessEvent.Replied("Your earlier question is paused.", listOf(Chip("Resume", ChipAction.Resume(item.id)))))
+    }
+
+    /**
+     * Penny's questions about a habit are optional: any message that doesn't answer one is simply the next message, so follow-ups and
+     * commands work as before. Only the phone reads these answers.
+     */
+    fun lapseSpendQuestion() {
+        if (pending?.ask?.kind in SPEND_QUESTIONS) pending = null
     }
 
     suspend fun unclear(trace: RunTrace) {
@@ -265,14 +276,59 @@ class GroupedQuestions(
         goals: List<LoopGoal>,
         trace: RunTrace,
         keep: (SpendSession?) -> Unit,
+        mayAsk: Boolean = true,
     ) {
         val file = checkNotNull(books.runnable(SpendReply.PLAYBOOK))
         if (!allowed(file.featureKey, task.requestId)) return trace.emit(HarnessEvent.Stopped(Stop.Locked(file.featureKey)))
         val local = task.localOnly || SpendReply.isLookup(spend.frame) && !spend.more
         AgentMetrics.record("lane.${if (local) AgentLane.L1.name else AgentLane.L2.name}")
         val mode = if (local) Playbooks.MODE_NONE else Playbooks.MODE_EXPLAIN
-        val request = PlaybookRequest(task.requestId, context, privacy, goals, emptyMap(), owner(), behaviour = spend, answered = keep)
+        var told: SpendSession? = null
+        val request = PlaybookRequest(task.requestId, context, privacy, goals, emptyMap(), owner(), behaviour = spend, answered = {
+            told = it
+            keep(it)
+        })
         play(file.copy(agent = file.agent.copy(mode = mode)), request, trace)
+        val answered = told ?: return
+        if (!mayAsk || pending != null || choices == null || task.segments.size > 1) return
+        // §7.2: one question, after the diagnosis is on screen. The answer re-runs the same calculation: same request, no new use.
+        val again: suspend (RunTrace) -> Unit = { next -> spending(task.copy(localOnly = true), spend, context, privacy, goals, next, keep, mayAsk = false) }
+        val question = questionAfter(task.requestId, spend, task.input, answered, choices, again) ?: return
+        pending = question
+        trace.emit(HarnessEvent.AgentAsked(question.ask))
+    }
+
+    /** After "what can I do?", whether the biggest candidate may be reduced; else, once per habit, its name when the user asked about it. */
+    private suspend fun questionAfter(
+        requestId: String,
+        spend: BehaviourRequest,
+        input: PreparedInput,
+        told: SpendSession,
+        desk: SpendChoiceDesk,
+        again: suspend (RunTrace) -> Unit,
+    ): Waiting? {
+        val language = input.language
+        told.question?.takeIf { it.ahead != null }?.let { pattern ->
+            return Waiting(requestId, owner(), SpendChoiceTexts.choiceQuestion(pattern, language), { reply, trace ->
+                val choice = SpendAskReply.choice(reply, told.periodId)
+                if (choice != null && desk.save(pattern.signature, choice, requestId)) {
+                    again(trace)
+                } else {
+                    trace.emit(HarnessEvent.Replied(SpendChoiceTexts.unchanged(language)))
+                }
+            })
+        }
+        if (SpendAsk.PATTERNS !in spend.frame.asks) return null
+        val pattern = told.shown.filter { SpendAskReply.about(input.text, it) }.singleOrNull()?.takeIf { it.mayAskName } ?: return null
+        desk.askedName(pattern.signature)
+        return Waiting(requestId, owner(), SpendChoiceTexts.nameQuestion(pattern, language), { reply, trace ->
+            val label = SpendAskReply.name(reply, pattern)
+            if (label != null) {
+                desk.proposeName(pattern, label, reply, language, trace)
+            } else {
+                trace.emit(HarnessEvent.Replied(SpendChoiceTexts.unchanged(language)))
+            }
+        })
     }
 
     suspend fun answer(
@@ -409,7 +465,7 @@ class GroupedQuestions(
             return null
         }
         privacy.include(result)
-        keep(SpendReply.session(answer))
+        keep(SpendReply.session(answer, input.language, input.today.year))
         step.finish("${answer.lines.size} findings")
         // A section holds one visual: the first, which is the forecast chart.
         SpendReply.visuals(answer, input.language, input.today.year).firstOrNull()?.let { visuals["g${index + 1}"] = it }
@@ -526,6 +582,7 @@ class GroupedQuestions(
     }
     private companion object {
         const val SECTION_RESULT = 901
+        val SPEND_QUESTIONS = setOf(SpendChoiceTexts.CHOICE_KIND, SpendChoiceTexts.NAME_KIND)
         val TOPIC_CHANGE =
             Regex("""^(?:change (?:the )?topic|new topic|never mind|nevermind|forget that|chhodo|छोड़ो|विषय बदलो)(?:[\s,.!?।]|$)""", RegexOption.IGNORE_CASE)
         val REFERENCE = Regex("""\b(that|those|that order|same entry|last month)\b""", RegexOption.IGNORE_CASE)

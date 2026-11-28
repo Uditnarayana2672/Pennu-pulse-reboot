@@ -25,7 +25,7 @@ data class FollowUp(val frame: QuestionFrame, val more: Boolean = false)
 /**
  * The question frame (LLD 23 §8.1, SB12) from the user's own words, in English, Hinglish and Hindi (DS-26). Code, not the model,
  * fills it: dates and amounts come from the normaliser, categories from the user's own list. What it can't express is left to the
- * open loop (§8.2). "What can I do?" is answered with the forecast and its what-ifs; suggestions by flexibility come in part G.
+ * open loop (§8.2).
  */
 object FrameParser {
     /** The frame of a spending question, or null when the message asks nothing the frame can express. */
@@ -82,7 +82,7 @@ object FrameParser {
             return FollowUp(base.copy(asks = base.asks + setOf(SpendAsk.WHY, SpendAsk.PATTERNS, SpendAsk.OCCASION_COST)), more = true)
         }
         if (WEEKLY.containsMatchIn(text)) return FollowUp(base.copy(asks = setOf(SpendAsk.TOTAL), comparison = Comparison.WEEKLY))
-        if (CUT.containsMatchIn(text)) return FollowUp(base.copy(asks = setOf(SpendAsk.FORECAST, SpendAsk.WHAT_IF), weekdays = emptySet()))
+        if (CUT.containsMatchIn(text)) return FollowUp(base.copy(asks = CUT_ASKS, weekdays = emptySet()))
         without(text, seen)?.let { ids ->
             val asks = base.asks.ifEmpty { setOf(SpendAsk.OVERRUN) } + SpendAsk.TOTAL
             return FollowUp(base.copy(asks = asks, exclusions = base.exclusions.copy(entryIds = base.exclusions.entryIds + ids)))
@@ -127,7 +127,7 @@ object FrameParser {
         if (PATTERNS.containsMatchIn(text) || WEEKLY.containsMatchIn(text)) found += SpendAsk.PATTERNS
         if (OCCASION.containsMatchIn(text)) found += SpendAsk.OCCASION_COST
         if (FORECAST.containsMatchIn(text)) found += SpendAsk.FORECAST
-        if (CUT.containsMatchIn(text)) found += setOf(SpendAsk.FORECAST, SpendAsk.WHAT_IF)
+        if (CUT.containsMatchIn(text)) found += CUT_ASKS
         if (WHEN.containsMatchIn(text) && SpendAsk.PEAK_DAY !in found && SpendAsk.FORECAST !in found) found += SpendAsk.WHEN
         // "how much" alone is a total; beside a sharper ask it only phrases it ("how much over budget").
         if (found.none { it != SpendAsk.WHEN } && TOTAL.containsMatchIn(text)) found += SpendAsk.TOTAL
@@ -225,6 +225,8 @@ object FrameParser {
     /** [pattern] as whole words, letters and Devanagari marks included. Patterns are written without nukta. */
     private fun word(pattern: String) = Regex("""(?<![\p{L}\p{M}\p{N}])(?:$pattern)(?![\p{L}\p{M}\p{N}])""")
 
+    /** "What can I do?": the outlook, its what-ifs and what could change (§7.3). */
+    private val CUT_ASKS = setOf(SpendAsk.FORECAST, SpendAsk.WHAT_IF, SpendAsk.CUT)
     private const val FOLLOW_UP_WORDS = 10
     private const val BARE_WORDS = 4
     private const val MIN_ALIAS = 3

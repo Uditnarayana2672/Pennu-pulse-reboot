@@ -157,7 +157,7 @@ object ForecastCards {
         fun habit(habit: HabitForecast): VisualSpec {
             val routine = habit.routine
             val window = routine.window
-            val title = FindingTemplates.routineName(routine.key, habit.categoryName, language)
+            val title = FindingTemplates.routineName(routine.shownAs, habit.categoryName, language)
             val timed = window?.takeIf { routine.timedCount * 100 < routine.members.size * TIME_SAID_BELOW_PCT }
                 ?.let { words.timed.fill("count" to routine.timedCount.toString(), "all" to routine.members.size.toString()) }
             val subtitle = listOfNotNull(
@@ -206,7 +206,7 @@ object ForecastCards {
             words.ifAllowance.fill("name" to name, "rate" to money(checkNotNull(s.rate)))
         } else {
             val habit = result.habits.first { it.id == s.habitId }
-            val name = FindingTemplates.routineName(habit.routine.key, habit.categoryName, language)
+            val name = FindingTemplates.routineName(habit.routine.shownAs, habit.categoryName, language)
             words.ifHalf.fill("name" to name.replaceFirstChar { it.lowercase() })
         }
 

@@ -27,6 +27,7 @@ import app.pennypulse.core.ai.harness.ProposalDesk
 import app.pennypulse.core.ai.harness.ReviewDesk
 import app.pennypulse.core.ai.harness.Router
 import app.pennypulse.core.ai.harness.SettingsDesk
+import app.pennypulse.core.ai.harness.SpendChoiceDesk
 import app.pennypulse.core.ai.harness.Texts
 import app.pennypulse.core.ai.harness.UnderstanderFactory
 import app.pennypulse.core.ai.harness.UnderstandingValidator
@@ -57,6 +58,7 @@ import app.pennypulse.core.config.ConfigFeatureGate
 import app.pennypulse.core.config.ConfigRepository
 import app.pennypulse.core.entitlements.UsageTracker
 import app.pennypulse.domain.ai.CloudConsent
+import app.pennypulse.domain.behaviour.SpendChoiceStore
 import app.pennypulse.domain.chat.ChatSessions
 import app.pennypulse.domain.chat.ChatStore
 import app.pennypulse.domain.content.ContentSource
@@ -265,9 +267,10 @@ object AiCloudModule {
         converse: AiConverse,
         tools: ToolCatalog,
         memory: MemoryBook,
+        choices: SpendChoiceDesk,
     ) = GroupedQuestions(loop, workflows, runner, selector, snapshot, chats, {
         gate.agentBudgetTier()
-    }, clock, lock, books, play, gate, converse::alreadyCounted, { (auth.state.value as? AuthState.SignedIn)?.sid }, tools, memory)
+    }, clock, lock, books, play, gate, converse::alreadyCounted, { (auth.state.value as? AuthState.SignedIn)?.sid }, tools, memory, choices)
 
     /** One harness for the one chat; its conversation state lives as long as the app process (LLD 21 §9.3). */
     // A Hilt provider: each parameter is one collaborator the harness needs; a wrapper type would only move the list.
@@ -289,7 +292,12 @@ object AiCloudModule {
         local: LocalModelReady,
         grouped: GroupedQuestions,
         memory: MemoryBook,
-    ): Harness = buildHarness(context, understanders, gate, ids, desk, clock, workflows, runner, texts, settings, entries, local, grouped, memory)
+        choices: SpendChoiceDesk,
+    ): Harness = buildHarness(context, understanders, gate, ids, desk, clock, workflows, runner, texts, settings, entries, local, grouped, memory, choices)
+
+    @Provides @Singleton
+    fun spendChoiceDesk(executor: ActionExecutor, store: SpendChoiceStore, desk: ProposalDesk, ids: IdGenerator): SpendChoiceDesk =
+        SpendChoiceDesk(executor, store, desk, ids::newId)
 
     /** When the chat's sessions start and end (LLD 22 §10.1). It drives the one chat harness, never the voice one. */
     @Provides @Singleton
@@ -380,6 +388,7 @@ object AiCloudModule {
         local: LocalModelReady,
         grouped: GroupedQuestions? = null,
         memory: MemoryBook? = null,
+        choices: SpendChoiceDesk? = null,
     ): Harness = Harness(
         context = context,
         understanders = understanders,
@@ -395,6 +404,7 @@ object AiCloudModule {
         local = local,
         grouped = grouped,
         memory = memory,
+        choices = choices,
     )
 
     /** The chat's review form over the review service (LLD 07). */

@@ -11,6 +11,7 @@ import app.pennypulse.domain.money.ExpressionEvaluator
 import app.pennypulse.domain.money.ExpressionResult
 import app.pennypulse.domain.money.Keypad
 import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.review.ChoiceProposal
 import app.pennypulse.domain.review.EntryField
 import app.pennypulse.domain.review.FieldFlag
 import app.pennypulse.domain.review.Proposal
@@ -79,6 +80,7 @@ object ReviewRows {
                     detail = Keypad.minorToPlain(proposal.before.amount.minor),
                 )
             }
+            is ChoiceProposal -> ReviewRowUi(proposal.id, "", kind = ReviewRowKind.CHOICE, title = proposal.title)
             is Proposal.SettingChange -> ReviewRowUi(proposal.id, "", kind = ReviewRowKind.SETTING, title = proposal.key, detail = proposal.value)
         }
 
@@ -119,7 +121,7 @@ object ReviewRows {
             is Proposal.SetLimit -> proposal.amount
             is Proposal.CreateAccount -> proposal.opening
             is Proposal.EditEntry -> proposal.after.amount
-            is Proposal.CreateCategory, is Proposal.CopyBudgets, is Proposal.SettingChange -> null
+            is Proposal.CreateCategory, is Proposal.CopyBudgets, is Proposal.SettingChange, is ChoiceProposal -> null
         }
 
     private fun amountText(

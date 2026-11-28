@@ -22,7 +22,18 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** What a follow-up needs from the last spending answer (LLD 23 §8.6). In memory only, for [TURNS] messages. */
-data class SpendSession(val frame: QuestionFrame, val said: Set<String>, val seen: List<SeenSpend>, val turns: Int = 0) {
+data class SpendSession(
+    val frame: QuestionFrame,
+    val said: Set<String>,
+    val seen: List<SeenSpend>,
+    val turns: Int = 0,
+    /** The budget period the answer was about, for "keep it this month". */
+    val periodId: String? = null,
+    /** The habits and one-offs it told, in the order told. */
+    val shown: List<ShownPattern> = emptyList(),
+    /** The one habit Penny should ask about after this answer (§7.2): only after "what can I do?". */
+    val question: ShownPattern? = null,
+) {
     companion object {
         const val TURNS = 5
     }
@@ -106,14 +117,22 @@ object SpendReply {
         answer.analysis.findings.filter { it.type == FindingType.OCCASION && it.key in answer.said }
 
     /** The one-offs told, biggest first, then the biggest entries: what "that dinner" or "that one-off" can mean next. */
-    fun session(answer: BehaviourAnswer): SpendSession {
+    fun session(answer: BehaviourAnswer, language: Language, currentYear: Int): SpendSession {
         val entries = answer.analysis.entries.sortedByDescending { it.amount }
         val occasions = shownOccasions(answer).map { finding ->
             val notes = entries.filter { it.id in finding.evidence }.mapNotNull { it.note }
             SeenSpend((notes + finding.categoryIds).joinToString(" "), finding.evidence.toSet())
         }
         val biggest = entries.take(SEEN_ENTRIES).map { SeenSpend(it.note.orEmpty(), setOf(it.id)) }
-        return SpendSession(answer.analysis.frame, answer.said, occasions + biggest)
+        val analysis = answer.analysis
+        return SpendSession(
+            analysis.frame,
+            answer.said,
+            occasions + biggest,
+            periodId = analysis.window.budget?.id,
+            shown = ShownPatterns.told(analysis, answer.said, language, currentYear),
+            question = analysis.cutQuestion?.let { ShownPatterns.routine(analysis, it.routine.signature, language) },
+        )
     }
 
     data class FollowUpWords(val tellMore: String, val weekends: String, val withoutOneOff: String, val whatCanIDo: String, val nothingMore: String)

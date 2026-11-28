@@ -70,6 +70,7 @@ object RoutineDetector : PatternDetector {
         return finding(
             nextId, context, FindingType.ROUTINE, variant, metrics, r.members, listOfNotNull(r.categoryId),
             contribution = Money(r.members.total()), overlapGroup = overlap(r), nature = SpendNature.ROUTINE, claims = claims,
+            pattern = r.signature,
         )
     }
 
@@ -86,6 +87,7 @@ object RoutineDetector : PatternDetector {
         r.members,
         listOfNotNull(r.categoryId),
         claims = subjectClaims(r.key),
+        pattern = r.signature,
     )
 
     internal fun overlap(r: Routine) = "routine:${r.categoryId}:${r.key}:${r.amounts.first}"
@@ -134,6 +136,7 @@ object AddOnDetector : PatternDetector {
             ),
             all, listOfNotNull(anchor.categoryId), overlapGroup = RoutineDetector.overlap(small), nature = SpendNature.ROUTINE,
             claims = if (after) subjectClaims(anchor.key) + Claim.SEQUENCE else subjectClaims(anchor.key),
+            pattern = small.signature,
         )
     }
 
@@ -197,7 +200,7 @@ object SmallLeakDetector : PatternDetector {
             nextId, context, FindingType.SMALL_LEAK, if (leak.ahead != null) "forecast" else "",
             metrics + ahead(listOfNotNull(leak.ahead), context),
             leak.entries, listOfNotNull(r.categoryId), contribution = Money(leak.soFar), overlapGroup = RoutineDetector.overlap(r),
-            nature = SpendNature.ROUTINE, claims = subjectClaims(r.key),
+            nature = SpendNature.ROUTINE, claims = subjectClaims(r.key), pattern = r.signature,
         )
     }
 

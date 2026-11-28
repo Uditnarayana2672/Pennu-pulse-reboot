@@ -3,6 +3,9 @@ package app.pennypulse.core.actions.review
 import app.pennypulse.core.actions.ActionContext
 import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.Confirmation
+import app.pennypulse.core.actions.behaviour.ConfirmLabelAction
+import app.pennypulse.core.actions.behaviour.DismissFindingAction
+import app.pennypulse.core.actions.behaviour.SetSpendPreferenceAction
 import app.pennypulse.core.actions.records.DeleteTransactionAction
 import app.pennypulse.core.actions.records.EditTransactionAction
 import app.pennypulse.core.actions.records.EditTransactionInput
@@ -17,6 +20,7 @@ import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.review.AtomicWrites
 import app.pennypulse.domain.review.BatchStatus
+import app.pennypulse.domain.review.ChoiceProposal
 import app.pennypulse.domain.review.EntryField
 import app.pennypulse.domain.review.FieldFlag
 import app.pennypulse.domain.review.LearnedPreferences
@@ -125,6 +129,7 @@ class ProposalService(
         val ready = readyRows.filterIsInstance<Proposal.Log>()
         val changes = readyRows.filterIsInstance<Proposal.SettingChange>()
         val edits = readyRows.filterIsInstance<Proposal.EditEntry>()
+        val choices = readyRows.filterIsInstance<ChoiceProposal>()
         val setupRows = readyRows.filter {
             it is Proposal.CreateCategory ||
                 it is Proposal.SetLimit ||
@@ -134,7 +139,7 @@ class ProposalService(
         if (!canSave(
                 readyRows.size,
                 ready.size,
-                changes.size + edits.size,
+                changes.size + edits.size + choices.size,
                 setupRows.size,
                 changes.isNotEmpty(),
             )
@@ -148,6 +153,8 @@ class ProposalService(
                 if (setupSaved is PennyResult.Err) return@run setupSaved
                 val logsSaved = saveRows(ready, ctxFor)
                 if (logsSaved is PennyResult.Err) return@run logsSaved
+                val chosen = saveChoices(choices, ctxFor)
+                if (chosen is PennyResult.Err) return@run chosen
                 val settingsSaved = saveSettings(changes)
                 if (settingsSaved is PennyResult.Err) settingsSaved else saveEdits(edits, ctxFor)
             }
@@ -162,7 +169,7 @@ class ProposalService(
         return PennyResult.Ok(
             SavedBatch(
                 batchId,
-                ready.size + changes.size + edits.size + setupRows.size,
+                ready.size + changes.size + edits.size + setupRows.size + choices.size,
                 Money(ready.sumOf { it.amount!!.minor }),
                 undoable =
                 readyRows.size == ready.size,
@@ -241,6 +248,19 @@ class ProposalService(
             val a = row.after
             val input = EditTransactionInput(row.txnId, TxnEdit(a.amount, a.categoryId, a.date, a.note, a.accountId))
             val saved = executor.execute(EditTransactionAction.NAME, input, ctxFor(row.id))
+            if (saved is PennyResult.Err) return saved
+        }
+        return PennyResult.Ok(Unit)
+    }
+
+    /** Each choice row saves through its action with the row as the confirmation; the first refusal stops the batch. */
+    private suspend fun saveChoices(rows: List<ChoiceProposal>, ctxFor: (String) -> ActionContext): PennyResult<Unit> {
+        for (row in rows) {
+            val saved = when (row) {
+                is ChoiceProposal.Preference -> executor.execute(SetSpendPreferenceAction.NAME, row.preference, ctxFor(row.id))
+                is ChoiceProposal.Label -> executor.execute(ConfirmLabelAction.NAME, row.label, ctxFor(row.id))
+                is ChoiceProposal.Dismiss -> executor.execute(DismissFindingAction.NAME, row.signature, ctxFor(row.id))
+            }
             if (saved is PennyResult.Err) return saved
         }
         return PennyResult.Ok(Unit)

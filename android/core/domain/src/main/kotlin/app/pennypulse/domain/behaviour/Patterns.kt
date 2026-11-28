@@ -41,7 +41,8 @@ class Patterns(
             } else {
                 RoutineFinder(rules.routine, time, statuses).find(candidates)
             }
-            return Patterns(time, occasions, found.routines, found.bursts, coverage, profile)
+            val routines = found.routines.map { r -> slice.choices.label(r.signature)?.let { r.copy(label = it) } ?: r }
+            return Patterns(time, occasions, routines, found.bursts, coverage, profile)
         }
     }
 }

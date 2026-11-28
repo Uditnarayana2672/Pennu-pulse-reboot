@@ -2524,3 +2524,26 @@ P17 next part: G (continued)
 - **Next session:** the rest of part G ("Not built in G" in the slice 1 notes), then H, then I up to its STOP at I1. One part per session, one commit each.
 
 P17 next part: G (continued; answers recorded, no STOP)
+
+### P17 part G, slice 2 (2026-11-28): flexibility, names, hiding and "what can I do?" (LLD 23 §7). **Part G done.**
+Not run on a phone, and not against a real model. No schema change since slice 1, no server change, no config change, no new dependency.
+
+- **Store.** New port `SpendChoiceStore` (`RoomSpendChoiceStore`, `ChoiceDao`). No method was added to an existing port. Removal is soft. A second answer for the same target and scope replaces the first.
+- **Writes.** `set_spend_preference`, `confirm_label`, `dismiss_finding` (added to `formats/action-names.txt`) and three review-row kinds (`ChoiceProposal`). None changes a limit, entry or budget.
+- **Engine.** Choices go through `SpendChoices.resolve`. A habit has a signature (`PatternSignature`) that still matches after one 30-minute step and one amount step. Confirmed names replace the habit's wording; notes are never rewritten. Hidden habits and one-offs aren't said, shown on cards, offered as a what-if or put in the money snapshot. Totals are unchanged by any choice.
+- **"What can I do?"** (`CutPlan`, `CUT_*` sentences in en, hi-Latn, hi): up to two habits that may be reduced, each with a half and a full saving, then whether skipping all of them covers the excess or what remains.
+- **Ask card** (part G answers 1 and 4). One question after the answer. A tap saves at once with the same request ID; the rerun is on the phone, so no new use. Any message that doesn't answer it lets the question lapse, so follow-ups still work. Only code reads the reply, so other phrasings ("sure, reduce those") are not understood.
+- **Typed commands** ("don't show this again", "keep food this month", "call these office lunch", "that was one outing"; en, Hinglish, Hindi) are read on the phone and become review rows. While Penny's question is open, "keep it this month" answers it and saves directly. The voice harness has no commands.
+- **Memory screen:** "What you keep or can cut", "Names for your habits", "Hidden". "Forget all", on screen or by chat, now clears these too, and its dialog says so.
+- **Choices this build made, for Udit to check:**
+  - **When Penny asks.** A template category's own flexibility is a default, so nothing is asked about it. A category the user made is "unknown" unless it is fixed: Room stores 3 for every new category, which can't be told apart from a chosen 3.
+  - **Name question.** Only for habits with no note (a habit with a note is already called by it), and only when the message says "payments" or "habit" and gives its amount, time of day or words.
+  - The model can't propose these three writes: the shipped playbook is `explain` mode, so LLD 23 §8.3 `mayPropose` is not set.
+  - A one-period choice on the memory screen says "one budget period", not which one, and stays listed after that period ends.
+- **New text for Udit to check:** the two questions, their three buttons and Yes/No, "I haven't changed anything", the review-row sentences and the `cut_*` sentences (all three languages: `SpendChoiceTexts`, `ChoiceTemplates`), the `memory_*` strings, and the changed "Forget everything?" summary.
+- **Tests:** `SpendChoiceEngineTest` (8), `SpendChoiceCommandTest` (5), 5 flow cases in `DiagnoseSpendingFlowTest` (no ask during a diagnosis, one ask, once only), `ChoiceRepositoryTest` (4), 1 save case in `ProposalServiceTest`, 2 in `MemoryScreenTest`. Protect-this-month and usual carry-forward are also in `SpendChoicesTest`; `Migration6To7Test` shows no override is migrated. Screenshots: `memory-spending-lilac` new, `memory-forget-all-lilac` re-recorded for its text.
+- **Seen once:** in one full run, `RecordsViewModelTest` hung in its `@Before` database setup for over 15 minutes. The `feature:records` tests passed alone and the next full run passed. Cause not known. `AddViewModelTest.theExpressionGrammarIsLive` failed once and passed on rerun. Neither module changed.
+- **Checks:** `ktlintCheck detekt test verifyRoborazziDebug assembleDebug assembleInternal assembleRelease`, `tools/check_tokens.sh` and `scripts/check-no-sample-data.sh` passed. No server change, so Deno and `supabase test db` were not run.
+- Builds from the shell need `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
+
+P17 next part: H

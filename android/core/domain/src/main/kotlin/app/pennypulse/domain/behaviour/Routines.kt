@@ -38,7 +38,13 @@ data class Routine(
     val dormant: Boolean,
     private val halfWindow: Int,
     private val time: TimeUse,
+    /** The name the user confirmed for it (LLD 23 §4.2). */
+    val label: String? = null,
 ) {
+    /** What it is called in sentences: the user's confirmed name, else what it is keyed by. */
+    val shownAs: RoutineKey get() = label?.let(RoutineKey::Words) ?: key
+    val signature: String get() = PatternSignature.of(this).value
+
     val matchedDays: Int get() = members.map { it.date }.distinct().size
 
     /** Comparable observed days, rounded up from halves, never fewer than the days it matched. */

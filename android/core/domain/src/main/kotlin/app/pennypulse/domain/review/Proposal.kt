@@ -1,6 +1,8 @@
 package app.pennypulse.domain.review
 
+import app.pennypulse.domain.behaviour.BehaviourLabel
 import app.pennypulse.domain.behaviour.Daypart
+import app.pennypulse.domain.behaviour.SpendPreference
 import app.pennypulse.domain.behaviour.StatedTime
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.money.Money
@@ -110,6 +112,31 @@ sealed interface Proposal {
     }
 }
 
+/**
+ * A choice about the user's spending, asked for in chat (P17 part G, LLD 23 §11.3). [title] is the row's whole sentence, written by the
+ * phone in the user's language when the row is made. It saves nothing about money: no limit, entry or budget changes.
+ */
+sealed interface ChoiceProposal : Proposal {
+    val title: String
+    override val isComplete: Boolean get() = title.isNotBlank()
+
+    /** "Food is something I can reduce", "keep it this month". */
+    data class Preference(override val id: String, val preference: SpendPreference, override val title: String, override val words: String? = null) :
+        ChoiceProposal {
+        override val actionName: String get() = ActionNames.SET_SPEND_PREFERENCE
+    }
+
+    /** The name the user gave a habit or a one-off. */
+    data class Label(override val id: String, val label: BehaviourLabel, override val title: String, override val words: String? = null) : ChoiceProposal {
+        override val actionName: String get() = ActionNames.CONFIRM_LABEL
+    }
+
+    /** "Don't show this again". */
+    data class Dismiss(override val id: String, val signature: String, override val title: String, override val words: String? = null) : ChoiceProposal {
+        override val actionName: String get() = ActionNames.DISMISS_FINDING
+    }
+}
+
 /** The fields of a saved entry an edit by chat can change. */
 data class EntryValues(val amount: Money, val categoryId: String?, val accountId: String?, val date: LocalDate, val note: String?)
 
@@ -123,4 +150,7 @@ object ActionNames {
     const val EDIT_TRANSACTION = "edit_transaction"
     const val SET_PREFERENCE = "set_preference"
     const val CHANGE_SALARY_DATE = "change_salary_date"
+    const val SET_SPEND_PREFERENCE = "set_spend_preference"
+    const val CONFIRM_LABEL = "confirm_label"
+    const val DISMISS_FINDING = "dismiss_finding"
 }

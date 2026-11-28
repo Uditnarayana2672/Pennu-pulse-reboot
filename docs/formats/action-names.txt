@@ -52,3 +52,6 @@ recurring_detector
 diagnose_spending
 overrun_status
 spend_forecast
+set_spend_preference
+confirm_label
+dismiss_finding

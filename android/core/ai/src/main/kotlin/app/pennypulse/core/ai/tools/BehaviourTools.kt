@@ -173,7 +173,7 @@ private fun forecastDefinition(): Pair<String, ToolDefinition> =
             "low" to scope?.low,
             "high" to scope?.high,
         )
-        forecast?.habits?.forEach {
+        forecast?.habits?.filter { !it.hidden }?.forEach {
             row("habit" to it.id, "category" to it.categoryName, "so_far" to it.soFar, "remaining" to it.remaining, "month_end" to it.monthEnd)
         }
         sentences(analysis)

@@ -5,9 +5,19 @@ import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.Confirmation
 import app.pennypulse.core.actions.PolicyEngine
 import app.pennypulse.core.actions.SetActionCatalog
+import app.pennypulse.core.actions.behaviour.ConfirmLabelAction
+import app.pennypulse.core.actions.behaviour.DismissFindingAction
+import app.pennypulse.core.actions.behaviour.SetSpendPreferenceAction
 import app.pennypulse.core.actions.categories.CreateCategoryAction
 import app.pennypulse.core.actions.records.DeleteTransactionAction
 import app.pennypulse.core.actions.records.LogTransactionAction
+import app.pennypulse.domain.behaviour.BehaviourLabel
+import app.pennypulse.domain.behaviour.LabelKind
+import app.pennypulse.domain.behaviour.PreferenceTarget
+import app.pennypulse.domain.behaviour.PreferenceValue
+import app.pennypulse.domain.behaviour.SpendChoiceData
+import app.pennypulse.domain.behaviour.SpendChoiceStore
+import app.pennypulse.domain.behaviour.SpendPreference
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.SaveSummary
 import app.pennypulse.domain.budget.TransactionDraft
@@ -30,6 +40,7 @@ import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.review.AtomicWrites
 import app.pennypulse.domain.review.BatchStatus
+import app.pennypulse.domain.review.ChoiceProposal
 import app.pennypulse.domain.review.EntryField
 import app.pennypulse.domain.review.FieldFlag
 import app.pennypulse.domain.review.LearnedPreference
@@ -57,6 +68,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 
@@ -559,5 +571,47 @@ class ProposalServiceTest {
     @Test fun anEditThatChangesNothingIsNotReadyToSave() = runTest {
         val same = app.pennypulse.domain.review.EntryValues(Money(45_000), "food", "hdfc", LocalDate.parse("2026-11-20"), "dinner")
         assertEquals(false, Proposal.EditEntry("e", "t", same, same).isComplete)
+    }
+
+    /** P17 part G: choice rows save through their actions with the row as the confirmation, and only on Save. */
+    @Test fun savedChoiceRowsReachTheStoreOnlyOnSaveAndAreNotUndoable() = runTest {
+        val written = mutableListOf<String>()
+        val choices = object : SpendChoiceStore {
+            override fun observe() = flowOf(SpendChoiceData())
+
+            override suspend fun load() = SpendChoiceData()
+
+            override suspend fun savePreference(preference: SpendPreference) = Unit.also { written += "preference ${preference.key}" }
+
+            override suspend fun saveLabel(label: BehaviourLabel) = Unit.also { written += "label ${label.label}" }
+
+            override suspend fun dismiss(signature: String, until: LocalDate?) = Unit.also { written += "hide $signature" }
+
+            override suspend fun removePreference(target: PreferenceTarget, key: String, periodId: String?) = error("unused")
+
+            override suspend fun removeLabel(signature: String, kind: LabelKind) = error("unused")
+
+            override suspend fun restore(signature: String) = error("unused")
+
+            override suspend fun clear() = error("unused")
+        }
+        val choiceExecutor = ActionExecutor(
+            SetActionCatalog(setOf(SetSpendPreferenceAction(choices), ConfirmLabelAction(choices), DismissFindingAction(choices))),
+            PolicyEngine { GateDecision.Allowed },
+            intake,
+        )
+        val saving = ProposalService(store, validator, choiceExecutor, Atomic(), marks, learned, icons)
+        val rows = listOf(
+            ChoiceProposal.Preference("p", SpendPreference(PreferenceTarget.CATEGORY, "food", PreferenceValue.Protect, null), "Food: keep"),
+            ChoiceProposal.Label("l", BehaviourLabel("sig", LabelKind.PATTERN, "office tea"), "Call it office tea"),
+            ChoiceProposal.Dismiss("d", "sig", "Don't show it again"),
+        )
+        val id = intake.propose(ProposalOrigin.NL_TEXT, null, rows).single()
+        assertTrue(written.isEmpty(), "a row in the form has saved nothing")
+
+        val saved = assertIs<PennyResult.Ok<SavedBatch>>(saving.confirm(id)).value
+        assertEquals(3, saved.count)
+        assertEquals(false, saved.undoable)
+        assertEquals(listOf("preference food", "label office tea", "hide sig"), written)
     }
 }

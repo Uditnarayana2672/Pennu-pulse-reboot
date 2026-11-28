@@ -101,6 +101,9 @@ class CatalogueTest {
             RecurringDetectorAction(unused(), unused(), unused(), unused(), Clock.systemUTC()),
             DiagnoseSpendingAction(loader()), OverrunStatusAction(loader()),
             app.pennypulse.core.actions.behaviour.SpendForecastAction(loader()),
+            app.pennypulse.core.actions.behaviour.SetSpendPreferenceAction(unused()),
+            app.pennypulse.core.actions.behaviour.ConfirmLabelAction(unused()),
+            app.pennypulse.core.actions.behaviour.DismissFindingAction(unused()),
         )
 
     private fun loader() = BehaviourLoader(unused(), unused(), unused(), unused(), unused(), ProfileCache { 0 }, Clock.systemUTC())
@@ -140,6 +143,8 @@ class CatalogueTest {
                 "diagnose_spending", "overrun_status",
                 // P17 part E: the forecast (LLD 23 §6)
                 "spend_forecast",
+                // P17 part G
+                "set_spend_preference", "confirm_label", "dismiss_finding",
             )
         val names = specs.map { it.name.value }
         assertEquals(names.size, names.toSet().size, "action names are unique")

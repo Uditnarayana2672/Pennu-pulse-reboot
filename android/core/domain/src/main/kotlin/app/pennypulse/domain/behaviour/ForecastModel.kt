@@ -80,11 +80,16 @@ data class HabitForecast(
     /** Expected further days with it, rounded. */
     val expectedTimes: Int,
     val perTime: Money,
-    /** May appear in a scenario (§6.5): not fixed and not protected. */
-    val flexible: Boolean,
+    /** What may be done with it (§7.1), and who said so. */
+    val choice: Choice,
     /** What this period paid on it, by day: the habit card's calendar. Adds up to [soFar]. */
     val paidByDay: Map<LocalDate, Money> = emptyMap(),
+    /** The user asked not to be shown it. It still counts in every total. */
+    val hidden: Boolean = false,
 ) {
+    /** May appear in a what-if (§6.5): not fixed and not protected. Unknown is only information until the user asks for actions. */
+    val flexible: Boolean get() = choice.canCut || choice.mustAsk
+
     val monthEnd: Money get() = soFar + remaining
 }
 
@@ -150,7 +155,7 @@ data class ForecastResult(
     /** Habits worth saying (§6.5): in an over category or a real share of the excess; under budget, a real share of what's left. */
     fun materialHabits(rules: ForecastRules): List<HabitForecast> {
         val overIds = categories.filter { it.trajectory.over }.map { it.categoryId }.toSet()
-        return habits.filter { h ->
+        return habits.filter { !it.hidden }.filter { h ->
             val minor = h.monthEnd.minor
             if (anyOver) {
                 h.routine.categoryId in overIds || (overall.over && minor * 100 >= overall.excess.minor * rules.habitSharePctOfExcess)

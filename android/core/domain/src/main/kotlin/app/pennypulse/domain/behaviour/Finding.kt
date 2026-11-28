@@ -125,6 +125,12 @@ enum class FindingType(val key: String) {
     // Part F: what a follow-up asks for (LLD 23 §8.6)
     PER_DAY("per_day"),
     WEEKLY("weekly"),
+
+    // Part G: "what can I do?" (LLD 23 §7.3)
+    CUT_OPTION("cut_option"),
+    CUT_CLOSES("cut_closes"),
+    CUT_GAP("cut_gap"),
+    CUT_NONE("cut_none"),
     ;
 
     /** Said once at the end, and never crowded out of the answer. */
@@ -156,6 +162,8 @@ data class Finding(
     val rank: Int = 0,
     /** Stays among the local answer's sentences even when there are more findings than it can say. */
     val pinned: Boolean = type.isPinned,
+    /** The [PatternSignature] it is about, for names, choices and "don't show this again". */
+    val pattern: String? = null,
 ) {
     val templateKey: String get() = if (variant.isEmpty()) type.key else "${type.key}.$variant"
 

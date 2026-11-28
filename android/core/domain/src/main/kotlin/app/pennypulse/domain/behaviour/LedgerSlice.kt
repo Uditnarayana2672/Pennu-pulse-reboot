@@ -38,6 +38,8 @@ data class CategoryFacts(
     val limit: Money? = null,
     /** The Budget board's fixed flag (template, flexibility 1, a recurring row, DEBT/EXCLUDED: part A). */
     val fixedOnBoard: Boolean = false,
+    /** `budget_limit.flexibility_override` of the analysed period, when it differs from the category's own. */
+    val limitOverride: Int? = null,
 )
 
 /**
@@ -52,6 +54,8 @@ data class LedgerSlice(
     val smsHealthy: Set<LocalDate> = emptySet(),
     /** Money that came in: only for repayment candidates and the payday pattern. Never part of any spending total. */
     val incoming: List<SpendEntry> = emptyList(),
+    /** What the user chose, named and hid (LLD 23 §7, §10). */
+    val choices: SpendChoiceData = SpendChoiceData(),
 ) {
     /** Entries that count in totals: everything but rows waiting in To review. */
     val counted: List<SpendEntry> by lazy { entries.filter { !it.needsReview } }

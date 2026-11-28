@@ -86,7 +86,7 @@ private fun habits(h: SpendingHabits, privacy: AgentPrivacy): JsonObject = build
         put(
             "top",
             buildJsonObject {
-                put("name", privacy.mask(FindingTemplates.routineName(habit.routine.key, habit.categoryName, Language.EN)))
+                put("name", privacy.mask(FindingTemplates.routineName(habit.routine.shownAs, habit.categoryName, Language.EN)))
                 put("category", privacy.mask(habit.categoryName))
                 put("so_far", privacy.ref("S.habit_so_far", habit.soFar, core = false))
                 put("expected_by_period_end", privacy.ref("S.habit_month_end", habit.monthEnd, core = false))

@@ -5,8 +5,10 @@ import app.pennypulse.domain.behaviour.Clocks
 import app.pennypulse.domain.behaviour.DetectorContext
 import app.pennypulse.domain.behaviour.EvidenceLevel
 import app.pennypulse.domain.behaviour.Finding
+import app.pennypulse.domain.behaviour.FindingSignatures
 import app.pennypulse.domain.behaviour.FindingType
 import app.pennypulse.domain.behaviour.FindingValue
+import app.pennypulse.domain.behaviour.LabelKind
 import app.pennypulse.domain.behaviour.Noun
 import app.pennypulse.domain.behaviour.Occasion
 import app.pennypulse.domain.behaviour.OccasionFinder
@@ -39,7 +41,9 @@ object OccasionDetector : PatternDetector {
         val category = context.entries.filter { it.categoryId == occasion.categoryId }.total()
         val rest = category - spent.minor
         val main = kept.maxBy { it.amount }
-        val note = main.note?.trim()?.takeIf { it.isNotEmpty() && kept.size == 1 }
+        // The name the user confirmed for this one-off, else the single entry's own note.
+        val label = context.slice.choices.label(FindingSignatures.occasion(occasion.date, occasion.categoryId), LabelKind.OCCASION)
+        val note = label ?: main.note?.trim()?.takeIf { it.isNotEmpty() && kept.size == 1 }
         val name = context.name(occasion.categoryId)
         val group = "occasion:${occasion.date}:${occasion.categoryId}"
         val metrics = buildMap {
