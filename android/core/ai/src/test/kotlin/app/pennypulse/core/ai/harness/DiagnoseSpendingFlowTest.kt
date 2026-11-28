@@ -5,6 +5,7 @@ import app.pennypulse.core.actions.PolicyEngine
 import app.pennypulse.core.actions.SetActionCatalog
 import app.pennypulse.core.actions.behaviour.BehaviourLoader
 import app.pennypulse.core.actions.behaviour.DiagnoseSpendingAction
+import app.pennypulse.core.actions.behaviour.DismissFindingAction
 import app.pennypulse.core.actions.behaviour.ProfileCache
 import app.pennypulse.core.actions.behaviour.SetSpendPreferenceAction
 import app.pennypulse.core.actions.behaviour.SpendForecastAction
@@ -32,6 +33,10 @@ import app.pennypulse.domain.ai.Segment
 import app.pennypulse.domain.ai.SegmentFields
 import app.pennypulse.domain.ai.Understanding
 import app.pennypulse.domain.behaviour.BehaviourRules
+import app.pennypulse.domain.behaviour.LinkKind
+import app.pennypulse.domain.behaviour.LinkRequest
+import app.pennypulse.domain.behaviour.LinkSide
+import app.pennypulse.domain.behaviour.LinkedMoney
 import app.pennypulse.domain.behaviour.PreferenceTarget
 import app.pennypulse.domain.behaviour.PreferenceValue
 import app.pennypulse.domain.budget.BoardLimit
@@ -136,6 +141,11 @@ class DiagnoseSpendingFlowTest {
     private val ownCategories = mutableSetOf<String>()
     private val choices = FakeChoices()
     private val desk = FakeDesk()
+
+    private fun side(id: String) = txns.first { it.txn.id == id }.txn.let {
+        LinkSide(it.id, it.amount, it.occurredOn, it.categoryId, it.categoryName, null, it.note)
+    }
+    private val links = FakeLinks { LinkedMoney(LinkKind.REPAYMENT, it.amount, side(it.fromId), side(it.toId)) }
     private val limits = mapOf("food" to 8_000L, "emi" to 12_000L)
 
     private val ledger = object : LedgerReader {
@@ -196,9 +206,17 @@ class DiagnoseSpendingFlowTest {
     private lateinit var executor: ActionExecutor
     private var revision = 0L
     private val loader =
-        BehaviourLoader(ledger, board, navigator, categoryReader, { BehaviourRules() }, ProfileCache { revision++ }, clock, choices = choices)
+        BehaviourLoader(ledger, board, navigator, categoryReader, { BehaviourRules() }, ProfileCache { revision++ }, clock, choices = choices, links = links)
     private val actions =
-        SetActionCatalog(setOf(DiagnoseSpendingAction(loader), SpendForecastAction(loader), QueryLedgerAction(ledger), SetSpendPreferenceAction(choices)))
+        SetActionCatalog(
+            setOf(
+                DiagnoseSpendingAction(loader),
+                SpendForecastAction(loader),
+                QueryLedgerAction(ledger),
+                SetSpendPreferenceAction(choices),
+                DismissFindingAction(choices),
+            ),
+        )
 
     private val payload = (ConfigPayloadParser.parse(File("../../../config/source/test.json").readBytes()) as PennyResult.Ok).value
     private val playbooks = (payload.playbooks as JsonArray).map { FormatJson.decodeFromJsonElement(PlaybookFile.serializer(), it) }
@@ -507,6 +525,61 @@ class DiagnoseSpendingFlowTest {
         assertTrue(choices.data.value.labels.isEmpty(), "the name waits in the review form")
 
         assertNull(say(about).asked(), "asked once per habit")
+    }
+
+    // ------------------------------------------------------------------ P17 part H: money that came back (LLD 23 §4.4)
+
+    private fun cameIn(rupees: Long, note: String) {
+        val day = d("2026-11-23")
+        val txn = RecordTxn(
+            "txn-secret-back", "in", null, Money.rupees(rupees), day, Instant.EPOCH, day, Instant.EPOCH, "manual", false, "other",
+            "Other income", null, null, note, null, null, null, 1,
+        )
+        txns += LedgerEntry(txn, null, false)
+    }
+
+    private val cost = "what did that dinner cost me"
+
+    private suspend fun askTheCost(): List<HarnessEvent> {
+        cameIn(2_000, "dinner share")
+        understands(cost to "diagnose_spending")
+        reply = null
+        return say(cost)
+    }
+
+    private fun List<HarnessEvent>.chip(label: String) = reply().chips.single { it.label == label }
+
+    @Test fun aCostQuestionAsksOnceAndYesWaitsInTheReviewForm() = runTest {
+        val answer = askTheCost()
+        assertTrue("Was it for the" in answer.reply().text, answer.reply().text)
+        val yes = answer.chip("Yes, it was")
+        answer.chip("No")
+
+        harness.chip(yes.action, yes.label).toList()
+        val row = rows().single() as ChoiceProposal.Link
+        assertEquals(LinkRequest("txn-secret-back", "txn-secret-dinner", Money.rupees(2_000)), row.link)
+        assertEquals("₹2,000 on 23 Nov came back for the ₹3,000 payment on 21 Nov", row.title)
+        assertTrue(links.data.value.isEmpty(), "nothing counts until the row is saved")
+        sent.forEach { assertFalse("txn-secret" in it, "entry ids never leave the phone") }
+    }
+
+    @Test fun noIsRememberedAtOnceAndTheSamePairIsNeverAskedAbout() = runTest {
+        val no = askTheCost().chip("No")
+        val answered = harness.chip(no.action, no.label).toList()
+        assertEquals("Okay, I won't ask about that again.", answered.reply().text)
+        assertTrue(rows().isEmpty() && links.data.value.isEmpty())
+        assertFalse("Was it for the" in say(cost).reply().text)
+    }
+
+    @Test fun onceConfirmedChatSaysWhatWasPaidWhatCameBackAndTheCost() = runTest {
+        cameIn(2_000, "dinner share")
+        links.confirm(LinkRequest("txn-secret-back", "txn-secret-dinner", Money.rupees(2_000)))
+        understands(cost to "diagnose_spending")
+        reply = null
+        val answer = say(cost).reply()
+        assertTrue("You paid ₹3,000 in Food on 21 Nov and ₹2,000 came back, so it cost you ₹1,000." in answer.text, answer.text)
+        assertFalse("Was it for the" in answer.text)
+        assertTrue(answer.chips.none { it.action is ChipAction.ConfirmLink })
     }
 
     // ------------------------------------------------------------------ P16b part G: sessions (LLD 22 §10)

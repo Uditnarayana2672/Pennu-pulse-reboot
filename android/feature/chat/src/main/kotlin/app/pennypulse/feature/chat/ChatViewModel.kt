@@ -585,6 +585,7 @@ class ChatViewModel @Inject constructor(
             is ChipAction.Say -> send(a.text)
             is ChipAction.AnswerOption, is ChipAction.Escalate, is ChipAction.Resume -> runChip(chip.label, a)
             is ChipAction.Paid, ChipAction.NotPaid, is ChipAction.RunWorkflow -> runChip(chip.label, a)
+            is ChipAction.ConfirmLink, is ChipAction.RejectLink -> runChip(chip.label, a)
             // "Paid a different amount": the ask stays open and the person types the amount.
             ChipAction.PaidDifferent -> Unit
             is ChipAction.UndoSetting -> undoSetting(a.undoId)

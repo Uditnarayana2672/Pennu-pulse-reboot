@@ -2,6 +2,7 @@ package app.pennypulse.domain.review
 
 import app.pennypulse.domain.behaviour.BehaviourLabel
 import app.pennypulse.domain.behaviour.Daypart
+import app.pennypulse.domain.behaviour.LinkRequest
 import app.pennypulse.domain.behaviour.SpendPreference
 import app.pennypulse.domain.behaviour.StatedTime
 import app.pennypulse.domain.budget.AddMode
@@ -131,6 +132,11 @@ sealed interface ChoiceProposal : Proposal {
         override val actionName: String get() = ActionNames.CONFIRM_LABEL
     }
 
+    /** "Yes, that money came back for this payment" (part H). */
+    data class Link(override val id: String, val link: LinkRequest, override val title: String, override val words: String? = null) : ChoiceProposal {
+        override val actionName: String get() = ActionNames.CONFIRM_LINK
+    }
+
     /** "Don't show this again". */
     data class Dismiss(override val id: String, val signature: String, override val title: String, override val words: String? = null) : ChoiceProposal {
         override val actionName: String get() = ActionNames.DISMISS_FINDING
@@ -153,4 +159,5 @@ object ActionNames {
     const val SET_SPEND_PREFERENCE = "set_spend_preference"
     const val CONFIRM_LABEL = "confirm_label"
     const val DISMISS_FINDING = "dismiss_finding"
+    const val CONFIRM_LINK = "confirm_link"
 }

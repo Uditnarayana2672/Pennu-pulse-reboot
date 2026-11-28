@@ -2,6 +2,7 @@ package app.pennypulse.feature.settings
 
 import app.pennypulse.domain.behaviour.Daypart
 import app.pennypulse.domain.behaviour.LabelKind
+import app.pennypulse.domain.behaviour.LinkRejection
 import app.pennypulse.domain.behaviour.PatternSignature
 import app.pennypulse.domain.behaviour.PreferenceTarget
 import app.pennypulse.domain.behaviour.PreferenceValue
@@ -74,7 +75,8 @@ data class SpendChoiceLines(
                 },
                 data.labels.map { ChoiceLine.Name("name:${it.kind}:${it.signature}", subject(it.signature, named = false), it.signature, it.kind, it.label) },
                 // The record that a name was asked for is not something the user hid.
-                data.dismissals.filter { !it.signature.startsWith(SpendChoiceData.LABEL_ASKED) }
+                // Nor is a "no" to "was this for that payment?".
+                data.dismissals.filter { !it.signature.startsWith(SpendChoiceData.LABEL_ASKED) && !it.signature.startsWith(LinkRejection.PREFIX) }
                     .map { ChoiceLine.Hidden("hidden:${it.signature}", subject(it.signature), it.signature) },
             )
         }

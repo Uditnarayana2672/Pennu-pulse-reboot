@@ -168,3 +168,19 @@ private val V7_TABLES = listOf(
         "`created_at` TEXT NOT NULL, `deleted_at` TEXT, PRIMARY KEY(`id`))",
     "CREATE UNIQUE INDEX IF NOT EXISTS `behaviour_dismissal_key` ON `behaviour_dismissal` (`signature`)",
 )
+
+/** v7 -> v8 (P17 part H): money that came back for a payment, empty. Nothing existing changes. Frozen once released. */
+internal val MIGRATION_7_8 =
+    object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            V8_TABLES.forEach(db::execSQL)
+        }
+    }
+
+private val V8_TABLES = listOf(
+    "CREATE TABLE IF NOT EXISTS `txn_link` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `from_txn_id` TEXT NOT NULL, " +
+        "`to_txn_id` TEXT NOT NULL, `amount_minor` INTEGER NOT NULL, `person_token` TEXT, `confirmed` INTEGER NOT NULL, " +
+        "`created_at` TEXT NOT NULL, `deleted_at` TEXT, PRIMARY KEY(`id`))",
+    "CREATE UNIQUE INDEX IF NOT EXISTS `txn_link_pair` ON `txn_link` (`from_txn_id`, `to_txn_id`)",
+    "CREATE INDEX IF NOT EXISTS `txn_link_to` ON `txn_link` (`to_txn_id`)",
+)

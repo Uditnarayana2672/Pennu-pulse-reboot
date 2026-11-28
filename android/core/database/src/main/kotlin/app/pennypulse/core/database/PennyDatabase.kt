@@ -14,6 +14,7 @@ import app.pennypulse.core.database.dao.CategoryDao
 import app.pennypulse.core.database.dao.ChoiceDao
 import app.pennypulse.core.database.dao.HabitLogDao
 import app.pennypulse.core.database.dao.IconDao
+import app.pennypulse.core.database.dao.LinkDao
 import app.pennypulse.core.database.dao.MaintenanceDao
 import app.pennypulse.core.database.dao.MemoryDao
 import app.pennypulse.core.database.dao.Phase2Daos
@@ -57,6 +58,7 @@ import app.pennypulse.core.database.entity.SpendPreferenceEntity
 import app.pennypulse.core.database.entity.StreakEntity
 import app.pennypulse.core.database.entity.ThresholdCrossingEntity
 import app.pennypulse.core.database.entity.TxnEntity
+import app.pennypulse.core.database.entity.TxnLinkEntity
 import app.pennypulse.core.database.entity.TxnReviewEntity
 import app.pennypulse.core.database.schema.PortedSchema
 
@@ -82,6 +84,7 @@ import app.pennypulse.core.database.schema.PortedSchema
         ProposalBatchEntity::class, ProposalEntity::class, LearnedPreferenceEntity::class, TxnReviewEntity::class,
         PennyMemoryEntity::class, PennyAdviceEntity::class,
         SpendPreferenceEntity::class, BehaviourLabelEntity::class, BehaviourDismissalEntity::class,
+        TxnLinkEntity::class,
     ],
 )
 abstract class PennyDatabase : RoomDatabase() {
@@ -118,8 +121,10 @@ abstract class PennyDatabase : RoomDatabase() {
 
     abstract fun choiceDao(): ChoiceDao
 
+    abstract fun linkDao(): LinkDao
+
     companion object {
-        const val VERSION = 7
+        const val VERSION = 8
         const val FILE_NAME = "penny_pulse.db"
         const val SEED_ASSET = "penny_seed.sql"
 
@@ -127,7 +132,7 @@ abstract class PennyDatabase : RoomDatabase() {
          * One entry per version bump, appended and NEVER edited once shipped (CLAUDE.md rule 8). Each needs a
          * migration test and a committed schemas/<version>.json.
          */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 
         /** The rule engines' tables (v3). Not in [PortedSchema], so backup, restore and export leave them out; restore empties them. */
         val RULE_TABLES: List<String> = listOf(
@@ -147,6 +152,9 @@ abstract class PennyDatabase : RoomDatabase() {
 
         /** The user's choices about their spending (v7, P17 part G): backed up, exported, and emptied by delete-all. */
         val CHOICE_TABLES: List<String> = listOf("spend_preference", "behaviour_label", "behaviour_dismissal")
+
+        /** Money that came back for a payment (v8, P17 part H): backed up, exported, and emptied by delete-all. */
+        val LINK_TABLES: List<String> = listOf("txn_link")
 
         fun build(
             context: Context,

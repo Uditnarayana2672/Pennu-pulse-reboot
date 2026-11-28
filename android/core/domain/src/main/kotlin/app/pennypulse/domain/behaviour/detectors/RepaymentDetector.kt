@@ -5,6 +5,7 @@ import app.pennypulse.domain.behaviour.EvidenceLevel
 import app.pennypulse.domain.behaviour.Finding
 import app.pennypulse.domain.behaviour.FindingType
 import app.pennypulse.domain.behaviour.FindingValue
+import app.pennypulse.domain.behaviour.LinkRejection
 import app.pennypulse.domain.behaviour.NoteKey
 import app.pennypulse.domain.behaviour.PatternDetector
 import app.pennypulse.domain.behaviour.RepaymentRules
@@ -31,38 +32,51 @@ object RepaymentMatcher {
         val words = NoteKey.of(back.note).split(' ').toSet()
         return sharedWords(out.note, back.note).isNotEmpty() ||
             words.any { it in SHARE_WORDS } ||
-            (2..rules.splitMaxN).any { back.amount.minor > 0 && back.amount.minor * it == out.amount.minor }
+            (2..rules.splitMaxN).any { back.amount.minor > 0 && back.amount.minor * it == out.paid.minor }
     }
 }
 
-/** Offered only when the question is about what a payment or occasion cost (§4.4). */
+/**
+ * Offered only when the question is about what a payment or occasion cost (§4.4): the payment the words named, else the biggest one-off.
+ * One pair at a time, so each answer has one yes or no; a pair that was refused is never offered again.
+ */
 object RepaymentDetector : PatternDetector {
-    private const val MAX_CANDIDATES = 2
-
     override val asks = setOf(SpendAsk.OCCASION_COST)
 
-    override fun detect(context: DetectorContext, nextId: () -> String): List<Finding> =
-        context.patterns.occasions
+    override fun detect(context: DetectorContext, nextId: () -> String): List<Finding> {
+        val rejected = context.slice.choices.dismissals.mapTo(HashSet()) { it.signature }
+        val candidate = targets(context).firstNotNullOfOrNull { payment ->
+            RepaymentMatcher.candidates(payment, context.slice.incoming, context.rules.repayment)
+                .filter { LinkRejection.signature(it.incoming.id, it.outgoing.id) !in rejected }
+                .minByOrNull { it.incoming.date }
+        } ?: return emptyList()
+        return listOf(
+            finding(
+                nextId,
+                context,
+                FindingType.REPAYMENT_CANDIDATE,
+                "",
+                mapOf(
+                    "back" to FindingValue.Amount(candidate.incoming.amount),
+                    "came" to FindingValue.Day(candidate.incoming.date),
+                    "main" to FindingValue.Amount(candidate.outgoing.paid),
+                    "day" to FindingValue.Day(candidate.outgoing.date),
+                ),
+                listOf(candidate.outgoing, candidate.incoming),
+                listOfNotNull(candidate.outgoing.categoryId),
+                level = EvidenceLevel.INFERRED,
+            ),
+        )
+    }
+
+    private fun targets(context: DetectorContext): List<SpendEntry> {
+        val word = context.frame.about
+        val named = if (word == null) emptyList() else context.entries.filter { word in NoteKey.of(it.note).split(' ') }
+        if (named.isNotEmpty()) return named.sortedByDescending { it.paid }
+        return context.patterns.occasions
             .filter { it.date in context.window && it.entries.any(context.inScope) }
             .sortedByDescending { it.amount }
             .take(1)
-            .flatMap { o -> RepaymentMatcher.candidates(o.entries.maxBy { it.amount }, context.slice.incoming, context.rules.repayment) }
-            .take(MAX_CANDIDATES)
-            .map { c ->
-                finding(
-                    nextId,
-                    context,
-                    FindingType.REPAYMENT_CANDIDATE,
-                    "",
-                    mapOf(
-                        "back" to FindingValue.Amount(c.incoming.amount),
-                        "came" to FindingValue.Day(c.incoming.date),
-                        "main" to FindingValue.Amount(c.outgoing.amount),
-                        "day" to FindingValue.Day(c.outgoing.date),
-                    ),
-                    listOf(c.outgoing, c.incoming),
-                    listOfNotNull(c.outgoing.categoryId),
-                    level = EvidenceLevel.INFERRED,
-                )
-            }
+            .map { o -> o.entries.maxBy { it.amount } }
+    }
 }

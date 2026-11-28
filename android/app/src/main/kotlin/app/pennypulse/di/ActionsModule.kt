@@ -23,10 +23,14 @@ import app.pennypulse.core.actions.analysis.SpendingByDayAction
 import app.pennypulse.core.actions.analysis.TopCategoriesAction
 import app.pennypulse.core.actions.behaviour.BehaviourLoader
 import app.pennypulse.core.actions.behaviour.ConfirmLabelAction
+import app.pennypulse.core.actions.behaviour.ConfirmLinkAction
 import app.pennypulse.core.actions.behaviour.DiagnoseSpendingAction
 import app.pennypulse.core.actions.behaviour.DismissFindingAction
+import app.pennypulse.core.actions.behaviour.NetAnalysisReader
+import app.pennypulse.core.actions.behaviour.NetLedgerReader
 import app.pennypulse.core.actions.behaviour.OverrunStatusAction
 import app.pennypulse.core.actions.behaviour.ProfileCache
+import app.pennypulse.core.actions.behaviour.RemoveLinkAction
 import app.pennypulse.core.actions.behaviour.SetSpendPreferenceAction
 import app.pennypulse.core.actions.behaviour.SpendForecastAction
 import app.pennypulse.core.actions.budget.BudgetBasisAction
@@ -69,6 +73,7 @@ import app.pennypulse.core.config.ConfigFeatureGate
 import app.pennypulse.domain.ai.CloudConsent
 import app.pennypulse.domain.behaviour.BehaviourRulesSource
 import app.pennypulse.domain.behaviour.SpendChoiceStore
+import app.pennypulse.domain.behaviour.TxnLinkStore
 import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.port.AccountReader
@@ -211,19 +216,19 @@ abstract class ActionsModule {
 
         // Read actions for chat (P8 part G). No screen calls them.
         @Provides @IntoSet
-        fun getSpending(analysis: AnalysisReader): Action<*, *> = GetSpendingAction(analysis)
+        fun getSpending(analysis: AnalysisReader, links: TxnLinkStore): Action<*, *> = GetSpendingAction(NetAnalysisReader(analysis, links))
 
         @Provides @IntoSet
-        fun getIncome(analysis: AnalysisReader): Action<*, *> = GetIncomeAction(analysis)
+        fun getIncome(analysis: AnalysisReader, links: TxnLinkStore): Action<*, *> = GetIncomeAction(NetAnalysisReader(analysis, links))
 
         @Provides @IntoSet
-        fun topCategories(analysis: AnalysisReader): Action<*, *> = TopCategoriesAction(analysis)
+        fun topCategories(analysis: AnalysisReader, links: TxnLinkStore): Action<*, *> = TopCategoriesAction(NetAnalysisReader(analysis, links))
 
         @Provides @IntoSet
-        fun compareMonths(analysis: AnalysisReader): Action<*, *> = CompareMonthsAction(analysis)
+        fun compareMonths(analysis: AnalysisReader, links: TxnLinkStore): Action<*, *> = CompareMonthsAction(NetAnalysisReader(analysis, links))
 
         @Provides @IntoSet
-        fun savingsThisMonth(analysis: AnalysisReader): Action<*, *> = SavingsThisMonthAction(analysis)
+        fun savingsThisMonth(analysis: AnalysisReader, links: TxnLinkStore): Action<*, *> = SavingsThisMonthAction(NetAnalysisReader(analysis, links))
 
         @Provides @IntoSet
         fun searchTransactions(
@@ -245,7 +250,7 @@ abstract class ActionsModule {
             RecurringDetectorAction(ledger, board, periods, profile, clock)
 
         @Provides @IntoSet
-        fun queryLedger(reader: LedgerReader): Action<*, *> = QueryLedgerAction(reader)
+        fun queryLedger(reader: LedgerReader, links: TxnLinkStore): Action<*, *> = QueryLedgerAction(NetLedgerReader(reader, links))
 
         /** One profile cache for the engine's skills, stale after any action write (LLD 23 §5.1). Lazy: the executor holds the catalog. */
         @Provides @Singleton
@@ -261,7 +266,14 @@ abstract class ActionsModule {
             cache: ProfileCache,
             clock: Clock,
             choices: SpendChoiceStore,
-        ): BehaviourLoader = BehaviourLoader(ledger, board, periods, categories, rules, cache, clock, choices = choices)
+            links: TxnLinkStore,
+        ): BehaviourLoader = BehaviourLoader(ledger, board, periods, categories, rules, cache, clock, choices = choices, links = links)
+
+        @Provides @IntoSet
+        fun confirmLink(store: TxnLinkStore): Action<*, *> = ConfirmLinkAction(store)
+
+        @Provides @IntoSet
+        fun removeLink(store: TxnLinkStore): Action<*, *> = RemoveLinkAction(store)
 
         @Provides @IntoSet
         fun setSpendPreference(store: SpendChoiceStore): Action<*, *> = SetSpendPreferenceAction(store)
@@ -295,19 +307,21 @@ abstract class ActionsModule {
         ): Action<*, *> = DaysLeftInPeriodAction(periods, board, clock)
 
         @Provides @IntoSet
-        fun spendingByAccount(analysis: AnalysisReader): Action<*, *> = SpendingByAccountAction(analysis)
+        fun spendingByAccount(analysis: AnalysisReader, links: TxnLinkStore): Action<*, *> = SpendingByAccountAction(NetAnalysisReader(analysis, links))
 
         @Provides @IntoSet
         fun spendingByDay(
             analysis: AnalysisReader,
+            links: TxnLinkStore,
             clock: Clock,
-        ): Action<*, *> = SpendingByDayAction(analysis, clock)
+        ): Action<*, *> = SpendingByDayAction(NetAnalysisReader(analysis, links), clock)
 
         @Provides @IntoSet
         fun categoryTrend(
             periods: PeriodNavigator,
             analysis: AnalysisReader,
-        ): Action<*, *> = CategoryTrendAction(periods, analysis)
+            links: TxnLinkStore,
+        ): Action<*, *> = CategoryTrendAction(periods, NetAnalysisReader(analysis, links))
 
         @Provides @IntoSet
         fun biggestEntries(

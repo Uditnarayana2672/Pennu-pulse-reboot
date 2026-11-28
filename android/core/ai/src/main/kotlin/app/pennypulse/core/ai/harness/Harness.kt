@@ -666,6 +666,10 @@ class Harness(
                 is ChipAction.Paid -> state.openAsk?.let { settle(AskBack.Outcome.Filled(action.amount), it) }
                 ChipAction.NotPaid -> state.openAsk?.let { settle(AskBack.Outcome.NotPaid, it) }
                 is ChipAction.RunWorkflow -> runWorkflow(action.workflowId, label)
+                is ChipAction.ConfirmLink -> choices?.let { desk ->
+                    state.openBatchId = desk.proposeLink(action, label, state.openBatchId, this) ?: state.openBatchId
+                }
+                is ChipAction.RejectLink -> if (choices?.reject(action) == true) emit(HarnessEvent.Replied(action.reply))
                 else -> Unit
             }
         }

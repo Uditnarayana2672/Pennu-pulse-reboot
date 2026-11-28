@@ -267,14 +267,16 @@ class BackupCoordinator @Inject constructor(
         }
     }
 
-    /** The tables a backup made at [schemaVersion] counts and restores: Penny's memory joined at 6, spending choices at 7. */
+    /** The tables a backup made at [schemaVersion] counts and restores: Penny's memory joined at 6, spending choices at 7, links at 8. */
     private fun backedUpTables(schemaVersion: Int): List<String> = PortedSchema.tableNames +
         (if (schemaVersion >= MEMORY_SINCE) PennyDatabase.MEMORY_TABLES else emptyList()) +
-        (if (schemaVersion >= CHOICES_SINCE) PennyDatabase.CHOICE_TABLES else emptyList())
+        (if (schemaVersion >= CHOICES_SINCE) PennyDatabase.CHOICE_TABLES else emptyList()) +
+        (if (schemaVersion >= LINKS_SINCE) PennyDatabase.LINK_TABLES else emptyList())
 
     companion object {
         private const val MEMORY_SINCE = 6
         private const val CHOICES_SINCE = 7
+        private const val LINKS_SINCE = 8
         const val WORK_NAME = "encrypted-drive-backup"
         const val KEEP_LAST = 5
     }

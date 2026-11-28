@@ -155,6 +155,10 @@
     <string name="memory_evening">evenings</string>
     <string name="memory_dinner">dinnertime</string>
     <string name="memory_night">nights</string>
+    <string name="memory_came_back">Money that came back</string>
+    <string name="memory_came_back_title">%1$s on %2$s</string>
+    <string name="memory_came_back_detail">For %1$s · %2$s · %3$s</string>
+    <string name="memory_came_back_remove">Remove %1$s</string>
     <string name="memory_forget_title">Forget everything?</string>
     <string name="memory_forget_summary">Everything Penny remembers about you, the advice log, the words from your edits and your spending choices. Your entries and budgets stay.</string>
     <string name="memory_forget_no">Keep</string>

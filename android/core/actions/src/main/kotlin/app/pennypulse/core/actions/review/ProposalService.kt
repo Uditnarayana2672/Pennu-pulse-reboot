@@ -4,6 +4,7 @@ import app.pennypulse.core.actions.ActionContext
 import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.Confirmation
 import app.pennypulse.core.actions.behaviour.ConfirmLabelAction
+import app.pennypulse.core.actions.behaviour.ConfirmLinkAction
 import app.pennypulse.core.actions.behaviour.DismissFindingAction
 import app.pennypulse.core.actions.behaviour.SetSpendPreferenceAction
 import app.pennypulse.core.actions.records.DeleteTransactionAction
@@ -259,6 +260,7 @@ class ProposalService(
             val saved = when (row) {
                 is ChoiceProposal.Preference -> executor.execute(SetSpendPreferenceAction.NAME, row.preference, ctxFor(row.id))
                 is ChoiceProposal.Label -> executor.execute(ConfirmLabelAction.NAME, row.label, ctxFor(row.id))
+                is ChoiceProposal.Link -> executor.execute(ConfirmLinkAction.NAME, row.link, ctxFor(row.id))
                 is ChoiceProposal.Dismiss -> executor.execute(DismissFindingAction.NAME, row.signature, ctxFor(row.id))
             }
             if (saved is PennyResult.Err) return saved

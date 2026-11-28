@@ -3,6 +3,7 @@ package app.pennypulse.core.ai.harness
 import app.pennypulse.core.actions.ActionContext
 import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.Confirmation
+import app.pennypulse.core.actions.behaviour.DismissFindingAction
 import app.pennypulse.core.actions.behaviour.SetSpendPreferenceAction
 import app.pennypulse.core.ai.playbook.ShownPattern
 import app.pennypulse.core.ai.playbook.SpendSession
@@ -10,6 +11,7 @@ import app.pennypulse.domain.ai.CategoryOption
 import app.pennypulse.domain.ai.Language
 import app.pennypulse.domain.behaviour.BehaviourLabel
 import app.pennypulse.domain.behaviour.LabelKind
+import app.pennypulse.domain.behaviour.LinkRejection
 import app.pennypulse.domain.behaviour.PreferenceTarget
 import app.pennypulse.domain.behaviour.PreferenceValue
 import app.pennypulse.domain.behaviour.SpendChoiceData
@@ -41,6 +43,16 @@ class SpendChoiceDesk(
 
     /** Remembers only that the name was asked, so it is asked once per habit. */
     suspend fun askedName(signature: String) = store.dismiss(SpendChoiceData.LABEL_ASKED + signature)
+
+    suspend fun proposeLink(chip: ChipAction.ConfirmLink, said: String, into: String?, trace: RunTrace): String? =
+        propose(ChoiceProposal.Link(newId(), chip.link, chip.title, said), said, into, trace)
+
+    /** A "no" saves at once (part H answer 3), with the tap as the confirmation. */
+    suspend fun reject(chip: ChipAction.RejectLink): Boolean {
+        val context = ActionContext(Channel.CHAT, locked = false, confirmedBy = Confirmation.Dialog)
+        val signature = LinkRejection.signature(chip.fromId, chip.toId)
+        return executor.execute(DismissFindingAction.NAME, signature, context) is PennyResult.Ok
+    }
 
     suspend fun proposeName(pattern: ShownPattern, label: String, transcript: String, language: Language, trace: RunTrace) {
         propose(nameRow(pattern, label, language, transcript), transcript, null, trace)

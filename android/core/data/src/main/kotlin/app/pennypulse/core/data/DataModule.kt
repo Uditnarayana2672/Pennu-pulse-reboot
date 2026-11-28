@@ -17,6 +17,7 @@ import app.pennypulse.core.data.chat.ChatLookStore
 import app.pennypulse.core.data.chat.CloudConsentStore
 import app.pennypulse.core.data.chat.RoomChatStore
 import app.pennypulse.core.data.choices.RoomSpendChoiceStore
+import app.pennypulse.core.data.choices.RoomTxnLinkStore
 import app.pennypulse.core.data.export.DataExporter
 import app.pennypulse.core.data.memory.RoomMemoryStore
 import app.pennypulse.core.data.review.RoomAtomicWrites
@@ -33,6 +34,7 @@ import app.pennypulse.core.data.settings.SalaryDateService
 import app.pennypulse.core.data.settings.SettingsRepository
 import app.pennypulse.domain.ai.CloudConsent
 import app.pennypulse.domain.behaviour.SpendChoiceStore
+import app.pennypulse.domain.behaviour.TxnLinkStore
 import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.chat.ChatSessions
 import app.pennypulse.domain.chat.ChatStore
@@ -167,6 +169,9 @@ abstract class DataBindings {
 
     // P17 part G: the user's spending choices (LLD 23 §7, §10).
     @Binds abstract fun spendChoices(impl: RoomSpendChoiceStore): SpendChoiceStore
+
+    // P17 part H: money that came back for a payment (LLD 23 §4.4).
+    @Binds abstract fun txnLinks(impl: RoomTxnLinkStore): TxnLinkStore
 
     @Binds abstract fun atomicWrites(impl: RoomAtomicWrites): AtomicWrites
 

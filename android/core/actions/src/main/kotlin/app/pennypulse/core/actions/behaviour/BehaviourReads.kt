@@ -18,11 +18,14 @@ import app.pennypulse.domain.behaviour.Exclusions
 import app.pennypulse.domain.behaviour.FramePeriod
 import app.pennypulse.domain.behaviour.FrameWindows
 import app.pennypulse.domain.behaviour.LedgerSlice
+import app.pennypulse.domain.behaviour.LinkedMoney
 import app.pennypulse.domain.behaviour.ProfileBuilder
 import app.pennypulse.domain.behaviour.QuestionFrame
+import app.pennypulse.domain.behaviour.Recoveries
 import app.pennypulse.domain.behaviour.SpendAsk
 import app.pennypulse.domain.behaviour.SpendChoiceData
 import app.pennypulse.domain.behaviour.SpendChoiceStore
+import app.pennypulse.domain.behaviour.TxnLinkStore
 import app.pennypulse.domain.behaviour.YearResolver
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.period.PeriodSpan
@@ -57,13 +60,19 @@ data class OverrunQuery(val period: FramePeriod = FramePeriod.ThisPeriod, val ex
  * after an answer invalidates it, and the follow-up recomputes).
  */
 class ProfileCache(private val revision: WriteRevision) {
-    private data class Key(val periodId: String, val asOf: LocalDate, val revision: Long, val rules: BehaviourRules)
+    private data class Key(val periodId: String, val asOf: LocalDate, val revision: Long, val rules: BehaviourRules, val links: List<LinkedMoney>)
 
     private val mutex = Mutex()
     private var cached: Pair<Key, BehaviourProfile?>? = null
 
-    suspend fun get(period: PeriodSpan, asOf: LocalDate, rules: BehaviourRules, build: () -> BehaviourProfile?): BehaviourProfile? = mutex.withLock {
-        val key = Key(period.id, asOf, revision.current(), rules)
+    suspend fun get(
+        period: PeriodSpan,
+        asOf: LocalDate,
+        rules: BehaviourRules,
+        links: List<LinkedMoney> = emptyList(),
+        build: () -> BehaviourProfile?,
+    ): BehaviourProfile? = mutex.withLock {
+        val key = Key(period.id, asOf, revision.current(), rules, links)
         cached?.takeIf { it.first == key }?.let { return@withLock it.second }
         build().also { cached = key to it }
     }
@@ -81,6 +90,8 @@ class BehaviourLoader(
     private val engine: BehaviourEngine = BehaviourEngine(),
     /** The user's choices, names and hidden items. Read fresh every time: they aren't part of the cached profile. */
     private val choices: SpendChoiceStore? = null,
+    /** Confirmed money back (LLD 23 §4.4): spending is read at personal cost, and what settled a payment isn't income. */
+    private val links: TxnLinkStore? = null,
 ) {
     suspend fun analyse(frame: QuestionFrame): PennyResult<Analysis> {
         val today = LocalDate.now(clock)
@@ -97,17 +108,26 @@ class BehaviourLoader(
         val to = listOfNotNull(minOf(window.to, today), budget?.endsOn?.let { minOf(it, today) }).max()
         if (to < from) return PennyResult.Err(PennyError.NotFound)
         val read = ledger.entries(from, to)
-        val slice = LedgerSlice(
+        val current = rules.rules()
+        val recoveries = Recoveries.of(links?.load().orEmpty())
+        // Money for a payment near the end of the window may arrive after it (DS-12), so repayments are looked for a little past it.
+        val lastRepayment = minOf(today, to.plusDays(current.repayment.windowDays.toLong()))
+        val later = if (lastRepayment > to) LedgerSlice.income(ledger.entries(to.plusDays(1), lastRepayment)) else emptyList()
+        val recorded = LedgerSlice(
             spans,
             LedgerSlice.spending(read),
             categoryFacts(budget),
-            incoming = LedgerSlice.income(read),
+            incoming = LedgerSlice.income(read) + later,
             choices = choices?.load() ?: SpendChoiceData(),
         )
-        val current = rules.rules()
+        val slice = recoveries.net(recorded)
         val resolved = frame.copy(otherYear = frame.otherYear ?: otherYear(window.from, window.singleDay, today, slice))
         val asOf = budget?.let { minOf(today, it.endsOn) }
-        val profile = if (budget != null && asOf != null) cache.get(budget, asOf, current) { ProfileBuilder.build(slice, asOf, current, budget) } else null
+        val profile = if (budget != null && asOf != null) {
+            cache.get(budget, asOf, current, recoveries.counted) { ProfileBuilder.build(slice, asOf, current, budget) }
+        } else {
+            null
+        }
         return engine.analyse(slice, resolved, today, current, profile)?.let { PennyResult.Ok(it) } ?: PennyResult.Err(PennyError.NotFound)
     }
 

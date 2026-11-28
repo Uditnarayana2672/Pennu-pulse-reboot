@@ -29,13 +29,15 @@ import app.pennypulse.core.ui.components.PennyConfirmDialog
 import app.pennypulse.core.ui.components.PennyTopBar
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.domain.behaviour.Daypart
+import app.pennypulse.domain.behaviour.LinkedMoney
 import app.pennypulse.domain.format.DateLabels
+import app.pennypulse.domain.money.MoneyFormatter
 import java.time.LocalDate
 
 @Composable
 fun MemoryRoute(onBack: () -> Unit, viewModel: MemoryViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    MemoryScreen(state, onBack, viewModel::forget, viewModel::forgetWord, viewModel::forgetAll, viewModel::forgetChoice)
+    MemoryScreen(state, onBack, viewModel::forget, viewModel::forgetWord, viewModel::forgetAll, viewModel::forgetChoice, viewModel::removeLink)
 }
 
 /**
@@ -50,6 +52,7 @@ fun MemoryScreen(
     onForgetWord: (String) -> Unit,
     onForgetAll: () -> Unit,
     onForgetChoice: (ChoiceLine) -> Unit = {},
+    onRemoveLink: (LinkedMoney) -> Unit = {},
     startConfirming: Boolean = false,
 ) {
     var confirming by rememberSaveable { mutableStateOf(startConfirming) }
@@ -76,13 +79,16 @@ fun MemoryScreen(
                     )
                 }
                 SpendSections(state.spending, onForgetChoice)
-                PennyButton(
-                    stringResource(R.string.learned_forget_all),
-                    { confirming = true },
-                    Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s12),
-                    style = ButtonStyle.Secondary,
-                    size = ButtonSize.Compact,
-                )
+                CameBack(state.cameBack, onRemoveLink)
+                if (state.forgettable > 0) {
+                    PennyButton(
+                        stringResource(R.string.learned_forget_all),
+                        { confirming = true },
+                        Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s12),
+                        style = ButtonStyle.Secondary,
+                        size = ButtonSize.Compact,
+                    )
+                }
             }
         }
     }
@@ -163,6 +169,24 @@ private fun daypartName(part: Daypart): Int = when (part) {
     Daypart.EVENING -> R.string.memory_evening
     Daypart.DINNER -> R.string.memory_dinner
     Daypart.NIGHT -> R.string.memory_night
+}
+
+/** "Money that came back", only when there is some (part H answer 4). Removing a line changes no entry. */
+@Composable
+private fun CameBack(links: List<LinkedMoney>, onRemove: (LinkedMoney) -> Unit) {
+    if (links.isEmpty()) return
+    FieldLabel(stringResource(R.string.memory_came_back), Modifier.padding(top = PennyTheme.spacing.s10))
+    val rows = links.map { link ->
+        val title = stringResource(R.string.memory_came_back_title, MoneyFormatter.format(link.amount), day(link.back.date))
+        val detail = stringResource(
+            R.string.memory_came_back_detail,
+            MoneyFormatter.format(link.spent.amount),
+            link.spent.categoryName ?: stringResource(R.string.memory_gone_category),
+            day(link.spent.date),
+        )
+        MemoryRowUi(link.back.id + link.spent.id, title, detail, stringResource(R.string.memory_came_back_remove, title))
+    }
+    MemoryGroup(rows, { id -> links.firstOrNull { it.back.id + it.spent.id == id }?.let(onRemove) })
 }
 
 private fun day(date: LocalDate) = DateLabels.dayMonth(date)

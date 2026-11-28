@@ -69,6 +69,32 @@ object SpendChoiceTexts {
 
     private fun words(language: Language) = WORDS.getValue(language)
 
+    /** The two chips under a repayment candidate (part H), the review row and what "No" is answered with. */
+    data class LinkWords(val yes: String, val no: String, val row: String, val refused: String)
+
+    private val LINKS = mapOf(
+        Language.EN to LinkWords(
+            "Yes, it was",
+            "No",
+            "{back} on {came} came back for the {main} payment on {day}",
+            "Okay, I won't ask about that again.",
+        ),
+        Language.HINGLISH to LinkWords(
+            "Haan, usi ka tha",
+            "Nahi",
+            "{came} ko aaye {back}, {day} wale {main} payment ke wapas",
+            "Theek hai, iske baare mein dobara nahi poochunga.",
+        ),
+        Language.HI to LinkWords(
+            "हाँ, उसी का था",
+            "नहीं",
+            "{came} को आए {back}, {day} वाले {main} भुगतान के वापस",
+            "ठीक है, इसके बारे में दोबारा नहीं पूछूँगा।",
+        ),
+    )
+
+    fun link(language: Language): LinkWords = LINKS.getValue(language)
+
     /** §7.2: one question, three answers; the composer is "something else". */
     fun choiceQuestion(pattern: ShownPattern, language: Language): TurnAction.Ask {
         val w = words(language)

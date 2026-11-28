@@ -22,9 +22,10 @@ File extension `.ppb`. Written by `core/backup` `BackupFormatV1`; chosen on read
 |---|---|
 | 1 to 5 | the ported tables (`PortedSchema.tableNames`) |
 | 6 | the ported tables, `penny_memory`, `penny_advice` (P16b part I, 28 Nov 2026) |
-| 7 and later | the schema 6 tables, `spend_preference`, `behaviour_label`, `behaviour_dismissal` (P17 part G, 28 Nov 2026) |
+| 7 | the schema 6 tables, `spend_preference`, `behaviour_label`, `behaviour_dismissal` (P17 part G, 28 Nov 2026) |
+| 8 and later | the schema 7 tables, `txn_link` (P17 part H, 28 Nov 2026) |
 
-  The container, magic and encryption did not change. Restore migrates the staged database first, so an older backup has the newer tables empty: restoring it leaves Penny's memory and spending choices empty. An older app already refuses a newer schema.
+  The container, magic and encryption did not change. Restore migrates the staged database first, so an older backup has the newer tables empty: restoring it leaves Penny's memory, spending choices and links empty. An older app already refuses a newer schema.
 - `database.db` is the whole main database file, so tables that are not restored (the rule tables and the review tables, learned words included) are inside it too. `chat.db` is never in a backup.
 
 ## Rules

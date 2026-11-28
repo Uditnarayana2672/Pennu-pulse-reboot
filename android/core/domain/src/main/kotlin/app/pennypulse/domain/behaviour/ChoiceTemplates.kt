@@ -9,6 +9,8 @@ internal object ChoiceTemplates {
     val KEYS: Set<String> get() = EN.keys
 
     private val EN = mapOf(
+        "personal_cost" to "You paid {paid} in {names} on {day} and {back} came back, so it cost you {cost}.",
+        "cost_total" to "{back} came back on {count} of these payments ({paid} paid), so they're counted at {cost}.",
         "cut_option" to "If {subject} came half as often for the rest of the period, you'd save about {half}; with none, about {all}.",
         "cut_closes" to "With none of those for the rest of the period, the {gap} you're heading over would be covered.",
         "cut_gap" to "Even with none of those, about {left} of the {gap} you're heading over would remain.",
@@ -17,6 +19,8 @@ internal object ChoiceTemplates {
     )
 
     private val HINGLISH = mapOf(
+        "personal_cost" to "{day} ko {names} mein aapne {paid} diye aur {back} wapas aaye, to aapka kharch {cost} raha.",
+        "cost_total" to "Inmein se {count} payments par {back} wapas aaye ({paid} diye the), isliye inhe {cost} gina hai.",
         "cut_option" to "Agar baaki period mein {subject} aadhi baar hon to lagbhag {half} bachenge; bilkul na hon to lagbhag {all}.",
         "cut_closes" to "Baaki period mein inmein se kuch na ho to {gap} ka over cover ho jayega.",
         "cut_gap" to "Inmein se kuch na ho tab bhi {gap} ke over mein se lagbhag {left} bachega.",
@@ -25,6 +29,8 @@ internal object ChoiceTemplates {
     )
 
     private val HI = mapOf(
+        "personal_cost" to "{day} को {names} में आपने {paid} दिए और {back} वापस आए, तो आपका खर्च {cost} रहा।",
+        "cost_total" to "इनमें से {count} भुगतानों पर {back} वापस आए ({paid} दिए थे), इसलिए इन्हें {cost} गिना है।",
         "cut_option" to "अगर बाकी अवधि में {subject} आधी बार हों तो लगभग {half} बचेंगे; बिल्कुल न हों तो लगभग {all}।",
         "cut_closes" to "बाकी अवधि में इनमें से कुछ न हो तो {gap} का अतिरिक्त खर्च पूरा हो जाएगा।",
         "cut_gap" to "इनमें से कुछ न हो तब भी {gap} के अतिरिक्त खर्च में से लगभग {left} बचेगा।",

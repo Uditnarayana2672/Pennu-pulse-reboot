@@ -10,10 +10,15 @@ import app.pennypulse.core.ui.preview.PreviewTheme
 import app.pennypulse.domain.behaviour.BehaviourLabel
 import app.pennypulse.domain.behaviour.Dismissal
 import app.pennypulse.domain.behaviour.LabelKind
+import app.pennypulse.domain.behaviour.LinkKind
+import app.pennypulse.domain.behaviour.LinkRejection
+import app.pennypulse.domain.behaviour.LinkSide
+import app.pennypulse.domain.behaviour.LinkedMoney
 import app.pennypulse.domain.behaviour.PreferenceTarget
 import app.pennypulse.domain.behaviour.PreferenceValue
 import app.pennypulse.domain.behaviour.SpendChoiceData
 import app.pennypulse.domain.behaviour.SpendPreference
+import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.theme.ThemeId
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.LocalDate
@@ -77,6 +82,25 @@ class MemoryScreenTest {
     @Test fun theNameQuestionsRecordIsNotListedAsHidden() {
         assertEquals(1, spending.hidden.size)
         assertEquals(3, spending.count)
+    }
+
+    private val cameBack = LinkedMoney(
+        LinkKind.REPAYMENT,
+        Money.rupees(900),
+        LinkSide("in", Money.rupees(900), LocalDate.parse("2026-11-23"), null, null, null, null),
+        LinkSide("out", Money.rupees(1_800), LocalDate.parse("2026-11-21"), "c", "Alpha", null, null),
+    )
+
+    /** P17 part H answer 4: "Money that came back", with no "Forget all" when it is all there is. */
+    @Test fun moneyThatCameBackLilac() = PreviewTheme.with(ThemeId.LILAC) {
+        show(MemoryUiState(loaded = true, cameBack = listOf(cameBack)))
+        rule.onRoot().captureRoboImage("src/test/screenshots/memory-came-back-lilac.png")
+        rule.onNodeWithText("Forget all").assertDoesNotExist()
+    }
+
+    @Test fun aRefusedRepaymentIsNotListedAsHidden() {
+        val data = SpendChoiceData(dismissals = listOf(Dismissal(LinkRejection.signature("in", "out"))))
+        assertEquals(0, SpendChoiceLines.of(data, emptyMap()).count)
     }
 
     @Test fun emptyLilac() = PreviewTheme.with(ThemeId.LILAC) {

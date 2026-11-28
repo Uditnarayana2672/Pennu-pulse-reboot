@@ -104,6 +104,8 @@ class CatalogueTest {
             app.pennypulse.core.actions.behaviour.SetSpendPreferenceAction(unused()),
             app.pennypulse.core.actions.behaviour.ConfirmLabelAction(unused()),
             app.pennypulse.core.actions.behaviour.DismissFindingAction(unused()),
+            app.pennypulse.core.actions.behaviour.ConfirmLinkAction(unused()),
+            app.pennypulse.core.actions.behaviour.RemoveLinkAction(unused()),
         )
 
     private fun loader() = BehaviourLoader(unused(), unused(), unused(), unused(), unused(), ProfileCache { 0 }, Clock.systemUTC())
@@ -145,6 +147,8 @@ class CatalogueTest {
                 "spend_forecast",
                 // P17 part G
                 "set_spend_preference", "confirm_label", "dismiss_finding",
+                // P17 part H
+                "confirm_link", "remove_link",
             )
         val names = specs.map { it.name.value }
         assertEquals(names.size, names.toSet().size, "action names are unique")

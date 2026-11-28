@@ -131,10 +131,19 @@ enum class FindingType(val key: String) {
     CUT_CLOSES("cut_closes"),
     CUT_GAP("cut_gap"),
     CUT_NONE("cut_none"),
+
+    // Part H: money that came back (LLD 23 §4.4)
+    PERSONAL_COST("personal_cost"),
+    COST_TOTAL("cost_total"),
     ;
 
     /** Said once at the end, and never crowded out of the answer. */
-    val isNote: Boolean get() = this == REVIEW_WAITING || this == YEAR_CHOICE || this == BATCH_LOGGING || this == THIN_DATA
+    val isNote: Boolean get() = this == PERSONAL_COST ||
+        this == COST_TOTAL ||
+        this == REVIEW_WAITING ||
+        this == YEAR_CHOICE ||
+        this == BATCH_LOGGING ||
+        this == THIN_DATA
 
     /** Always among the local answer's sentences: the notes, where the period is heading, and the what-if that was asked. */
     val isPinned: Boolean get() = isNote || this == FORECAST || this == FORECAST_THIN || this == WHAT_IF

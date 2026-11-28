@@ -2,7 +2,13 @@ package app.pennypulse.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.pennypulse.core.actions.ActionContext
+import app.pennypulse.core.actions.ActionExecutor
+import app.pennypulse.core.actions.behaviour.LinkPair
+import app.pennypulse.core.actions.behaviour.RemoveLinkAction
+import app.pennypulse.domain.behaviour.LinkedMoney
 import app.pennypulse.domain.behaviour.SpendChoiceStore
+import app.pennypulse.domain.behaviour.TxnLinkStore
 import app.pennypulse.domain.memory.MemoryKind
 import app.pennypulse.domain.memory.MemoryLine
 import app.pennypulse.domain.memory.MemoryStatus
@@ -34,8 +40,13 @@ data class MemoryUiState(
     val words: List<LearnedRow> = emptyList(),
     /** What the user said about their spending (P17 part G). */
     val spending: SpendChoiceLines = SpendChoiceLines(),
+    /** Money the user said came back for a payment (part H). Not something "Forget all" removes: it changes what a payment cost. */
+    val cameBack: List<LinkedMoney> = emptyList(),
 ) {
-    val count: Int get() = people.size + meanings.size + habits.size + goals.size + words.size + spending.count
+    val count: Int get() = forgettable + cameBack.size
+
+    /** What "Forget all" clears. */
+    val forgettable: Int get() = people.size + meanings.size + habits.size + goals.size + words.size + spending.count
     val empty: Boolean get() = count == 0
 }
 
@@ -47,6 +58,7 @@ internal fun knownAboutUser(
     accounts: AccountReader,
     zone: ZoneId,
     choices: SpendChoiceStore,
+    links: TxnLinkStore,
 ): Flow<MemoryUiState> {
     val spending = combine(choices.observe(), categories.observe(CategoryKind.EXPENSE)) { data, e ->
         SpendChoiceLines.of(data, e.associate { it.category.id to it.category.name })
@@ -60,7 +72,7 @@ internal fun knownAboutUser(
         val names = (e + i).associate { it.category.id to it.category.name } + a.associate { it.account.id to it.account.name }
         prefs.mapNotNull { p -> names[p.valueId]?.let { LearnedRow(p.id, p.word, it) } }
     }
-    return combine(memory.observeLines(), words, spending) { lines, rows, spent ->
+    return combine(memory.observeLines(), words, spending, links.observe()) { lines, rows, spent, cameBack ->
         fun of(vararg kinds: MemoryKind) = lines.filter { it.status == MemoryStatus.ACTIVE && it.kind in kinds }.map { it.known(zone) }
         MemoryUiState(
             loaded = true,
@@ -70,6 +82,7 @@ internal fun knownAboutUser(
             goals = of(MemoryKind.GOAL),
             words = rows,
             spending = spent,
+            cameBack = cameBack.sortedByDescending { it.back.date },
         )
     }
 }
@@ -88,8 +101,10 @@ class MemoryViewModel @Inject constructor(
     accounts: AccountReader,
     zone: ZoneId,
     private val choices: SpendChoiceStore,
+    links: TxnLinkStore,
+    private val actions: ActionExecutor,
 ) : ViewModel() {
-    val state = knownAboutUser(memory, learned, categories, accounts, zone, choices)
+    val state = knownAboutUser(memory, learned, categories, accounts, zone, choices, links)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), MemoryUiState())
 
     fun forget(id: String) {
@@ -109,6 +124,11 @@ class MemoryViewModel @Inject constructor(
                 is ChoiceLine.Hidden -> choices.restore(line.signature)
             }
         }
+    }
+
+    /** Undoes "yes, it was". It changes what chat counts, so it goes through the executor like any such write. */
+    fun removeLink(link: LinkedMoney) {
+        viewModelScope.launch { actions.execute(RemoveLinkAction.NAME, LinkPair(link.back.id, link.spent.id), ActionContext.MANUAL) }
     }
 
     /** Every line, the advice log (AL-33), the learned words and the spending choices listed beside them. */

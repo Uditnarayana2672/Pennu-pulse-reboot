@@ -56,6 +56,8 @@ data class QuestionFrame(
     val otherYear: LocalDate? = null,
     /** Changes to try on the forecast; they never change data (P9). */
     val whatIfs: List<WhatIf> = emptyList(),
+    /** The thing a cost question named ("what did that dinner cost me"): looked for in the payments' notes. */
+    val about: String? = null,
 )
 
 /** The frame's dates, resolved. [budget] is the budget period the window belongs to (for limits); [wholePeriod] when it is one. */

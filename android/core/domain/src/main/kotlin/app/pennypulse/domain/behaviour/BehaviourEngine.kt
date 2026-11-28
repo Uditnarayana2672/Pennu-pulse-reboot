@@ -128,6 +128,7 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = Detectors.A
         build.outlook(forecast, today)
         val question = build.cut(forecast)
         build.hide(today)
+        build.cameBack(kept)
         build.notes(scoped.count { it.needsReview })
         return Analysis(
             frame, window, coverage, prof, total, kept, where, days, biggest, verdicts, overall, build.findings,
@@ -683,6 +684,26 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = Detectors.A
                 )
             }
             if (allowances.isEmpty() && peakToo) peak(days)
+        }
+
+        /** §4.4: whenever spending here is counted at personal cost, say what was paid and what came back. */
+        fun cameBack(kept: List<SpendEntry>) {
+            val settled = kept.filter { !it.recovered.isZero }
+            if (settled.isEmpty()) return
+            val money = arrayOf(
+                "paid" to amount(Money(settled.sumOf { it.paid.minor })),
+                "back" to amount(Money(settled.sumOf { it.recovered.minor })),
+                "cost" to amount(Money(settled.sumOf { it.amount.minor })),
+            )
+            val ids = settled.map { it.id }
+            val categories = settled.mapNotNull { it.categoryId }.distinct()
+            val one = settled.singleOrNull()
+            if (one != null) {
+                val names = "names" to FindingValue.Names(listOf(slice.name(one.categoryId) ?: one.categoryName ?: UNCATEGORISED))
+                add(FindingType.PERSONAL_COST, "", *money, "day" to FindingValue.Day(one.date), names, ids = ids, categories = categories)
+            } else {
+                add(FindingType.COST_TOTAL, "", *money, "count" to FindingValue.Count(settled.size), ids = ids, categories = categories)
+            }
         }
 
         fun notes(review: Int) {

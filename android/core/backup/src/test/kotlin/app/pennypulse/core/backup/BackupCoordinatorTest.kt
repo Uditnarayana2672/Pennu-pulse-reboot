@@ -65,7 +65,7 @@ class BackupCoordinatorTest {
         assertEquals(instant, settings.lastSuccess)
         val decoded = SnapshotArchive.unpack(BackupCrypto.decrypt(drive.download(snapshot.id), secret.toCharArray()), PennyDatabase.VERSION)
         assertEquals(
-            (PortedSchema.tableNames + PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES).toSet(),
+            (PortedSchema.tableNames + PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES + PennyDatabase.LINK_TABLES).toSet(),
             decoded.manifest.rowCounts.keys,
         )
         assertEquals(settings.deviceId, decoded.manifest.deviceId)
@@ -133,14 +133,14 @@ class BackupCoordinatorTest {
         val decoded = SnapshotArchive.unpack(BackupCrypto.decrypt(drive.download(id), secret.toCharArray()), PennyDatabase.VERSION)
         val old = context.cacheDir.resolve("v5.db").apply { writeBytes(decoded.files.getValue("database.db")) }
         android.database.sqlite.SQLiteDatabase.openDatabase(old.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { raw ->
-            (PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES).forEach { raw.execSQL("DROP TABLE $it") }
+            (PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES + PennyDatabase.LINK_TABLES).forEach { raw.execSQL("DROP TABLE $it") }
             raw.version = 5
             raw.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
         }
         val bytes = old.readBytes()
         val manifest = decoded.manifest.copy(
             schemaVersion = 5,
-            rowCounts = decoded.manifest.rowCounts - (PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES).toSet(),
+            rowCounts = decoded.manifest.rowCounts - (PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES + PennyDatabase.LINK_TABLES).toSet(),
             databaseHash = SnapshotArchive.hash(bytes),
         )
         drive.bytes[id] = BackupCrypto.encrypt(SnapshotArchive.pack(manifest, mapOf("database.db" to bytes)), secret.toCharArray())

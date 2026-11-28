@@ -2,6 +2,7 @@ package app.pennypulse.core.ai.playbook
 
 import app.pennypulse.core.ai.harness.Chip
 import app.pennypulse.core.ai.harness.ChipAction
+import app.pennypulse.core.ai.harness.SpendChoiceTexts
 import app.pennypulse.core.ai.prepare.SeenSpend
 import app.pennypulse.core.ai.tools.BehaviourAnswer
 import app.pennypulse.core.ai.workflow.ForecastCards
@@ -10,6 +11,7 @@ import app.pennypulse.domain.behaviour.Finding
 import app.pennypulse.domain.behaviour.FindingTemplates
 import app.pennypulse.domain.behaviour.FindingType
 import app.pennypulse.domain.behaviour.FindingValue
+import app.pennypulse.domain.behaviour.LinkRequest
 import app.pennypulse.domain.behaviour.QuestionFrame
 import app.pennypulse.domain.behaviour.SpendAsk
 import app.pennypulse.domain.behaviour.SpendNature
@@ -85,8 +87,27 @@ object SpendReply {
         return ForecastCards.all(analysis, analysis.forecastRules, language, currentYear).map(VisualCodec::encode)
     }
 
-    fun chips(answer: BehaviourAnswer, language: Language, currentYear: Int): List<Chip> = evidence(answer, language, currentYear) +
-        followUps(answer, language).map { Chip(it, ChipAction.Say(it)) }
+    fun chips(answer: BehaviourAnswer, language: Language, currentYear: Int): List<Chip> = repayment(answer, language, currentYear) +
+        evidence(answer, language, currentYear) + followUps(answer, language).map { Chip(it, ChipAction.Say(it)) }
+
+    /** "Was it for this payment?" gets its yes and no only in the answer that asked (§4.4). */
+    private fun repayment(answer: BehaviourAnswer, language: Language, currentYear: Int): List<Chip> {
+        val finding = answer.analysis.findings.firstOrNull { it.type == FindingType.REPAYMENT_CANDIDATE && it.key in answer.said }
+            ?: return emptyList()
+        val (paymentId, incomeId) = finding.evidence.takeIf { it.size == 2 } ?: return emptyList()
+        fun money(key: String) = (finding.metrics.getValue(key) as FindingValue.Amount).money
+        fun date(key: String) = FindingTemplates.date((finding.metrics.getValue(key) as FindingValue.Day).date, language, currentYear)
+        val words = SpendChoiceTexts.link(language)
+        val title = words.row
+            .replace("{back}", MoneyFormatter.format(money("back")))
+            .replace("{came}", date("came"))
+            .replace("{main}", MoneyFormatter.format(money("main")))
+            .replace("{day}", date("day"))
+        return listOf(
+            Chip(words.yes, ChipAction.ConfirmLink(LinkRequest(incomeId, paymentId, money("back")), title)),
+            Chip(words.no, ChipAction.RejectLink(incomeId, paymentId, words.refused)),
+        )
+    }
 
     /** Each one-day finding told becomes a chip that opens Records on exactly its entries (§8.5). Entry ids stay on the phone. */
     private fun evidence(answer: BehaviourAnswer, language: Language, currentYear: Int): List<Chip> =

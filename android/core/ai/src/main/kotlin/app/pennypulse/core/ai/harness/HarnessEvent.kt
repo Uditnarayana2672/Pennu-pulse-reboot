@@ -2,6 +2,7 @@ package app.pennypulse.core.ai.harness
 
 import app.pennypulse.core.ai.context.TurnAction
 import app.pennypulse.core.ai.privacy.KeptItem
+import app.pennypulse.domain.behaviour.LinkRequest
 import app.pennypulse.domain.chat.AnswerSection
 import app.pennypulse.domain.chat.DataRow
 import app.pennypulse.domain.gate.FeatureKeys
@@ -90,6 +91,15 @@ sealed interface ChipAction {
 
     /** Opens Records on exactly these entries (a finding's evidence, LLD 23 §8.5). The ids never leave the phone. */
     data class Evidence(val periodId: String?, val entryIds: List<String>) : ChipAction
+
+    /**
+     * "Yes, it was": the money that came in settled this payment. It goes to the review form; nothing counts until Save (part H).
+     * [title] is that row's sentence. The ids never leave the phone.
+     */
+    data class ConfirmLink(val link: LinkRequest, val title: String) : ChipAction
+
+    /** "No": the pair is remembered at once and never asked about again (§5.8). [reply] is what Penny says. */
+    data class RejectLink(val fromId: String, val toId: String, val reply: String) : ChipAction
 
     /** Runs a workflow on the phone with no model (the composer's suggestion chips): free, works offline and with the allowance used. */
     data class RunWorkflow(val workflowId: String) : ChipAction

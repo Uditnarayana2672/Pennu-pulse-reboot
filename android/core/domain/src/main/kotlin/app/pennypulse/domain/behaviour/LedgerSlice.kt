@@ -27,7 +27,12 @@ data class SpendEntry(
     val daypart: Daypart? = null,
     val loggingSessionId: String? = null,
     val createdAt: Instant? = null,
-)
+    /** Confirmed money back for this payment; [amount] is then the personal cost (LLD 23 §4.4). */
+    val recovered: Money = Money.ZERO,
+) {
+    /** The payment as recorded. */
+    val paid: Money get() = amount + recovered
+}
 
 /** What the engine knows about a category. [limit] is the effective limit (limit + carried in) of the analysed period, null without one. */
 data class CategoryFacts(

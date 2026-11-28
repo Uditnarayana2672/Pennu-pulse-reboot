@@ -12,6 +12,7 @@ import app.pennypulse.core.database.serializedTransaction
 import app.pennypulse.domain.behaviour.BehaviourLabel
 import app.pennypulse.domain.behaviour.Daypart
 import app.pennypulse.domain.behaviour.LabelKind
+import app.pennypulse.domain.behaviour.LinkRequest
 import app.pennypulse.domain.behaviour.PreferenceTarget
 import app.pennypulse.domain.behaviour.PreferenceValue
 import app.pennypulse.domain.behaviour.SpendPreference
@@ -157,6 +158,9 @@ internal object ProposalJson {
                 Proposal.EditEntry(id, o.getString("txn_id"), values(o.getJSONObject("before")), values(o.getJSONObject("after")), words)
             ActionNames.SET_SPEND_PREFERENCE -> decodePreference(id, o, words)
             ActionNames.CONFIRM_LABEL -> decodeLabel(id, o, words)
+            ActionNames.CONFIRM_LINK -> o.money("amount_minor")?.let {
+                ChoiceProposal.Link(id, LinkRequest(o.getString("from_id"), o.getString("to_id"), it), o.getString("title"), words)
+            }
             ActionNames.DISMISS_FINDING -> ChoiceProposal.Dismiss(id, o.getString("signature"), o.getString("title"), words)
             ActionNames.SET_PREFERENCE, ActionNames.CHANGE_SALARY_DATE -> Proposal.SettingChange(id, o.getString("key"), o.getString("value"), words)
             else -> null
@@ -171,6 +175,7 @@ internal object ProposalJson {
             }
             is ChoiceProposal.Label -> put("signature", p.label.signature).put("label_kind", p.label.kind.stored).put("label", p.label.label)
             is ChoiceProposal.Dismiss -> put("signature", p.signature)
+            is ChoiceProposal.Link -> put("from_id", p.link.fromId).put("to_id", p.link.toId).put("amount_minor", p.link.amount.minor)
         }
     }
 

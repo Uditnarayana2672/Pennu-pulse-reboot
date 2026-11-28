@@ -59,6 +59,7 @@ object FrameParser {
             rank = rank ?: 1,
             rankBy = if (SpendAsk.RANK in asks && BY_OVERRUN.containsMatchIn(text)) RankBy.OVERRUN else RankBy.SPEND,
             comparison = comparison,
+            about = about(text),
         )
         // Some asks are about spending by themselves ("will I make it to month end?").
         val cue = CUE.containsMatchIn(text) || mentions.isNotEmpty() || asks.any { it in SPENDING_ASKS }
@@ -83,6 +84,10 @@ object FrameParser {
         }
         if (WEEKLY.containsMatchIn(text)) return FollowUp(base.copy(asks = setOf(SpendAsk.TOTAL), comparison = Comparison.WEEKLY))
         if (CUT.containsMatchIn(text)) return FollowUp(base.copy(asks = CUT_ASKS, weekdays = emptySet()))
+        // "What did that dinner cost me?" looks at that payment and any money that may have come back for it.
+        if (COST.containsMatchIn(text)) {
+            return FollowUp(base.copy(asks = setOf(SpendAsk.TOTAL, SpendAsk.OCCASION_COST), weekdays = emptySet(), about = about(text)))
+        }
         without(text, seen)?.let { ids ->
             val asks = base.asks.ifEmpty { setOf(SpendAsk.OVERRUN) } + SpendAsk.TOTAL
             return FollowUp(base.copy(asks = asks, exclusions = base.exclusions.copy(entryIds = base.exclusions.entryIds + ids)))
@@ -125,13 +130,20 @@ object FrameParser {
             if (HIGH.containsMatchIn(text) && !VERSUS_LAST.containsMatchIn(text)) found += SpendAsk.OVERRUN
         }
         if (PATTERNS.containsMatchIn(text) || WEEKLY.containsMatchIn(text)) found += SpendAsk.PATTERNS
-        if (OCCASION.containsMatchIn(text)) found += SpendAsk.OCCASION_COST
+        if (OCCASION.containsMatchIn(text) || COST.containsMatchIn(text)) found += SpendAsk.OCCASION_COST
         if (FORECAST.containsMatchIn(text)) found += SpendAsk.FORECAST
         if (CUT.containsMatchIn(text)) found += CUT_ASKS
         if (WHEN.containsMatchIn(text) && SpendAsk.PEAK_DAY !in found && SpendAsk.FORECAST !in found) found += SpendAsk.WHEN
         // "how much" alone is a total; beside a sharper ask it only phrases it ("how much over budget").
         if (found.none { it != SpendAsk.WHEN } && TOTAL.containsMatchIn(text)) found += SpendAsk.TOTAL
         return found
+    }
+
+    /** The thing a cost question named ("that dinner"), to find it in the payments' notes. */
+    private fun about(text: String): String? = if (!COST.containsMatchIn(text)) {
+        null
+    } else {
+        NAMED.find(text)?.groupValues?.get(1)?.takeIf { it !in NOT_A_THING }
     }
 
     private fun rank(text: String): Int? = ORDINALS.firstOrNull { it.first.containsMatchIn(text) }?.second
@@ -290,6 +302,15 @@ object FrameParser {
     private val OCCASION = word(
         "that (?:evening|outing|night out|trip|party)|(?:woh|wo|us) (?:shaam|outing|trip|party)|(?:उस|वह|वो) (?:शाम|आउटिंग|ट्रिप|पार्टी)",
     )
+
+    /** "What did it cost me?" (§4.4): the personal cost of one payment. */
+    private val COST = word(
+        "cost me|did i (?:really |actually )?pay for|my share|came back|paid me back|mera hissa|mera kharcha kitna|mujhe kitn[ae] (?:ka )?pad[ae]|" +
+            "wapas (?:aaya|aaye|mila|mile)|मेरा हिस्सा|मुझे कितन[ाे] (?:का )?पड[ाे]|वापस (?:आया|आए|मिला|मिले)",
+    )
+    private val NAMED = Regex("""(?:^| )(?:that|the|woh|wo|us|उस|वह|वो) ([\p{L}\p{M}]+)""")
+    private val NOT_A_THING = setOf("one", "money", "payment", "cost", "wala", "wali", "वाला", "वाली")
+
     private val FORECAST = word(
         "will i (?:make|stay|cross|exceed|go over|run out|finish|end)(?: it)?|make it to|month end|monthend|" +
             "end of (?:the |this )?(?:month|period)|stay within|at this (?:rate|pace)|forecast|on track|where will i (?:end|finish)|" +

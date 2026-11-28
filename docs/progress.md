@@ -2547,3 +2547,31 @@ Not run on a phone, and not against a real model. No schema change since slice 1
 - Builds from the shell need `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
 
 P17 next part: H
+
+### P17 part H answers (Udit, 2026-11-28): all recommendations chosen
+1. **Where personal cost applies:** chat only. Penny's spending answers, forecast and income answers use it and say what was paid and what came back. Home, Budget, Records and Analysis keep showing what was recorded. `specs.md` S-AN-2 is unchanged.
+2. **Splits and "still owed":** left for later. `txn_link` can hold them; nothing creates one.
+3. **Candidate chips:** "Yes, it was" adds a review-form row (the link counts only after Save). "No" is remembered at once.
+4. **Undo:** a "Money that came back" section on "Things Penny knows about you", shown only when there is one.
+
+### P17 part H (2026-11-28): refunds and repayments (LLD 23 §4.4, §5.8)
+Not run on a phone, and not against a real model. No server change, no config change, no new dependency.
+
+- **Room 7→8** (approved: P17 Phase 0 Q1): `txn_link`, empty, soft delete, no foreign keys. LLD 23 §4.4 names the fields; the column types, unique pair and indexes are this build's. Schema 8 committed, `Migration7To8Test`. In backup (from schema 8; older backups restore with it empty), export and delete-all.
+- **Counting** (`Recoveries`, `:core:domain`). Personal cost is paid minus what confirmed links brought back, on the payment's date. Money that settled a payment is not income. A link counts only while both entries are live, and never for more than either entry now holds. A link never edits an entry.
+- **Kind.** Money in the Refund category is `refund`; anything else is `repayment`. `person_token` is null.
+- **Port and writes.** New port `TxnLinkStore`. `confirm_link` and `remove_link` (added to `formats/action-names.txt`). No method was added to an existing port.
+- **Where personal cost applies** (answer 1). Penny's spending engine (diagnosis, overrun, ranking, forecast), and chat's `get_spending`, `get_income`, `top_categories`, `compare_months`, `savings_this_month`, `spending_by_account`, `spending_by_day`, `category_trend`, `query_ledger` and the money snapshot's figures from these. `NetAnalysisReader` and `NetLedgerReader` are given only to these; screens read the recorded figures.
+- **Where it doesn't, for Udit to check:**
+  - Only the spending engine's answers **say** what was paid and what came back. The simple lookups in the list above use the adjusted figure without saying so.
+  - `get_budget_status`, `budget_pace` and safe-to-spend still give the Budget screen's recorded figures.
+  - `budget_basis`, `suggest_limits` and `recurring_detector` read recorded amounts, as do the entry lists (search, biggest, last, one entry).
+- **Candidates** (answer 3). Only for a cost question (en, Hinglish, Hindi: "what did that dinner cost me", "my share"), or an answer that already looks at a one-off's cost. The payment is the one whose note has the named word, else the biggest one-off. One pair per answer. The share test (payment ÷ 2–6) uses the amount paid, so a second person's share is still found. Repayments are looked for up to 21 days past the window, so next-period ones are found. "Yes, it was" adds a review row; "No" saves a dismissal (`l|from|to`) that isn't listed under "Hidden".
+- **Memory screen** (answer 4): "Money that came back", each line removable. **"Forget all" leaves these**, because removing one changes what a payment cost; the button is hidden when they are all there is.
+- **Not built** (answer 2): splits and "still owed". LLD 23 §4.4's `{P1}` in the question isn't used: manual income has no payee.
+- **New text for Udit to check:** the `personal_cost` and `cost_total` sentences and the chips, review row and "No" reply (`ChoiceTemplates`, `SpendChoiceTexts.link`, all three languages), the cost words in `FrameParser`, and the `memory_came_back*` strings.
+- **Tests:** `LinksTest` (7: ₹4,000 − ₹2,500 = ₹1,500, unconfirmed changes nothing, several people, one repayment for two payments, December settlement of a November dinner, refusal, three languages), `LinkRepositoryTest` (4, including that Analysis keeps recorded figures while chat's reader doesn't), 3 flow cases in `DiagnoseSpendingFlowTest`, 2 in `MemoryScreenTest`, `Migration7To8Test`. Screenshot `memory-came-back-lilac` new.
+- **Checks:** `ktlintCheck detekt test verifyRoborazziDebug assembleDebug assembleInternal assembleRelease`, `tools/check_tokens.sh` and `scripts/check-no-sample-data.sh` passed, with `feature:records` tests run on their own first (below). No server change, so Deno and `supabase test db` were not run.
+- **Open: `RecordsViewModelTest` hangs in full builds.** It has now stuck twice (part G and part H) at the same line, the first database write in `@Before`, with no CPU use. It passes when `:feature:records:testDebugUnitTest` runs alone. Likely cause, not proven: `DatabaseGate.mutex` is one lock shared by every test in the same process, so an earlier test that closes its database during a write could leave it held. Until fixed, run that task first.
+
+P17 next part: I

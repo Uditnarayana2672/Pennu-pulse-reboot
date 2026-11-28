@@ -15,6 +15,7 @@ import app.pennypulse.core.backup.BackupCoordinator
 import app.pennypulse.core.backup.BackupPreferences
 import app.pennypulse.domain.ai.CloudConsent
 import app.pennypulse.domain.behaviour.SpendChoiceStore
+import app.pennypulse.domain.behaviour.TxnLinkStore
 import app.pennypulse.domain.chat.ChatBackground
 import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.chat.ChatStore
@@ -56,6 +57,7 @@ class SettingsViewModel @Inject constructor(
     learned: LearnedPreferences,
     memory: MemoryStore,
     spendChoices: SpendChoiceStore,
+    txnLinks: TxnLinkStore,
     private val chats: ChatStore,
     categories: CategoryReader,
     accounts: AccountReader,
@@ -92,7 +94,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     /** Settings → Penny AI → Things Penny knows about you: how many, for the row (the list is its own screen). */
-    val known = knownAboutUser(memory, learned, categories, accounts, ZoneOffset.UTC, spendChoices).map { it.count }
+    val known = knownAboutUser(memory, learned, categories, accounts, ZoneOffset.UTC, spendChoices, txnLinks).map { it.count }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     /**

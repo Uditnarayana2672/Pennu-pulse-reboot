@@ -55,3 +55,5 @@ spend_forecast
 set_spend_preference
 confirm_label
 dismiss_finding
+confirm_link
+remove_link
