@@ -1,7 +1,7 @@
 # Prompt 17 — Phase 2, step 11: Spending Behaviour Engine and Diagnose Overspending
 
 Branch: `Penny-Pulse-Phase-2-Step-11`, cut from `Penny-Pulse-Phase-2-Step-10` after P16a part H is recorded.
-Order with P16b (decided 27 Nov): P16a H → **P17 parts A–F** → P16b part I (memory; G/H optional) → **P17 parts G–I** →
+Order with P16b (decided 27 Nov): P16a H → **P17 parts A–F** → P16b parts G and I (sessions, memory; H if P16b Phase 0 says it can’t wait; changed 28 Nov) → **P17 parts G–I** →
 rest of P16b. Never build P16b and P17 migrations on parallel branches.
 
 **Design source (source of truth):** the vault's `09 Design/LLD/LLD 23 Spending Behaviour Engine and Diagnose

@@ -1,6 +1,9 @@
 # Prompt 16b — Phase 2, step 10b: sessions, chat history, long-session context, memory and voice chat
 
-Branch: `Penny-Pulse-Phase-2-Step-10` (same branch as P16a), after "P16a done".
+Branch: `Penny-Pulse-Phase-2-Step-11` (changed 28 Nov: P17 parts A–F are on it, and P16b and P17 migrations must never be
+on parallel branches), after "P16a done".
+Order (28 Nov): part G, then part I, because part I needs part G's session end, titles and migration. Phase 0 checks
+whether part H can wait until after P17 parts G–I.
 
 **Design source (source of truth):** the vault's `09 Design/LLD/LLD 22.md` (version 2.1). Step 10b = LLD 22 §23 parts
 G–K: sessions and chat history (§10), the conversation window and summaries (§9.5–§9.7), memory, the advice log and
@@ -91,6 +94,9 @@ PHASE 0 — research, then STOP for Udit
     Q4 Reflection kinds that auto-save (proposed: people, category meanings, preferences, routines)
        and the sensitive list that never saves.
     Q5 Any ambiguity found in a–e.
+    Q6 The chat tables are in the separate ChatDatabase. Which database holds penny_memory and
+       penny_advice? If they go in the main database, S10b-C1 needs two migrations: ask to approve.
+    Q7 Can part H wait? Say what part I loses without it.
   STOP.
 
 PART G — Sessions, chat history, titles, rename, resume
