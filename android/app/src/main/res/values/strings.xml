@@ -50,4 +50,21 @@
     <string name="local_model_failed">Not loaded</string>
     <string name="local_model_none">None</string>
     <string name="local_model_report">%1$d/%2$d amounts · median %3$d ms</string>
+    <!-- Settings → Internal testing → test entries (test builds only). -->
+    <string name="test_data_working">Working…</string>
+    <string name="test_data_preview">%1$d entries to add, %2$s – %3$s.</string>
+    <string name="test_data_expenses">Expenses: %1$d, %2$s in total.</string>
+    <string name="test_data_income">Income: %1$d, %2$s in total.</string>
+    <string name="test_data_skipped">Already imported, skipped: %1$d.</string>
+    <string name="test_data_effect">Spending and account balances will change. Budget limits won\'t.</string>
+    <string name="test_data_nothing_new">Nothing new in this file: all %1$d entries are already imported.</string>
+    <string name="test_data_import_confirm">Import %1$d</string>
+    <string name="test_data_refused">Nothing was imported.</string>
+    <string name="test_data_imported">Imported %1$d. Skipped %2$d already there.</string>
+    <string name="test_data_import_stopped">Stopped after importing %1$d (%2$s). Use Remove to take them out.</string>
+    <string name="test_data_remove">Remove imported entries (%1$d)</string>
+    <string name="test_data_remove_question">Remove the %1$d imported entries? Entries you added yourself stay.</string>
+    <string name="test_data_remove_confirm">Remove</string>
+    <string name="test_data_removed">Removed %1$d imported entries.</string>
+    <string name="test_data_remove_stopped">Stopped after removing %1$d (%2$s).</string>
 </resources>

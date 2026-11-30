@@ -38,11 +38,13 @@
     <string name="chat_send">Send</string>
     <string name="chat_footer">Chats stay on this phone for 2 months, then delete themselves. Not in Drive backup.</string>
     <string name="chat_saved">Saved %1$d. Checked by you, in Records now.</string>
+    <string name="chat_saved_changes">Saved %1$d. Checked by you.</string>
     <string name="chat_category">Category</string>
     <string name="chat_paid_from">Paid from</string>
     <string name="chat_received_into">Received into</string>
     <string name="chat_no_account">No account</string>
     <string name="chat_saved_toast">Saved %1$d · %2$s</string>
+    <string name="chat_saved_toast_changes">Saved %1$d</string>
     <string name="chat_undo">Undo</string>
     <string name="chat_undone">Removed those entries</string>
     <string name="chat_note_allowance_numbers">Used %1$d of %2$d this month · resets %3$s. The suggestions and the + page still work.</string>

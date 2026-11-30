@@ -39,9 +39,12 @@ data class ShownPattern(
 )
 
 object ShownPatterns {
-    /** Everything the answer told that can be hidden or named, in the order it was told. */
-    fun told(analysis: Analysis, said: Set<String>, language: Language, currentYear: Int): List<ShownPattern> =
-        analysis.findings.filter { it.key in said }.mapNotNull { finding ->
+    /**
+     * Everything told that can be hidden or named: what the [latest] answer told comes first, because "this" means that, then what
+     * was told before it; each group in the order of the answer.
+     */
+    fun told(analysis: Analysis, said: Set<String>, latest: Set<String>, language: Language, currentYear: Int): List<ShownPattern> =
+        analysis.findings.filter { it.key in said }.sortedByDescending { it.key in latest }.mapNotNull { finding ->
             val signature = FindingSignatures.of(finding) ?: return@mapNotNull null
             if (finding.type == FindingType.OCCASION) {
                 val day = (finding.metrics["day"] as? FindingValue.Day)?.date ?: return@mapNotNull null

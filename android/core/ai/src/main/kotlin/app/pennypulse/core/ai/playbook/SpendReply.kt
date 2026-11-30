@@ -31,7 +31,7 @@ data class SpendSession(
     val turns: Int = 0,
     /** The budget period the answer was about, for "keep it this month". */
     val periodId: String? = null,
-    /** The habits and one-offs it told, in the order told. */
+    /** The habits and one-offs told, the latest answer's first. */
     val shown: List<ShownPattern> = emptyList(),
     /** The one habit Penny should ask about after this answer (§7.2): only after "what can I do?". */
     val question: ShownPattern? = null,
@@ -151,7 +151,7 @@ object SpendReply {
             answer.said,
             occasions + biggest,
             periodId = analysis.window.budget?.id,
-            shown = ShownPatterns.told(analysis, answer.said, language, currentYear),
+            shown = ShownPatterns.told(analysis, answer.said, answer.told, language, currentYear),
             question = analysis.cutQuestion?.let { ShownPatterns.routine(analysis, it.routine.signature, language) },
         )
     }

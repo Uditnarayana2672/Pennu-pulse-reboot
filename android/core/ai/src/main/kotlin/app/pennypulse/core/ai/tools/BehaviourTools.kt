@@ -218,7 +218,8 @@ private fun Projection.sentences(analysis: Analysis) {
         .ifEmpty { listOfNotNull(SpendReply.FOLLOW_UP_WORDS.getValue(language).nothingMore.takeIf { asked?.more == true }) }
     lines.forEach(::fact)
     grant(analysis)
-    behaviour = BehaviourAnswer(analysis, lines, asked?.said.orEmpty() + told.map { it.key }, asked?.more == true)
+    val keys = told.mapTo(LinkedHashSet()) { it.key }
+    behaviour = BehaviourAnswer(analysis, lines, asked?.said.orEmpty() + keys, asked?.more == true, keys)
 }
 
 /** What each finding allows the model to say, with the user's words it may repeat: notes and category names, masked as sent. */

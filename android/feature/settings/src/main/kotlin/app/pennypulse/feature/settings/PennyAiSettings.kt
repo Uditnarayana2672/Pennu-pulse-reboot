@@ -42,6 +42,22 @@ data class SettingsDevTools(
     val localModel: String? = null,
     val onLoadModel: () -> Unit = {},
     val onRemoveModel: (() -> Unit)? = null,
+    /** Adding and removing test entries from a file; null hides the rows. */
+    val testData: SettingsTestData? = null,
+)
+
+/** The test-entry rows. The words are made by the app, which knows the file; this screen only lays them out. */
+data class SettingsTestData(
+    val onPick: () -> Unit,
+    /** The "remove imported entries" row; null while there is nothing to remove. */
+    val removeLabel: String? = null,
+    val onRemove: () -> Unit = {},
+    /** What a picked file would add, why it was refused, or what the last run did. */
+    val message: String? = null,
+    /** The button that does what [message] describes; null when there is nothing to confirm. */
+    val confirmLabel: String? = null,
+    val onConfirm: () -> Unit = {},
+    val onCancel: () -> Unit = {},
 )
 
 /** Settings → Penny AI (step 5): how the chat looks, what Penny knows about you, and deleting the chats. */
@@ -113,8 +129,34 @@ internal fun DevToolsSection(tools: SettingsDevTools) {
             SettingsNavigation(stringResource(R.string.dev_load_model), "download", tools.onLoadModel)
             tools.onRemoveModel?.let { SettingsNavigation(stringResource(R.string.dev_remove_model), "trash", it) }
         }
+        tools.testData?.let { TestDataRows(it) }
         SettingsNote(stringResource(R.string.dev_tools_note))
         tools.lastCrash?.let { CrashRow(it, tools.onCopyCrash, tools.onClearCrash) }
+    }
+}
+
+@Composable
+private fun TestDataRows(data: SettingsTestData) {
+    SettingsNavigation(stringResource(R.string.dev_import_entries), "download", data.onPick)
+    data.removeLabel?.let { SettingsNavigation(it, "trash", data.onRemove) }
+    val message = data.message ?: return
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s10),
+        verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8),
+    ) {
+        BasicText(message, style = PennyTheme.type.s13)
+        data.confirmLabel?.let { label ->
+            Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
+                PennyButton(label, data.onConfirm, Modifier.weight(1f), size = ButtonSize.Compact)
+                PennyButton(
+                    stringResource(R.string.dev_import_cancel),
+                    data.onCancel,
+                    Modifier.weight(1f),
+                    style = ButtonStyle.Secondary,
+                    size = ButtonSize.Compact,
+                )
+            }
+        }
     }
 }
 

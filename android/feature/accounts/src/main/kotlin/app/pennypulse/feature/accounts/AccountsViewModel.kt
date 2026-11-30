@@ -167,7 +167,7 @@ class AccountsViewModel @Inject constructor(
                 throw cancelled
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
                 form.value?.let {
-                    put(it.copy(error = e.message, errorResource = if (e.message == null) R.string.action_failed else null))
+                    put(it.copy(error = e.message, errorResource = if (e.message == null) R.string.accounts_action_failed else null))
                 }
             }
         }
@@ -249,7 +249,7 @@ internal fun AccountForm.withProblem(error: PennyError): AccountForm {
     val args = generateSequence(0) { it + 1 }.map { fields[KeyedProblem.argKey(AccountProblem.FIELD, it)] }.takeWhile { it != null }
     return copy(
         error = null,
-        errorResource = problem?.let(::problemText) ?: R.string.action_failed,
+        errorResource = problem?.let(::problemText) ?: R.string.accounts_action_failed,
         errorArgs = args.filterNotNull().toList(),
         confirmDelete = false, // a refused delete (e.g. "12 transactions still point at this account") shows its words on the form
     )

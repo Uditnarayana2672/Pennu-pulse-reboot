@@ -66,6 +66,23 @@ class ComponentScreenshotTest {
         )
     }
 
+    /** A form with no logged entry (here money that came back) counts changes and shows no total. */
+    @Test fun reviewChoiceOnly() = shoot("review-choice-only") {
+        app.pennypulse.core.ui.components.ReviewForm(
+            rows = listOf(
+                app.pennypulse.core.ui.components.ReviewRowUi(
+                    "r1",
+                    "",
+                    kind = app.pennypulse.core.ui.components.ReviewRowKind.CHOICE,
+                    title = "₹200 on 3 Nov came back for the ₹900 payment on 2 Nov",
+                ),
+            ),
+            totalText = "₹0",
+            saveCount = 1,
+            actions = app.pennypulse.core.ui.components.ReviewFormActions(),
+        )
+    }
+
     @Test fun tags() = shoot("tags") { TagsPreview() }
 
     @Test fun progressBarWithPaceMarker() = shoot("progress-bars") { ProgressBarsPreview() }

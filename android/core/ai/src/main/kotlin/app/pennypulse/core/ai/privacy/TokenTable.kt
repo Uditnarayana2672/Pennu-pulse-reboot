@@ -15,8 +15,11 @@ data class Placeholder(val type: PlaceholderType, val n: Int) {
 sealed interface Held {
     data class Amount(val money: Money) : Held
 
-    /** An account name, or the user's own words for an amount ("60k" after "salary"). */
-    data class Text(val text: String) : Held
+    /**
+     * An account name, or the user's own words for an amount ("60k" after "salary"). [standsFor] is set when [text] is a word the user
+     * taught Penny for an account: the phone writes [text] back as it was written, and a lookup uses the account named here.
+     */
+    data class Text(val text: String, val standsFor: String? = null) : Held
 }
 
 /**

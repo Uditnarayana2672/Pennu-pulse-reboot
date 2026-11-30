@@ -102,6 +102,7 @@ import app.pennypulse.feature.speak.ReviewViewModel
 import app.pennypulse.feature.speak.SpeakHold
 import app.pennypulse.feature.speak.SpeakHost
 import app.pennypulse.feature.speak.plusGesture
+import app.pennypulse.testdata.settingsTestData
 
 private const val NEW_CATEGORY = "new_category_id"
 private const val DIALOG_LOGGER_EXPENSE = "category:logger:expense"
@@ -607,6 +608,7 @@ private fun settingsDevTools(
         uri?.let { u -> appViewModel.loadModel { requireNotNull(resolver.openInputStream(u)) { "unreadable" } } }
     }
     LaunchedEffect(Unit) { appViewModel.readLocalModel() }
+    val testData = settingsTestData()
     return SettingsDevTools(
         onTryReview = appViewModel::tryReview,
         onTryChat = {
@@ -620,5 +622,6 @@ private fun settingsDevTools(
         localModel = localModelText(localModel, modelBusy),
         onLoadModel = { if (!modelBusy) pickModel.launch(arrayOf("*/*")) },
         onRemoveModel = appViewModel::removeModel.takeIf { localModel?.usable == true },
+        testData = testData,
     )
 }

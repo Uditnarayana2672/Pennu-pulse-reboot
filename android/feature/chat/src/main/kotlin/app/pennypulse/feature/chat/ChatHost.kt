@@ -13,6 +13,7 @@ import app.pennypulse.core.ui.components.ToastAction
 import app.pennypulse.core.ui.components.rememberMicPermission
 import app.pennypulse.domain.chat.ChatBackground
 import app.pennypulse.domain.format.DateLabels
+import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.voice.SpeechUi
 
@@ -44,7 +45,12 @@ fun ChatHost(
         viewModel.effectFlow.collect { e ->
             when (e) {
                 is ChatEffect.Saved -> toast.show(
-                    res.getString(R.string.chat_saved_toast, e.batch.count, MoneyFormatter.format(e.batch.total)),
+                    // With no new entry there is no money to total.
+                    if (e.batch.total == Money.ZERO) {
+                        res.getString(R.string.chat_saved_toast_changes, e.batch.count)
+                    } else {
+                        res.getString(R.string.chat_saved_toast, e.batch.count, MoneyFormatter.format(e.batch.total))
+                    },
                     pulse = true,
                     // Only logged entries can be taken back; an edit or a setup row would stay while the toast said it was undone.
                     action = if (e.batch.undoable) {

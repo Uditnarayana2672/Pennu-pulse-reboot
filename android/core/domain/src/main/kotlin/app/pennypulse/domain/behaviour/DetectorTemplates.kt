@@ -13,6 +13,7 @@ internal object DetectorTemplates {
 
     fun comparable(dayType: DayType, language: Language): String = when (dayType) {
         DayType.WEEKDAYS -> mapOf(Language.EN to "weekdays", Language.HINGLISH to "weekdays", Language.HI to "कामकाजी दिन")
+        DayType.WEEKENDS -> mapOf(Language.EN to "weekend days", Language.HINGLISH to "weekend days", Language.HI to "वीकेंड के दिन")
         DayType.ANY -> mapOf(Language.EN to "days", Language.HINGLISH to "din", Language.HI to "दिन")
     }.getValue(language)
 

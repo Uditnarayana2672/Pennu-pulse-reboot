@@ -129,6 +129,7 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = Detectors.A
         val question = build.cut(forecast)
         build.hide(today)
         build.cameBack(kept)
+        build.onlyTheNamed(kept)
         build.notes(scoped.count { it.needsReview })
         return Analysis(
             frame, window, coverage, prof, total, kept, where, days, biggest, verdicts, overall, build.findings,
@@ -220,12 +221,16 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = Detectors.A
             biggest: List<SpendEntry>,
             asOf: LocalDate,
         ) {
-            for (ask in ORDER.filter { it in frame.asks }) {
+            // Limits are for the whole period. About chosen days they answer nothing, and their lines would push what those days
+            // hold out of the answer: an overspending question about them is answered with their total.
+            val limitsApply = frame.weekdays.isEmpty()
+            val asked = if (limitsApply || SpendAsk.OVERRUN !in frame.asks) frame.asks else frame.asks - SpendAsk.OVERRUN + SpendAsk.TOTAL
+            for (ask in ORDER.filter { it in asked }) {
                 when (ask) {
                     SpendAsk.OVERRUN -> overrun(verdicts, overall, window.budget, asOf)
                     SpendAsk.TOTAL -> total(total, kept, counted)
                     SpendAsk.RANK -> rank(where, verdicts)
-                    SpendAsk.WHEN -> whenItHappened(verdicts, days, SpendAsk.PEAK_DAY !in frame.asks)
+                    SpendAsk.WHEN -> whenItHappened(verdicts.takeIf { limitsApply }.orEmpty(), days, SpendAsk.PEAK_DAY !in frame.asks)
                     SpendAsk.PEAK_DAY -> peak(days)
                     SpendAsk.BIGGEST_ENTRY -> biggest(biggest)
                     // Why, patterns and an occasion's cost follow, from the patterns and detectors.
@@ -686,9 +691,24 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = Detectors.A
             if (allowances.isEmpty() && peakToo) peak(days)
         }
 
+        /** The payments a question about nothing but one payment's cost names; a follow-up asks it with a total (§8.6). */
+        private fun namedForCost(kept: List<SpendEntry>): List<SpendEntry> {
+            val word = frame.about?.takeIf { frame.asks - SpendAsk.TOTAL == setOf(SpendAsk.OCCASION_COST) }
+            return word?.let { w -> kept.filter { it.noteNames(w) } }.orEmpty()
+        }
+
+        /** Once something is said about the named payment, the total of everything else around it answers nothing. */
+        fun onlyTheNamed(kept: List<SpendEntry>) {
+            val named = namedForCost(kept).mapTo(HashSet()) { it.id }
+            val answered = findings.any { f -> f.type in ABOUT_A_PAYMENT && f.evidence.any { it in named } }
+            if (answered) findings.removeAll { it.type == FindingType.TOTAL }
+        }
+
         /** §4.4: whenever spending here is counted at personal cost, say what was paid and what came back. */
         fun cameBack(kept: List<SpendEntry>) {
-            val settled = kept.filter { !it.recovered.isZero }
+            // A cost question speaks only of the payments it names.
+            val named = namedForCost(kept)
+            val settled = named.ifEmpty { kept }.filter { !it.recovered.isZero }
             if (settled.isEmpty()) return
             val money = arrayOf(
                 "paid" to amount(Money(settled.sumOf { it.paid.minor })),
@@ -723,6 +743,7 @@ class BehaviourEngine(private val detectors: List<PatternDetector> = Detectors.A
     }
 
     companion object {
+        private val ABOUT_A_PAYMENT = setOf(FindingType.OCCASION, FindingType.PERSONAL_COST, FindingType.REPAYMENT_CANDIDATE)
         private val PATTERN_ASKS = setOf(SpendAsk.WHY, SpendAsk.PATTERNS, SpendAsk.OCCASION_COST)
         private const val USUAL_PERIODS = 3
         private const val WEEKS = 6

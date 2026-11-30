@@ -19,7 +19,7 @@
     <string name="txn_edit">Edit</string>
     <string name="txn_delete">Delete</string>
     <string name="toast_deleted_title">Transaction deleted</string>
-    <string name="toast_deleted_sub">Your streak is untouched</string>
+    <string name="records_toast_deleted_sub">Your streak is untouched</string>
     <string name="toast_transfer_deleted_title">Transfer deleted</string>
     <string name="toast_transfer_deleted_sub">Both sides removed · balances recomputed</string>
     <string name="records_filter_all">All</string>
@@ -46,7 +46,7 @@
     <string name="txn_field_to">To</string>
     <string name="txn_field_date">Date</string>
     <string name="txn_footnote">Deleting is a soft delete — your streak stays as it is.</string>
-    <string name="delete_title">Delete this transaction?</string>
+    <string name="records_delete_title">Delete this transaction?</string>
     <string name="delete_no">No</string>
     <string name="delete_yes">Yes</string>
     <string name="records_filter_evidence">From Penny: %1$d ✕</string>

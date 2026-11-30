@@ -10,5 +10,8 @@ import app.pennypulse.domain.behaviour.QuestionFrame
  */
 data class BehaviourRequest(val frame: QuestionFrame, val said: Set<String> = emptySet(), val more: Boolean = false)
 
-/** The engine's complete local answer (SB3), kept on the phone: its [lines] with amounts as references, and what has now been said. */
-data class BehaviourAnswer(val analysis: Analysis, val lines: List<String>, val said: Set<String>, val more: Boolean)
+/**
+ * The engine's complete local answer (SB3), kept on the phone: its [lines] with amounts as references, what has now been [said] in
+ * the thread, and what this answer itself [told].
+ */
+data class BehaviourAnswer(val analysis: Analysis, val lines: List<String>, val said: Set<String>, val more: Boolean, val told: Set<String> = said)

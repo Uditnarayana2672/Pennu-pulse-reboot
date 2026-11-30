@@ -92,7 +92,7 @@ object Forecaster {
         private fun habits(): List<HabitForecast> {
             val current = spentSoFar()
             return patterns.routines.filter { !it.dormant && keeps(it.categoryId, SpendNature.ROUTINE) }.map { routine ->
-                val members = routine.members.filter { routine.dayType == DayType.ANY || !it.date.isWeekend() }
+                val members = routine.members.filter { routine.dayType.includes(it.date) }
                 val matched = members.map { it.date }.distinct().size.coerceAtLeast(1)
                 val total = members.sumOf { it.amount.minor }
                 val days = comparable(routine).size
@@ -115,7 +115,7 @@ object Forecaster {
                 .mapIndexed { i, habit -> habit.copy(id = "H${i + 1}") }
         }
 
-        private fun comparable(routine: Routine) = ahead.filter { routine.dayType == DayType.ANY || !it.isWeekend() }
+        private fun comparable(routine: Routine) = ahead.filter(routine.dayType::includes)
 
         /** §7.1: the user's own choice for the pattern or category, else the seeded default, else unknown. */
         private fun choiceFor(categoryId: String?, pattern: String?): Choice {

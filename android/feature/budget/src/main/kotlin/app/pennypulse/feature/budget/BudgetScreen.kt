@@ -143,7 +143,7 @@ fun BudgetRoute(
                 is BudgetEffect.LimitRemoved -> toast.show(res.getString(R.string.limit_removed_title), res.getString(R.string.limit_removed_sub, e.name))
                 BudgetEffect.IncomeSaved -> toast.show(res.getString(R.string.income_saved_title), res.getString(R.string.income_saved_sub))
                 is BudgetEffect.Copied -> toast.show(res.getString(R.string.budget_copied_title, e.count), res.getString(R.string.budget_copied_sub))
-                is BudgetEffect.Failed -> toast.show(res.getString(R.string.action_failed), failureDetail(e.error, res::getString))
+                is BudgetEffect.Failed -> toast.show(res.getString(R.string.budget_action_failed), failureDetail(e.error, res::getString))
             }
         }
     }

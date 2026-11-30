@@ -64,7 +64,7 @@ class AccountsUiTest {
         val taken = AccountForm().withProblem(AccountProblem.NAME_TAKEN.input("…", "hdfc").toError())
         assertEquals("An active account named 'hdfc' already exists", res.getString(taken.errorResource!!, *taken.errorArgs.toTypedArray()))
         assertEquals(AccountProblem.entries.size, AccountProblem.entries.map(::problemText).toSet().size)
-        assertEquals(R.string.action_failed, AccountForm().withProblem(PennyError.Unexpected("SQLiteException")).errorResource)
+        assertEquals(R.string.accounts_action_failed, AccountForm().withProblem(PennyError.Unexpected("SQLiteException")).errorResource)
     }
 
     /** "Delete this account?": the button only asks; the question names the account; No closes it, Yes deletes. */

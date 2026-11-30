@@ -26,6 +26,7 @@ import app.pennypulse.core.ai.tools.ToolCatalog
 import app.pennypulse.core.ai.tools.ToolsetSelector
 import app.pennypulse.core.ai.workflow.WorkflowLibrary
 import app.pennypulse.core.ai.workflow.WorkflowRunner
+import app.pennypulse.domain.ai.AccountOption
 import app.pennypulse.domain.ai.CategoryOption
 import app.pennypulse.domain.ai.Intent
 import app.pennypulse.domain.ai.Language
@@ -91,6 +92,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 
@@ -225,6 +229,12 @@ class DiagnoseSpendingFlowTest {
 
     private val sent = mutableListOf<String>()
     private var reply: String? = null
+
+    /** A recorded turn that rewords what this request really held: it is given the engine's lines, amounts as references. */
+    private var rewrite: ((String) -> String)? = null
+
+    /** Words the user taught Penny for their "hdfc" account. */
+    private var accountWords = emptyList<String>()
     private val model = ScriptedModel()
     private val messages = mutableListOf<ChatMessage>()
 
@@ -264,7 +274,7 @@ class DiagnoseSpendingFlowTest {
             ContextBuilder({ ContextBudget.from(payload, it) }),
             AgentModel { _, body ->
                 sent += body.toString()
-                reply
+                rewrite?.let { written(it(engineLines(body))) } ?: reply
             },
             LedgerStore(dir.root, kotlinx.coroutines.Dispatchers.Unconfined), lock, clock, { LoopLimits.from(it) }, { false }, { null },
         )
@@ -286,6 +296,8 @@ class DiagnoseSpendingFlowTest {
                 language = Language.EN,
                 today = d("2026-11-24"),
                 categories = listOf(CategoryOption("food", "Food", false), CategoryOption("emi", "EMI", false)),
+                accounts = listOf(AccountOption("bank", "hdfc", true)),
+                accountAliases = mapOf("bank" to accountWords),
             )
         }
         return Harness(
@@ -353,6 +365,13 @@ class DiagnoseSpendingFlowTest {
 
         val third = say("And the third highest?").reply()
         assertTrue("number 3" in third.text || "Number 3" in third.text, third.text)
+    }
+
+    @Test fun rightAfterAListOfOverrunsTheThirdIsAPlaceByOverrun() = runTest {
+        understands(question to "overspend_why")
+        say(question)
+        val third = say("And the third highest?").reply()
+        assertTrue("are over their limit" in third.text || "is over their limit" in third.text || "by overrun" in third.text, third.text)
     }
 
     @Test fun theModelsPolishedTextStandsOnlyWhenItPassesTheGuards() = runTest {
@@ -511,6 +530,21 @@ class DiagnoseSpendingFlowTest {
         assertEquals(1, model.calls.size, "commands are read on the phone")
     }
 
+    @Test fun thisMeansWhatTheLatestAnswerToldNotTheOldestThingInTheThread() = runTest {
+        smallDaily("chai")
+        spend(d("2026-11-14"), 3_000, "food", "party order")
+        understands(question to "overspend_why")
+        say(question)
+        val told = mutableListOf<String>()
+        // Ask for more until an answer tells of the habit; by then the one-off has long been told.
+        repeat(4) { if (told.none { "chai" in it }) told += say("Tell me more").reply().text }
+        assertTrue("chai" in told.last() && "party order" !in told.last(), told.toString())
+
+        say("don't show this again")
+        val row = rows().last() as ChoiceProposal.Dismiss
+        assertTrue("chai" in row.title, "${row.title} after: ${told.last()}")
+    }
+
     @Test fun anUnnamedHabitIsAskedAboutByNameOnceAndOnlyWhenTheUserAsksAboutIt() = runTest {
         smallDaily()
         val about = "what are my 35 payments, my habits"
@@ -585,7 +619,23 @@ class DiagnoseSpendingFlowTest {
 
     // ------------------------------------------------------------------ P17 part I: recorded model turns, counts, DS-20
 
-    private fun written(text: String) = """{"action":"answer","note":"","answer":{"text":"$text","covers":["g1"]}}"""
+    private fun written(text: String) = """{"action":"answer","note":"","answer":{"text":${JsonPrimitive(text)},"covers":["g1"]}}"""
+
+    private fun strings(element: JsonElement): List<String> = when (element) {
+        is JsonObject -> element.values.flatMap(::strings)
+        is JsonArray -> element.flatMap(::strings)
+        is JsonPrimitive -> listOf(element.content)
+    }
+
+    private fun engineLines(body: JsonObject) = strings(body).first { it.startsWith("Checked ") && "{r1." in it }
+        .replace(Regex("""^Checked \S+ through \S+ """), "")
+
+    private val amountRef = Regex("""\{r1\.[^}]+\}""")
+
+    private suspend fun whyReworded(change: (String) -> String): Pair<HarnessEvent.Draft, HarnessEvent.Replied> {
+        rewrite = change
+        return why(null)
+    }
 
     private suspend fun why(recorded: String?): Pair<HarnessEvent.Draft, HarnessEvent.Replied> {
         understands("why is food so high" to null)
@@ -595,8 +645,8 @@ class DiagnoseSpendingFlowTest {
     }
 
     @Test fun replayACleanPolishedAnswerTakesTheLocalOnesPlaceAndKeepsItsChart() = runTest {
-        val (draft, answer) = why(written("Food has gone over its budget."))
-        assertEquals("Food has gone over its budget.", answer.text)
+        val (draft, answer) = whyReworded { "In short. $it" }
+        assertTrue(answer.text.startsWith("In short. Food is "), answer.text)
         assertEquals(1, sent.size)
         assertEquals(draft.visuals, answer.visuals, "the chart is the phone's either way")
     }
@@ -605,6 +655,58 @@ class DiagnoseSpendingFlowTest {
         val (draft, answer) = why(written("Food is ₹9,999 over its budget."))
         assertEquals(draft.text, answer.text)
         assertFalse("9,999" in answer.text)
+    }
+
+    @Test fun replayACurrencySignBeforeAnAmountIsNeverShown() = runTest {
+        val (draft, answer) = whyReworded { lines -> lines.replaceFirst(amountRef.find(lines)!!.value, "₹" + amountRef.find(lines)!!.value) }
+        assertEquals(draft.text, answer.text)
+        assertFalse("₹₹" in answer.text, answer.text)
+    }
+
+    /** Every amount is real and supplied, but they sit in each other's places: on 29 Nov a ₹4,000 dinner was called ₹2,700. */
+    @Test fun replayRealAmountsInEachOthersPlacesAreNeverShown() = runTest {
+        val (draft, answer) = whyReworded { lines ->
+            val refs = amountRef.findAll(lines).map { it.value }.toList()
+            val other = refs.first { it != refs.first() }
+            lines.replace(refs.first(), "{swap}").replace(other, refs.first()).replace("{swap}", other)
+        }
+        assertEquals(draft.text, answer.text)
+    }
+
+    @Test fun replayADroppedAmountOrAnExtraOneIsNeverShown() = runTest {
+        val (draft, dropped) = whyReworded { "Food has gone over its budget." }
+        assertEquals(draft.text, dropped.text)
+        val (second, added) = whyReworded { lines -> "$lines Again, ${amountRef.find(lines)!!.value}." }
+        assertEquals(second.text, added.text)
+    }
+
+    @Test fun wordsLearnedForAnAccountStayAsTheUserWroteThem() = runTest {
+        accountWords = listOf("dinner", "friends", "spent", "food")
+        model.fail(Stop.Offline)
+        val answer = say("why is food so high").reply()
+        assertTrue("dinner with friends" in answer.text, answer.text)
+        assertFalse("hdfc" in answer.text, answer.text)
+    }
+
+    /** The model can't read a hidden word, so it isn't asked to reword a sentence that holds one. */
+    @Test fun anAnswerQuotingAHiddenWordIsNotSentToBeReworded() = runTest {
+        accountWords = listOf("dinner")
+        rewrite = { "In short. $it" }
+        understands("why is food so high" to null)
+        val events = say("why is food so high")
+        assertTrue("dinner with friends" in events.reply().text, events.reply().text)
+        assertTrue(events.none { it is HarnessEvent.Draft })
+        assertTrue(sent.isEmpty(), sent.toString())
+    }
+
+    /** A reply repeating a taught word is refused, so an answer that must say one ("budget") costs no cloud turn. */
+    @Test fun anAnswerSayingATaughtWordIsNotSentToBeReworded() = runTest {
+        accountWords = listOf("budget")
+        rewrite = { "In short. $it" }
+        understands("why is food so high" to null)
+        val answer = say("why is food so high").reply()
+        assertTrue("budget" in answer.text && "hdfc" !in answer.text, answer.text)
+        assertTrue(sent.isEmpty(), sent.toString())
     }
 
     @Test fun replayABrokenReplyAndASilentCloudKeepTheLocalAnswer() = runTest {

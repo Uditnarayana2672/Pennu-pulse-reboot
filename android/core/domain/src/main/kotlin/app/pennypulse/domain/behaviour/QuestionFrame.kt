@@ -60,6 +60,9 @@ data class QuestionFrame(
     val about: String? = null,
 )
 
+/** The entry's own note holds the word a cost question named ("dinner"). */
+internal fun SpendEntry.noteNames(word: String): Boolean = word in NoteKey.of(note).split(' ')
+
 /** The frame's dates, resolved. [budget] is the budget period the window belongs to (for limits); [wholePeriod] when it is one. */
 data class FrameWindow(val from: LocalDate, val to: LocalDate, val budget: PeriodSpan?, val wholePeriod: Boolean) {
     val singleDay: Boolean get() = from == to

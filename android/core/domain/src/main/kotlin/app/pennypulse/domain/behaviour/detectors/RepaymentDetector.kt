@@ -11,6 +11,7 @@ import app.pennypulse.domain.behaviour.PatternDetector
 import app.pennypulse.domain.behaviour.RepaymentRules
 import app.pennypulse.domain.behaviour.SpendAsk
 import app.pennypulse.domain.behaviour.SpendEntry
+import app.pennypulse.domain.behaviour.noteNames
 
 /** An incoming entry that may be money back for an outgoing one. Read-only: nothing changes until a link is confirmed (part H). */
 data class RepaymentCandidate(val outgoing: SpendEntry, val incoming: SpendEntry)
@@ -44,12 +45,7 @@ object RepaymentDetector : PatternDetector {
     override val asks = setOf(SpendAsk.OCCASION_COST)
 
     override fun detect(context: DetectorContext, nextId: () -> String): List<Finding> {
-        val rejected = context.slice.choices.dismissals.mapTo(HashSet()) { it.signature }
-        val candidate = targets(context).firstNotNullOfOrNull { payment ->
-            RepaymentMatcher.candidates(payment, context.slice.incoming, context.rules.repayment)
-                .filter { LinkRejection.signature(it.incoming.id, it.outgoing.id) !in rejected }
-                .minByOrNull { it.incoming.date }
-        } ?: return emptyList()
+        val candidate = targets(context).firstNotNullOfOrNull { offered(it, context) } ?: return emptyList()
         return listOf(
             finding(
                 nextId,
@@ -69,9 +65,17 @@ object RepaymentDetector : PatternDetector {
         )
     }
 
+    /** The money that may have come back for [payment] and would be asked about: the earliest not refused before. */
+    fun offered(payment: SpendEntry, context: DetectorContext): RepaymentCandidate? {
+        val rejected = context.slice.choices.dismissals.mapTo(HashSet()) { it.signature }
+        return RepaymentMatcher.candidates(payment, context.slice.incoming, context.rules.repayment)
+            .filter { LinkRejection.signature(it.incoming.id, it.outgoing.id) !in rejected }
+            .minByOrNull { it.incoming.date }
+    }
+
     private fun targets(context: DetectorContext): List<SpendEntry> {
         val word = context.frame.about
-        val named = if (word == null) emptyList() else context.entries.filter { word in NoteKey.of(it.note).split(' ') }
+        val named = if (word == null) emptyList() else context.entries.filter { it.noteNames(word) }
         if (named.isNotEmpty()) return named.sortedByDescending { it.paid }
         return context.patterns.occasions
             .filter { it.date in context.window && it.entries.any(context.inScope) }

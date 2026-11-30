@@ -16,6 +16,8 @@ import app.pennypulse.domain.behaviour.PatternDetector
 import app.pennypulse.domain.behaviour.SpendAsk
 import app.pennypulse.domain.behaviour.SpendEntry
 import app.pennypulse.domain.behaviour.SpendNature
+import app.pennypulse.domain.behaviour.dayMatches
+import app.pennypulse.domain.behaviour.noteNames
 import app.pennypulse.domain.money.Money
 
 /**
@@ -28,15 +30,31 @@ object OccasionDetector : PatternDetector {
     override val asks = setOf(SpendAsk.WHY, SpendAsk.OCCASION_COST)
 
     override fun detect(context: DetectorContext, nextId: () -> String): List<Finding> {
+        // Only what the answer counts: the asked dates and weekdays, in scope, not excluded and not waiting in To review. A one-off
+        // outside that would be compared with totals that don't hold it.
+        val counted = context.entries.mapTo(mutableSetOf()) { it.id }
         val found = context.patterns.occasions
-            .filter { it.date in context.window && it.date <= context.today && it.entries.any(context.inScope) }
+            .filter { occasion -> occasion.entries.any { it.id in counted } }
             .sortedByDescending { it.amount }
-            .take(MAX_OCCASIONS)
-        return found.flatMap { occasion(it, context, nextId) } + clusters(context, nextId)
+        named(found, context)?.let { own -> return own.flatMap { occasion(it, counted, context, nextId) } }
+        return found.take(MAX_OCCASIONS).flatMap { occasion(it, counted, context, nextId) } + clusters(context, nextId)
     }
 
-    private fun occasion(occasion: Occasion, context: DetectorContext, nextId: () -> String): List<Finding> {
-        val kept = occasion.entries.filter(context.inScope)
+    /**
+     * "What did that dinner cost me?" is about one payment: the biggest whose note has the word. The answer tells of its one-off
+     * only. When it no longer stands out but money that came back, or may have, speaks for it, no other one-off takes its place.
+     * Null: the question names no payment this way, so the biggest one-offs are told as usual.
+     */
+    private fun named(found: List<Occasion>, context: DetectorContext): List<Occasion>? {
+        val word = context.frame.about ?: return null
+        val payment = context.entries.filter { it.noteNames(word) }.maxByOrNull { it.paid } ?: return null
+        val own = found.filter { occasion -> occasion.entries.any { it.id == payment.id } }.take(1)
+        val spokenFor = !payment.recovered.isZero || RepaymentDetector.offered(payment, context) != null
+        return own.takeIf { it.isNotEmpty() || spokenFor }
+    }
+
+    private fun occasion(occasion: Occasion, counted: Set<String>, context: DetectorContext, nextId: () -> String): List<Finding> {
+        val kept = occasion.entries.filter { it.id in counted }
         val spent = Money(kept.sumOf { it.amount.minor })
         val category = context.entries.filter { it.categoryId == occasion.categoryId }.total()
         val rest = category - spent.minor
@@ -141,7 +159,9 @@ object OccasionDetector : PatternDetector {
 
     private fun clusters(context: DetectorContext, nextId: () -> String): List<Finding> {
         val open = context.slice.counted.filter { context.patterns.natureOf(it) != SpendNature.COMMITTED && context.inScope(it) }
-        return OccasionFinder.clusters(open, context.window, context.rules.occasion).take(1).map { cluster ->
+        val asked = OccasionFinder.clusters(open, context.window, context.rules.occasion)
+            .filter { cluster -> cluster.entries.all { context.frame.dayMatches(it.date) } }
+        return asked.take(1).map { cluster ->
             finding(
                 nextId, context, FindingType.CLUSTER, "",
                 mapOf(

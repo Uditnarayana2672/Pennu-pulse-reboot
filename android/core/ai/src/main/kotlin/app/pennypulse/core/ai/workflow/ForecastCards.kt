@@ -165,7 +165,7 @@ object ForecastCards {
                 words.about.fill("amount" to money(routine.typical)),
                 window?.let { "${FindingTemplates.time(it.earliest)} – ${FindingTemplates.time(it.latest)}" },
                 timed,
-                FindingTemplates.dayKind(routine.dayType, language).takeIf { routine.dayType == DayType.WEEKDAYS },
+                FindingTemplates.dayKind(routine.dayType, language).takeIf { routine.dayType != DayType.ANY },
             ).joinToString(" · ")
             val stats = listOf(
                 VisualStat(words.soFar, habit.soFar.minor),

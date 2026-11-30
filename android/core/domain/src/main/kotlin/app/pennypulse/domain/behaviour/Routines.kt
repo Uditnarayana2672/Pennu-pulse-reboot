@@ -20,7 +20,19 @@ sealed interface RoutineKey {
 /** A learned time window: [center] in minutes of the day, and the observed range of its members. */
 data class TimeWindow(val center: Int, val earliest: LocalTime, val latest: LocalTime)
 
-enum class DayType { WEEKDAYS, ANY }
+/** The days a habit can fall on: only these count as observed, as matched and as still to come. */
+enum class DayType {
+    WEEKDAYS,
+    WEEKENDS,
+    ANY,
+    ;
+
+    fun includes(date: LocalDate): Boolean = when (this) {
+        WEEKDAYS -> !date.isWeekend()
+        WEEKENDS -> date.isWeekend()
+        ANY -> true
+    }
+}
 
 /**
  * A repeating habit in the 28-day discovery window (LLD 23 §5.3). [matches] says whether any entry (an older one too, for the
@@ -191,13 +203,9 @@ class RoutineFinder(private val rules: RoutineRules, private val time: TimeUse, 
     private fun routine(categoryId: String?, key: RoutineKey, entries: List<SpendEntry>, amounts: LongRange, window: TimeWindow?): Routine? {
         if (!qualifies(entries)) return null
         val range = if (key == RoutineKey.Amounts) bandOf(entries, amounts) else amounts
-        val weekday = entries.count { !it.date.isWeekend() }
-        val weekendObserved = statuses.count { it.key.isWeekend() && it.value.observed }
-        val weekendMatched = entries.count { it.date.isWeekend() }
-        val weekdays = weekday * 100 >= entries.size * rules.weekdaySharePct && (weekendObserved >= rules.minWeekendObserved || weekendMatched == 0)
-        val dayType = if (weekdays) DayType.WEEKDAYS else DayType.ANY
-        val members = if (dayType == DayType.WEEKDAYS) entries.filter { !it.date.isWeekend() } else entries
-        val comparable = statuses.filter { dayType == DayType.ANY || !it.key.isWeekend() }
+        val dayType = dayType(entries)
+        val members = entries.filter { dayType.includes(it.date) }
+        val comparable = statuses.filter { dayType.includes(it.key) }
         val halves = comparable.values.sumOf { status ->
             when {
                 !status.observed -> 0
@@ -210,6 +218,16 @@ class RoutineFinder(private val rules: RoutineRules, private val time: TimeUse, 
             dormant(entries, comparable), rules.timeHalfWindowMin, time,
         )
     }
+
+    /**
+     * Weekdays or weekends when nearly all of it fell on them, and the other days either never had it or were observed enough to show
+     * that it rarely does.
+     */
+    private fun dayType(entries: List<SpendEntry>): DayType = listOf(DayType.WEEKDAYS, DayType.WEEKENDS).firstOrNull { type ->
+        val outside = entries.count { !type.includes(it.date) }
+        val outsideObserved = statuses.count { !type.includes(it.key) && it.value.observed }
+        (entries.size - outside) * 100 >= entries.size * rules.weekdaySharePct && (outside == 0 || outsideObserved >= rules.minWeekendObserved)
+    } ?: DayType.ANY
 
     private fun bandOf(entries: List<SpendEntry>, within: LongRange): LongRange {
         val median = median(entries)

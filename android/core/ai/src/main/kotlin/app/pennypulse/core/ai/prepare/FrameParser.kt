@@ -36,7 +36,7 @@ object FrameParser {
         val asks = asks(text)
         if (asks.isEmpty()) return null
         val excludeFixed = FIXED_WORDS.findAll(text).any { excludedAt(text, Mention("", it.range.first, it.range.last + 1)) }
-        val scoped = (mentions - excluded.toSet()).map { it.categoryId }.toSet() - excluded.map { it.categoryId }.toSet()
+        val scoped = meant(mentions - excluded.toSet()) - excluded.map { it.categoryId }.toSet()
         val comparison = when {
             WEEKLY.containsMatchIn(text) -> Comparison.WEEKLY
             USUAL.containsMatchIn(text) -> Comparison.USUAL
@@ -95,11 +95,12 @@ object FrameParser {
         val days = weekdays(input, text)
         if (days.isNotEmpty() && FOLLOW_CUE.containsMatchIn(text)) {
             val asks = base.asks - setOf(SpendAsk.FORECAST, SpendAsk.WHAT_IF) + SpendAsk.TOTAL
-            return FollowUp(base.copy(asks = asks, weekdays = days))
+            // Limits are for the whole period, so chosen days are only ever ranked by what was spent on them.
+            return FollowUp(base.copy(asks = asks, weekdays = days, rankBy = RankBy.SPEND))
         }
         val rank = rank(text)
         if (rank != null && (FOLLOW_CUE.containsMatchIn(text) || RANK_ONLY.containsMatchIn(text))) {
-            return FollowUp(base.copy(asks = setOf(SpendAsk.RANK), rank = rank, categoryIds = emptySet()))
+            return FollowUp(base.copy(asks = setOf(SpendAsk.RANK), rank = rank, categoryIds = emptySet(), rankBy = rankBasis(text, base)))
         }
         // "and last month?", "aur transport?", "27 December 2024": only for a message that is nothing but that change.
         if (asks(text).isNotEmpty() || !(FOLLOW_CUE.containsMatchIn(text) || input.words.size <= BARE_WORDS)) return null
@@ -108,7 +109,7 @@ object FrameParser {
         return when {
             period != FramePeriod.ThisPeriod || THIS_PERIOD.containsMatchIn(text) -> FollowUp(base.copy(period = period))
             mentions.isNotEmpty() && FOLLOW_CUE.containsMatchIn(text) ->
-                FollowUp(base.copy(categoryIds = mentions.map { it.categoryId }.toSet()))
+                FollowUp(base.copy(categoryIds = meant(mentions)))
             else -> null
         }
     }
@@ -148,27 +149,55 @@ object FrameParser {
 
     private fun rank(text: String): Int? = ORDINALS.firstOrNull { it.first.containsMatchIn(text) }?.second
 
+    /**
+     * What "the third highest" is a place in: the words' own basis, else that of the list just shown. An overspending answer across
+     * categories lists them by how far they are over.
+     */
+    private fun rankBasis(text: String, previous: QuestionFrame): RankBy = when {
+        previous.weekdays.isNotEmpty() || previous.words != null -> RankBy.SPEND
+        BY_SPEND.containsMatchIn(text) -> RankBy.SPEND
+        BY_OVERRUN.containsMatchIn(text) -> RankBy.OVERRUN
+        SpendAsk.RANK in previous.asks -> previous.rankBy
+        SpendAsk.OVERRUN in previous.asks && previous.categoryIds.isEmpty() -> RankBy.OVERRUN
+        else -> RankBy.SPEND
+    }
+
     // Scope
 
-    private data class Mention(val categoryId: String, val start: Int, val end: Int)
+    /** [fullName]: the words are the category's whole name, not one word of it. */
+    private data class Mention(val categoryId: String, val start: Int, val end: Int, val fullName: Boolean = false)
 
     private fun mentions(text: String, categories: List<CategoryOption>): List<Mention> {
         val open = categories.filter { !it.income && !it.archived }
         val found = open.flatMap { category ->
+            val whole = clean(category.name)
             aliases(category.name).flatMap { alias ->
-                word(Regex.escape(alias)).findAll(text).map { Mention(category.id, it.range.first, it.range.last + 1) }.toList()
+                word(Regex.escape(alias)).findAll(text).map { Mention(category.id, it.range.first, it.range.last + 1, alias == whole) }.toList()
             }
         }
-        // The longest alias wins where two overlap ("food delivery" over "food").
-        return found.sortedWith(compareBy<Mention> { it.start }.thenByDescending { it.end })
-            .fold(mutableListOf()) { kept, m -> kept.apply { if (none { m.start < it.end && it.start < m.end }) add(m) } }
+        // The longest words win where two overlap ("food delivery" over "food"). The same words may name several categories
+        // ("EMI"), and each of them is mentioned.
+        val spans = found.map { it.start until it.end }.distinct().sortedWith(compareBy<IntRange> { it.first }.thenByDescending { it.last })
+            .fold(mutableListOf<IntRange>()) { kept, span -> kept.apply { if (none { span.first <= it.last && it.first <= span.last }) add(span) } }
+        return spans.flatMap { span -> found.filter { it.start until it.end == span }.distinctBy { it.categoryId } }
     }
+
+    /**
+     * The categories asked about. Words that are one category's whole name mean that one ("food", beside "Pet Food"); otherwise they
+     * mean every category holding them. Leaving out is different: "excluding EMI" leaves out all of them.
+     */
+    private fun meant(mentions: List<Mention>): Set<String> = mentions.groupBy { it.start }.values
+        .flatMap { same -> same.filter { it.fullName }.ifEmpty { same } }
+        .map { it.categoryId }
+        .toSet()
 
     /** The category's name, each of its own words, and the everyday words for it in the three languages. */
     private fun aliases(name: String): Set<String> {
         val whole = clean(name)
-        val parts = whole.split(' ').filter { it.length >= MIN_ALIAS && it !in GENERIC }
-        val spoken = SYNONYMS.filter { (key, _) -> whole.contains(key) }.flatMap { it.value }
+        val words = whole.split(' ')
+        val parts = words.filter { it.length >= MIN_ALIAS && it !in GENERIC }
+        // A word of the name must begin with it: "premium" holds no EMI.
+        val spoken = SYNONYMS.filter { (key, _) -> words.any { it.startsWith(key) } }.flatMap { it.value }
         return (listOf(whole) + parts + spoken.map(::clean)).filter { it.isNotBlank() }.toSet()
     }
 
@@ -247,7 +276,7 @@ object FrameParser {
     private val PUNCTUATION = Regex("""[?!.,;:'"“”‘’()।\-]""")
     private val SPACES = Regex("""\s+""")
 
-    private val GENERIC = setOf("and", "other", "bills", "care", "the", "support", "loans")
+    private val GENERIC = setOf("and", "other", "bills", "care", "the", "support", "loans", "money")
     private val SPENDING_ASKS = setOf(SpendAsk.FORECAST, SpendAsk.BIGGEST_ENTRY, SpendAsk.PATTERNS)
     private val SYNONYMS = mapOf(
         "food" to listOf("khana", "khaana", "khane", "khaane", "खाना", "खाने"),
@@ -285,6 +314,7 @@ object FrameParser {
             "(?:दूसर|तीसर|चौथ)[ाीे] सबसे",
     )
     private val BY_OVERRUN = word("over(?: the)?(?: budget| limit)?|overrun|limit se (?:upar|zyada)|बजट से (?:ऊपर|ज्यादा)|लिमिट से (?:ऊपर|ज्यादा)")
+    private val BY_SPEND = word("spend|spends|spending|spent|expenses?|kharch|kharcha|kharche|खर्च|खर्चा|खर्चे")
     private val OVERRUN = word(
         "overspen[dt]|overspending|over spend|over spent|overspent|over ?budget|over (?:my |the )?(?:limit|budget)|" +
             "above (?:my |the )?(?:limit|budget)|cross(?:ed|ing)? (?:my |the |any )?(?:limit|budget)s?|budgets? (?:is |are )?(?:tight|over)|" +

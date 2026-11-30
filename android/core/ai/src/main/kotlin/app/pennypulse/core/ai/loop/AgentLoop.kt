@@ -281,6 +281,10 @@ class AgentLoop(
         /** The number and ref checks, then the claim guard (LLD 23 §5.10): one rewrite with the reason, then the engine's facts. */
         private fun invalidAnswer(action: TurnAction.Answer, body: JsonObject): String? {
             if (!validator.answer(action, ledger, body)) return "Rewrite using known goal ids and supplied money refs"
+            if (req.local?.let { validator.keepsFacts(it.text, action) } == false) {
+                AgentMetrics.record("facts_rewrite")
+                return "Keep every money ref, placeholder and number of the findings, each once and in the same order. Add and drop none."
+            }
             val words = validator.claimViolations(action)
             if (words.isEmpty()) return null
             AgentMetrics.record("claim_rewrite")

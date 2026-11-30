@@ -109,7 +109,7 @@ fun RecordsRoute(
                 is RecordsEffect.Deleted -> if (e.transfer) {
                     toast.show(res.getString(R.string.toast_transfer_deleted_title), res.getString(R.string.toast_transfer_deleted_sub))
                 } else {
-                    toast.show(res.getString(R.string.toast_deleted_title), res.getString(R.string.toast_deleted_sub))
+                    toast.show(res.getString(R.string.toast_deleted_title), res.getString(R.string.records_toast_deleted_sub))
                 }
                 is RecordsEffect.Failed ->
                     toast.show(res.getString(R.string.toast_failed), if (e.error == PennyError.NotFound) res.getString(R.string.error_txn_not_found) else null)
@@ -498,7 +498,7 @@ private fun DeleteDialog(row: RecordRow, actions: RecordsActions) {
     val summary = listOf(rowTitle(row), sign + MoneyFormatter.formatExact(t.amount), DateLabels.weekdayDayMonth(t.occurredOn)).joinToString(" · ")
     PennyConfirmDialog(
         glyph = "trash",
-        title = stringResource(R.string.delete_title),
+        title = stringResource(R.string.records_delete_title),
         summary = summary,
         no = stringResource(R.string.delete_no),
         yes = stringResource(R.string.delete_yes),

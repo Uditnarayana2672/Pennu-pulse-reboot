@@ -34,8 +34,11 @@ import app.pennypulse.domain.review.ReviewMarks
 import app.pennypulse.domain.review.ReviewReason
 import kotlinx.coroutines.flow.Flow
 
-/** What a confirmed batch saved: for the toast "Saved 3 · ₹1,500" with Undo. */
-data class SavedBatch(val batchId: String, val count: Int, val total: Money, val undoable: Boolean = true)
+/**
+ * What a confirmed batch saved: for the toast "Saved 3 · ₹1,500" with Undo. [inRecords]: an entry was added or changed, so there is
+ * something new to see in Records.
+ */
+data class SavedBatch(val batchId: String, val count: Int, val total: Money, val undoable: Boolean = true, val inRecords: Boolean = true)
 
 /**
  * The review list's use cases (LLD 07 §1, §4, §5): edit or remove a row, then confirm, discard or undo the whole batch. Every save
@@ -177,6 +180,7 @@ class ProposalService(
                 Money(ready.sumOf { it.amount!!.minor }),
                 undoable =
                 readyRows.size == ready.size,
+                inRecords = ready.isNotEmpty() || edits.isNotEmpty(),
             ),
         )
     }

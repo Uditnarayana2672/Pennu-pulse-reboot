@@ -180,7 +180,7 @@ internal class Projection(private val descriptor: ToolDescriptor, private val id
     /** The user's words inside a fact, masked like a text field (names, accounts). */
     fun quoted(value: String): String {
         val scrubbed = IdentityScrubber.scrub(value, input.identity, nameToken = "{USER_NAME}")
-        return AccountMasker.mask(if (scrubbed.kept.isEmpty()) value else scrubbed.text, input.accounts, tokens)
+        return AccountMasker.mask(if (scrubbed.kept.isEmpty()) value else scrubbed.text, input.accounts, tokens, keepWords = true)
     }
 
     private fun ref(key: String, held: Held, core: Boolean): JsonPrimitive {

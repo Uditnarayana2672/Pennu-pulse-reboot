@@ -61,11 +61,15 @@ data class PatternSignature(val categoryId: String?, val key: String, val timeBu
             .joinToString(SEPARATOR)
 
     private fun near(other: PatternSignature): Int? {
-        if (categoryId != other.categoryId || key != other.key || dayType != other.dayType) return null
+        // [other] is the stored one. Weekend habits were once kept as any-day ones, and the user's choices must stay with them.
+        val sameDays = dayType == other.dayType || dayType == DayType.WEEKENDS && other.dayType == DayType.ANY
+        if (categoryId != other.categoryId || key != other.key || !sameDays) return null
         if ((timeBucket == null) != (other.timeBucket == null)) return null
         val time = timeBucket?.let { a -> minOf(Math.floorMod(a - checkNotNull(other.timeBucket), BUCKETS), Math.floorMod(other.timeBucket - a, BUCKETS)) } ?: 0
         val amount = Math.abs(band - other.band)
-        return (time + amount).takeIf { time <= 1 && amount <= 1 }
+        // A signature of the same day type is nearer than a carried-over one.
+        val carried = if (dayType == other.dayType) 0 else 1
+        return (time + amount + carried).takeIf { time <= 1 && amount <= 1 }
     }
 
     /** The note, part of the day, or "" for similar amounts. */

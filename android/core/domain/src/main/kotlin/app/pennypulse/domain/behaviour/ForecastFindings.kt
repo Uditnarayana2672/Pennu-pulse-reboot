@@ -73,7 +73,8 @@ internal object ForecastFindings {
             f.selected?.let { whatIf(f, it) }
             overallTooIfDifferent(f)
             if (asked && f.scopeNames.isEmpty()) categories(f)
-            val habits = f.materialHabits(rules).take(MAX_HABITS)
+            // A habit with nothing left to come has nothing to say about where the period is heading ("₹0 more").
+            val habits = f.materialHabits(rules).filter { it.remaining.minor > 0 }.take(MAX_HABITS)
             // Under budget the habits are an aside, so the payments and how the figure is made come first (§6.5 guardrails).
             if (f.anyOver) {
                 // §6.5: even in an overspending answer, the main habit and what changing things would do are always said.

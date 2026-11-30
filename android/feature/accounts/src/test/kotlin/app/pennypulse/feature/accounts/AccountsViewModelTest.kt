@@ -259,7 +259,7 @@ class AccountsViewModelTest {
         store.error = PennyError.Unexpected("SQLiteException")
         vm.save()
         runCurrent()
-        assertEquals(R.string.action_failed, vm.state.value.form?.errorResource)
+        assertEquals(R.string.accounts_action_failed, vm.state.value.form?.errorResource)
         assertEquals(emptyList(), vm.state.value.form?.errorArgs)
     }
 

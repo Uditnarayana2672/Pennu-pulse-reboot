@@ -9,7 +9,13 @@ import java.time.LocalDate
  * default allows; [question] is the biggest candidate when nobody has said whether it can be reduced (§7.2). [gap] is what the asked
  * scope is heading over by. Nothing here changes a budget, a preference or an entry.
  */
-data class CutPlan(val options: List<HabitForecast>, val question: HabitForecast?, val gap: Money) {
+data class CutPlan(
+    val options: List<HabitForecast>,
+    val question: HabitForecast?,
+    val gap: Money,
+    /** A habit that may be cut exists, but isn't expected again before the period ends: "it's fixed or you keep it" would be untrue. */
+    val noneLeft: Boolean = false,
+) {
     /** What would still be over with every offered habit skipped for the rest of the period. */
     val remaining: Money get() = (gap - Money(options.sumOf { it.remaining.minor })).coerceAtLeast(Money.ZERO)
 
@@ -35,12 +41,18 @@ data class CutPlan(val options: List<HabitForecast>, val question: HabitForecast
             )
         }
         val summary = when {
-            options.isEmpty() && question == null -> total(FindingType.CUT_NONE, if (gap.isZero) "" else "over", window, nextId)
+            options.isEmpty() && question == null -> total(FindingType.CUT_NONE, nothingVariant(), window, nextId)
             options.isEmpty() || gap.isZero -> null
             remaining.isZero -> total(FindingType.CUT_CLOSES, "", window, nextId)
             else -> total(FindingType.CUT_GAP, "", window, nextId)
         }
         return found + listOfNotNull(summary)
+    }
+
+    private fun nothingVariant() = when {
+        noneLeft -> if (gap.isZero) "later" else "later_over"
+        gap.isZero -> ""
+        else -> "over"
     }
 
     private fun total(type: FindingType, variant: String, window: Pair<LocalDate, LocalDate>, nextId: () -> String) = Finding(
@@ -59,8 +71,15 @@ data class CutPlan(val options: List<HabitForecast>, val question: HabitForecast
         fun of(forecast: ForecastResult): CutPlan {
             val scope = if (forecast.scopeNames.isEmpty()) forecast.overall else forecast.scope
             // Biggest saving first; committed, protected and hidden habits are never candidates (DS-22).
-            val candidates = forecast.habits.filter { !it.hidden && it.flexible && it.remaining.minor > 0 }.sortedByDescending { it.remaining }
-            return CutPlan(candidates.filter { it.choice.canCut }, candidates.firstOrNull()?.takeIf { it.choice.mustAsk }, scope.excess)
+            val open = forecast.habits.filter { !it.hidden && it.flexible }
+            val candidates = open.filter { it.remaining.minor > 0 }.sortedByDescending { it.remaining }
+            val options = candidates.filter { it.choice.canCut }
+            return CutPlan(
+                options,
+                candidates.firstOrNull()?.takeIf { it.choice.mustAsk },
+                scope.excess,
+                noneLeft = candidates.isEmpty() && open.isNotEmpty(),
+            )
         }
     }
 }

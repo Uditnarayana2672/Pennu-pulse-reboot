@@ -175,7 +175,7 @@ private fun categoryTexts(): CategoryTexts {
     return CategoryTexts(
         created = stringResource(R.string.toast_created), updated = stringResource(R.string.toast_updated),
         archived = stringResource(R.string.toast_archived), restored = stringResource(R.string.toast_restored),
-        deleted = stringResource(R.string.toast_deleted), deletedSub = stringResource(R.string.toast_deleted_sub),
+        deleted = stringResource(R.string.toast_deleted), deletedSub = stringResource(R.string.categories_toast_deleted_sub),
         archivedSub = { res.getString(R.string.toast_archived_sub, it) },
         merged = { n -> if (n == 1) res.getString(R.string.toast_merged_one) else res.getString(R.string.toast_merged, n) },
         mergedSub = { a, b -> res.getString(R.string.toast_merged_sub, a, b) },

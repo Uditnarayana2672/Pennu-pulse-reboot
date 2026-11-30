@@ -85,17 +85,29 @@ internal fun wordRegex(phrase: String): Regex = Regex("""(?<![\p{L}\p{M}\d])""" 
 object AccountMasker {
     private const val MIN_NAME = 2
 
+    /**
+     * [keepWords]: a word taught for an account gets its own placeholder, so filling the text gives back what was written ("outside
+     * food", never "hdfc hdfc"). Without it every match shares the account's placeholder, which the understanding call needs.
+     */
     fun mask(
         text: String,
         accounts: List<AccountName>,
         table: TokenTable,
+        keepWords: Boolean = false,
     ): String {
         var out = text
         accounts.forEach { tokenFor(it, table) } // numbered in list order, whatever is named first
         val phrases = accounts.flatMap { a -> (listOf(a.name) + a.aliases).filter { it.length >= MIN_NAME }.map { it to a } }
         for ((phrase, account) in phrases.sortedByDescending { it.first.length }) {
             val regex = wordRegex(phrase)
-            if (regex.containsMatchIn(out)) out = regex.replace(out, Regex.escapeReplacement(tokenFor(account, table)))
+            if (!regex.containsMatchIn(out)) continue
+            out = regex.replace(out) { match ->
+                if (keepWords && !match.value.equals(account.name, ignoreCase = true)) {
+                    table.put(PlaceholderType.ACCOUNT, Held.Text(match.value, standsFor = account.name)).token
+                } else {
+                    tokenFor(account, table)
+                }
+            }
         }
         for (account in accounts) {
             val regex = last4Regex(account) ?: continue

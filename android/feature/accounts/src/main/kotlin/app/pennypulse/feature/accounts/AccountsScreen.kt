@@ -139,7 +139,7 @@ fun AccountsContent(state: AccountsUiState, actions: AccountsActions) {
                             )
                         }
                     }
-                    state.loadError?.let { BasicText(it.ifBlank { stringResource(R.string.action_failed) }, style = PennyTheme.type.s125) }
+                    state.loadError?.let { BasicText(it.ifBlank { stringResource(R.string.accounts_action_failed) }, style = PennyTheme.type.s125) }
                     if (state.items.isEmpty()) {
                         BasicText(stringResource(R.string.empty_accounts), style = PennyTheme.type.s135, modifier = Modifier.padding(vertical = s.s12))
                         PennyButton(stringResource(R.string.add_account), actions.new, enabled = !state.busy)

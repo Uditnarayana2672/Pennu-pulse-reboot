@@ -491,7 +491,7 @@ fun DeleteDataSheet(
     onDismiss: () -> Unit,
 ) {
     PennySheet(onDismiss) {
-        SheetHeader("trash", stringResource(R.string.delete_title), stringResource(R.string.delete_warning))
+        SheetHeader("trash", stringResource(R.string.settings_delete_title), stringResource(R.string.delete_warning))
         Column(Modifier.padding(PennyTheme.spacing.s20), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s12)) {
             PennyCard(Modifier.fillMaxWidth(), radius = PennyTheme.radii.r11) {
                 Column(Modifier.padding(PennyTheme.spacing.s12)) {

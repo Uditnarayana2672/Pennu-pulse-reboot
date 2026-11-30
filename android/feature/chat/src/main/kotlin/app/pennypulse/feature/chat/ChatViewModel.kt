@@ -159,6 +159,8 @@ sealed interface ChatItem {
         val total: Money,
         val saveCount: Int,
         val savedCount: Int? = null,
+        /** The saved form added or changed an entry, so the note may point to Records. */
+        val savedInRecords: Boolean = true,
     ) : ChatItem
 
     /** The run in progress: its trace so far, open, one step per real event (S7-C11). */
@@ -183,6 +185,17 @@ sealed interface ChatItem {
 
 /** A delete waiting for the person's yes (AI-U07): what is shown in the dialog. Nothing is deleted until they confirm. */
 data class DeleteAsk(val entryId: String, val title: String?, val amount: Money, val date: java.time.LocalDate)
+
+/** What stands where a form was once it is saved. */
+private fun savedForm(batch: SavedBatch) = ChatItem.Form(
+    "form-${batch.batchId}",
+    batch.batchId,
+    emptyList(),
+    Money.ZERO,
+    0,
+    savedCount = batch.count,
+    savedInRecords = batch.inRecords,
+)
 
 /** Which picker is open over the thread, for which row of which batch. */
 data class ChatPicker(val batchId: String, val rowId: String, val account: Boolean, val income: Boolean)
@@ -308,7 +321,7 @@ class ChatViewModel @Inject constructor(
         val deleteAsk: DeleteAsk? = null,
         val amounts: Map<String, String> = emptyMap(),
         val notes: Map<String, String> = emptyMap(),
-        val saved: Map<String, Int> = emptyMap(),
+        val saved: Map<String, SavedBatch> = emptyMap(),
         val working: Boolean = false,
         val live: Trace? = null,
         val draft: ChatItem.Draft? = null,
@@ -527,7 +540,7 @@ class ChatViewModel @Inject constructor(
                         saveCount = ready.size,
                     )
                 }
-                x.saved[batchId] != null -> ChatItem.Form("form-$batchId", batchId, emptyList(), Money.ZERO, 0, savedCount = x.saved[batchId])
+                x.saved[batchId] != null -> savedForm(x.saved.getValue(batchId))
                 batchId in f.expired -> ChatItem.ExpiredForm("form-$batchId")
                 else -> null
             }
@@ -972,7 +985,7 @@ class ChatViewModel @Inject constructor(
                 local.update { it.copy(amounts = it.amounts - ids, notes = it.notes - ids) }
                 if (result is PennyResult.Ok) {
                     memories.saved(b, categoriesNow().associate { it.id to it.name })
-                    local.update { it.copy(saved = it.saved + (batchId to result.value.count)) }
+                    local.update { it.copy(saved = it.saved + (batchId to result.value)) }
                     effects.send(ChatEffect.Saved(result.value))
                     formClosed(batchId, b.logs.map { it.id })
                 }

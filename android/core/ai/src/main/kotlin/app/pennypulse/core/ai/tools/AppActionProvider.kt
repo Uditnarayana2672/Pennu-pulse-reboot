@@ -159,7 +159,7 @@ internal class Arguments(descriptor: ToolDescriptor, args: JsonObject, val input
     fun accountId(token: String, key: String): String {
         val normalized = token.removePrefix("{").removeSuffix("}")
         if (!ACCOUNT_TOKEN.matches(normalized)) throw BadArg(key)
-        val name = (input.tokens.valueOf(normalized) as? Held.Text)?.text
+        val name = (input.tokens.valueOf(normalized) as? Held.Text)?.let { it.standsFor ?: it.text }
         return input.accounts.singleOrNull { it.name == name }?.id ?: throw BadArg(key)
     }
 

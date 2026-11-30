@@ -119,13 +119,15 @@ fun ReviewForm(
     val c = PennyTheme.colors
     val shape = RoundedCornerShape(PennyTheme.radii.r14)
     Column(modifier.fillMaxWidth().background(c.surface, shape).pennyBorder(c.hairline, shape).padding(PennyTheme.spacing.s12)) {
+        // A form of choices or setup rows alone holds no entry and no money to add up.
+        val entries = rows.any { it.kind == ReviewRowKind.LOG }
         Row(Modifier.fillMaxWidth().padding(bottom = PennyTheme.spacing.s2), verticalAlignment = Alignment.Bottom) {
             BasicText(
-                pluralStringResource(R.plurals.ui_review_title, rows.size, rows.size),
+                pluralStringResource(if (entries) R.plurals.ui_review_title else R.plurals.ui_review_changes_title, rows.size, rows.size),
                 style = PennyTheme.type.s135.medium().heading(PennyTheme.type.headingFamily),
                 modifier = Modifier.weight(1f),
             )
-            BasicText(stringResource(R.string.ui_review_total, totalText), style = PennyTheme.type.s11.colored(c.muted))
+            if (entries) BasicText(stringResource(R.string.ui_review_total, totalText), style = PennyTheme.type.s11.colored(c.muted))
         }
         rows.forEachIndexed { i, row ->
             if (i > 0) RowDivider()

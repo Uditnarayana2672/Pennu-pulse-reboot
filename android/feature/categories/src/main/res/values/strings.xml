@@ -44,7 +44,7 @@
     <string name="toast_restored">Restored</string>
     <string name="toast_archived_sub">%1$s · history and past periods keep it</string>
     <string name="toast_deleted">Category deleted</string>
-    <string name="toast_deleted_sub">It held no transactions</string>
+    <string name="categories_toast_deleted_sub">It held no transactions</string>
     <string name="toast_merged">%1$d transactions moved</string>
     <string name="toast_merged_one">1 transaction moved</string>
     <string name="toast_merged_sub">%1$s → %2$s</string>

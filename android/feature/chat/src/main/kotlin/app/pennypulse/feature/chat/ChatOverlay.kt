@@ -468,7 +468,7 @@ private fun Form(
 ) {
     val saved = item.savedCount
     if (saved != null) {
-        SystemNote(stringResource(R.string.chat_saved, saved))
+        SystemNote(stringResource(if (item.savedInRecords) R.string.chat_saved else R.string.chat_saved_changes, saved))
         return
     }
     ReviewForm(

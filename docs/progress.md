@@ -2605,3 +2605,19 @@ Not run on a phone or emulator, and not against a real model. **Nothing deployed
 **STOP (I1): waiting for Udit's phone results.** I2 follows them: the behaviour-engine ADR, final notes, deploy and publish commands, the list of vault notes to update, then "P17 done".
 
 P17 next part: I (I2, after Udit's results)
+
+### P17 part I2, in progress (2026-11-29): phone test results and fixes. Not committed, nothing deployed.
+- **Results:** [P17-part-I-results-2026-11-29.md](test-plans/P17-part-I-results-2026-11-29.md). P17 is **not done**.
+- **Weekend crash, fixed:** `OccasionDetector` now keeps only the entries the day filter counts (`DayFilterPropertyTest`). On the phone: no crash.
+- **Test-entry importer (internal and debug builds):** Settings → Internal testing; current budget month only; removes only what it imported (`TestEntryImportTest`).
+- **Wrong reworded answers, fixed in code, not yet tried on the phone:** a word learned for an account is restored as written (`TaughtWordsTest`); a currency sign before an amount reference is refused; a reworded spending answer must keep every amount, hidden word and number in order (count `facts_rewrite`); an answer the model can't reword isn't sent. Tests in `DiagnoseSpendingFlowTest`. The last two are stricter than LLD 23: the vault note needs them.
+- **"Excluding EMI", fixed:** a word naming several categories means all of them when leaving out (`CategoryWordsTest`); also "premium"/"parents" no longer match EMI/rent words, and "money" alone names no category.
+- **Weekend habit on a Monday, fixed:** new `DayType.WEEKENDS`; pattern signatures saved as `any` carry over (no schema change); no "₹0 more" habit line; new "not expected again" sentence for "what can I do?" (`WeekendHabitTest`). LLD 23 §5.3 has only weekdays and any day: the vault note needs this and the new sentence in three languages (Hinglish and Hindi not reviewed by a person).
+- **"Delete everything?" for one entry, fixed:** three resource names clashed across modules; renamed, and `ResourceNamesTest` guards it.
+- **Three smaller wording issues, fixed** (causes in the results file): the ranking basis follows the list just shown (`RankFollowUpTest`); a cost question tells only of the payment it names (`CostQuestionTest`); a form with no logged entry shows no "entry", total or "Records" (`SavedBatch.inRecords`, screenshot `review-choice-only`). New text for Udit to check: `ui_review_changes_title`, `chat_saved_changes`, `chat_saved_toast_changes`.
+- **Retested on the phone, 30 Nov:** the fixes above passed with `P17-I-fix2` (details in the results file).
+- **Three more found there, fixed and rechecked:** about chosen days, month limits are no longer said, so a weekend answer isn't cut off (`WeekendAnswerTest`; LLD 23 §8.6 needs this in the vault note); a cost follow-up drops the unrelated total (`CostQuestionTest`; linked case by test only); "this" in "don't show this again", "keep it" and "call that …" means the latest answer's habit or one-off (`BehaviourAnswer.told`, `DiagnoseSpendingFlowTest`).
+- **Missed tests:** F3 and F4 passed; Hinglish questions are understood but answered in English (no language setting); Hindi, offline, P2, P3, P7, L1 and demos A–C not run.
+- **On the phone now:** `Phone builds/P17-I-fix3/PennyPulse-P17-fix3-internal.apk` (outside the repo), 0.3.0 (5), same certificate and bundled config, SHA-256 `ccdaec00d368763320dff244fad8218e25b178cc7670afad221d4344e89ba2bb`.
+- **Checks (30 Nov):** `ktlintCheck detekt test verifyRoborazziDebug assembleDebug assembleInternal assembleRelease verifyNoDebugEntitlements`, token and sample-data guards passed. One earlier full run failed on `AddViewModelTest.theExpressionGrammarIsLive` (untouched; passed three reruns).
+

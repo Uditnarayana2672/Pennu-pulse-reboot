@@ -81,7 +81,7 @@ sealed interface SpendChoiceCommand {
         private fun name(words: String, occasion: Boolean): Name? =
             words.takeIf { it.isNotEmpty() && it.split(' ').size <= NAME_WORDS && it.none(Char::isDigit) }?.let { Name(it, occasion) }
 
-        /** The shown habit or one-off the words point at: no words means the first one told. */
+        /** The shown habit or one-off the words point at: no words means the first one the latest answer told. */
         fun find(subject: String?, shown: List<ShownPattern>): ShownPattern? {
             if (subject == null) return shown.firstOrNull()
             val wanted = subject.removePrefix("the ").removePrefix("my ").removeSuffix(" payments").removeSuffix(" habit").trim()

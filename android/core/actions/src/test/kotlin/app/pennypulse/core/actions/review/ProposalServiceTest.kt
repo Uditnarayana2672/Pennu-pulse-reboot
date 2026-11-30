@@ -612,6 +612,7 @@ class ProposalServiceTest {
         val saved = assertIs<PennyResult.Ok<SavedBatch>>(saving.confirm(id)).value
         assertEquals(3, saved.count)
         assertEquals(false, saved.undoable)
+        assertEquals(false, saved.inRecords, "choices add nothing to Records, so the note mustn't say they did")
         assertEquals(listOf("preference food", "label office tea", "hide sig"), written)
     }
 }

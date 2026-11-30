@@ -44,6 +44,10 @@
         <item quantity="one">%1$d entry · check and save</item>
         <item quantity="other">%1$d entries · check and save</item>
     </plurals>
+    <plurals name="ui_review_changes_title">
+        <item quantity="one">%1$d change · check and save</item>
+        <item quantity="other">%1$d changes · check and save</item>
+    </plurals>
     <string name="ui_review_total">Total %1$s</string>
     <string name="ui_review_discard">Discard</string>
     <string name="ui_review_save">Save %1$d</string>

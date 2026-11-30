@@ -39,7 +39,7 @@ class CloudExplainer(private val converse: AiConverse, private val appVersion: A
         val lang = task.input.language
         val privacy = trace.begin(StepName.PRIVACY, Where.PHONE, "PrivacyFloor.shapeOutbound")
         val shaped = PrivacyFloor.shapeOutbound(
-            OutboundParts(text = task.input.text, identity = task.identity, accounts = task.accounts, results = call.results),
+            OutboundParts(text = task.input.text, identity = task.identity, accounts = task.accounts, results = call.results, keepWords = true),
         )
         val body = buildJsonObject {
             put("question", shaped.text)

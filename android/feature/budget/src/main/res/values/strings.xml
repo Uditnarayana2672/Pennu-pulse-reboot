@@ -57,7 +57,7 @@
     <string name="income_save">Save budget</string>
     <string name="income_saved_title">Budget updated</string>
     <string name="income_saved_sub">This period only — your baseline is unchanged</string>
-    <string name="action_failed">That didn\'t save. Try again.</string>
+    <string name="budget_action_failed">That didn\'t save. Try again.</string>
     <!-- A refused budget write (P8 part C): the same words the repository used to throw. -->
     <string name="budget_limit_range">Enter a limit between ₹0 and ₹99,99,99,999</string>
     <string name="budget_flexibility_range">Flexibility is 1 to 5</string>

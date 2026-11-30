@@ -65,8 +65,15 @@ internal class TurnValidator(val input: ContextInput, val privacy: AgentPrivacy)
                     privacy.fill(text).unknown.isEmpty() &&
                     REF.findAll(text).all { privacy.resolve(it.value) != null } &&
                     !CASH.containsMatchIn(text) &&
+                    !privacy.doublesCurrencySign(text) &&
                     NumberGuard.check(REF.replace(text, ""), GroundedNumbers.of(listOf(body.toString()))).passed
             }
+
+    /**
+     * A reworded engine answer may change the words around its facts, never the facts: the same amounts, notes and numbers, in the same
+     * order. A real amount moved to another payment passes every other check.
+     */
+    fun keepsFacts(local: String, action: TurnAction.Answer): Boolean = privacy.stated(action.text) == privacy.stated(local)
 
     fun proposal(action: TurnAction.Propose, fields: ProposalFields?): Boolean =
         fields != null &&

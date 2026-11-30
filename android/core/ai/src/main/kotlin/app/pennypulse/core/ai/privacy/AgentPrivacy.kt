@@ -35,13 +35,13 @@ internal data class PrivateBindings(
 )
 
 @Serializable
-internal data class BoundValue(val minor: Long? = null, val text: String? = null) {
-    fun held(): Held = minor?.let { Held.Amount(Money(it)) } ?: Held.Text(checkNotNull(text))
+internal data class BoundValue(val minor: Long? = null, val text: String? = null, val standsFor: String? = null) {
+    fun held(): Held = minor?.let { Held.Amount(Money(it)) } ?: Held.Text(checkNotNull(text), standsFor)
 }
 
 private fun Held.saved(): BoundValue = when (this) {
     is Held.Amount -> BoundValue(minor = money.minor)
-    is Held.Text -> BoundValue(text = text)
+    is Held.Text -> BoundValue(text = text, standsFor = standsFor)
 }
 
 /** One instance per question. Private bindings are local and are never part of a JSON request. */
@@ -130,6 +130,28 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
         extraWords.putAll(state.extraWords)
     }
 
+    /**
+     * Whether a model could reword [text]. Not when it hides a word taught for an account, which the model can't read, nor when it
+     * says a word that would be hidden: a reply repeating that word is refused.
+     */
+    internal fun canBeReworded(text: String): Boolean =
+        Unmasker.placeholders(text).none { (tokens.valueOf(it) as? Held.Text)?.standsFor != null } && mask(text) == text
+
+    /** What an answer states, in the order it states it: each reference or placeholder, and each number written beside them. */
+    internal fun stated(text: String): List<String> {
+        val held = FILL_TOKEN.findAll(text).toList()
+        val rest = FILL_TOKEN.replace(text) { " ".repeat(it.value.length) }
+        return (
+            held.map { it.range.first to it.value.removeSurrounding("{", "}") } +
+                Numbers.find(rest).map { it.range.first to it.value.stripTrailingZeros().toPlainString() }
+            ).sortedBy { it.first }.map { it.second }
+    }
+
+    /** "₹{r1.F2.amount}": the phone writes the currency sign with the amount, so a sign typed before it shows twice. */
+    internal fun doublesCurrencySign(text: String): Boolean = FILL_TOKEN.findAll(text).any {
+        resolve(it.value) is Held.Amount && CURRENCY_SUFFIX.containsMatchIn(text.substring(0, it.range.first))
+    }
+
     fun resolve(token: String): Held? = refs[token.removeSurrounding("{", "}")] ?: tokens.valueOf(token)
 
     /** The tool argument adapter uses this copy to resolve amount references on the phone. */
@@ -212,7 +234,7 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
             val matcher = Regex(FILL_TOKEN.pattern + "|" + namesPattern, RegexOption.IGNORE_CASE)
             matcher.replace(qualified) { hit -> names.entries.firstOrNull { it.key.equals(hit.value, ignoreCase = true) }?.value ?: hit.value }
         }
-        val withAccounts = AccountMasker.mask(projected, accounts, tokens)
+        val withAccounts = AccountMasker.mask(projected, accounts, tokens, keepWords = true)
         val withoutIncome = CoreMasker.maskIncome(withAccounts, CoreMasker.DEFAULT_INCOME_WORDS, tokens)
         val withoutBalances = CoreMasker.maskIncome(withoutIncome, BALANCE_CUES, tokens, PlaceholderType.BALANCE)
         val withoutHoldings = CoreMasker.maskIncome(withoutBalances, HOLDING_CUES, tokens, PlaceholderType.HOLDING)

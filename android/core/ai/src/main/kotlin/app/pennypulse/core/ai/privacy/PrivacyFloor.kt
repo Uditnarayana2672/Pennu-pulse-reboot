@@ -12,6 +12,8 @@ data class OutboundParts(
     val results: List<ResultField> = emptyList(),
     val history: List<String> = emptyList(),
     val incomeWords: Set<String> = CoreMasker.DEFAULT_INCOME_WORDS,
+    /** Set when the reply is shown as prose ([AccountMasker.mask]). The understanding call needs one placeholder for each account. */
+    val keepWords: Boolean = false,
 )
 
 /**
@@ -41,7 +43,7 @@ object PrivacyFloor {
         // Every account gets its placeholder in list order, so the same accounts always number the same way.
         val accountTokens = parts.accounts.associate { it.id to table.put(PlaceholderType.ACCOUNT, Held.Text(it.name)).name }
         val scrubbed = IdentityScrubber.scrub(parts.text, parts.identity)
-        val withAccounts = AccountMasker.mask(scrubbed.text, parts.accounts, table)
+        val withAccounts = AccountMasker.mask(scrubbed.text, parts.accounts, table, parts.keepWords)
         val withoutIncome = CoreMasker.maskIncome(withAccounts, parts.incomeWords, table)
         val masked = PeopleMasker.mask(withoutIncome, PeopleMasker.names(scrubbed.text, parts.identity), parts.identity, table)
         val (results, resultKept) = CoreMasker.project(parts.results, table, parts.accounts)
@@ -97,7 +99,9 @@ object OutboundLint {
             val hit = when (held) {
                 is Held.Amount ->
                     held.money.abs().minor / 100 >= MIN_RUPEES && PrivacyFloor.spellings(held.money).any { containsNumber(text, it) }
-                is Held.Text -> held.text.length >= MIN_TEXT && wordRegex(held.text).containsMatchIn(text)
+                // A taught word is often an ordinary one ("food"), which the request may rightly hold elsewhere; the account's name
+                // has its own placeholder and is checked.
+                is Held.Text -> held.standsFor == null && held.text.length >= MIN_TEXT && wordRegex(held.text).containsMatchIn(text)
             }
             if (hit) found += placeholder.name
         }

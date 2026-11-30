@@ -110,8 +110,10 @@ class PlaybookRunner(
         val template = file.answer.template?.let { texts.line(it, language) } ?: BUILT_IN_TEMPLATES[file.id]
         val opening = if (askReply == null && !restored) openingSteps(file, slots, request) else Opening(emptyList(), null)
         val local = opening.behaviour?.let { local(it, request) }
-        if (local != null) show(local, file, request, trace)
-        if (local != null && file.agent.mode == Playbooks.MODE_NONE) {
+        // The model is asked to reword only what it can reword; otherwise the phone's answer is the answer.
+        val phoneOnly = file.agent.mode == Playbooks.MODE_NONE || local != null && !request.privacy.canBeReworded(local.text)
+        if (local != null) show(local, phoneOnly, request, trace)
+        if (local != null && phoneOnly) {
             AgentMetrics.record("answer.local_only")
             return PlaybookOutcome.Done
         }
@@ -173,10 +175,10 @@ class PlaybookRunner(
     }
 
     /** With no model turn it is the reply; else, local first (§8.2), it is on screen while the model turn runs. */
-    private suspend fun show(local: LocalAnswer, file: PlaybookFile, request: PlaybookRequest, trace: RunTrace) {
+    private suspend fun show(local: LocalAnswer, final: Boolean, request: PlaybookRequest, trace: RunTrace) {
         val text = request.privacy.fill(local.text).text
         trace.emit(
-            if (file.agent.mode == Playbooks.MODE_NONE) {
+            if (final) {
                 HarnessEvent.Replied(text, local.chips, local.visuals)
             } else {
                 HarnessEvent.Draft(text, local.visuals)
