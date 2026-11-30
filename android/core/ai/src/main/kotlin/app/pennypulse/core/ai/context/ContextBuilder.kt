@@ -48,7 +48,7 @@ data class ContextInput(
     /** What Penny remembers that bears on this question, and the last advice taken (LLD 22 §11.2). */
     val memory: List<MemoryLine> = emptyList(),
     val advice: List<AdviceEntry> = emptyList(),
-    /** A reopened chat's stored summary; it stands for the messages before the history that is sent. */
+    /** The chat's stored summary, once it is long or was reopened; it stands for the messages before the history that is sent. */
     val summary: ChatSummary? = null,
     val ledger: JsonObject,
     val latest: ToolResult? = null,
@@ -206,22 +206,19 @@ private class Layers(private val input: ContextInput, private val privacy: Agent
             }.take(10),
     )
     val snapshot = projectSnapshot(detail = true)
-    private val summaryTurn = input.summary?.let {
-        buildJsonObject {
-            put("role", "summary")
-            put("text", privacy.remember(it.textMasked, it.values))
-        }
+
+    // The summary and the messages are all masked before any repeated figure is hidden, so the order they are read in doesn't matter.
+    private val summaryText = input.summary?.let { privacy.remember(it.textMasked, it.values) }
+    private val spoken = input.conversation.takeWhile { it.id != input.currentMessageId }.filter(ConversationWindow::isHistory).map {
+        it.role.name.lowercase() to if (it.role == ChatRole.ASSISTANT) privacy.maskAnswer(it.text) else privacy.mask(it.text)
     }
-    val conversation = JsonArray(
-        listOfNotNull(summaryTurn) + input.conversation.takeWhile { it.id != input.currentMessageId }.filter {
-            it.role == ChatRole.USER || it.role == ChatRole.ASSISTANT
-        }.map {
-            buildJsonObject {
-                put("role", it.role.name.lowercase())
-                put("text", if (it.role == ChatRole.ASSISTANT) privacy.maskAnswer(it.text) else privacy.mask(it.text))
-            }
-        },
-    )
+    private val summaryTurn = summaryText?.let { historyTurn("summary", it) }
+    val conversation = JsonArray(listOfNotNull(summaryTurn) + spoken.map { (role, text) -> historyTurn(role, text) })
+
+    private fun historyTurn(role: String, masked: String) = buildJsonObject {
+        put("role", role)
+        put("text", privacy.hideRepeats(masked))
+    }
     val scratchpad = input.latest?.let { privacy.maskData(it.modelPayload()) } ?: JsonNull
 
     fun smaller(layer: ContextLayer, current: JsonElement): Sequence<JsonElement> = when (layer) {
@@ -275,5 +272,6 @@ private fun wireContext(lane: AgentLane, layers: Map<ContextLayer, JsonElement>)
     put("layers", JsonObject(layers.filterKeys { it != ContextLayer.C1 }.mapKeys { it.key.name }))
 }
 
-// LLD 22 §9.4. C10 is out of scope. C6 is this chat's text and drops the oldest turns until P16b part H supplies rolling summaries.
+// LLD 22 §9.4. C10 is out of scope. C6 is the chat's summary and recent messages (§9.5, [ConversationWindow]); when even those are
+// over budget, the oldest messages are dropped first.
 private val TRIM_ORDER = listOf(ContextLayer.C9, ContextLayer.C2, ContextLayer.C4, ContextLayer.C6, ContextLayer.C5)

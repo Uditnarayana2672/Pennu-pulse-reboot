@@ -49,8 +49,12 @@ sealed interface ConverseResult {
  * counts it once; a 409 (that id was already closed) starts the question again under one new id. `qlog` follows the person's
  * question-log switch (PP-D60, default on; the first-use notice and Settings, P13 part H).
  */
-/** The purpose of the end-of-chat background call. */
+
+/** The purposes of Penny's background calls: summarising a long chat, and learning from an ended one. */
+const val SUMMARISE_PURPOSE = "summarise"
 const val REFLECT_PURPOSE = "reflect"
+
+private val BACKGROUND_PURPOSES = setOf(SUMMARISE_PURPOSE, REFLECT_PURPOSE)
 
 class AiConverse(
     private val auth: AuthSession,
@@ -98,7 +102,7 @@ class AiConverse(
         val task = when (purpose) {
             TurnCodec.PURPOSE, "open_loop" -> ModelTask.LOOP
             "workflow_explain" -> ModelTask.EXPLAIN
-            REFLECT_PURPOSE -> ModelTask.BACKGROUND
+            in BACKGROUND_PURPOSES -> ModelTask.BACKGROUND
             else -> if (body["pending_ask"] is JsonObject) ModelTask.ASK_REPLY else ModelTask.UNDERSTAND
         }
         unavailable(task, sid, requestId)?.let { return ConverseResult.Stopped(it) }
@@ -148,7 +152,7 @@ class AiConverse(
             is IntegrityResult.Unavailable -> return Attempt.Done(ConverseResult.Stopped(Stop.DeviceNotVerified))
         }
         // A chat's transcript and summary never reach the question log (S10b-C9), whatever the switch says.
-        val qlog = purpose != REFLECT_PURPOSE && (consent?.questionLog?.first() ?: false)
+        val qlog = purpose !in BACKGROUND_PURPOSES && (consent?.questionLog?.first() ?: false)
         val request = buildJsonObject {
             put("requestId", requestId)
             put("purpose", purpose)

@@ -159,8 +159,11 @@ class RoomChatStore @Inject constructor(
     }
 
     override suspend fun summary(id: String): ChatSummary? = dao.conversation(id)?.let { row ->
-        row.summaryMasked?.let { ChatSummary(it, MemoryValuesJson.decode(row.summaryValues)) }
+        row.summaryMasked?.let { ChatSummary(it, MemoryValuesJson.decode(row.summaryValues), row.summaryUptoMessageId) }
     }
+
+    override suspend fun saveFold(id: String, summary: ChatSummary, replacing: String?): Boolean =
+        dao.setSummary(id, summary.textMasked, MemoryValuesJson.encode(summary.values), checkNotNull(summary.uptoMessageId), replacing) > 0
 
     override suspend fun endStale() = switching.withLock { dao.endAllExcept(current.value.orEmpty()) }
 

@@ -40,6 +40,8 @@ class ChatSessionManager(
     private val clock: Clock,
     /** Told when a chat has ended, so Penny can learn from it in the background. Never waited for. */
     private val onChatEnded: () -> Unit = {},
+    /** Told after each exchange in a chat, so a long one can be summarised in the background. Never waited for. */
+    private val onExchange: (String) -> Unit = {},
 ) {
     private val lock = Mutex()
     private var started = false
@@ -62,6 +64,7 @@ class ChatSessionManager(
             block()
         } finally {
             remembered = sessions.currentId.value
+            remembered?.let(onExchange)
         }
     }
 
@@ -119,7 +122,7 @@ class ChatSessionManager(
         remembered = id
         val messages = sessions.messages(id)
         messages.mapNotNull { it.proposalBatchId }.distinct().forEach { forms.expire(it) }
-        harness.restoreSession(messages, sessions.summary(id))
+        harness.restoreSession(messages)
         resumedChat.value = messages.lastOrNull()?.let { ResumedChat(id, it.id) }
     }
 

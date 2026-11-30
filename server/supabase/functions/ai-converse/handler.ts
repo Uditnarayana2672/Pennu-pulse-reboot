@@ -1,7 +1,7 @@
 // POST (session) { requestId, purpose, integrityToken, qlog, body, context } -> SSE stream.   (LLD 14 §4)
 // Step 7 (P13 part B): the relay calls the real model (relay.ts, S7-C3).
 //
-// `reflect` is background work: see BACKGROUND below.
+// `summarise` and `reflect` are background work: see BACKGROUND below.
 //
 // Order: session -> input -> request id state -> per-user rate limit (new questions only, R21) -> circuit breaker,
 // daily use cap and daily token cap -> feature and allowance -> Play Integrity -> relay -> tokens spent
@@ -16,7 +16,7 @@ import { BASE } from "../config-publish/base.ts";
 import { PROMPTS } from "../_shared/prompts/prompts.ts";
 import { bearer, verifySession } from "../_shared/session.ts";
 
-export const PURPOSES = ["log", "route", "workflow_explain", "open_loop", "agent_turn", "reflect"] as const;
+export const PURPOSES = ["log", "route", "workflow_explain", "open_loop", "agent_turn", "summarise", "reflect"] as const;
 type Purpose = typeof PURPOSES[number];
 
 /** Extra feature a purpose needs on top of the shared allowance. */
@@ -29,11 +29,11 @@ const PURPOSE_FEATURE: Partial<Record<Purpose, string>> = {
 const LOGGED: Purpose[] = ["route", "workflow_explain", "open_loop", "agent_turn"];
 const ALLOWANCE = "cloud_allowance";
 /**
- * Penny's own background calls (P16b part I). They are never counted, never logged, and have no per-user cap (P16b Phase 0 Q3), so
+ * Penny's own background calls (P16b parts H and I). They are never counted, never logged, and have no per-user cap (P16b Phase 0 Q3), so
  * they stay out of the per-minute bucket the user's questions share. Sign-in, a plan with the cloud, integrity, the circuit
  * breaker and the daily token cap still apply.
  */
-const BACKGROUND: ReadonlySet<Purpose> = new Set(["reflect"]);
+const BACKGROUND: ReadonlySet<Purpose> = new Set(["summarise", "reflect"]);
 
 const sse = (event: string, data: unknown): Uint8Array => new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 

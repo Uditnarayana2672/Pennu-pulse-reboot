@@ -283,8 +283,11 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
             val value = values[name]
             val words = value?.text
             val minor = value?.minor
+            val hidden = hiddenType(name)
             when {
                 minor != null -> bind("$REMEMBERED${refs.keys.count { it.startsWith(REMEMBERED) } + 1}", Held.Amount(Money(minor)), core = true)
+                // What was hidden as money stays hidden: the word beside it that first gave it away may not be in this text.
+                words != null && hidden != null -> tokens.put(hidden, Held.Text(words)).token
                 words != null && name.startsWith("P") -> {
                     addPerson(words)
                     people[words.trim()] ?: mask(words)
@@ -297,6 +300,11 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
         return mask(rebound)
     }
 
+    /** The kind of a `{BALANCE_1}`-style placeholder whose words must not be sent. Accounts and people are masked by name. */
+    private fun hiddenType(name: String): PlaceholderType? = Unmasker.TOKEN.matchEntire("{$name}")
+        ?.let { PlaceholderType.valueOf(it.groupValues[1]) }
+        ?.takeUnless { it == PlaceholderType.ACCOUNT || it == PlaceholderType.PERSON }
+
     /** Legacy final answers were stored with amounts filled. Preserve prose while moving their currency values back to refs. */
     fun maskAnswer(text: String): String {
         var safe = mask(text)
@@ -308,6 +316,29 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
             }
         }
         return safe
+    }
+
+    /**
+     * Hides a figure wherever else it stands in the open, once it has been hidden anywhere in this request: "chai 21" beside Penny's
+     * "₹{RESULT_1}". Otherwise [check] refuses the whole request. For a chat's history, after all of it has been masked.
+     */
+    fun hideRepeats(text: String): String {
+        val hidden = hiddenFigures()
+        if (hidden.isEmpty()) return text
+        // Placeholders and dates aren't amounts; blanking them keeps every other position as it is.
+        val readable = FILL_TOKEN.replace(DATE.replace(text) { " ".repeat(it.value.length) }) { " ".repeat(it.value.length) }
+        var safe = text
+        for (found in Numbers.find(readable).asReversed()) {
+            val token = hidden.firstOrNull { it.first.compareTo(found.value) == 0 }?.second ?: continue
+            safe = safe.replaceRange(found.range, token)
+        }
+        return safe
+    }
+
+    /** The figures this request holds back as words, each with the placeholder that stands for it. */
+    private fun hiddenFigures(): List<Pair<BigDecimal, String>> = tokens.entries.mapNotNull { (token, held) ->
+        (held as? Held.Text)?.takeIf { token.type != PlaceholderType.ACCOUNT }?.text
+            ?.let { Numbers.find(it).singleOrNull()?.value }?.let { it to token.token }
     }
 
     fun maskData(value: JsonElement): JsonElement = when (value) {
@@ -325,9 +356,7 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
         val leaves = stringsIn(body)
         val payload = leaves.joinToString("\n")
         val leaks = OutboundLint.leaks(payload, tokens, identity).toMutableList()
-        val maskedAmounts = tokens.entries.mapNotNull { (token, held) ->
-            (held as? Held.Text)?.takeIf { token.type != PlaceholderType.ACCOUNT }?.text?.let { Numbers.find(it).singleOrNull()?.value }
-        }
+        val maskedAmounts = hiddenFigures().map { it.first }
         if (maskedAmounts.isNotEmpty() &&
             leaves.any { leaf ->
                 Numbers.find(DATE.replace(leaf, " ")).any { written -> maskedAmounts.any { it.compareTo(written.value) == 0 } }

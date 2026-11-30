@@ -24,6 +24,8 @@ Today the question text sent to the server is a fixed placeholder, not anything 
 
 **Chats (P16b part G, 28 Nov 2026).** Chats are stored only on the phone, outside the Drive backup. A chat is deleted as a whole 60 days after its last message, so a chat that is reopened and used keeps its older messages longer. A cloud question now carries the earlier messages of the same chat (not only today's), masked on the phone and dropped oldest-first to fit the size limit. The server does not store them.
 
+**Long-chat summaries (P16b part H, 30 Nov 2026).** In a long chat the app sends the oldest messages, masked on the phone, to the model (purpose `summarise`). The server stores none of it: no question-log row and no counted use. The summary is kept in the chat database on the phone, outside backups, and is deleted with its chat.
+
 **Memory and reflection (P16b part I, 28 Nov 2026).** When a chat ends, the app may send it once, masked on the phone, to the model (purpose `reflect`) for a title, a summary and things worth remembering. The server stores none of it: no question-log row is written for this purpose and it is not counted as a use. What is remembered stays on the phone, in the encrypted Drive backup and in the user's export; it is not "collected" by the developer. Remembered people are sent as placeholders and goal amounts as references in every cloud call. The reflection prompt forbids sensitive facts and the phone rejects them with a word list, which cannot be complete: re-check this answer before publishing.
 
 ## Answers

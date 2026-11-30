@@ -24,7 +24,6 @@ import app.pennypulse.domain.behaviour.SpendAsk
 import app.pennypulse.domain.chat.ChatMessage
 import app.pennypulse.domain.chat.ChatRole
 import app.pennypulse.domain.chat.ChatRules
-import app.pennypulse.domain.chat.ChatSummary
 import app.pennypulse.domain.chat.ChatTitles
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.FeatureKeys
@@ -82,17 +81,16 @@ class Harness(
     }
 
     /**
-     * A saved chat is open again (LLD 22 §10.5): its last user messages become the understanding turns, masked afresh, and the model's
-     * history starts at the last [ChatRules.RESUME_HISTORY] messages. Old asks, forms and refs are not brought back.
+     * A saved chat is open again (LLD 22 §10.5): its last user messages become the understanding turns, masked afresh. With no
+     * summary, the model's history starts at the last [ChatRules.RESUME_HISTORY] messages. Old asks, forms and refs are not brought back.
      */
-    suspend fun restoreSession(messages: List<ChatMessage>, summary: ChatSummary? = null) {
+    suspend fun restoreSession(messages: List<ChatMessage>) {
         val ctx = context.snapshot()
         val turns = messages.filter { it.role == ChatRole.USER }.takeLast(ConversationState.TURNS).map {
             PrivacyFloor.shapeOutbound(OutboundParts(text = it.text, identity = ctx.identity, accounts = ctx.accountNames)).text
         }
         mutex.withLock {
             state.restoreTurns(turns)
-            grouped?.historySummary = summary
             grouped?.historyFrom =
                 messages.filter { it.role == ChatRole.USER || it.role == ChatRole.ASSISTANT }.takeLast(ChatRules.RESUME_HISTORY).firstOrNull()?.id
         }

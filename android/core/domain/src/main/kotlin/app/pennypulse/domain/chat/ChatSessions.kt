@@ -24,8 +24,11 @@ data class ChatSession(
     val preview: String?,
 )
 
-/** A chat's stored summary: masked text, and what its placeholders stand for (kept in chat.db only). */
-data class ChatSummary(val textMasked: String, val values: Map<String, MemoryValue>)
+/**
+ * A chat's stored summary: masked text, and what its placeholders stand for (kept in chat.db only). It covers the messages up to
+ * [uptoMessageId].
+ */
+data class ChatSummary(val textMasked: String, val values: Map<String, MemoryValue>, val uptoMessageId: String? = null)
 
 /** An ended chat with messages Penny hasn't learned from: those after [since], up to [lastMessageAt]. */
 data class ReflectionDue(val sessionId: String, val endedAt: Instant, val since: Instant?, val lastMessageAt: Instant)
@@ -65,6 +68,13 @@ interface ChatSessions {
     suspend fun saveReflection(id: String, summary: ChatSummary?, upTo: Instant)
 
     suspend fun summary(id: String): ChatSummary?
+
+    /**
+     * Saves the summary a long chat's oldest messages were folded into (P16b part H), covering up to its [ChatSummary.uptoMessageId].
+     * Only over the summary it was made from, the one that covered up to [replacing]: false when the chat is gone or has another
+     * by now. It changes nothing about reflection.
+     */
+    suspend fun saveFold(id: String, summary: ChatSummary, replacing: String?): Boolean
 
     /** Marks every chat but the current one as ended, for those whose end was never seen because the process died. */
     suspend fun endStale()

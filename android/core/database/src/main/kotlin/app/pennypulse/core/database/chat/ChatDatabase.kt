@@ -116,6 +116,15 @@ interface ChatDao {
     )
     suspend fun setReflected(id: String, upTo: String, summary: String?, values: String?, uptoMessageId: String?)
 
+    /** A fold's summary, only over the one it was made from (`IS` also matches "no summary yet"). */
+    @Query(
+        """
+        UPDATE chat_conversation SET summary_masked = :summary, summary_values = :values, summary_upto_message_id = :uptoMessageId
+        WHERE id = :id AND summary_upto_message_id IS :replacing
+        """,
+    )
+    suspend fun setSummary(id: String, summary: String, values: String, uptoMessageId: String, replacing: String?): Int
+
     @Query("UPDATE chat_conversation SET ended_at = :at WHERE id = :id")
     suspend fun setEnded(id: String, at: String?)
 

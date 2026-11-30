@@ -3,10 +3,7 @@ package app.pennypulse.core.ai.memory
 import app.pennypulse.core.ai.harness.CloudReadiness
 import app.pennypulse.core.ai.harness.ContextSnapshot
 import app.pennypulse.core.ai.harness.HarnessContext
-import app.pennypulse.core.ai.prepare.PrepareRequest
-import app.pennypulse.core.ai.prepare.Preparer
 import app.pennypulse.core.ai.privacy.AgentPrivacy
-import app.pennypulse.core.ai.privacy.Held
 import app.pennypulse.core.ai.privacy.PrivacyFloor
 import app.pennypulse.domain.chat.ChatMessage
 import app.pennypulse.domain.chat.ChatRole
@@ -20,8 +17,6 @@ import app.pennypulse.domain.memory.MemoryLine
 import app.pennypulse.domain.memory.MemoryRules
 import app.pennypulse.domain.memory.MemoryStore
 import app.pennypulse.domain.memory.MemoryValidator
-import app.pennypulse.domain.memory.MemoryValue
-import app.pennypulse.domain.memory.PLACEHOLDER
 import app.pennypulse.domain.memory.SourceMessage
 import app.pennypulse.domain.memory.Verdict
 import app.pennypulse.domain.repo.IdGenerator
@@ -119,16 +114,10 @@ class Reflector(
         var characters = 0
         val kept = mutableListOf<Pair<ChatMessage, String>>()
         for (message in messages.asReversed()) {
-            val masked = if (message.role == ChatRole.USER) {
-                privacy.maskStatement(
-                    Preparer.prepare(PrepareRequest(message.text.take(MAX_MESSAGE), snapshot.language, snapshot.today, snapshot.categories, snapshot.accounts)),
-                )
-            } else {
-                privacy.maskAnswer(message.text.take(MAX_MESSAGE))
-            }
+            val masked = privacy.maskMessage(message, snapshot)
             bytes += masked.toByteArray(Charsets.UTF_8).size
             characters += masked.length
-            if (kept.isNotEmpty() && (bytes > MAX_BYTES || characters > MAX_CHARACTERS)) break
+            if (kept.isNotEmpty() && (bytes > MAX_CALL_BYTES || characters > MAX_CHARACTERS)) break
             kept += message to masked
         }
         kept.reverse()
@@ -178,28 +167,12 @@ class Reflector(
     }
 
     /** Stored masked, with what its placeholders stand for beside it; dropped if it holds one this request never sent. */
-    private fun summary(masked: String?, privacy: AgentPrivacy): ChatSummary? {
-        val text = masked?.trim()?.take(MAX_SUMMARY)?.takeIf { it.isNotEmpty() } ?: return null
-        val values = values(text, privacy) ?: return null
-        return ChatSummary(text, values)
-    }
-
-    private fun values(text: String, privacy: AgentPrivacy): Map<String, MemoryValue>? {
-        val names = PLACEHOLDER.findAll(text).map { it.value.removeSurrounding("{", "}") }.toSet()
-        val found = names.mapNotNull { name -> value(name, privacy)?.let { name to it } }.toMap()
-        return found.takeIf { it.size == names.size }
-    }
-
-    private fun value(name: String, privacy: AgentPrivacy): MemoryValue? = when (val held = privacy.resolve(name)) {
-        is Held.Amount -> MemoryValue(minor = held.money.minor)
-        is Held.Text -> MemoryValue(text = held.text)
-        null -> null
-    }
+    private fun summary(masked: String?, privacy: AgentPrivacy): ChatSummary? = privacy.summaryOf(masked?.trim()?.take(MAX_SUMMARY).orEmpty())
 
     private suspend fun learn(candidate: MemoryCandidate, request: Request) {
         val existing: List<MemoryLine> = memory.lines()
         val source = request.sources[candidate.messageId]
-        val verdict = MemoryValidator.check(candidate, source, { value(it, request.privacy) }, existing, request.lines)
+        val verdict = MemoryValidator.check(candidate, source, { request.privacy.value(it) }, existing, request.lines)
         if (verdict !is Verdict.Accept || source == null) return
         verdict.replaces.forEach { memory.remove(it) }
         memory.save(
@@ -235,11 +208,7 @@ class Reflector(
     }
 
     private companion object {
-        /** The relay refuses bodies over 64 KB, and Devanagari takes three bytes a character; about 6,000 tokens of text. */
-        const val MAX_BYTES = 40_000
         const val MAX_CHARACTERS = 24_000
-        const val MAX_MESSAGE = 4_000
-        const val MAX_SUMMARY = 2_400
         const val MAX_CANDIDATES = 12
         val ABOUT_THE_USER = Regex(
             """(?<![\p{L}\p{M}])(i|i'm|i’m|my|me|we|our|mine|mera|meri|mere|mujhe|main|hum|friend|colleague|dost|means|matlab|goal|want|""" +

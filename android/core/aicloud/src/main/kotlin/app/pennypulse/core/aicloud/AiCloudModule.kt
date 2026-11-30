@@ -38,8 +38,8 @@ import app.pennypulse.core.ai.loop.LoopLimits
 import app.pennypulse.core.ai.memory.AdviceBook
 import app.pennypulse.core.ai.memory.MemoryBook
 import app.pennypulse.core.ai.memory.MemoryWork
-import app.pennypulse.core.ai.memory.ReflectionModel
 import app.pennypulse.core.ai.memory.Reflector
+import app.pennypulse.core.ai.memory.Summariser
 import app.pennypulse.core.ai.models.DeviceState
 import app.pennypulse.core.ai.models.ModelRouter
 import app.pennypulse.core.ai.playbook.PlaybookLibrary
@@ -268,9 +268,10 @@ object AiCloudModule {
         tools: ToolCatalog,
         memory: MemoryBook,
         choices: SpendChoiceDesk,
+        sessions: ChatSessions,
     ) = GroupedQuestions(loop, workflows, runner, selector, snapshot, chats, {
         gate.agentBudgetTier()
-    }, clock, lock, books, play, gate, converse::alreadyCounted, { (auth.state.value as? AuthState.SignedIn)?.sid }, tools, memory, choices)
+    }, clock, lock, books, play, gate, converse::alreadyCounted, { (auth.state.value as? AuthState.SignedIn)?.sid }, tools, memory, choices, sessions::summary)
 
     /** One harness for the one chat; its conversation state lives as long as the app process (LLD 21 §9.3). */
     // A Hilt provider: each parameter is one collaborator the harness needs; a wrapper type would only move the list.
@@ -309,7 +310,8 @@ object AiCloudModule {
         forms: ProposalService,
         clock: Clock,
         work: MemoryWork,
-    ): ChatSessionManager = ChatSessionManager(harness, chats, sessions, forms, clock) { work.kick() }
+    ): ChatSessionManager =
+        ChatSessionManager(harness, chats, sessions, forms, clock, onChatEnded = { work.kick() }, onExchange = { work.fold(it) })
 
     @Provides @Singleton
     fun memoryBook(store: MemoryStore, learned: LearnedPreferences): MemoryBook = MemoryBook(store, learned)
@@ -319,7 +321,10 @@ object AiCloudModule {
     fun adviceBook(store: MemoryStore, executor: ActionExecutor, ledger: LedgerReader, lock: AppLockState, clock: Clock, ids: IdGenerator): AdviceBook =
         AdviceBook(store, executor, ledger, lock, clock, ids)
 
-    /** Penny's learning step at the end of a chat (LLD 22 §11.3): not a use, and only where a cloud question would be allowed. */
+    /**
+     * Penny's background work: the summary of a long chat (§9.5) and the learning step at the end of one (§11.3). Neither is a use,
+     * and each runs only where a cloud question would be allowed.
+     */
     @Provides @Singleton
     @Suppress("LongParameterList")
     fun memoryWork(
@@ -333,14 +338,15 @@ object AiCloudModule {
         clock: Clock,
         ids: IdGenerator,
     ): MemoryWork {
-        val model = ReflectionModel { _, body ->
+        suspend fun background(purpose: String, body: JsonObject): String? {
             val access = gate.canUse(FeatureKeys.CLOUD_ALLOWANCE)
-            if (access != GateDecision.Allowed && access !is GateDecision.LimitReached) return@ReflectionModel null
+            if (access != GateDecision.Allowed && access !is GateDecision.LimitReached) return null
             // A fresh request id in the server's own form.
-            (converse.call(newRequestId(), REFLECT_PURPOSE, body, JsonObject(emptyMap())) as? ConverseResult.Answered)?.text
+            return (converse.call(newRequestId(), purpose, body, JsonObject(emptyMap())) as? ConverseResult.Answered)?.text
         }
-        val reflector = Reflector(sessions, store, context, model, lock, clock, ids)
-        return MemoryWork(advice, reflector, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val reflector = Reflector(sessions, store, context, { _, body -> background(REFLECT_PURPOSE, body) }, lock, clock, ids)
+        val summariser = Summariser(sessions, context, { _, body -> background(SUMMARISE_PURPOSE, body) }, lock, ids)
+        return MemoryWork(advice, reflector, CoroutineScope(SupervisorJob() + Dispatchers.Default), summariser)
     }
 
     /**

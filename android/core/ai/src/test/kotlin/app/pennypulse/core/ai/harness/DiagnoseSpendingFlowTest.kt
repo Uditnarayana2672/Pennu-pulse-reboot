@@ -51,6 +51,7 @@ import app.pennypulse.domain.budget.RolloverMode
 import app.pennypulse.domain.chat.ChatMessage
 import app.pennypulse.domain.chat.ChatRole
 import app.pennypulse.domain.chat.ChatStore
+import app.pennypulse.domain.chat.ChatSummary
 import app.pennypulse.domain.chat.Trace
 import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.lock.AppLockState
@@ -237,6 +238,7 @@ class DiagnoseSpendingFlowTest {
     private var accountWords = emptyList<String>()
     private val model = ScriptedModel()
     private val messages = mutableListOf<ChatMessage>()
+    private var storedSummary: ChatSummary? = null
 
     private val chats = object : ChatStore {
         override fun observeCurrent(): Flow<List<ChatMessage>> = flowOf(messages.toList())
@@ -289,7 +291,7 @@ class DiagnoseSpendingFlowTest {
         val play = PlaybookRunner(tools, selector, loop, desk, IdGenerator { "row" }, SlotResolver.NONE, navigator, texts, lock)
         val grouped = GroupedQuestions(
             loop, library, runner, selector, snapshot, chats, { "free" }, clock, lock, books, play, gate, { false }, { "sid" }, tools,
-            choices = choiceDesk,
+            choices = choiceDesk, summaryOf = { storedSummary },
         )
         val context = HarnessContext {
             ContextSnapshot(
@@ -773,6 +775,49 @@ class DiagnoseSpendingFlowTest {
         val body = sent.first()
         (5..14).forEach { assertTrue("number$it end" in body, "number$it: $body") }
         (1..4).forEach { assertFalse("number$it end" in body, "number$it") }
+    }
+
+    private fun lines(count: Int) =
+        (1..count).forEach { messages += said("m$it", if (it % 2 == 1) ChatRole.USER else ChatRole.ASSISTANT, "line number$it end") }
+
+    private suspend fun askedOnce(): String {
+        messages += said("now", ChatRole.USER, "why is food so high")
+        understands("why is food so high" to null)
+        reply = null
+        say("why is food so high")
+        return sent.first()
+    }
+
+    /** P16b part H: a folded chat goes as its summary, then every message the summary doesn't cover. */
+    @Test fun aLongChatSendsItsSummaryAndTheMessagesAfterIt() = runTest {
+        lines(34)
+        storedSummary = ChatSummary("TOPICS older things", emptyMap(), uptoMessageId = "m20")
+        val body = askedOnce()
+        assertTrue("TOPICS older things" in body, body)
+        (21..34).forEach { assertTrue("number$it end" in body, "number$it: $body") }
+        (1..20).forEach { assertFalse("number$it end" in body, "number$it") }
+        assertTrue(body.indexOf("TOPICS older things") < body.indexOf("number21 end"))
+    }
+
+    /** LLD 22 §10.5: a reopened chat whose summary covers all of it still carries its last 10 messages. */
+    @Test fun aReopenedSummarisedChatSendsTheSummaryAndItsLastTen() = runTest {
+        lines(14)
+        storedSummary = ChatSummary("TOPICS the whole chat", emptyMap(), uptoMessageId = "m14")
+        harness.restoreSession(messages.toList())
+        val body = askedOnce()
+        assertTrue("TOPICS the whole chat" in body, body)
+        (5..14).forEach { assertTrue("number$it end" in body, "number$it: $body") }
+        (1..4).forEach { assertFalse("number$it end" in body, "number$it") }
+    }
+
+    /** A summary that stops short of a reopened chat's end leaves no gap: everything after it is sent. */
+    @Test fun aReopenedChatWithAnOlderSummaryLeavesNoGap() = runTest {
+        lines(26)
+        storedSummary = ChatSummary("TOPICS the start", emptyMap(), uptoMessageId = "m6")
+        harness.restoreSession(messages.toList())
+        val body = askedOnce()
+        (7..26).forEach { assertTrue("number$it end" in body, "number$it: $body") }
+        (1..6).forEach { assertFalse("number$it end" in body, "number$it") }
     }
 
     /** §10.5 and Phase 0 Q5-b: a question Penny is waiting on expires with the session; after a restart it is only reported. */

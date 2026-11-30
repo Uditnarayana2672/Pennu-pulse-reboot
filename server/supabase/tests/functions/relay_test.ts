@@ -321,6 +321,18 @@ Deno.test("reflect: one forced tool with the reflect prompt; its arguments go ba
   assert(provider.requests[0].system.includes("Never return anything about"));
 });
 
+Deno.test("summarise: one forced tool with the summarise prompt; its arguments go back as written and no use is counted", async () => {
+  const raw = '{"summary":"TOPICS dinner with {P1}"}';
+  const { kit, session, provider } = await arrange([call("summarise", raw), usage(600, 90)]);
+  const events = await readSse(await ask(kit, session, "summarise"));
+  assertEquals(deltas(events), raw);
+  assertEquals(done(events)?.counted, false);
+  assertEquals(kit.store.usedBy(SID), 0);
+  assertEquals(kit.store.questions.length, 0);
+  assertEquals(provider.requests[0].tools?.map((t) => t.name), ["summarise"]);
+  assert(provider.requests[0].system.includes("REFS USED"));
+});
+
 /** AL-35: the question log keeps the question and the answer, never the memory or history that went with it. */
 Deno.test("al35: an agent turn's memory, summary and history are not written to the question log", async () => {
   const answer = JSON.stringify({ action: "answer", note: "", answer: { text: "Fine.", covers: ["g1"] } });

@@ -2621,3 +2621,20 @@ P17 next part: I (I2, after Udit's results)
 - **On the phone now:** `Phone builds/P17-I-fix3/PennyPulse-P17-fix3-internal.apk` (outside the repo), 0.3.0 (5), same certificate and bundled config, SHA-256 `ccdaec00d368763320dff244fad8218e25b178cc7670afad221d4344e89ba2bb`.
 - **Checks (30 Nov):** `ktlintCheck detekt test verifyRoborazziDebug assembleDebug assembleInternal assembleRelease verifyNoDebugEntitlements`, token and sample-data guards passed. One earlier full run failed on `AddViewModelTest.theExpressionGrammarIsLive` (untouched; passed three reruns).
 
+
+### P16b part H (2026-11-30): conversation window and long-chat summaries (LLD 22 §9.5–§9.7). Not on a phone, server not deployed.
+- **Window** (`ConversationWindow`): at 30 unsummarised messages or about 6,000 tokens, the oldest 20 are folded; the last 10 are never folded. A question carries the stored summary, then every message it doesn't cover, never fewer than the last 10. A reopened chat with no summary still sends its last 10 old messages (part G).
+- **Summary** (`Summariser`): runs in the background after an exchange (`ChatSessionManager.onExchange`). Not a use, never while locked, nothing sent signed out or before the cloud notice. A call that fails, or a reply without the headings or with an unknown placeholder, gives a summary built on the phone (AL-63). A fold is sent in parts if over 40,000 bytes, and skips nothing. At most 5 folds a run.
+- **Stored** in the part G columns. **No schema change, no new dependency.** `ChatSummary` now carries `uptoMessageId`; `ChatSessions` gained `saveFold`, which writes only over the summary it was made from, so a slow fold can't replace reflection's summary or revive a deleted chat (under the Phase 0 Q5-g approval, "save title or summary"). New port `SummaryModel`.
+- **`text_masked` stays unused** (the Q5-e decision left to this part): messages are masked when a request is built, with one placeholder table per request.
+- **Server:** purpose `summarise`, prompt `summarise.v1`, background like `reflect` (not counted, not logged). **Udit deploys:** `cd server && supabase functions deploy ai-converse --yes --project-ref snrkfyncxakbkgjfbxxy`. Until then long chats are summarised on the phone.
+- **Two privacy-floor faults fixed**, each shown by a test first (`ContextBuilderTest`):
+  1. A stored summary's hidden balance, income or answer figure was sent **as a plain number** the next time (since part I). It is now hidden again.
+  2. A figure hidden in one history turn and typed in another ("chai 21", then "Logged ₹21") made the lint refuse the **whole** request, so later cloud answers in that chat fell back to the phone. Within history and summaries it is now hidden in both. This sends less, never more.
+- **Still open:** (a) the same refusal still happens when the repeated figure is in the **current question** or another layer; (b) from the code, `Reflector` builds its transcript the same way, so a chat of short logs is likely marked done without being reflected on. Not tested or changed: its memory evidence quotes depend on the masked text.
+- **Tests:** `ChatWindowTest` (11, real chat store: both triggers, second fold, AL-63, canaries, lock and sign-in, stale and deleted chats, byte limit, short logs), `DiagnoseSpendingFlowTest` (summary + tail; resumed summary + last 10; no gap), two in `ContextBuilderTest`; server `relay_test` and `ai_test`.
+- **Checks:** `ktlintCheck detekt test verifyRoborazziDebug assembleDebug assembleInternal assembleRelease verifyNoDebugEntitlements`, token and sample-data guards, `deno task check`, `deno task test` (114 passed, 3 database tests skipped) passed. `supabase test db` not run (no database change). Not run against a real model.
+
+P16b part H done
+
+P16b next part: J

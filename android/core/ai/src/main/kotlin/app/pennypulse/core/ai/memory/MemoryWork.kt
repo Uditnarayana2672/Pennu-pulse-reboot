@@ -7,13 +7,21 @@ import kotlinx.coroutines.launch
 
 /**
  * Penny's background work: advice outcomes, then reflection. Started when a chat ends, when the app comes to the front and after
- * unlock; it blocks nothing, and anything that fails is simply tried at a later start.
+ * unlock; it blocks nothing, and anything that fails is simply tried at a later start. [fold] runs after an answer, for a chat that
+ * has grown long.
  */
-class MemoryWork(private val advice: AdviceBook, private val reflector: Reflector, private val scope: CoroutineScope) {
+class MemoryWork(
+    private val advice: AdviceBook,
+    private val reflector: Reflector,
+    private val scope: CoroutineScope,
+    private val summariser: Summariser? = null,
+) {
     fun kick(): Job = scope.launch {
         quietly { advice.addOutcomes() }
         quietly { reflector.run() }
     }
+
+    fun fold(sessionId: String): Job = scope.launch { quietly { summariser?.run(sessionId) } }
 
     @Suppress("TooGenericExceptionCaught")
     private suspend fun quietly(work: suspend () -> Unit) {

@@ -5,6 +5,7 @@ import { AGENT_TURN_V2 } from "./agent_turn.v2.ts";
 import { LOG_V1 } from "./log.v1.ts";
 import { REFLECT_V1 } from "./reflect.v1.ts";
 import { ROUTE_V1 } from "./route.v1.ts";
+import { SUMMARISE_V1 } from "./summarise.v1.ts";
 import { WORKFLOW_EXPLAIN_V3 } from "./workflow_explain.v3.ts";
 
 export interface Prompt {
@@ -15,6 +16,7 @@ export interface Prompt {
 export const PROMPTS = {
   agent_turn: AGENT_TURN_V2,
   reflect: REFLECT_V1,
+  summarise: SUMMARISE_V1,
   route: ROUTE_V1,
   log: LOG_V1,
   workflow_explain: WORKFLOW_EXPLAIN_V3,

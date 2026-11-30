@@ -3,6 +3,7 @@ package app.pennypulse.core.ai.harness
 import app.pennypulse.core.ai.context.AgentLane
 import app.pennypulse.core.ai.context.AgentUserCard
 import app.pennypulse.core.ai.context.ContextInput
+import app.pennypulse.core.ai.context.ConversationWindow
 import app.pennypulse.core.ai.context.MoneySnapshot
 import app.pennypulse.core.ai.context.TurnAction
 import app.pennypulse.core.ai.context.TurnBudget
@@ -65,6 +66,8 @@ class GroupedQuestions(
     private val memory: MemoryBook? = null,
     /** Saves the answer to Penny's question about a habit, and puts a confirmed name in the review form. */
     private val choices: SpendChoiceDesk? = null,
+    /** The stored summary of a chat: what a long or reopened chat's older messages are sent as (LLD 22 §9.5). */
+    private val summaryOf: suspend (String) -> ChatSummary? = { null },
 ) {
     private data class Waiting(
         val id: String,
@@ -90,14 +93,11 @@ class GroupedQuestions(
         }
     }
 
-    /** Where the model's history starts in a reopened chat (LLD 22 §10.5); null for the whole chat. */
+    /** Where the model's history starts in a reopened chat that has no summary (LLD 22 §10.5); null for the whole chat. */
     var historyFrom: String? = null
 
     /** The question Penny is waiting on, open or paused. */
     val pendingQuestion: String? get() = (pending ?: parked)?.ask?.text
-
-    /** A reopened chat's stored summary (LLD 22 §10.5), sent ahead of its recent messages. */
-    var historySummary: ChatSummary? = null
 
     private var pending: Waiting? = null
     private var previousId: String? = null
@@ -113,12 +113,15 @@ class GroupedQuestions(
         escalation = null
         previousId = null
         historyFrom = null
-        historySummary = null
     }
 
-    private fun history(messages: List<ChatMessage>): List<ChatMessage> {
-        val from = historyFrom?.let { id -> messages.indexOfFirst { it.id == id } } ?: return messages
-        return if (from < 0) messages else messages.drop(from)
+    /** The chat as the model reads it with question [currentId]: its summary, and the messages that go word for word. */
+    private suspend fun history(messages: List<ChatMessage>, currentId: String?): Pair<ChatSummary?, List<ChatMessage>> {
+        val summary = messages.firstOrNull()?.let { summaryOf(it.conversationId) }
+        val recent = ConversationWindow.verbatim(messages, summary, currentId)
+        if (summary != null) return summary to recent
+        val from = historyFrom?.let { id -> recent.indexOfFirst { it.id == id } } ?: -1
+        return null to if (from < 0) recent else recent.drop(from)
     }
 
     suspend fun leftOver(messages: List<ChatMessage>): LeftOver {
@@ -196,9 +199,10 @@ class GroupedQuestions(
                 ctx.workflows,
             ),
         )
+        val (summary, recent) = history(messages, message.id)
         val turn = ContextInput(
             AgentLane.L3, input, AgentUserCard("plain", plan = plan(), monthsUsing = ctx.profile.monthsUsing),
-            selector.capabilityMap(), selector.select(false, saved.offered).offered, conversation = history(messages),
+            selector.capabilityMap(), selector.select(false, saved.offered).offered, conversation = recent, summary = summary,
             currentMessageId = message.id, ledger = JsonObject(emptyMap()), budget = TurnBudget(0, 0, 0, 0, false),
         )
         val request = AgentRequest(
@@ -379,6 +383,8 @@ class GroupedQuestions(
         previousId = task.requestId
         val playbooks = (task.segments.mapNotNull { (it.fields as? SegmentFields.Question)?.workflowId } + listOfNotNull(question.workflowId)).toSet()
         val recalled = memory?.recall(input.text, playbooks) ?: Recalled()
+        val currentId = messages.lastOrNull { it.role == ChatRole.USER && it.text == input.text }?.id
+        val (summary, recent) = history(messages, currentId)
         val context = ContextInput(
             AgentLane.L3, input,
             AgentUserCard(
@@ -387,10 +393,10 @@ class GroupedQuestions(
                 monthsUsing = task.profile.monthsUsing,
             ),
             selector.capabilityMap(), (openTools + selector.select(false, tools).offered).distinctBy { it.id },
-            snapshot = snapshot.current().getOrNull(), conversation = history(messages), latest = previous,
-            currentMessageId = messages.lastOrNull { it.role == ChatRole.USER && it.text == input.text }?.id,
+            snapshot = snapshot.current().getOrNull(), conversation = recent, latest = previous,
+            currentMessageId = currentId,
             ledger = JsonObject(emptyMap()), budget = TurnBudget(0, 0, 0, 0, false),
-            memory = recalled.lines, advice = recalled.advice, summary = historySummary,
+            memory = recalled.lines, advice = recalled.advice, summary = summary,
         )
         val allGoals = goals.ifEmpty { listOf(LoopGoal("g1", 0, input.text)) }
         val request = AgentRequest(

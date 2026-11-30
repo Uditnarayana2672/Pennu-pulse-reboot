@@ -279,6 +279,37 @@ class ContextBuilderTest {
         assertTrue("summary" in trimmed && "history1 " !in trimmed, trimmed)
     }
 
+    /** A stored summary's hidden figures stay hidden when it is sent again, although the word that first hid them is gone. */
+    @Test fun aSummarysHiddenFiguresAreHiddenAgainWhenItIsSent() {
+        val values = mapOf(
+            "RESULT_1" to MemoryValue(text = "55,501"),
+            "BALANCE_1" to MemoryValue(text = "66,602"),
+            "INCOME_1" to MemoryValue(text = "77,703"),
+        )
+        val input = request().copy(summary = ChatSummary("TOPICS saw ₹{RESULT_1}, then {BALANCE_1} and {INCOME_1}", values))
+        val full = make(input, privacy(), ContextBudget(50_000, ContextLayer.entries.associateWith { 10_000 }))
+        val body = assertIs<PennyResult.Ok<JsonObject>>(TurnCodec.encode(full)).value.toString()
+        listOf("55,501", "66,602", "77,703").forEach { assertFalse(it in body, "$it left the phone: $body") }
+        assertTrue("{RESULT_" in body && "{BALANCE_" in body && "{INCOME_" in body, body)
+    }
+
+    /** "chai 21" and Penny's "Logged ₹21": the figure hidden in the answer must not stay in the open beside it, or nothing is sent. */
+    @Test fun aFigureHiddenInOneTurnIsHiddenInTheOthersAndTheContextStillGoes() {
+        val input = request().copy(
+            summary = ChatSummary("TOPICS logged ₹{RESULT_7} of tea", mapOf("RESULT_7" to MemoryValue(text = "23"))),
+            conversation = listOf(
+                turn("u1", ChatRole.USER, "chai 21", now),
+                turn("a1", ChatRole.ASSISTANT, "Logged ₹21 in Food.", now),
+                turn("u2", ChatRole.USER, "and samosa 23 on 2026-11-21", now),
+            ),
+        )
+        val full = make(input, privacy(), ContextBudget(50_000, ContextLayer.entries.associateWith { 10_000 }))
+        val sent = assertIs<PennyResult.Ok<JsonObject>>(TurnCodec.encode(full), full.layers.getValue(ContextLayer.C6).toString())
+        val history = sent.value.toString().substringAfter("\"C6\"").substringBefore("\"C7\"")
+        listOf("chai 21", "samosa 23", "₹21", "₹23").forEach { assertFalse(it in history, "$it: $history") }
+        assertTrue("2026-11-21" in history, "a date isn't an amount: $history")
+    }
+
     private fun changed(a: AgentContext, b: AgentContext) = ContextLayer.entries.filter { a.layers[it] != b.layers[it] }.toSet()
 
     private fun make(input: ContextInput, privacy: AgentPrivacy, budget: ContextBudget = ContextBudget(10_000)) =

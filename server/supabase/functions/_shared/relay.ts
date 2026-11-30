@@ -4,7 +4,8 @@
 //                       The phone parses and validates them (S7-C7); a malformed call is passed on for it to reject.
 //   workflow_explain    one streamed model call; the text goes back as it is written, placeholders untouched.
 //   agent_turn          one whole forced turn call; legacy open_loop clients receive a final text answer.
-//   reflect             one forced call at the end of a chat; its arguments go back as written. Never counted, never logged.
+//   summarise, reflect  one forced call for a long chat's older messages, or at the end of a chat; its arguments go back as
+//                       written. Never counted, never logged.
 // The relay, never the phone, decides what is free (PP-Q45, PP-D103 item 5), so the phone cannot opt out of counting.
 
 import { FREE_TOOLS, LOG_TOOLS, ROUTE_TOOLS } from "./model/route_tools.ts";
@@ -69,8 +70,10 @@ export function modelRelay(o: ModelRelayOptions): Relay {
         return agentTurn(o, req.body);
       case "workflow_explain":
         return explain(o, PROMPTS.workflow_explain, req.body);
+      case "summarise":
+        return background(o, PROMPTS.summarise, summariseTool, SUMMARISE_MAX_TOKENS, req.body);
       case "reflect":
-        return reflect(o, req.body);
+        return background(o, PROMPTS.reflect, reflectTool, REFLECT_MAX_TOKENS, req.body);
       default:
         return stubRelay(req);
     }
@@ -194,30 +197,33 @@ const reflectTool: ModelTool = {
   },
 };
 
-/** The phone checks every line itself (MemoryValidator); the relay only passes the one call's arguments back. Never counted. */
-function reflect(o: ModelRelayOptions, body: Record<string, unknown>): RelayResult {
+/** About 600 tokens of summary (LLD 22 §9.5), with room for Devanagari. */
+const SUMMARISE_MAX_TOKENS = 900;
+
+const summariseTool: ModelTool = {
+  name: "summarise",
+  description: "Update the running summary of a long chat with its oldest messages.",
+  parameters: { type: "object", required: ["summary"], additionalProperties: false, properties: { summary: { type: "string" } } },
+};
+
+/** The phone checks the reply itself; the relay only passes the one call's arguments back. Never counted. */
+function background(o: ModelRelayOptions, prompt: Prompt, tool: ModelTool, maxTokens: number, body: Record<string, unknown>): RelayResult {
   const provider = o.provider();
   let tokens = 0;
   return {
     chunks: (async function* () {
       const calls: string[] = [];
       for await (
-        const e of provider.call({
-          system: PROMPTS.reflect.text,
-          messages: [userMessage(body)],
-          tools: [reflectTool],
-          stream: false,
-          maxTokens: REFLECT_MAX_TOKENS,
-        })
+        const e of provider.call({ system: prompt.text, messages: [userMessage(body)], tools: [tool], stream: false, maxTokens })
       ) {
         tokens += tokensOf(e);
-        if (e.type === "tool_call" && e.name === "reflect") calls.push(e.arguments);
+        if (e.type === "tool_call" && e.name === tool.name) calls.push(e.arguments);
       }
       yield calls[0] ?? "";
     })(),
     kind: () => "simple_read",
     tokens: () => tokens,
-    promptVersion: PROMPTS.reflect.id,
+    promptVersion: prompt.id,
   };
 }
 
