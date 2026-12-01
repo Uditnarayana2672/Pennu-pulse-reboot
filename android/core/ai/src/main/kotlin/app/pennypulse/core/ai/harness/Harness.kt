@@ -32,6 +32,7 @@ import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.review.BatchStatus
 import app.pennypulse.domain.review.Proposal
+import app.pennypulse.domain.voice.SpokenQuestion
 import java.time.Clock
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.flow.Flow
@@ -60,6 +61,8 @@ class Harness(
     private val grouped: GroupedQuestions? = null,
     /** Whether this harness is a saved chat's, so "rename this chat" means something. The voice harness has no chat. */
     private val renamesChats: Boolean = grouped != null,
+    /** The voice harness's: it answers no question itself, and leaves each one to a new chat (LLD 22 §13). */
+    private val handsQuestionsOver: Boolean = false,
     /** What Penny remembers, for "forget X" and "what do you know about me". The voice harness has none. */
     private val memory: MemoryBook? = null,
     /** "Don't show this again", "keep it this month" and habit names. The voice harness has none. */
@@ -211,8 +214,9 @@ class Harness(
             prepare.finish("${input.words.size} words · ${input.amounts.size} amounts · ${input.dates.size} dates")
 
             // An ask-back reply belongs to the same question: same request id, so it is never counted again (PP-D48, R4).
-            val requestId = agentId ?: open?.requestId ?: newRequestId()
-            val u = understand(input, requestId, ctx) ?: return
+            // A spoken question handed over keeps the id it was understood under.
+            val requestId = requestIdFor(m, agentId, open)
+            val u = understoodAlready(m) ?: understand(input, requestId, ctx) ?: return
 
             val check = begin(StepName.CHECK, Where.PHONE, "UnderstandingValidator.check")
             val resolved = if (grouped == null) u else u.copy(segments = u.segments.map { LaneSelector.resolve(it, input, state.lastWorkflow?.id) })
@@ -233,7 +237,45 @@ class Harness(
 
             // §9.2: a new log joins the batch and the ask stays open; anything else parks it.
             if (open != null && plan.any { it !is Task.AnswerAsk && it !is Task.Propose }) parkAsks()
-            performPlan(checked, input, executionId, ctx, plan)
+            performOrHandOver(questionsFor(m.text, u, checked, executionId), checked, input, executionId, ctx, plan)
+        }
+
+        private fun requestIdFor(m: UserMessage, agentId: String?, open: RowAsk?): String =
+            m.spoken?.requestId ?: agentId ?: open?.requestId ?: newRequestId()
+
+        private fun understoodAlready(m: UserMessage): Understanding? = m.spoken?.understood
+
+        private suspend fun performOrHandOver(
+            spoken: SpokenQuestion?,
+            checked: Checked,
+            input: PreparedInput,
+            requestId: String,
+            ctx: ContextSnapshot,
+            plan: List<Task>,
+        ) {
+            if (spoken == null) performPlan(checked, input, requestId, ctx, plan) else handOver(spoken, checked, input, requestId, ctx, plan)
+        }
+
+        private suspend fun handOver(
+            spoken: SpokenQuestion,
+            checked: Checked,
+            input: PreparedInput,
+            requestId: String,
+            ctx: ContextSnapshot,
+            plan: List<Task>,
+        ) {
+            // What isn't a question (an entry said with it) is handled here; the question waits for the chat.
+            val rest = checked.segments.filter { it.intent != Intent.QUESTION }
+            val others = plan.filter { it !is Task.Question }
+            if (others.isNotEmpty()) performPlan(checked.copy(understanding = checked.understanding.copy(segments = rest)), input, requestId, ctx, others)
+            emit(HarnessEvent.AskInChat(spoken))
+        }
+
+        /** The questions in what was said, as the chat will receive them; null when there are none. */
+        private fun questionsFor(text: String, understood: Understanding, checked: Checked, requestId: String): SpokenQuestion? {
+            if (!handsQuestionsOver || checked.segments.none { it.intent == Intent.QUESTION }) return null
+            val questions = understood.copy(segments = understood.segments.filter { it.intent == Intent.QUESTION })
+            return SpokenQuestion(text, questions, requestId).takeIf { questions.segments.isNotEmpty() }
         }
 
         /** Before a new message: an old ask is parked, and a question that was waiting for a form is answered. */

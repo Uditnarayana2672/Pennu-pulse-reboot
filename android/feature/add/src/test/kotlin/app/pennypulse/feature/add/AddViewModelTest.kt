@@ -185,7 +185,8 @@ class AddViewModelTest {
         assertEquals(Money(19_500), vm.await { it.amount == Money(19_500) }.amount)
         vm.key("+")
         vm.key("+") // a doubled operator is ignored
-        assertEquals("120+80-5+", vm.await { it.expression.isNotEmpty() }.expression)
+        // Wait for the operator itself: any earlier state also has an expression.
+        assertEquals("120+80-5+", vm.await { it.expression.endsWith("+") }.expression)
     }
 
     @Test fun theFormSurvivesProcessDeath() = runBlocking {

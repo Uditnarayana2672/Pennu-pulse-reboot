@@ -113,6 +113,26 @@ data class PennyColors(
     val onSignal: Color = Color(0xFF121212),
 )
 
+/**
+ * Penny's mark in one theme (Udit's design "Penny AI CFO mark", 30 Nov 2026). The picture's own navy, jade and milky tones are
+ * mapped onto these colours; [recolor] is false where the picture's colours are kept as they are.
+ */
+@Immutable
+data class OrbPalette(val deep: Color, val mid: Color, val vein: Color, val base: Color, val aura: Color, val light: Color, val recolor: Boolean)
+
+object OrbPalettes {
+    fun of(id: ThemeId): OrbPalette = when (id) {
+        ThemeId.MIDNIGHT -> orb(0xFF021A42, 0xFF04407E, 0xFF0BA597, 0xFF2FE0AE, 0xFF4080FF, 0xFFB9E6DC, recolor = false)
+        ThemeId.DAYLIGHT -> orb(0xFF06183A, 0xFF123E86, 0xFF2384C8, 0xFF7FD0F2, 0xFF2A78D6, 0xFFDCEEFF)
+        ThemeId.PARCHMENT -> orb(0xFF24100A, 0xFF5A2614, 0xFFB5552A, 0xFFE8A868, 0xFFC4521F, 0xFFF5E4D0)
+        ThemeId.ROYAL -> orb(0xFF1A0705, 0xFF4A1410, 0xFFB8522A, 0xFFE6AE52, 0xFFEF9A72, 0xFFF2DCBF)
+        ThemeId.LILAC -> orb(0xFF120B33, 0xFF2E2270, 0xFF6E58C8, 0xFFB9A2F0, 0xFF8B66DD, 0xFFEFE6FF)
+    }
+
+    private fun orb(deep: Long, mid: Long, vein: Long, base: Long, aura: Long, light: Long, recolor: Boolean = true) =
+        OrbPalette(Color(deep), Color(mid), Color(vein), Color(base), Color(aura), Color(light), recolor)
+}
+
 /** The comp's five theme blocks, ported 1:1 from `:root[data-theme=…]` in design/reference/Penny_Pulse.html. */
 object PennyPalettes {
     fun of(id: ThemeId): PennyColors =

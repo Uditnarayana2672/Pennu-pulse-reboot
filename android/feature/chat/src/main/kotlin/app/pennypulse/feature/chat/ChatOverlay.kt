@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -63,14 +65,16 @@ import app.pennypulse.core.ui.components.ActionChip
 import app.pennypulse.core.ui.components.AllowanceLine
 import app.pennypulse.core.ui.components.ButtonSize
 import app.pennypulse.core.ui.components.ButtonStyle
-import app.pennypulse.core.ui.components.CfoFigure
 import app.pennypulse.core.ui.components.ChoiceChip
 import app.pennypulse.core.ui.components.ChoicePicker
 import app.pennypulse.core.ui.components.ExpiredCard
 import app.pennypulse.core.ui.components.HistoryGlyph
 import app.pennypulse.core.ui.components.LockBadge
+import app.pennypulse.core.ui.components.ORB_CORNER
+import app.pennypulse.core.ui.components.OrbState
 import app.pennypulse.core.ui.components.PennyButton
 import app.pennypulse.core.ui.components.PennyCard
+import app.pennypulse.core.ui.components.PennyOrb
 import app.pennypulse.core.ui.components.PennySwitch
 import app.pennypulse.core.ui.components.PickChoice
 import app.pennypulse.core.ui.components.PickRow
@@ -159,6 +163,8 @@ fun ChatOverlay(
                 TopBar(state.title, actions)
                 val list = rememberLazyListState()
                 Thread(state, actions, Modifier.weight(1f), list)
+                // While the microphone is open, Penny listens just above the message box (Udit, 30 Nov 2026).
+                if (state.voice is SpeechUi.Listening) ListeningMark(state.voice.level)
                 Composer(state, actions, list.canScrollForward)
             }
         }
@@ -245,7 +251,7 @@ private fun Thread(
         }
         return
     }
-    LaunchedEffect(state.items.size) { if (state.items.isNotEmpty()) list.animateScrollToItem(state.items.lastIndex) }
+    FollowNewest(state.items, list)
     LazyColumn(
         modifier.fillMaxWidth(),
         state = list,
@@ -274,8 +280,78 @@ private fun Thread(
                 is ChatItem.Notice -> CloudNotice(item.questionLog, actions)
             }
         }
+        // Penny's small mark under the newest answer or the running trace: it moves while she works and rests under what she said.
+        if (state.working || state.items.any { it is ChatItem.Answer }) {
+            item(key = PRESENCE) { Presence(state.working) }
+        }
     }
 }
+
+private const val PRESENCE = "penny-presence"
+
+/** Further than any thread is tall: the list stops at its end. */
+private const val TO_THE_END = Int.MAX_VALUE / 2
+
+/**
+ * The thread stays at its newest line, as Claude Code does: a growing trace pushes up and never runs off the bottom. Scrolling up
+ * to read stops that; coming back to the end, or sending a message, starts it again.
+ */
+@Composable
+private fun FollowNewest(items: List<ChatItem>, list: LazyListState) {
+    var following by remember { mutableStateOf(true) }
+    val dragged by list.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(list) {
+        // Only the reader's own scrolling decides: a finger on the list, and the fling it leaves behind.
+        var byReader = false
+        snapshotFlow { dragged to list.isScrollInProgress }.collect { (touching, moving) ->
+            if (touching) byReader = true
+            if (byReader && !touching && !moving) {
+                following = !list.canScrollForward
+                byReader = false
+            } else if (touching) {
+                following = false
+            }
+        }
+    }
+    val asked = items.count { it is ChatItem.User }
+    var seen by remember { mutableIntStateOf(asked) }
+    LaunchedEffect(items) {
+        if (asked > seen) following = true
+        seen = asked
+        if (following) list.toEnd()
+    }
+    // The keyboard opening or the composer growing makes the thread shorter: stay at the end.
+    LaunchedEffect(list) {
+        snapshotFlow { list.layoutInfo.viewportSize.height }.collect { if (following) list.toEnd() }
+    }
+}
+
+private suspend fun LazyListState.toEnd() {
+    val last = layoutInfo.totalItemsCount - 1
+    // One more than was laid out may have just been added: an index past the end is brought back to the last item.
+    if (last >= 0) scrollToItem(last + 1, TO_THE_END)
+}
+
+@Composable
+private fun Presence(working: Boolean) {
+    val label = stringResource(R.string.chat_penny_working)
+    Box(
+        Modifier.fillMaxWidth().padding(end = PennyTheme.spacing.s6, top = PennyTheme.spacing.s4, bottom = PennyTheme.spacing.s4)
+            .then(if (working) Modifier.semantics { contentDescription = label } else Modifier),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        PennyOrb(PRESENCE_SIZE, state = if (working) OrbState.THINKING else OrbState.REST, still = !working)
+    }
+}
+
+@Composable
+private fun ListeningMark(level: Float) {
+    Box(Modifier.fillMaxWidth().padding(vertical = PennyTheme.spacing.s6), contentAlignment = Alignment.Center) {
+        PennyOrb(ORB_CORNER, state = OrbState.LISTENING, level = level)
+    }
+}
+
+private val PRESENCE_SIZE = 26.dp
 
 @Composable
 private fun Welcome(modifier: Modifier) {
@@ -285,7 +361,7 @@ private fun Welcome(modifier: Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        CfoFigure(width = 64.dp)
+        PennyOrb(96.dp)
         BasicText(
             stringResource(R.string.chat_welcome_title),
             style = PennyTheme.type.s16.medium().heading(PennyTheme.type.headingFamily),
@@ -396,6 +472,7 @@ private fun ThinkingLine(lines: List<String>) {
     }
 }
 
+private const val SLOT_MARK = 0.78f
 private const val THINK_ROTATE_MS = 4_000L
 private const val FADE_MS = 250
 private const val FADE_REDUCED_MS = 150
@@ -557,8 +634,11 @@ private fun ComposerBody(
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
             val slot by animateDpAsState(if (state.typing) 30.dp else 44.dp, label = "cfo")
-            Box(Modifier.size(slot, 48.dp), contentAlignment = Alignment.BottomStart) { CfoFigure(width = slot) }
             val recording = state.voice is SpeechUi.Listening
+            // While listening, Penny is the larger mark above, so this one steps aside and the wave gets the room.
+            if (!recording) {
+                Box(Modifier.size(slot, 48.dp), contentAlignment = Alignment.Center) { PennyOrb(slot * SLOT_MARK, still = true) }
+            }
             if (recording) {
                 RecordingBar(state, actions, Modifier.weight(1f))
             } else {

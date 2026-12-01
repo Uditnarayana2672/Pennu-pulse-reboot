@@ -38,6 +38,7 @@ class AppViewModel @Inject constructor(
     private val crashNote: CrashNote,
     private val modelInstaller: LocalModelInstaller,
     private val modelStore: LocalModelStore,
+    val spoken: SpokenInbox,
 ) : ViewModel() {
     /** Settings → Internal testing (debug and internal builds only): step 5's stand-ins for voice and live answers. */
     val devTools: Boolean = BuildConfig.BUILD_TYPE != RELEASE

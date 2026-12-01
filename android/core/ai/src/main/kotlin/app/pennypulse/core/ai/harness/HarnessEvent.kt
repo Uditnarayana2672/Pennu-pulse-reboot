@@ -169,6 +169,9 @@ sealed interface HarnessEvent {
 
     data class RetryDraft(val text: String) : HarnessEvent
 
+    /** The voice harness leaves a spoken question to the chat (LLD 22 §13): nothing was answered here. */
+    data class AskInChat(val question: app.pennypulse.domain.voice.SpokenQuestion) : HarnessEvent
+
     /** The complete local answer, shown while the model polishes it (SB3). Never stored: the [Replied] that follows replaces it. */
     data class Draft(val text: String, val visuals: List<String> = emptyList()) : HarnessEvent
 

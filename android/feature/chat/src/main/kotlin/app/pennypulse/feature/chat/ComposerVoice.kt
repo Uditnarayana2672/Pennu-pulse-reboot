@@ -39,8 +39,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.pennypulse.core.ui.R as UiR
-import app.pennypulse.core.ui.components.LevelBars
 import app.pennypulse.core.ui.components.MicIcon
+import app.pennypulse.core.ui.components.Waveform
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
@@ -142,7 +142,10 @@ internal fun MicButton(state: ChatUiState, actions: ChatActions) {
     }
 }
 
-/** Where the input was while recording: level, time, and "Slide to cancel" / "Slide up to lock" (hands-free: a Cancel chip). */
+/**
+ * Where the input was while recording: the rolling wave of what the microphone hears, the time, and "Slide to cancel" / "Slide up to
+ * lock" (hands-free: a Cancel chip).
+ */
 @Composable
 internal fun RecordingBar(state: ChatUiState, actions: ChatActions, modifier: Modifier = Modifier) {
     val c = PennyTheme.colors
@@ -166,9 +169,9 @@ internal fun RecordingBar(state: ChatUiState, actions: ChatActions, modifier: Mo
         horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LevelBars(level, height = 20.dp)
+        Waveform(level, Modifier.weight(1f))
         BasicText("%d:%02d".format(seconds / 60, seconds % 60), style = PennyTheme.type.s13.colored(c.ink))
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+        Box(contentAlignment = Alignment.CenterEnd) {
             if (state.voiceLocked) {
                 BasicText(
                     stringResource(R.string.chat_voice_cancel),

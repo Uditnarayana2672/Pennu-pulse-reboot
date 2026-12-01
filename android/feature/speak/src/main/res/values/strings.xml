@@ -21,7 +21,9 @@
     <string name="plus_speak">Speak an entry</string>
     <string name="speak_pane">Speak</string>
     <string name="speak_hint">Listening… say it the way you\'d tell a friend</string>
-    <string name="speak_hint_held">Release to send · slide up to lock · slide left to cancel</string>
     <string name="speak_cancel">Cancel</string>
     <string name="speak_close">Close</string>
+    <string name="voice_chat_pane">Speak to Penny</string>
+    <string name="voice_chat_discard">Discard</string>
+    <string name="voice_chat_send">Send</string>
 </resources>

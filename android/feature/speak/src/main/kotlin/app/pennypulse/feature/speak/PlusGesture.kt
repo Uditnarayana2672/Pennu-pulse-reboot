@@ -8,7 +8,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -17,21 +16,16 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** How long + is held before it starts recording (THEME.md §6), how far the finger slides up to lock, and left to cancel. */
+/** How long + is held before it starts recording (THEME.md §6). */
 const val HOLD_MS = 300L
-private val LOCK_DISTANCE = 72.dp
-private val CANCEL_DISTANCE = 96.dp
 
-/** What the + button can do (step 9): a tap opens the logger; a hold records; TalkBack gets the same as named actions. */
+/** What the + button can do (step 9): a tap opens the logger; a hold opens the voice screen; TalkBack gets the same as named actions. */
 class PlusActions(
     val onTap: () -> Unit,
     val onHoldStart: () -> Unit,
-    val onLock: () -> Unit,
     val onRelease: () -> Unit,
-    val onCancel: () -> Unit,
     val onExpense: () -> Unit,
     val onIncome: () -> Unit,
     val onTransfer: () -> Unit,
@@ -39,15 +33,12 @@ class PlusActions(
 )
 
 /**
- * The + button gesture (PP-D65 as changed by Udit on 2026-11-23): a tap opens the logger as before; holding for 300 ms starts recording
- * at once with a haptic. Lift to send, slide up to lock hands-free (Send appears beside Cancel), slide left to cancel. The same
- * hold-slide-release the Ask Penny mic uses. A press that is cancelled by the system (a scroll took it) does nothing.
+ * The + button gesture (as changed by Udit on 30 Nov 2026): a tap opens the logger; holding for 300 ms opens the voice screen at once
+ * with a haptic, and it listens while the finger drags anywhere. Lifting sends nothing: the screen's cross and tick decide.
  */
 @Composable
 fun Modifier.plusGesture(actions: PlusActions): Modifier {
     val haptic = LocalHapticFeedback.current
-    val lockPx = with(LocalDensity.current) { LOCK_DISTANCE.toPx() }
-    val cancelPx = with(LocalDensity.current) { CANCEL_DISTANCE.toPx() }
     val on = rememberUpdatedState(actions)
     val expense = stringResource(R.string.plus_expense)
     val income = stringResource(R.string.plus_income)
@@ -55,7 +46,7 @@ fun Modifier.plusGesture(actions: PlusActions): Modifier {
     val speak = stringResource(R.string.plus_speak)
     return pointerInput(Unit) {
         awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
+            awaitFirstDown(requireUnconsumed = false)
             var lifted = false
             val stillDown = withTimeoutOrNull(HOLD_MS) {
                 lifted = waitForUpOrCancellation() != null
@@ -66,27 +57,15 @@ fun Modifier.plusGesture(actions: PlusActions): Modifier {
             }
             on.value.onHoldStart()
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            var locked = false
-            var cancelled = false
-            do {
-                val e = awaitPointerEvent()
-                val p = e.changes.first()
-                val dx = p.position.x - down.position.x
-                val dy = p.position.y - down.position.y
-                if (!locked && !cancelled) {
-                    if (dy < -lockPx) {
-                        locked = true
-                        on.value.onLock()
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    } else if (dx < -cancelPx) {
-                        cancelled = true
-                        on.value.onCancel()
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    }
-                }
-                e.changes.forEach { it.consume() }
-            } while (e.changes.any { it.pressed })
-            if (!locked && !cancelled) on.value.onRelease()
+            try {
+                do {
+                    val e = awaitPointerEvent()
+                    e.changes.forEach { it.consume() }
+                } while (e.changes.any { it.pressed })
+            } finally {
+                // Also when the system takes the gesture away: the buttons must appear.
+                on.value.onRelease()
+            }
         }
     }.semantics {
         role = Role.Button

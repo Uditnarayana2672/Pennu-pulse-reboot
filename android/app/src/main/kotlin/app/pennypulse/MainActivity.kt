@@ -73,6 +73,9 @@ class MainActivity : FragmentActivity() {
         /** The Ask Penny app shortcut (step 9). */
         const val OPEN_CHAT = "chat"
         const val OPEN_VOICE_MODEL = "voice_model"
+
+        /** The app comes forward for a spoken question waiting in [SpokenInbox]; there is nothing else to open. */
+        const val OPEN_SPOKEN = "spoken"
     }
 
     /** The window and system bars follow the chosen theme: dark icons on the light themes, light icons on the dark ones. */

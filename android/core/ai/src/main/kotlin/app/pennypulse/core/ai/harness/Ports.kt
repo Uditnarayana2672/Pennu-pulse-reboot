@@ -19,13 +19,20 @@ import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.review.EntryValues
 import app.pennypulse.domain.review.Proposal
 import app.pennypulse.domain.review.ProposalBatch
+import app.pennypulse.domain.voice.SpokenQuestion
 import java.time.LocalDate
 
 /**
  * One message from the person. [locked] when the app is locked (chat needs unlock, R15). [channel] is [Channel.VOICE] for words that were
  * spoken (P14 E3); every gate and every write path treats it exactly like typed text.
  */
-data class UserMessage(val text: String, val locked: Boolean = false, val channel: Channel = Channel.CHAT)
+data class UserMessage(
+    val text: String,
+    val locked: Boolean = false,
+    val channel: Channel = Channel.CHAT,
+    /** A spoken question handed to a new chat: already understood, so no model reads it again (LLD 22 §13). */
+    val spoken: SpokenQuestion? = null,
+)
 
 /**
  * The short profile that goes with an explanation (LLD 21 §11.1, approved by Udit 22 Nov 2026: exactly these three fields and nothing

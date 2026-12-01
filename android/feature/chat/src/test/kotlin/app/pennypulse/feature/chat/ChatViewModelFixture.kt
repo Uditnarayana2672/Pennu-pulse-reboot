@@ -237,7 +237,7 @@ abstract class ChatViewModelFixture {
 
     protected suspend fun foodId() = db.categoryDao().allLive().first { it.templateKey == "food" }.id
 
-    protected fun harness(gate: FeatureGate = FeatureGate { decision }): Harness {
+    protected fun harness(gate: FeatureGate = FeatureGate { decision }, handsQuestionsOver: Boolean = false): Harness {
         val categories = RoomCategoryRepository(db, clock, ids)
         val context = HarnessContext {
             val cats = categories.observe(CategoryKind.EXPENSE).first().map { CategoryOption(it.category.id, it.category.name, income = false) }
@@ -255,7 +255,8 @@ abstract class ChatViewModelFixture {
             { "req" },
             questions = questions,
             tasks = ChatTaskRunner(settingsDesk, desk, ids, Texts(), entryDesk),
-            renamesChats = true,
+            renamesChats = !handsQuestionsOver,
+            handsQuestionsOver = handsQuestionsOver,
             memory = MemoryBook(remembered(), RoomLearnedPreferences(db, clock, ids)),
         )
     }

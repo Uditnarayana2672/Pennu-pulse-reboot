@@ -107,4 +107,5 @@
     <string name="chat_forget_summary">Everything Penny remembers about you, the advice log and the words from your edits. Your entries and budgets stay.</string>
     <string name="chat_forget_no">Keep</string>
     <string name="chat_forget_yes">Forget all</string>
+    <string name="chat_penny_working">Penny is working</string>
 </resources>

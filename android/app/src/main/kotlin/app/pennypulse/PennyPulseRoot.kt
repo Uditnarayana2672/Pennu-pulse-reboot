@@ -23,9 +23,12 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +45,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
@@ -55,6 +60,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.pennypulse.core.ui.components.LocalToast
 import app.pennypulse.core.ui.components.LocalTour
+import app.pennypulse.core.ui.components.PennyOrbButton
 import app.pennypulse.core.ui.components.ProvideIcons
 import app.pennypulse.core.ui.components.ToastHost
 import app.pennypulse.core.ui.components.TourOverlay
@@ -68,6 +74,7 @@ import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.onboarding.DataCounts
+import app.pennypulse.domain.voice.SpokenQuestion
 import app.pennypulse.feature.accounts.AccountsRoute
 import app.pennypulse.feature.accounts.NewAccountDialog
 import app.pennypulse.feature.add.AddViewModel
@@ -101,8 +108,10 @@ import app.pennypulse.feature.speak.ReviewHost
 import app.pennypulse.feature.speak.ReviewViewModel
 import app.pennypulse.feature.speak.SpeakHold
 import app.pennypulse.feature.speak.SpeakHost
+import app.pennypulse.feature.speak.VoiceChatHost
 import app.pennypulse.feature.speak.plusGesture
 import app.pennypulse.testdata.settingsTestData
+import kotlinx.coroutines.delay
 
 private const val NEW_CATEGORY = "new_category_id"
 private const val DIALOG_LOGGER_EXPENSE = "category:logger:expense"
@@ -160,6 +169,7 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
     // The logger is a sheet owned by the activity, drawn over whichever tab is showing (P7 §0.2.2), not a destination.
     val logger: AddViewModel = hiltViewModel()
     var chatOpen by rememberSaveable { mutableStateOf(false) }
+    val opened = rememberAppOpens()
     val open by appViewModel.openRequest.collectAsStateWithLifecycle()
     LaunchedEffect(open, route) {
         // A reminder tap opens the logger, and the Ask Penny shortcut the chat, but never in the middle of Welcome/onboarding.
@@ -177,20 +187,22 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
     val reviewOpen = review.state.collectAsStateWithLifecycle().value.open
     // Ask Penny opens over the page you were on too (step 5); see-through blurs that page, solid hides it.
     val chat: ChatViewModel = hiltViewModel()
-    // The Speak overlay (P14 E4): opened by holding + (step 9), by the Speak action on +, and from Settings → Internal testing.
-    var speakOpen by rememberSaveable { mutableStateOf(false) }
-    val hold = remember { SpeakHold() }
-    val plus = plusActions(logger, hold) { speakOpen = true }
+    val voice = rememberVoiceScreens()
+    val plus = plusActions(logger, voice.hold) { voice.screenOpen = true }
+    val askSpoken = { question: SpokenQuestion ->
+        chat.askAloud(question.text, question)
+        chatOpen = true
+    }
+    SpokenQuestions(appViewModel.spoken, route, reviewOpen || logger.state.collectAsStateWithLifecycle().value.open, askSpoken)
     // Read only while the chat is open, so chat.db is not watched the rest of the time.
     val chatSeeThrough = if (chatOpen) chatSeeThrough(chat) else false
     // P7 §0.4: "New category" and "New account" open as dialogs in place, over the logger or Budget, never as a separate screen.
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     CompositionLocalProvider(LocalTour provides tour) {
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().then(if (reviewOpen || speakOpen || (chatOpen && chatSeeThrough)) Modifier.blur(OVERLAY_BLUR) else Modifier)) {
-                AppNavContent(nav, start, route, appViewModel, logger, toast, context, onAskPenny = {
-                    chatOpen = true
-                }, onSpeak = { speakOpen = true }, plus = plus) {
+            Box(Modifier.fillMaxSize().then(if (reviewOpen || voice.speakOpen || (chatOpen && chatSeeThrough)) Modifier.blur(OVERLAY_BLUR) else Modifier)) {
+                val corner = cornerMark(opened, listOf(chatOpen, voice.covering, reviewOpen)) { chatOpen = true }
+                AppNavContent(nav, start, route, appViewModel, logger, toast, context, onSpeak = { voice.speakOpen = true }, plus = plus, corner = corner) {
                     dialog =
                         DIALOG_BUDGET_CATEGORY
                 }
@@ -222,16 +234,16 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
                     },
                 )
             }
-            if (speakOpen && route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) {
-                SpeakHost(
-                    onClose = {
-                        speakOpen = false
-                        hold.reset()
-                    },
-                    onVoiceModel = { nav.navigate(Routes.VOICE_MODEL) },
-                    hold = hold,
-                )
-            }
+            VoiceLayers(
+                voice,
+                route,
+                onVoiceModel = { nav.navigate(Routes.VOICE_MODEL) },
+                onWords = { words ->
+                    chat.askAloud(words)
+                    chatOpen = true
+                },
+                onQuestion = { question, afterForm -> if (afterForm) appViewModel.spoken.put(question) else askSpoken(question) },
+            )
             if (route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) {
                 ReviewHost(review) { e -> logger.openFilled(e.mode, e.amount, e.categoryId, e.accountId, e.date, e.note) }
             }
@@ -275,11 +287,12 @@ private fun AppNavContent(
     logger: AddViewModel,
     toast: app.pennypulse.core.ui.components.ToastController,
     context: android.content.Context,
-    onAskPenny: () -> Unit,
     onSpeak: () -> Unit,
     plus: PlusActions,
+    corner: CornerMark,
     onBudgetNewCategory: () -> Unit,
 ) {
+    val onAskPenny = corner.onAskPenny
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             NavHost(nav, startDestination = start) {
@@ -378,6 +391,15 @@ private fun AppNavContent(
                 composable(Routes.CATEGORIES) { CategoriesRoute(onBack = { nav.popBackStack() }) }
                 lockRoutes(nav, toast, context)
             }
+            if (route in shellRoutes) {
+                PennyOrbButton(
+                    stringResource(R.string.corner_ask_penny),
+                    onAskPenny,
+                    formKey = corner.opened,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = CornerInset, bottom = CornerInset),
+                    still = corner.covered,
+                )
+            }
         }
         if (route in shellRoutes) {
             BottomBar(route, plus) { target ->
@@ -390,6 +412,79 @@ private fun AppNavContent(
     }
 }
 
+/** Penny's corner mark: how many times the app has come to the front, whether something is drawn over the page, and its tap. */
+private class CornerMark(val opened: Int, val covered: Boolean, val onAskPenny: () -> Unit)
+
+private fun cornerMark(opened: Int, overlaysOpen: List<Boolean>, onAskPenny: () -> Unit) = CornerMark(opened, overlaysOpen.any { it }, onAskPenny)
+
+/** Each time the app comes to the front, Penny's corner mark forms from fog again (Udit, 30 Nov 2026). */
+@Composable
+private fun rememberAppOpens(): Int {
+    var opened by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { opened++ }
+    return opened
+}
+
+/**
+ * The two voice surfaces: the screen holding + opens, whose tick starts a new chat (Udit, 30 Nov 2026), and the Speak overlay
+ * (P14 E4), opened here only from Settings → Internal testing; the Speak shortcut has its own window.
+ */
+private class VoiceScreens(screenState: MutableState<Boolean>, speakState: MutableState<Boolean>) {
+    var screenOpen by screenState
+    var speakOpen by speakState
+    val hold = SpeakHold()
+    val covering: Boolean get() = screenOpen || speakOpen
+}
+
+@Composable
+private fun rememberVoiceScreens(): VoiceScreens {
+    val screenState = rememberSaveable { mutableStateOf(false) }
+    val speakState = rememberSaveable { mutableStateOf(false) }
+    return remember { VoiceScreens(screenState, speakState) }
+}
+
+@Composable
+private fun VoiceLayers(
+    voice: VoiceScreens,
+    route: String,
+    onVoiceModel: () -> Unit,
+    onWords: (String) -> Unit,
+    onQuestion: (SpokenQuestion, afterForm: Boolean) -> Unit,
+) {
+    if (route in setOf(Routes.WELCOME, Routes.ONBOARDING)) return
+    if (voice.screenOpen) {
+        VoiceChatHost(
+            holding = voice.hold.fingerDown,
+            onSend = { words ->
+                voice.screenOpen = false
+                onWords(words)
+            },
+            onClose = { voice.screenOpen = false },
+            onVoiceModel = onVoiceModel,
+        )
+    }
+    if (voice.speakOpen) SpeakHost(onClose = { voice.speakOpen = false }, onVoiceModel = onVoiceModel, onQuestion = onQuestion)
+}
+
+private val CornerInset = 12.dp
+
+/**
+ * A spoken question that is waiting (LLD 22 §13, PP-D42) is asked once the app can show chat and nothing it was said with is still
+ * open: the review form, or the logger a single entry fills. Entries need a moment to open their form, so the wait covers it.
+ */
+@Composable
+private fun SpokenQuestions(inbox: SpokenInbox, route: String, entriesOpen: Boolean, ask: (SpokenQuestion) -> Unit) {
+    val waiting by inbox.question.collectAsStateWithLifecycle()
+    val askNow by rememberUpdatedState(ask)
+    LaunchedEffect(waiting, route, entriesOpen) {
+        if (waiting == null || entriesOpen || route in setOf(Routes.WELCOME, Routes.ONBOARDING)) return@LaunchedEffect
+        delay(FORM_OPENS_MS)
+        inbox.take()?.let(askNow)
+    }
+}
+
+private const val FORM_OPENS_MS = 800L
+
 /** What the + button does (step 9): tap logs, hold records through the Speak overlay, TalkBack gets the four kinds as actions. */
 private fun plusActions(logger: AddViewModel, hold: SpeakHold, openSpeak: () -> Unit) =
     PlusActions(
@@ -398,14 +493,12 @@ private fun plusActions(logger: AddViewModel, hold: SpeakHold, openSpeak: () -> 
             hold.held()
             openSpeak()
         },
-        onLock = hold::lock,
         onRelease = hold::release,
-        onCancel = hold::cancel,
         onExpense = { openLogger(logger, AddMode.EXPENSE) },
         onIncome = { openLogger(logger, AddMode.INCOME) },
         onTransfer = { openLogger(logger, AddMode.TRANSFER) },
         onSpeak = {
-            hold.reset()
+            hold.release()
             openSpeak()
         },
     )

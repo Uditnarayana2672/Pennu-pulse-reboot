@@ -2638,3 +2638,31 @@ P17 next part: I (I2, after Udit's results)
 P16b part H done
 
 P16b next part: J
+
+### P16b part J (2026-11-30): voice question → new chat, and Penny's new mark (Udit's additions). Not committed, not on a phone.
+**Udit's additions** (design: [`design/Penny_AI_CFO_mark.html`](../design/Penny_AI_CFO_mark.html)):
+- **The mark** (`PennyOrb`, `:core:ui`): the design's shader ported to AGSL (Android 13+); below that the design's picture breathes, with rings or lights, **in its own colours in every theme**. Theme colours from the design's table (`OrbPalettes`). The picture is a 52 KB webp from the design file. One fault of the original fixed (a bright pixel at the centre). It replaces the drawn CFO figure (`CfoFigure` deleted).
+- **Corner button** on Home, Records, Budget, Analysis: bottom right, body 46 dp in a 50 dp target (the + is 50), forms from fog each time the app comes to the front, then rests (about 30 fps; stopped while something covers the page). Tap opens Ask Penny. It floats over page content.
+- **Chat:** the thread stays at its newest line until the reader scrolls up (`FollowNewest`; `ChatFollowTest`). A 26 dp mark on the right under the thread: thinking while working, still afterwards. The composer slot holds a still mark; the empty chat a resting one.
+- **Chat mic:** a rolling wave (`Waveform`) replaces the level bars, and a 46 dp listening mark sits above the message box.
+- **Holding +** opens the voice screen (`VoiceChat`): large listening mark, live words (Android recogniser only; the Penny voice model gives no live words), then ✕ and ✓ once the finger is off. **✓ opens a new chat with the words as its first message.** Nothing is sent without ✓, also when the engine stops after a silence.
+  - **Replaces step 9's gesture** (lift sends, slide up locks, slide left cancels). TalkBack's "Speak an entry" opens the same screen.
+  - **Differs from LLD 22 §13 and PP-D66:** from this screen, entries go to chat too (reviewed in chat's form), not to the Speak overlay or logger. The vault notes need this.
+
+**Part J (LLD 22 §13), for the Speak shortcut and the Speak window:** the voice harness answers no question. A question closes the window into a new chat; the chat gets what was already understood and the same request id, so **no second understanding call**. With entries said in the same breath, the voice form comes first and the question is asked after Save or Discard (PP-D42); the chat shows the whole sentence, and only its question is answered. The shortcut's window hands over through `SpokenInbox` (memory only) and opens the app. Follow-ups by voice or typing stay in that chat; voice replies to Penny's questions use the existing resolver. `askAloud` ends the current chat.
+- **Not built:** "locked: voice logs only, local model only". While locked the window still sends nothing at all, and asks to unlock with the words on screen.
+- Logger mic: unchanged.
+
+**Also fixed**
+- **Learning from chats with short logs:** such a chat's `reflect` call was refused by the privacy check and the chat marked done (confirmed by test). Figures are now hidden consistently, as in part H (`ChatMemoryTest.aChatWithShortLogsIsStillReflectedOn`).
+- A change row in the review form is read as "Remove this change".
+- `AddViewModelTest.theExpressionGrammarIsLive` waits for the operator it checks.
+
+**No schema change, no new dependency, no server change.** `UserMessage` gained `spoken`; new `VoiceIntakeResult.Question`, `Proposed.question`, `HarnessEvent.AskInChat`.
+- **Tests:** §13 rows in `ChatVoiceSessionTest` (6) and `SpeakOverlayTest`; voice question → chat image `chat-by-voice.png`; `VoiceChatTest` (8), `PlusGestureTest`, `ChatFollowTest` (3), `PennyOrbScreenshotTest` (five themes and the pre-13 drawing). 70 chat and chart images re-recorded for the new mark and the footer.
+- **Checks:** `ktlintCheck detekt test verifyRoborazziDebug assembleDebug assembleInternal assembleRelease verifyNoDebugEntitlements`, token and sample-data guards passed. One earlier full run failed on `ChatSessionsTest.sessions_reopeningFromHistoryResumesItAndExpiresTheUnsavedForm` (no expired line yet); it passed 5 runs alone, 3 full chat runs and the next full run. It looks like a timing race under load; not changed.
+- **To check on a phone:** the shader on the real GPU, battery feel of the corner mark, live words with the recogniser in use, scrolling during a long answer.
+
+P16b part J done
+
+P16b next part: K

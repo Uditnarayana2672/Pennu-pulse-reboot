@@ -121,18 +121,21 @@ class Reflector(
             kept += message to masked
         }
         kept.reverse()
+        // "chai 21" and Penny's "Logged ₹21": hidden in one, it is hidden in all of them, or the lint refuses the whole call and
+        // nothing is ever learned from the chat. Evidence is matched against the text as it was sent.
+        kept.replaceAll { (message, masked) -> message to privacy.hideRepeats(masked) }
         val sources = kept.mapIndexed { i, (message, masked) ->
             "m${i + 1}" to SourceMessage(message.id, message.role == ChatRole.USER, message.text, masked, message.createdAt)
         }.toMap()
         val body = buildJsonObject {
             put("language", snapshot.language.stored)
-            before?.let { put("summary", it) }
+            before?.let { put("summary", privacy.hideRepeats(it)) }
             putJsonArray("memory") {
                 remembered.forEach { (id, line, text) ->
                     addJsonObject {
                         put("id", id)
                         put("kind", line.kind.stored)
-                        put("text", text)
+                        put("text", privacy.hideRepeats(text))
                     }
                 }
             }

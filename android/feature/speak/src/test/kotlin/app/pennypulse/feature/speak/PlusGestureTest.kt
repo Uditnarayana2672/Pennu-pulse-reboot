@@ -21,7 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Step 9: the + button. A tap logs, a 300 ms hold records, lift sends, slide up locks, slide left cancels. Invented gestures only. */
+/** The + button. A tap logs; a 300 ms hold opens the voice screen, and dragging or lifting sends nothing. Invented gestures only. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w390dp-h844dp-xhdpi")
@@ -34,9 +34,7 @@ class PlusGestureTest {
         val actions = PlusActions(
             onTap = { calls += "tap" },
             onHoldStart = { calls += "hold" },
-            onLock = { calls += "lock" },
             onRelease = { calls += "release" },
-            onCancel = { calls += "cancel" },
             onExpense = { calls += "expense" },
             onIncome = { calls += "income" },
             onTransfer = { calls += "transfer" },
@@ -55,18 +53,19 @@ class PlusGestureTest {
         assertEquals(listOf("tap"), calls)
     }
 
-    @Test fun holdingStartsRecordingAndLiftingSends() {
+    @Test fun holdingOpensTheVoiceScreenAndLiftingOnlyReportsTheLift() {
         show()
         rule.onNodeWithTag("plus").performTouchInput {
             down(center)
             advanceEventTime(HOLD_MS + 100)
         }
         rule.mainClock.advanceTimeBy(HOLD_MS + 100)
+        assertEquals(listOf("hold"), calls)
         rule.onNodeWithTag("plus").performTouchInput { up() }
         assertEquals(listOf("hold", "release"), calls)
     }
 
-    @Test fun slidingUpLocksAndLiftingThenDoesNotSend() {
+    @Test fun draggingAnywhereWhileHoldingKeepsItListening() {
         show()
         rule.onNodeWithTag("plus").performTouchInput {
             down(center)
@@ -75,23 +74,11 @@ class PlusGestureTest {
         rule.mainClock.advanceTimeBy(HOLD_MS + 100)
         rule.onNodeWithTag("plus").performTouchInput {
             moveBy(androidx.compose.ui.geometry.Offset(0f, -400f))
-            up()
-        }
-        assertEquals(listOf("hold", "lock"), calls)
-    }
-
-    @Test fun slidingLeftCancels() {
-        show()
-        rule.onNodeWithTag("plus").performTouchInput {
-            down(center)
-            advanceEventTime(HOLD_MS + 100)
-        }
-        rule.mainClock.advanceTimeBy(HOLD_MS + 100)
-        rule.onNodeWithTag("plus").performTouchInput {
             moveBy(androidx.compose.ui.geometry.Offset(-500f, 0f))
-            up()
         }
-        assertEquals(listOf("hold", "cancel"), calls)
+        assertEquals(listOf("hold"), calls)
+        rule.onNodeWithTag("plus").performTouchInput { up() }
+        assertEquals(listOf("hold", "release"), calls)
     }
 
     @Test fun talkBackGetsExpenseIncomeTransferAndSpeakAsActions() {

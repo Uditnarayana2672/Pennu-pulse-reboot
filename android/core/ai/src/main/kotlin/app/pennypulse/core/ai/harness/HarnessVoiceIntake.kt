@@ -21,9 +21,11 @@ class HarnessVoiceIntake(private val harness: Harness, private val lock: AppLock
         val stop = events.filterIsInstance<HarnessEvent.Stopped>().firstOrNull()?.stop
         val rows = events.filterIsInstance<HarnessEvent.Proposed>().sumOf { it.rows }
         val reply = events.filterIsInstance<HarnessEvent.Replied>().firstOrNull()?.text
+        val question = events.filterIsInstance<HarnessEvent.AskInChat>().firstOrNull()?.question
         return when {
             stop != null -> VoiceIntakeResult.Blocked(block(stop), trace)
-            rows > 0 -> VoiceIntakeResult.Proposed(rows, trace)
+            rows > 0 -> VoiceIntakeResult.Proposed(rows, trace, question)
+            question != null -> VoiceIntakeResult.Question(question, trace)
             reply != null -> VoiceIntakeResult.Replied(reply, trace)
             else -> VoiceIntakeResult.NothingUnderstood(trace)
         }

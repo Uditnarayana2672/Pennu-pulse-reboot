@@ -63,6 +63,7 @@ import app.pennypulse.domain.voice.SpeechInput
 import app.pennypulse.domain.voice.SpeechRoute
 import app.pennypulse.domain.voice.SpeechSession
 import app.pennypulse.domain.voice.SpeechUi
+import app.pennypulse.domain.voice.SpokenQuestion
 import app.pennypulse.formats.VisualCodec
 import app.pennypulse.formats.VisualSpec
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -185,6 +186,23 @@ sealed interface ChatItem {
 
 /** A delete waiting for the person's yes (AI-U07): what is shown in the dialog. Nothing is deleted until they confirm. */
 data class DeleteAsk(val entryId: String, val title: String?, val amount: Money, val date: java.time.LocalDate)
+
+/** The quotes shown while Penny thinks, in a new order each time; none when the person turned quotes off. */
+private suspend fun thinkingLines(content: ContentSource, afterLog: AfterLogPreferences?): List<String> {
+    val mode = afterLog?.prefs?.first()?.quotes ?: QuoteMode.ON
+    if (mode == QuoteMode.OFF) return emptyList()
+    return content.items().filter { it.type == ContentType.QUOTE && it.lang == "en" }
+        .filter { mode != QuoteMode.ENCOURAGING_ONLY || it.tone == ContentTone.ENCOURAGING }
+        .map { "“${it.body}”" }
+        .shuffled()
+}
+
+/** A note in the thread: the question Penny had asked when the chat ended, or the note's own code. */
+private fun noteItem(m: ChatMessage): ChatItem = if (m.text.startsWith("${ChatRules.ASK_EXPIRED}|")) {
+    ChatItem.ExpiredAsk(m.id, m.text.substringAfter('|'))
+} else {
+    ChatItem.Note(m.id, m.text)
+}
 
 /** What stands where a form was once it is saved. */
 private fun savedForm(batch: SavedBatch) = ChatItem.Form(
@@ -413,7 +431,7 @@ class ChatViewModel @Inject constructor(
             tick()
         }
         viewModelScope.launch { sessionManager.switches.drop(1).collect { forgetChat() } }
-        viewModelScope.launch { local.update { it.copy(thinking = thinkingLines()) } }
+        viewModelScope.launch { local.update { it.copy(thinking = thinkingLines(content, afterLog)) } }
         viewModelScope.launch { refreshMic() }
         viewModelScope.launch {
             session.state.collect { ui ->
@@ -471,15 +489,27 @@ class ChatViewModel @Inject constructor(
         sendVoice(words)
     }
 
+    /**
+     * Words spoken outside the chat (the voice screen, or a question from the Speak window): they open a new chat as its first
+     * message, and the person carries on there by voice or typing (LLD 22 §13).
+     */
+    fun askAloud(text: String, handedOver: SpokenQuestion? = null) {
+        if (text.isBlank()) return
+        viewModelScope.launch {
+            sessionManager.newChat()
+            sendVoice(text, handedOver)
+        }
+    }
+
     /** Spoken words go in like typed text, marked voice for the harness (every gate unchanged) and for the thread's small marker. */
-    private fun sendVoice(text: String) {
+    private fun sendVoice(text: String, handedOver: SpokenQuestion? = null) {
         val message = text.trim()
         if (message.isEmpty()) return
         local.update { it.copy(chips = emptyMap(), feedback = emptySet()) }
         inSession {
             val m = chat.append(ChatRole.USER, message)
             local.update { it.copy(voiceIds = it.voiceIds + m.id) }
-            ask(message, Channel_VOICE)
+            ask(message, Channel_VOICE, handedOver)
         }
     }
 
@@ -558,12 +588,6 @@ class ChatViewModel @Inject constructor(
         return thread + live
     }
 
-    private fun noteItem(m: ChatMessage): ChatItem = if (m.text.startsWith("${ChatRules.ASK_EXPIRED}|")) {
-        ChatItem.ExpiredAsk(m.id, m.text.substringAfter('|'))
-    } else {
-        ChatItem.Note(m.id, m.text)
-    }
-
     fun setInput(text: String) {
         local.update { it.copy(input = text) }
     }
@@ -636,9 +660,9 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    private suspend fun ask(message: String, channel: app.pennypulse.domain.gate.Channel = Channel_CHAT) {
+    private suspend fun ask(message: String, channel: app.pennypulse.domain.gate.Channel = Channel_CHAT, spoken: SpokenQuestion? = null) {
         lastAsked = message
-        show(harness.handle(UserMessage(message, channel = channel)))
+        show(harness.handle(UserMessage(message, channel = channel, spoken = spoken)))
         tick()
     }
 
@@ -1029,14 +1053,6 @@ class ChatViewModel @Inject constructor(
     private suspend fun batch(batchId: String): ProposalBatch? = proposals.observe(batchId).first()
 
     /** Quotes for the thinking line (Quote Engine, THEME.md §6): none when quotes are off, only encouraging ones when set so. */
-    private suspend fun thinkingLines(): List<String> {
-        val mode = afterLog?.prefs?.first()?.quotes ?: QuoteMode.ON
-        if (mode == QuoteMode.OFF) return emptyList()
-        return content.items().filter { it.type == ContentType.QUOTE && it.lang == "en" }
-            .filter { mode != QuoteMode.ENCOURAGING_ONLY || it.tone == ContentTone.ENCOURAGING }
-            .map { "“${it.body}”" }
-            .shuffled()
-    }
 
     companion object {
         private const val STOP_MS = 5_000L

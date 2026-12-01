@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
-import app.pennypulse.core.ui.components.CfoFigure
+import app.pennypulse.core.ui.components.PennyOrb
 import app.pennypulse.core.ui.components.RouteChip
 import app.pennypulse.core.ui.components.TracePanel
 import app.pennypulse.core.ui.components.VisualCard
@@ -94,7 +94,7 @@ class VisualsScreenshotTest {
                 specs.drop(5).forEach { VisualCard(it) }
                 TracePanel(trace, expanded = true, onToggle = {})
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CfoFigure()
+                    PennyOrb(40.dp, still = true)
                     RouteChip("On this phone", cloud = false)
                     RouteChip("Penny cloud · 18 left", cloud = true)
                 }

@@ -373,6 +373,7 @@ object AiCloudModule {
         local: LocalModelReady,
     ): Harness = buildHarness(
         context, understanders, gate, ids, ReviewDesk(intake, service, ProposalOrigin.VOICE), clock, workflows, runner, texts, settings, entries, local,
+        handsQuestionsOver = true,
     )
 
     @Provides @Singleton
@@ -395,6 +396,7 @@ object AiCloudModule {
         grouped: GroupedQuestions? = null,
         memory: MemoryBook? = null,
         choices: SpendChoiceDesk? = null,
+        handsQuestionsOver: Boolean = false,
     ): Harness = Harness(
         context = context,
         understanders = understanders,
@@ -411,6 +413,7 @@ object AiCloudModule {
         grouped = grouped,
         memory = memory,
         choices = choices,
+        handsQuestionsOver = handsQuestionsOver,
     )
 
     /** The chat's review form over the review service (LLD 07). */

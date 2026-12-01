@@ -1,5 +1,6 @@
 package app.pennypulse.domain.voice
 
+import app.pennypulse.domain.ai.Understanding
 import app.pennypulse.domain.chat.Trace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -10,11 +11,23 @@ import kotlinx.coroutines.launch
 /** Why a spoken message was not understood: the same gates as typed chat, worded by the screen. */
 enum class VoiceBlock { SIGN_IN, CLOUD_NOTICE, LOCKED, LIMIT, OFFLINE, BUSY, UNAVAILABLE, APP_LOCKED, OTHER }
 
+/**
+ * A spoken question on its way to a new chat (LLD 22 §13): the [text] as heard, what was already [understood] of its questions, and
+ * the [requestId] that understanding ran under, so the chat neither asks the model to read it again nor counts it twice.
+ */
+data class SpokenQuestion(val text: String, val understood: Understanding, val requestId: String)
+
 sealed interface VoiceIntakeResult {
     val trace: Trace?
 
-    /** [rows] entries went into the review form as a voice batch. One row fills the logger, several open the form (PP-D66). */
-    data class Proposed(val rows: Int, override val trace: Trace? = null) : VoiceIntakeResult
+    /**
+     * [rows] entries went into the review form as a voice batch. One row fills the logger, several open the form (PP-D66). A
+     * [question] said with them is asked in chat once the form is saved or discarded (PP-D42).
+     */
+    data class Proposed(val rows: Int, override val trace: Trace? = null, val question: SpokenQuestion? = null) : VoiceIntakeResult
+
+    /** The words were a question and nothing else: it is asked in a new chat. */
+    data class Question(val question: SpokenQuestion, override val trace: Trace? = null) : VoiceIntakeResult
 
     /** The words were a question, and this is the answer. */
     data class Replied(val text: String, override val trace: Trace? = null) : VoiceIntakeResult

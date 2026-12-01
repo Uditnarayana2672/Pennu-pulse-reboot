@@ -220,7 +220,8 @@ private fun ProposalRow(
             BasicText(summary, style = PennyTheme.type.s115.colored(c.muted), modifier = Modifier.padding(bottom = PennyTheme.spacing.s6))
             if (row.kind.hasAmount) AmountField(row) { actions.onAmount(row.id, it) }
         }
-        val remove = stringResource(R.string.ui_review_remove)
+        // A row that logs no entry is a change, and TalkBack says so.
+        val remove = stringResource(R.string.ui_review_remove_change)
         Box(
             Modifier.size(30.dp).clickable(role = Role.Button) { actions.onRemove(row.id) }.semantics { contentDescription = remove },
             contentAlignment = Alignment.Center,

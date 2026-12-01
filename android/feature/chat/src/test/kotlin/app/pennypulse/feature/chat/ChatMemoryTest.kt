@@ -100,6 +100,24 @@ class ChatMemoryTest : ChatViewModelFixture() {
     private fun reply(vararg memories: String, title: String = "", summary: String = "") =
         """{"title":"$title","summary":"$summary","memories":[${memories.joinToString(",")}]}"""
 
+    /** "chai 21" and Penny's "Logged ₹21" in the same chat: the figure is hidden in both, and the chat is still learned from. */
+    @Test fun aChatWithShortLogsIsStillReflectedOn() = runBlocking<Unit> {
+        store.append(ChatRole.USER, "chai 21")
+        now = now.plusSeconds(1)
+        store.append(ChatRole.ASSISTANT, "Logged ₹21 in Food.")
+        now = now.plusSeconds(1)
+        endedChat("my friend Zeenat and I split dinners, 21 each")
+        answer = { body ->
+            val (id, text) = seen(body, "split dinners")
+            val friend = placeholder(text, "P[0-9]+")
+            reply(candidate("person", friend, "$friend is my friend", id, "my friend $friend and I split dinners"))
+        }
+        reflector().run()
+        assertEquals(1, bodies.size, "the call went")
+        assertFalse(Regex("(?<![_0-9])21(?![0-9])").containsMatchIn(bodies.single().substringAfter("\"messages\"")), bodies.single())
+        assertEquals(listOf("Zeenat is my friend"), remembered().lines().map { it.text })
+    }
+
     @Test fun reflectionSendsNoCanariesAndSavesWhatTheUserSaid_al30_al31() = runBlocking<Unit> {
         val chat = endedChat(
             "I'm Canaryname, my salary is 87654 into Canarybank, ring me on 9876543210",

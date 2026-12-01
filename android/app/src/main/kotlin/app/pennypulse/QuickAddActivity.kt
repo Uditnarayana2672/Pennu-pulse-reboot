@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,6 +40,7 @@ import app.pennypulse.core.ui.components.ToastHost
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.model.CategoryKind
+import app.pennypulse.domain.voice.SpokenQuestion
 import app.pennypulse.feature.accounts.NewAccountDialog
 import app.pennypulse.feature.add.AddViewModel
 import app.pennypulse.feature.add.LoggerHost
@@ -82,6 +84,11 @@ class QuickAddActivity : ComponentActivity() {
                                     mode,
                                     onFinish = ::finish,
                                     onVoiceModel = { openInApp(MainActivity.OPEN_VOICE_MODEL) },
+                                    // This window can't show chat, so a spoken question goes on in the app (LLD 22 §13).
+                                    onQuestion = { question ->
+                                        appViewModel.spoken.put(question)
+                                        openInApp(MainActivity.OPEN_SPOKEN)
+                                    },
                                 )
                             }
                         }
@@ -117,7 +124,7 @@ private enum class QuickStage { CHOOSE, LOGGER, SPEAK, AFTER }
 private const val GRACE_MS = 1_000L
 
 @Composable
-private fun QuickAddContent(mode: String, onFinish: () -> Unit, onVoiceModel: () -> Unit) {
+private fun QuickAddContent(mode: String, onFinish: () -> Unit, onVoiceModel: () -> Unit, onQuestion: (SpokenQuestion) -> Unit) {
     val logger: AddViewModel = hiltViewModel()
     val review: ReviewViewModel = hiltViewModel()
     val toast = LocalToast.current
@@ -128,6 +135,8 @@ private fun QuickAddContent(mode: String, onFinish: () -> Unit, onVoiceModel: ()
     val reviewOpen = review.state.collectAsStateWithLifecycle().value.open
     var dialog by rememberSaveable { mutableStateOf<AddMode?>(null) }
     var accountDialog by rememberSaveable { mutableStateOf(false) }
+    // A question said with entries: asked in the app once they are saved or discarded (PP-D42).
+    var afterEntries by remember { mutableStateOf<SpokenQuestion?>(null) }
     // The logger opens a moment after it is asked to, so "closed" only counts once it has been seen open.
     var seenOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(loggerOpen) { if (loggerOpen) seenOpen = true }
@@ -141,7 +150,7 @@ private fun QuickAddContent(mode: String, onFinish: () -> Unit, onVoiceModel: ()
         }
         if (done && !reviewOpen && toast.current == null) {
             delay(GRACE_MS)
-            onFinish()
+            afterEntries?.let(onQuestion) ?: onFinish()
         }
     }
     Box(
@@ -161,6 +170,7 @@ private fun QuickAddContent(mode: String, onFinish: () -> Unit, onVoiceModel: ()
             QuickStage.SPEAK -> SpeakHost(
                 onClose = { stage = QuickStage.AFTER },
                 onVoiceModel = onVoiceModel,
+                onQuestion = { question, afterForm -> if (afterForm) afterEntries = question else onQuestion(question) },
             )
             QuickStage.LOGGER, QuickStage.AFTER -> Unit
         }
