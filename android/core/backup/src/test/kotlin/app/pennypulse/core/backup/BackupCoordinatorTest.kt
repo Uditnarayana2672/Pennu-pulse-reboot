@@ -53,6 +53,9 @@ class BackupCoordinatorTest {
         }
     }
 
+    /** Every table a backup gained after the ported schema: memory (6), choices (7), links (8), debt (9). */
+    private val addedTables = PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES + PennyDatabase.LINK_TABLES + PennyDatabase.DEBT_TABLES
+
     @After fun close() {
         db.close()
         context.deleteDatabase(PennyDatabase.FILE_NAME)
@@ -65,7 +68,7 @@ class BackupCoordinatorTest {
         assertEquals(instant, settings.lastSuccess)
         val decoded = SnapshotArchive.unpack(BackupCrypto.decrypt(drive.download(snapshot.id), secret.toCharArray()), PennyDatabase.VERSION)
         assertEquals(
-            (PortedSchema.tableNames + PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES + PennyDatabase.LINK_TABLES).toSet(),
+            (PortedSchema.tableNames + addedTables).toSet(),
             decoded.manifest.rowCounts.keys,
         )
         assertEquals(settings.deviceId, decoded.manifest.deviceId)
@@ -126,6 +129,24 @@ class BackupCoordinatorTest {
         }
     }
 
+    /** P18: a Debt schedule travels with the backup and comes back as it was, including its soft-deleted state. */
+    @Test fun aDebtScheduleRoundTripsThroughABackup() = io {
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO debt_detail VALUES ('loan', 'emi', 420000, '2028-03', 5, NULL, 'HDFC', NULL, '$instant', '$instant', NULL, 1)",
+        )
+        coordinator.backUpNow()
+        val id = coordinator.listSnapshots().single().id
+        db.openHelper.writableDatabase.execSQL("UPDATE debt_detail SET emi_amount_minor = 1")
+        coordinator.restore(id, secret.toCharArray(), confirmed = true)
+        db.openHelper.writableDatabase.query("SELECT emi_amount_minor, last_due_month, due_day, counterparty_name FROM debt_detail").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(420_000L, it.getLong(0))
+            assertEquals("2028-03", it.getString(1))
+            assertEquals(5, it.getInt(2))
+            assertEquals("HDFC", it.getString(3))
+        }
+    }
+
     /** A backup from before memory was backed up (schema 5) restores, and memory ends up empty like the rest of that day's data. */
     @Test fun aVersion5Backup_restoresAndLeavesMemoryEmpty() = io {
         coordinator.backUpNow()
@@ -133,14 +154,14 @@ class BackupCoordinatorTest {
         val decoded = SnapshotArchive.unpack(BackupCrypto.decrypt(drive.download(id), secret.toCharArray()), PennyDatabase.VERSION)
         val old = context.cacheDir.resolve("v5.db").apply { writeBytes(decoded.files.getValue("database.db")) }
         android.database.sqlite.SQLiteDatabase.openDatabase(old.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { raw ->
-            (PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES + PennyDatabase.LINK_TABLES).forEach { raw.execSQL("DROP TABLE $it") }
+            addedTables.forEach { raw.execSQL("DROP TABLE $it") }
             raw.version = 5
             raw.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
         }
         val bytes = old.readBytes()
         val manifest = decoded.manifest.copy(
             schemaVersion = 5,
-            rowCounts = decoded.manifest.rowCounts - (PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES + PennyDatabase.LINK_TABLES).toSet(),
+            rowCounts = decoded.manifest.rowCounts - addedTables.toSet(),
             databaseHash = SnapshotArchive.hash(bytes),
         )
         drive.bytes[id] = BackupCrypto.encrypt(SnapshotArchive.pack(manifest, mapOf("database.db" to bytes)), secret.toCharArray())

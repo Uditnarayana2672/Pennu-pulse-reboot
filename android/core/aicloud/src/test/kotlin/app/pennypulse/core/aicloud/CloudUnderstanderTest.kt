@@ -95,6 +95,58 @@ class CloudUnderstanderTest {
         assertEquals(650, question.matchConfidence?.permille)
     }
 
+    // ------------------------------------------------------------------ P18: a debt said in chat
+    @Test fun aDebtSetupCallBecomesSetupFieldsThatOnlyPointAtWhatThePhoneFound() = runTest {
+        val reply = calls(
+            "setup" to
+                """{"words":[0,6],"kind":"create_category","name_words":[0,1],"bucket":"DEBT","debt_type":"emi","amount":"a1","emis_left":"a2","due_day":"a3","counterparty_words":[2,2]}""",
+        )
+        val (result, _) = understand("bike loan 4200 a month 14 left 5th", reply)
+        val setup = assertIs<SegmentFields.Setup>(ok(result).segments.single().fields)
+        assertEquals(app.pennypulse.domain.model.Bucket.DEBT, setup.bucket)
+        assertEquals(app.pennypulse.domain.debt.DebtType.EMI, setup.debtType)
+        assertEquals(listOf("a1", "a2", "a3"), listOf(setup.amountId, setup.emisLeftId, setup.dueDayId))
+        assertEquals(2..2, setup.counterpartyWords)
+    }
+
+    @Test fun aDebtCallWithAnUnknownDebtTypeOrBucketIsUnclearNotAGuess() = runTest {
+        for (bad in listOf(""""debt_type":"mortgage"""", """"bucket":"FUTURE"""")) {
+            val reply = calls("setup" to """{"words":[0,2],"kind":"create_category",$bad}""")
+            val (result, _) = understand("bike loan 4200", reply)
+            assertEquals(Intent.UNCLEAR, ok(result).segments.single().intent, bad)
+        }
+    }
+
+    @Test fun aWrittenCalendarDayIsOfferedAsADateRangeIdAndOldRequestsStayAsTheyWere() = runTest {
+        val (_, withDate) = understand("borrowed 20000 pay back by 15 Jan", calls())
+        val body = Json.parseToJsonElement(withDate.bodies.single()).jsonObject["body"]!!.jsonObject
+        assertEquals("""[{"id":"r1","words":[5,6]}]""", body["date_ranges"].toString())
+        val (_, plain) = understand("lunch 300", calls())
+        assertFalse("date_ranges" in Json.parseToJsonElement(plain.bodies.single()).jsonObject["body"]!!.jsonObject)
+    }
+
+    @Test fun theCounterpartysNameNeverReachesTheModelUnmaskedAndComesBackFromTheUsersOwnWords() = runTest {
+        val texts = listOf(
+            "borrowed 20000 from Asha pay back by 15 Jan" to Language.EN,
+            "Asha se 20000 udhaar liya" to Language.HINGLISH,
+            "owe asha 20000" to Language.EN,
+        )
+        for ((text, language) in texts) {
+            val (result, http) = understand(
+                text,
+                calls(
+                    "setup" to """{"words":[0,6],"kind":"create_category","debt_type":"borrowed","counterparty_words":[3,3]}""",
+                ),
+                language = language,
+            )
+            val sent = http.bodies.single()
+            assertFalse(sent.contains("Asha", ignoreCase = true), "$text: the name was sent: $sent")
+            val words = Json.parseToJsonElement(sent).jsonObject["body"]!!.jsonObject["words"]!!.jsonArray.map { it.jsonPrimitive.content }
+            assertTrue(words.any { it.startsWith("{P") }, "$text: a person placeholder stands in for the name: $words")
+            assertTrue(ok(result).segments.isNotEmpty())
+        }
+    }
+
     // ------------------------------------------------------------------ the request
     @Test fun theRouteBodyCarriesIdsAndSpansNeverValuesOrNames() = runTest {
         val sink = RecordingSink()

@@ -12,8 +12,13 @@ import app.pennypulse.domain.behaviour.StatedTime
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.TransactionDraft
 import app.pennypulse.domain.budget.TxnEdit
+import app.pennypulse.domain.debt.DebtDraft
+import app.pennypulse.domain.debt.DebtField
+import app.pennypulse.domain.debt.DebtProblem
+import app.pennypulse.domain.debt.DebtType
 import app.pennypulse.domain.event.DomainEvent
 import app.pennypulse.domain.event.DomainEventBus
+import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.review.BatchStatus
@@ -172,6 +177,52 @@ class ReviewRepositoriesTest {
             ),
             stored,
         )
+    }
+
+    @Test fun aDebtProposalRoundTripsWithItsDraftAndProblems() = runBlocking {
+        val store = RoomProposalStore(db, clock)
+        val emi = Proposal.CreateCategory(
+            "d1",
+            "Bike loan",
+            income = false,
+            words = "bike loan 4200 a month 14 left",
+            bucket = Bucket.DEBT,
+            debt = DebtDraft(DebtType.EMI, amount = "4200", emisLeft = "14", dueDay = "5"),
+        )
+        val borrowed = Proposal.CreateCategory(
+            "d2",
+            "Asha",
+            income = false,
+            bucket = Bucket.DEBT,
+            debt = DebtDraft(DebtType.BORROWED, amount = "20000", counterparty = "Asha", dueOn = LocalDate.parse("2027-01-15")),
+        )
+        val flagged = Proposal.CreateCategory(
+            "d3",
+            "Fees",
+            income = false,
+            bucket = Bucket.DEBT,
+            debt = DebtDraft(DebtType.ONE_TIME, amount = "9000"),
+            debtProblems = listOf(DebtProblem(DebtField.DUE_ON, "due_date_required")),
+        )
+        val wants = Proposal.CreateCategory("d4", "Gym", income = false, bucket = Bucket.WANTS)
+        val all = listOf(emi, borrowed, flagged, wants)
+        store.insert(ProposalBatch("b1", ProposalOrigin.NL_TEXT, BatchStatus.OPEN, null, Instant.parse("2026-08-11T05:00:00Z"), all))
+        assertEquals(all, store.get("b1")!!.proposals)
+        assertTrue(!flagged.isComplete && emi.isComplete)
+    }
+
+    @Test fun aCategoryRowStoredBeforeDebtsExistedStillDecodesAsAPlainCategory() = runBlocking {
+        val store = RoomProposalStore(db, clock)
+        store.insert(
+            ProposalBatch("b1", ProposalOrigin.NL_TEXT, BatchStatus.OPEN, null, Instant.parse("2026-08-11T05:00:00Z"), listOf(Proposal.CopyBudgets("p1"))),
+        )
+        db.reviewDao().insertProposals(
+            listOf(ProposalEntity("old", "b1", 1, "create_category", """{"name":"Gym","income":false,"exists":false,"words":"add Gym"}""")),
+        )
+        val old = store.get("b1")!!.proposals.single { it.id == "old" }
+        assertEquals(Proposal.CreateCategory("old", "Gym", income = false, words = "add Gym"), old)
+        assertNull((old as Proposal.CreateCategory).debt)
+        assertNull(old.bucket)
     }
 
     @Test fun aRowWithAnUnknownActionNameOrBrokenJsonIsLeftOutNotGuessed() = runBlocking {

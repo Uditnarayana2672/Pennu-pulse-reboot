@@ -6,11 +6,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.domain.budget.AddMode
+import app.pennypulse.domain.debt.DebtDraft
+import app.pennypulse.domain.debt.DebtProblem
+import app.pennypulse.domain.debt.DebtType
+import app.pennypulse.domain.format.DateLabels
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.money.ExpressionEvaluator
 import app.pennypulse.domain.money.ExpressionResult
 import app.pennypulse.domain.money.Keypad
 import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.review.ChoiceProposal
 import app.pennypulse.domain.review.EntryField
 import app.pennypulse.domain.review.FieldFlag
@@ -51,7 +56,15 @@ object ReviewRows {
         when (proposal) {
             is Proposal.Log -> logRow(proposal, typedAmounts, typedNotes, categories, accountNames)
             is Proposal.CreateCategory ->
-                ReviewRowUi(proposal.id, "", kind = ReviewRowKind.NEW_CATEGORY, categoryLabel = proposal.name, newCategory = true, income = proposal.income)
+                ReviewRowUi(
+                    proposal.id,
+                    "",
+                    kind = ReviewRowKind.NEW_CATEGORY,
+                    categoryLabel = proposal.name,
+                    newCategory = true,
+                    income = proposal.income,
+                    debt = proposal.debt?.let { debtSummary(it, proposal.debtProblems) },
+                )
             is Proposal.SetLimit -> {
                 val category = proposal.categoryId?.let(categories::get)
                 ReviewRowUi(
@@ -123,6 +136,21 @@ object ReviewRows {
             is Proposal.EditEntry -> proposal.after.amount
             is Proposal.CreateCategory, is Proposal.CopyBudgets, is Proposal.SettingChange, is ChoiceProposal -> null
         }
+
+    private fun debtSummary(
+        draft: DebtDraft,
+        problems: List<DebtProblem>,
+    ): DebtSummary {
+        val amount = (ExpressionEvaluator.evaluate(draft.amount) as? ExpressionResult.Ok)?.amount?.takeIf { it.minor > 0 }
+        return DebtSummary(
+            type = draft.type,
+            amount = amount?.let(MoneyFormatter::format),
+            emisLeft = draft.emisLeft.trim().takeIf { draft.type == DebtType.EMI && it.isNotEmpty() },
+            dueOn = draft.dueOn?.let(DateLabels::dayMonth),
+            counterparty = draft.counterparty.trim().takeIf { draft.type != DebtType.EMI && it.isNotEmpty() },
+            problems = problems,
+        )
+    }
 
     private fun amountText(
         proposal: Proposal,

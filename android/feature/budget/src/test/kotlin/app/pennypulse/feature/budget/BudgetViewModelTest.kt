@@ -12,8 +12,11 @@ import app.pennypulse.core.actions.budget.CopyBudgetsFromLastMonthAction
 import app.pennypulse.core.actions.budget.RemoveLimitAction
 import app.pennypulse.core.actions.budget.SetBudgetAction
 import app.pennypulse.core.actions.budget.SetIncomeSplitAction
+import app.pennypulse.core.data.RoomCategoryRepository
 import app.pennypulse.core.data.RoomOnboardingRepository
 import app.pennypulse.core.data.budget.BudgetRepository
+import app.pennypulse.core.data.debt.DebtLimitSync
+import app.pennypulse.core.data.debt.RoomDebtStore
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.domain.budget.CLOSED_PERIOD
 import app.pennypulse.domain.gate.GateDecision
@@ -87,7 +90,8 @@ class BudgetViewModelTest {
         val repo = BudgetRepository(db, clock, ids)
         val writes = setOf(SetBudgetAction(repo), RemoveLimitAction(repo), CopyBudgetsFromLastMonthAction(repo), SetIncomeSplitAction(repo))
         val executor = ActionExecutor(SetActionCatalog(writes), PolicyEngine { GateDecision.Allowed }, NoReviewSink)
-        return BudgetViewModel(repo, repo, executor, saved).also(models::add)
+        val debts = RoomDebtStore(db, clock, DebtLimitSync(db, clock, ids))
+        return BudgetViewModel(repo, repo, executor, saved, debts, RoomCategoryRepository(db, clock, ids), clock).also(models::add)
     }
 
     private suspend fun BudgetViewModel.await(what: (BudgetUiState) -> Boolean) = withTimeout(10_000) { state.first(what) }

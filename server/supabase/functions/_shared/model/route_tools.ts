@@ -57,8 +57,30 @@ export const ROUTE_TOOLS: ModelTool[] = [
     kind: { enum: ["create_category", "set_limit", "copy_last_month", "create_account", "set_income_split"] },
     name_words: span,
     category: id("a category id from the list"),
-    amount: id("an amount candidate id"),
+    amount: id(
+      "an amount candidate id. For a debt: the monthly EMI (debt_type emi) or the amount owed (borrowed, one_time)",
+    ),
     account_type: { enum: ["bank", "cash", "card", "wallet", "other"] },
+    // P18 debt categories (kind create_category only). Same rule as everywhere: the phone found the numbers and dates, the
+    // model points at them by id and at the user's own words by span. It never writes a number, a date or a name.
+    bucket: {
+      enum: ["NEEDS", "WANTS", "DEBT"],
+      description: "the bucket the person named for a new category; a loan, EMI or money borrowed is DEBT",
+    },
+    debt_type: {
+      enum: ["emi", "borrowed", "one_time"],
+      description:
+        'emi: a loan paid monthly ("bike loan 4200 a month"); borrowed: money taken from someone; one_time: a debt due once on a date',
+    },
+    emis_left: id('an amount candidate id of the plain number of EMIs still to pay ("14 left", "14 baaki"), not a rupee amount'),
+    due_day: id('an amount candidate id of the day of the month an EMI is paid ("on the 5th"); only when said'),
+    due_date: id(
+      'a date candidate id (d1, ...) or a date_ranges id (r1, ...) of one day, for when a borrowed or one-time debt falls due ("pay back by 15 Jan")',
+    ),
+    counterparty_words: {
+      ...span,
+      description: 'the person\'s name as written, [from, to] word indexes ("from Asha"); the words, never a name you wrote',
+    },
   }, ["kind"]),
   tool("edit_entry", "Change one field of a saved entry.", {
     target: id("a recent entry id (e1, ...) or last"),

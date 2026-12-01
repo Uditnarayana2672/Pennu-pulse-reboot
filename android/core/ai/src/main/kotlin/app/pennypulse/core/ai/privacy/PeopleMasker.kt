@@ -13,8 +13,30 @@ object PeopleMasker {
         """(?i:\b(?:friend|colleague)) ([\p{Lu}][\p{L}\p{M}'’-]+)""",
     )
 
+    /**
+     * P18, DT-C12: who a debt is owed to ("borrowed from Asha", "owe Asha", "Asha se udhaar liya"). The person is named by the
+     * debt itself, so the name is masked as a person even when Penny does not remember them and however it is cased: the words in the
+     * message are never sent, and the counterparty is read back from the user's own words on the phone. A word that only says who in
+     * general ("my", "bank") is not a name.
+     */
+    private const val NAME = """([\p{L}\p{M}'’-]{2,})"""
+    private const val AMOUNT = """(?: ₹?\d[\d,.]*k?(?: rs| rupees| rupaye)?)?"""
+    private val DEBT_AFTER_CUE = Regex(
+        """(?i:\b(?:(?:borrowed|borrow|loan|lent|udhaar|udhar)$AMOUNT (?:from|by)|owed to|owe|उधार लिया)) $NAME""",
+    )
+    private val DEBT_BEFORE_CUE = Regex(
+        """(?i:$NAME (?:se|ko|से|को)$AMOUNT (?:udhaar|udhar|loan|karz|qarz|lena|dena|liya|diya|उधार|कर्ज))""",
+    )
+    private val NOT_A_PERSON = setOf(
+        "a", "an", "the", "my", "me", "you", "him", "her", "them", "some", "someone", "bank", "friend", "colleague", "mere", "mera", "meri", "apne",
+        "ek", "kisi", "paise", "paisa", "app", "company", "office",
+    )
+
+    private fun debtNames(text: String): List<String> =
+        (DEBT_AFTER_CUE.findAll(text) + DEBT_BEFORE_CUE.findAll(text)).map { it.groupValues[1] }.filter { it.lowercase() !in NOT_A_PERSON }.toList()
+
     fun names(text: String, identity: Identity): List<String> =
-        (identity.people + INTRODUCED.findAll(text).map { it.groupValues[1] }).filter { it.length >= MIN_NAME }.distinct()
+        (identity.people + INTRODUCED.findAll(text).map { it.groupValues[1] } + debtNames(text)).filter { it.length >= MIN_NAME }.distinct()
             .filterNot { name -> identity.names.any { it.equals(name, ignoreCase = true) } }
 
     fun mask(text: String, names: List<String>, identity: Identity, table: TokenTable): String {

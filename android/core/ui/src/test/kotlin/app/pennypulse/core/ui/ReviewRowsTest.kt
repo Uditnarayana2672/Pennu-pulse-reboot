@@ -4,6 +4,11 @@ import app.pennypulse.core.ui.components.AmountAttention
 import app.pennypulse.core.ui.components.ReviewRowKind
 import app.pennypulse.core.ui.components.ReviewRows
 import app.pennypulse.domain.budget.AddMode
+import app.pennypulse.domain.debt.DebtDraft
+import app.pennypulse.domain.debt.DebtField
+import app.pennypulse.domain.debt.DebtProblem
+import app.pennypulse.domain.debt.DebtType
+import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.review.ChoiceProposal
 import app.pennypulse.domain.review.EntryValues
@@ -55,5 +60,42 @@ class ReviewRowsTest {
     @Test fun aCategoryThatAlreadyExistsIsNotReady() {
         assertFalse(ReviewRows.isReady(Proposal.CreateCategory("c", "Gym", income = false, alreadyExists = true), none))
         assertTrue(ReviewRows.isReady(Proposal.CreateCategory("c", "Gym", income = false), none))
+    }
+
+    @Test fun aDebtRowSaysWhatWillBeCreatedAndAnIncompleteOneIsNotReady() {
+        val emi = Proposal.CreateCategory(
+            "d",
+            "Bike loan",
+            income = false,
+            bucket = Bucket.DEBT,
+            debt = DebtDraft(DebtType.EMI, amount = "4200", emisLeft = "14"),
+        )
+        val ui = row(emi).debt!!
+        assertEquals(DebtType.EMI, ui.type)
+        assertEquals("₹4,200", ui.amount)
+        assertEquals("14", ui.emisLeft)
+        assertTrue(ReviewRows.isReady(emi, none))
+
+        val borrowed = Proposal.CreateCategory(
+            "b",
+            "Asha",
+            income = false,
+            bucket = Bucket.DEBT,
+            debt = DebtDraft(DebtType.BORROWED, amount = "20000", counterparty = "Asha", dueOn = LocalDate.parse("2027-01-15")),
+        )
+        val b = row(borrowed).debt!!
+        assertEquals(Triple("₹20,000", "15 Jan", "Asha"), Triple(b.amount, b.dueOn, b.counterparty))
+        assertEquals(null, b.emisLeft)
+
+        val flagged = Proposal.CreateCategory(
+            "f",
+            "Fees",
+            income = false,
+            bucket = Bucket.DEBT,
+            debt = DebtDraft(DebtType.ONE_TIME, amount = "9000"),
+            debtProblems = listOf(DebtProblem(DebtField.DUE_ON, "due_date_required")),
+        )
+        assertEquals(listOf(DebtField.DUE_ON), row(flagged).debt!!.problems.map { it.field })
+        assertFalse(ReviewRows.isReady(flagged, none))
     }
 }

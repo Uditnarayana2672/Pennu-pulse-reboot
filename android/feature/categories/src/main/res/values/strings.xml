@@ -56,4 +56,21 @@
     <string name="category_confirm_delete_title">Delete this category?</string>
     <string name="category_confirm_delete_no">No</string>
     <string name="category_confirm_delete_yes">Yes</string>
+    <!-- P18: the type picker and the list's second line (English only) -->
+    <string name="category_type">Type</string>
+    <string name="category_type_need">Need</string>
+    <string name="category_type_want">Want</string>
+    <string name="category_type_future">Future</string>
+    <string name="category_type_debt">Debt</string>
+    <string name="category_flexibility_pick">How flexible is it?</string>
+    <string name="category_flexibility_required">Pick a flexibility (1 to 5).</string>
+    <string name="category_meta_income">Income</string>
+    <string name="category_meta_system">system</string>
+    <string name="category_meta_flex">flex %1$d</string>
+    <string name="category_meta_emi">EMI</string>
+    <string name="category_meta_left">%1$d left</string>
+    <string name="category_meta_owed_to">owed to %1$s</string>
+    <string name="category_meta_owed">owed</string>
+    <string name="debt_card_hint">Cards work best as an account. Paying the bill is a transfer, so spends aren’t counted twice.</string>
+    <string name="debt_card_add">Add as account</string>
 </resources>

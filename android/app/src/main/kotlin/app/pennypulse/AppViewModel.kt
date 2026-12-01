@@ -160,6 +160,7 @@ object Routes {
     const val LOCK_SETTINGS = "lock-settings"
     const val SETTINGS = "settings"
     const val ACCOUNTS = "accounts"
+    const val ACCOUNTS_NEW = "accounts/new"
     const val MEMORY = "memory"
     const val RESTORE = "restore"
     const val REPLAY = "replay"

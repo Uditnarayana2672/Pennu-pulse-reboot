@@ -9,10 +9,14 @@ import app.pennypulse.domain.accounts.AccountDraft
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.LimitChange
 import app.pennypulse.domain.budget.LimitKey
+import app.pennypulse.domain.debt.DebtInput
+import app.pennypulse.domain.debt.DebtSchedule
+import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.port.PeriodNavigator
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.review.Proposal
+import java.time.Clock
 
 /**
  * Saves the setup rows of a confirmed batch (P13 part G, AI-U06) in the order that makes the result right: new categories and accounts
@@ -25,12 +29,18 @@ class ChatSetup(
     private val periods: PeriodNavigator,
     /** Makes a category by name, the same way a logged row's new category is made. */
     private val categories: CategoryMaker,
+    /** The phone's clock: "14 EMIs left" becomes the last EMI's month from today, never from a stored date (P18). */
+    clock: Clock,
 ) {
+    private val schedule = DebtSchedule(clock)
+
     private suspend fun createCategory(
         name: String,
         mode: AddMode,
         ctx: ActionContext,
-    ) = categories.make(name, mode, ctx)
+        bucket: Bucket? = null,
+        debt: DebtInput? = null,
+    ) = categories.make(name, mode, ctx, bucket, debt)
 
     suspend fun save(
         rows: List<Proposal>,
@@ -42,13 +52,7 @@ class ChatSetup(
         val limits = rows.filterIsInstance<Proposal.SetLimit>()
         val created = mutableMapOf<String, String>()
 
-        for (row in newCategories) {
-            val mode = if (row.income) AddMode.INCOME else AddMode.EXPENSE
-            when (val id = createCategory(row.name, mode, ctxFor(row.id))) {
-                is PennyResult.Ok -> created[key(row.name)] = id.value
-                is PennyResult.Err -> return id
-            }
-        }
+        makeCategories(newCategories, created, ctxFor)?.let { return it }
         for (row in accounts) {
             val draft = AccountDraft(id = null, name = row.name, icon = ACCOUNT_ICON, type = row.type, balanceMinor = row.opening?.minor ?: 0L)
             val saved = executor.execute(CreateAccountAction.NAME, draft, ctxFor(row.id))
@@ -87,6 +91,24 @@ class ChatSetup(
 
     /** A row names its own period (a plan for next month), else the one holding today. */
     private fun periodOf(named: String?, current: String) = named ?: current
+
+    /** The categories said, in order, each through `create_category`; null when all were made, else the refusal that stops the batch. */
+    private suspend fun makeCategories(
+        rows: List<Proposal.CreateCategory>,
+        created: MutableMap<String, String>,
+        ctxFor: (String) -> ActionContext,
+    ): PennyResult.Err? {
+        for (row in rows) {
+            val mode = if (row.income) AddMode.INCOME else AddMode.EXPENSE
+            // The same DebtValidator the form uses has already held back a row that fails it; the repository applies it once more on write.
+            val debt = row.debt?.toInput(schedule)
+            when (val id = createCategory(row.name, mode, ctxFor(row.id), if (debt != null) Bucket.DEBT else row.bucket, debt)) {
+                is PennyResult.Ok -> created[key(row.name)] = id.value
+                is PennyResult.Err -> return id
+            }
+        }
+        return null
+    }
 
     private fun key(name: String) = name.trim().lowercase()
 

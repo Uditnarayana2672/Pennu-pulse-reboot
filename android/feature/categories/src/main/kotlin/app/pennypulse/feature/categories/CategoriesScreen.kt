@@ -36,10 +36,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pennypulse.core.ui.components.ButtonSize
 import app.pennypulse.core.ui.components.ChoiceChip
+import app.pennypulse.core.ui.components.DebtFields
 import app.pennypulse.core.ui.components.DialogHeader
 import app.pennypulse.core.ui.components.DialogInput
 import app.pennypulse.core.ui.components.DialogLabel
 import app.pennypulse.core.ui.components.ErrorLine
+import app.pennypulse.core.ui.components.FlexibilityRow
 import app.pennypulse.core.ui.components.IconPicker
 import app.pennypulse.core.ui.components.IconTile
 import app.pennypulse.core.ui.components.LocalToast
@@ -60,6 +62,9 @@ import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
+import app.pennypulse.domain.debt.DebtDetail
+import app.pennypulse.domain.debt.DebtDraft
+import app.pennypulse.domain.debt.DebtType
 import app.pennypulse.domain.format.DateLabels
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.CategoryKind
@@ -90,6 +95,12 @@ class CategoriesActions(
     val onAskDelete: () -> Unit = {},
     /** "No" in the question. */
     val onKeep: () -> Unit = {},
+    /** P18: the debt fields changed. */
+    val onDebt: (DebtDraft) -> Unit = {},
+    /** P18: the flexibility chosen on leaving Debt. */
+    val onFlexibility: (Int) -> Unit = {},
+    /** P18: "Add as account" under the card-bill hint. */
+    val onAddAccount: () -> Unit = {},
 )
 
 /** Stateful entry. [onCreated] hands a newly created category back to a caller such as the + page (S-CA-4). */
@@ -98,6 +109,7 @@ fun CategoriesRoute(
     onBack: () -> Unit,
     onCreated: (String) -> Unit = {},
     startNew: CategoryKind? = null,
+    onAddAccount: () -> Unit = {},
     viewModel: CategoriesViewModel = hiltViewModel(),
 ) {
     // "Add a new category" from the + page or Budgets opens the form straight away, once (not again after process death).
@@ -120,14 +132,20 @@ fun CategoriesRoute(
             }
         }
     }
-    CategoriesContent(state, actionsFor(viewModel, onBack))
+    CategoriesContent(state, actionsFor(viewModel, onBack, onAddAccount = onAddAccount))
 }
 
-private fun actionsFor(viewModel: CategoriesViewModel, onBack: () -> Unit, onClose: () -> Unit = viewModel::closeForm) = CategoriesActions(
+private fun actionsFor(
+    viewModel: CategoriesViewModel,
+    onBack: () -> Unit,
+    onClose: () -> Unit = viewModel::closeForm,
+    onAddAccount: () -> Unit = {},
+) = CategoriesActions(
     onBack, viewModel::selectKind, viewModel::openNew, viewModel::openEdit, onClose, viewModel::setName, viewModel::setIcon,
     { viewModel.searchIcons(it) }, viewModel::setBucket, viewModel::togglePin, viewModel::toggleApplyPast,
     { viewModel.save() }, { viewModel.save(confirmWarning = true) }, viewModel::openMerge, viewModel::archiveOrRestore, viewModel::hardDelete,
     viewModel::pickMergeTarget, viewModel::closeMerge, viewModel::confirmMerge, viewModel::askDelete, viewModel::keepCategory,
+    viewModel::setDebt, viewModel::setFlexibility, onAddAccount,
 )
 
 /**
@@ -161,6 +179,7 @@ fun NewCategoryDialog(
         CategoryDialog(
             it,
             state.iconChoices,
+            state,
             actionsFor(viewModel, onBack = {}, onClose = {
                 viewModel.closeForm()
                 onDismiss()
@@ -228,14 +247,14 @@ fun CategoriesContent(state: CategoriesUiState, actions: CategoriesActions) {
                         Column {
                             state.items.forEachIndexed { i, item ->
                                 RowDivider() // the comp gives every row, the first included, a top border
-                                CategoryRow(item) { actions.onOpen(item) }
+                                CategoryRow(item, state.debts, state.emisLeft) { actions.onOpen(item) }
                             }
                         }
                     }
                 }
             }
         }
-        state.form?.let { CategoryDialog(it, state.iconChoices, actions) }
+        state.form?.let { CategoryDialog(it, state.iconChoices, state, actions) }
         state.form?.takeIf { it.confirmDelete }?.let { DeleteCategoryDialog(it, actions) }
         state.merge?.let { MergeSheet(it, actions) }
     }
@@ -255,9 +274,36 @@ private fun EmptyActive(kind: CategoryKind, onNew: () -> Unit) {
     }
 }
 
+/**
+ * The second line of a category row: "Need · flex 3", "Want · flex 5", "Debt · EMI · 14 left", "Debt · owed to Asha" (P18). A Debt
+ * category has no flexibility to show, and one with no schedule yet says only "Debt".
+ */
+@Composable
+private fun categoryMeta(cat: app.pennypulse.domain.model.Category, debt: DebtDetail?, emisLeft: Int?): String {
+    val res = LocalContext.current.resources
+    val head = when (cat.bucket) {
+        Bucket.NEEDS -> res.getString(R.string.category_type_need)
+        Bucket.WANTS -> res.getString(R.string.category_type_want)
+        Bucket.FUTURE -> res.getString(R.string.category_type_future)
+        Bucket.DEBT -> res.getString(R.string.category_type_debt)
+        else -> cat.bucket?.name ?: res.getString(R.string.category_meta_income)
+    }
+    val detail = when {
+        cat.bucket == Bucket.DEBT -> debt?.let { debtMeta(it, emisLeft, res) }
+        else -> cat.flexibility?.let { res.getString(R.string.category_meta_flex, it) }
+    }
+    return listOfNotNull(head, detail, if (cat.system) res.getString(R.string.category_meta_system) else null).joinToString(" · ")
+}
+
+private fun debtMeta(d: DebtDetail, emisLeft: Int?, res: android.content.res.Resources): String =
+    when (d.type) {
+        DebtType.EMI -> res.getString(R.string.category_meta_emi) + (emisLeft?.let { " · " + res.getString(R.string.category_meta_left, it) }.orEmpty())
+        else -> d.counterparty?.let { res.getString(R.string.category_meta_owed_to, it) } ?: res.getString(R.string.category_meta_owed)
+    }
+
 /** Row: tile, name (+ pin), `BUCKET · flex n · system`, stats on the right; archived rows at 45% (S-CA-2, S-CA-3). */
 @Composable
-private fun CategoryRow(item: CategoryWithStats, onClick: () -> Unit) {
+private fun CategoryRow(item: CategoryWithStats, debts: Map<String, DebtDetail>, emisLeft: Map<String, Int>, onClick: () -> Unit) {
     val c = PennyTheme.colors
     val cat = item.category
     Row(
@@ -274,13 +320,7 @@ private fun CategoryRow(item: CategoryWithStats, onClick: () -> Unit) {
                 BasicText(cat.name, style = PennyTheme.type.s125)
                 if (cat.pinned) TablerIcon("pinned", size = 12.dp, tint = c.mutedDim, contentDescription = stringResource(R.string.pinned))
             }
-            val meta = listOfNotNull(
-                cat.bucket?.name ?: "Income",
-                cat.flexibility?.let {
-                    "flex $it"
-                },
-                if (cat.system) "system" else null,
-            ).joinToString(" · ")
+            val meta = categoryMeta(cat, debts[cat.id], emisLeft[cat.id])
             BasicText(meta, style = PennyTheme.type.s105.colored(c.muted), modifier = Modifier.padding(top = PennyTheme.spacing.s1))
         }
         BasicText(statsText(item), style = PennyTheme.type.s105.colored(c.muted))
@@ -306,7 +346,7 @@ private fun statsText(item: CategoryWithStats): String {
  * "apply to past" question when the bucket changed, and merge / archive / delete under Save. New autofocuses Name.
  */
 @Composable
-fun CategoryDialog(form: CategoryForm, choices: List<app.pennypulse.domain.repo.IconChoice>, actions: CategoriesActions) {
+fun CategoryDialog(form: CategoryForm, choices: List<app.pennypulse.domain.repo.IconChoice>, ui: CategoriesUiState, actions: CategoriesActions) {
     val c = PennyTheme.colors
     val title = stringResource(
         when {
@@ -330,10 +370,28 @@ fun CategoryDialog(form: CategoryForm, choices: List<app.pennypulse.domain.repo.
         DialogLabel(stringResource(R.string.category_icon), Modifier.padding(top = PennyTheme.spacing.s14))
         IconPicker(form.iconQuery, actions.onIconQuery, choices, form.icon, actions.onIcon, placeholder = stringResource(R.string.category_icon_hint))
         if (form.isExpense) {
-            DialogLabel(stringResource(R.string.category_bucket), Modifier.padding(top = PennyTheme.spacing.s12))
-            Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
-                Bucket.userSelectable.forEach { b -> ChoiceChip(b.name, form.bucket == b, { actions.onBucket(b) }) }
+            // P18, DT-C1: Need, Want or Debt. Future is not offered for a new category; an existing Future one keeps its own tab.
+            val types = buildList {
+                add(Bucket.NEEDS)
+                add(Bucket.WANTS)
+                if (form.originalBucket == Bucket.FUTURE) add(Bucket.FUTURE)
+                add(Bucket.DEBT)
             }
+            DialogLabel(stringResource(R.string.category_type), Modifier.padding(top = PennyTheme.spacing.s12))
+            SegmentedTabs(
+                labels = types.map { stringResource(typeLabel(it)) },
+                selectedIndex = types.indexOf(form.bucket).coerceAtLeast(0),
+                onSelect = { actions.onBucket(types[it]) },
+            )
+            if (form.leavesDebt) {
+                DialogLabel(stringResource(R.string.category_flexibility_pick), Modifier.padding(top = PennyTheme.spacing.s14))
+                FlexibilityRow(form.flexibility ?: 0, actions.onFlexibility)
+                if (form.tried && form.flexibility == null) ErrorLine(stringResource(R.string.category_flexibility_required))
+            }
+        }
+        if (form.isDebt) {
+            DebtFields(form.debt, ui.lastEmi, if (form.tried) ui.debtProblems else emptyList(), ui.today, actions.onDebt)
+            if (ui.cardHint) CardHint(actions.onAddAccount)
         }
         if (form.isEditing) {
             Row(
@@ -381,6 +439,29 @@ fun CategoryDialog(form: CategoryForm, choices: List<app.pennypulse.domain.repo.
         }
     }
 }
+
+/** P18: a name that looks like a card bill gets one non-blocking line. Save still works. */
+@Composable
+private fun CardHint(onAddAccount: () -> Unit) {
+    val c = PennyTheme.colors
+    Column(Modifier.padding(top = PennyTheme.spacing.s12)) {
+        BasicText(stringResource(R.string.debt_card_hint), style = PennyTheme.type.s11.colored(c.muted).leading(1.45f))
+        BasicText(
+            stringResource(R.string.debt_card_add),
+            style = PennyTheme.type.s115.medium().colored(c.accent),
+            modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onAddAccount).padding(top = PennyTheme.spacing.s6),
+        )
+    }
+}
+
+@androidx.annotation.StringRes
+private fun typeLabel(bucket: Bucket): Int =
+    when (bucket) {
+        Bucket.NEEDS -> R.string.category_type_need
+        Bucket.WANTS -> R.string.category_type_want
+        Bucket.FUTURE -> R.string.category_type_future
+        else -> R.string.category_type_debt
+    }
 
 @Composable
 private fun SecondaryAction(text: String, glyph: String, onClick: () -> Unit, modifier: Modifier) {

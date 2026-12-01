@@ -23,6 +23,15 @@ enum class CategoryErrorCode {
     CATEGORY_NOT_EMPTY,
     SYSTEM_CATEGORY,
     EXCLUDED_WITH_LIVE_LIMIT,
+
+    /** P18: the Debt details are missing or wrong. The message names the fields. */
+    DEBT_DETAILS_INVALID,
+
+    /** P18, DT-C9: a category leaving Debt needs a flexibility chosen. */
+    FLEXIBILITY_REQUIRED,
+
+    /** P18: a category with a Debt schedule is archived, never merged: its schedule and limits would have nowhere to go. */
+    DEBT_CANNOT_MERGE,
 }
 
 enum class CategoryWarningCode { NEAR_DUPLICATE_CATEGORY, ARCHIVED_NAME_COLLISION }

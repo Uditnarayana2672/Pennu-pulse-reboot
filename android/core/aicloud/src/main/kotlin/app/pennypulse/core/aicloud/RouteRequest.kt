@@ -97,6 +97,17 @@ object RouteRequest {
                     }
                 }
             }
+            // A written calendar day ("15 Jan") is found as a one-day range; sent only when there is one (a debt's due date points at it).
+            if (input.dateRanges.isNotEmpty()) {
+                putJsonArray("date_ranges") {
+                    input.dateRanges.filter { it.from != null && it.from == it.to }.forEach { r ->
+                        addJsonObject {
+                            put("id", r.id)
+                            put("words", span(r.words))
+                        }
+                    }
+                }
+            }
             putJsonArray("times") {
                 input.times.forEach { t ->
                     addJsonObject {

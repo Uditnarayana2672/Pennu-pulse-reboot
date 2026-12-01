@@ -67,6 +67,12 @@
     <string name="ui_review_suspicious">This amount looks unusual for you. Check it before saving.</string>
     <string name="ui_review_duplicate">Looks like an entry you already have</string>
     <string name="ui_review_kind_new_category">New category, made on Save</string>
+    <!-- P18: a debt made by chat or voice (English only; no translation files exist yet) -->
+    <string name="ui_review_debt">Debt</string>
+    <string name="ui_review_debt_per_month">%1$s/month</string>
+    <string name="ui_review_debt_left">%1$s left</string>
+    <string name="ui_review_debt_due">due %1$s</string>
+    <string name="ui_review_debt_owed_to">owed to %1$s</string>
     <string name="ui_review_kind_limit">Monthly limit</string>
     <string name="ui_review_kind_copy_budgets">Copy last month\'s limits</string>
     <string name="ui_review_kind_new_account">New account · %1$s</string>
@@ -149,4 +155,25 @@
     <string name="ui_daypart_evening">Evening</string>
     <string name="ui_daypart_dinner">Dinner</string>
     <string name="ui_daypart_night">Night</string>
+    <!-- P18: debt fields (English only; no translation files exist yet) -->
+    <string name="debt_type_label">Debt type</string>
+    <string name="debt_type_emi">EMI / loan</string>
+    <string name="debt_type_borrowed">Borrowed</string>
+    <string name="debt_type_other">Other debt</string>
+    <string name="debt_emi_label">Monthly EMI</string>
+    <string name="debt_emis_left_label">EMIs left</string>
+    <string name="debt_last_emi">Last EMI: %1$s</string>
+    <string name="debt_day_label">Payment day (optional)</string>
+    <string name="debt_day_hint">1–31</string>
+    <string name="debt_owed_label">Amount owed</string>
+    <string name="debt_amount_label">Amount</string>
+    <string name="debt_from_label">From whom (optional)</string>
+    <string name="debt_payback_label">Pay back by (optional)</string>
+    <string name="debt_due_label">Due date</string>
+    <string name="debt_pick_date">Pick a date</string>
+    <string name="debt_err_emi">Enter the monthly EMI.</string>
+    <string name="debt_err_emis_left">Enter how many EMIs are left (1 or more).</string>
+    <string name="debt_err_day">The payment day is 1 to 31.</string>
+    <string name="debt_err_owed">Enter the amount owed.</string>
+    <string name="debt_err_due">Pick the due date.</string>
 </resources>

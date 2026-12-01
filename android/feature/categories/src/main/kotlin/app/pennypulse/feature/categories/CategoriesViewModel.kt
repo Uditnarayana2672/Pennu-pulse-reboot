@@ -18,6 +18,14 @@ import app.pennypulse.core.actions.categories.UpdateCategoryInput
 import app.pennypulse.domain.category.CategoryOrdering
 import app.pennypulse.domain.category.CategoryValidation
 import app.pennypulse.domain.category.CategoryWarningCode
+import app.pennypulse.domain.debt.CardBillHint
+import app.pennypulse.domain.debt.DebtDetail
+import app.pennypulse.domain.debt.DebtDraft
+import app.pennypulse.domain.debt.DebtProblem
+import app.pennypulse.domain.debt.DebtSchedule
+import app.pennypulse.domain.debt.DebtStore
+import app.pennypulse.domain.debt.DebtType
+import app.pennypulse.domain.debt.DebtTypeRules
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryKind
@@ -31,6 +39,9 @@ import app.pennypulse.domain.repo.MergeOutcome
 import app.pennypulse.domain.repo.NewCategory
 import app.pennypulse.domain.result.getOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Clock
+import java.time.LocalDate
+import java.time.YearMonth
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -56,6 +67,12 @@ data class CategoryForm(
     val pinned: Boolean = false,
     val applyToPast: Boolean = false,
     val originalBucket: Bucket? = null,
+    /** P18: the debt fields, used while [bucket] is Debt. */
+    val debt: DebtDraft = DebtDraft(),
+    /** The user has tried to save, so debt fields show what is missing. */
+    val tried: Boolean = false,
+    /** Leaving Debt: the flexibility the user must choose (DT-C9). Null until they do. */
+    val flexibility: Int? = null,
     val system: Boolean = false,
     val archived: Boolean = false,
     val iconQuery: String = "",
@@ -65,6 +82,11 @@ data class CategoryForm(
 ) {
     val isEditing: Boolean get() = id != null
     val isExpense: Boolean get() = kind == CategoryKind.EXPENSE
+
+    val isDebt: Boolean get() = isExpense && bucket == Bucket.DEBT
+
+    /** DT-C9: a category that was Debt and no longer is must be given a flexibility. */
+    val leavesDebt: Boolean get() = isEditing && originalBucket == Bucket.DEBT && bucket != Bucket.DEBT
 
     /** The "rewrite past?" card appears only when an existing category's bucket changed (S-CA-5). */
     val showApplyPast: Boolean get() = isEditing && isExpense && originalBucket != null && bucket != originalBucket
@@ -79,6 +101,15 @@ data class CategoriesUiState(
     val form: CategoryForm? = null,
     val merge: MergeForm? = null,
     val iconChoices: List<IconChoice> = emptyList(),
+    /** Each Debt category's schedule, for the list's second line ("Debt · EMI · 14 left"). */
+    val debts: Map<String, DebtDetail> = emptyMap(),
+    /** P18: what the form's debt fields show: the live "Last EMI" month, what is missing, today for the date picker, the card-bill hint. */
+    val lastEmi: YearMonth? = null,
+    val debtProblems: List<DebtProblem> = emptyList(),
+    val today: LocalDate = LocalDate.EPOCH,
+    val cardHint: Boolean = false,
+    /** Months left per EMI, counted from today, for the list. */
+    val emisLeft: Map<String, Int> = emptyMap(),
 ) {
     val counts: Pair<Int, Int> get() = CategoryOrdering.counts(items)
 
@@ -115,7 +146,10 @@ class CategoriesViewModel @Inject constructor(
     private val repo: CategoryReader,
     private val actions: ActionExecutor,
     private val icons: IconCatalogRepository,
+    private val debtStore: DebtStore,
+    private val clock: Clock,
 ) : ViewModel() {
+    private val schedule = DebtSchedule(clock)
     private val kind = MutableStateFlow(CategoryKind.EXPENSE)
     private val form = MutableStateFlow<CategoryForm?>(null)
     private val merge = MutableStateFlow<MergeForm?>(null)
@@ -129,9 +163,16 @@ class CategoriesViewModel @Inject constructor(
         kind.flatMapLatest { repo.observe(it) },
         form,
         merge,
-        iconChoices,
-    ) { k, items, f, m, ic ->
-        CategoriesUiState(k, items, loaded = true, form = f, merge = m, iconChoices = ic)
+        combine(iconChoices, debtStore.observe()) { ic, d -> ic to d },
+    ) { k, items, f, m, (ic, d) ->
+        val today = LocalDate.now(clock)
+        val details = d.associate { it.detail.categoryId to it.detail }
+        CategoriesUiState(
+            k, items, loaded = true, form = f, merge = m, iconChoices = ic, debts = details,
+            lastEmi = f?.debt?.lastEmi(schedule), debtProblems = f?.takeIf { it.isDebt }?.debt?.problems(schedule).orEmpty(), today = today,
+            cardHint = f != null && f.isDebt && CardBillHint.looksLikeCardBill(f.name),
+            emisLeft = details.mapValues { schedule.emisLeft(it.value, today) },
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CategoriesUiState())
 
     fun selectKind(k: CategoryKind) {
@@ -142,12 +183,15 @@ class CategoriesViewModel @Inject constructor(
 
     fun openEdit(item: CategoryWithStats) {
         val c = item.category
-        openForm(
-            CategoryForm(
-                id = c.id, kind = c.kind, name = c.name, icon = c.icon, bucket = c.bucket ?: Bucket.NEEDS,
-                pinned = c.pinned, originalBucket = c.bucket, system = c.system, archived = c.archived,
-            ),
-        )
+        viewModelScope.launch {
+            val draft = debtStore.find(c.id)?.let { DebtDraft.from(it.detail, schedule) } ?: DebtDraft()
+            openForm(
+                CategoryForm(
+                    id = c.id, kind = c.kind, name = c.name, icon = c.icon, bucket = c.bucket ?: Bucket.NEEDS,
+                    pinned = c.pinned, originalBucket = c.bucket, system = c.system, archived = c.archived, debt = draft,
+                ),
+            )
+        }
     }
 
     private fun openForm(f: CategoryForm) {
@@ -165,7 +209,17 @@ class CategoriesViewModel @Inject constructor(
 
     fun setIcon(token: String) = edit { it.copy(icon = token) }
 
-    fun setBucket(b: Bucket) = edit { it.copy(bucket = b) }
+    fun setBucket(b: Bucket) = edit {
+        val next = it.copy(bucket = b, flexibility = DebtTypeRules.flexibilityFor(b, it.flexibility))
+        if (b == Bucket.DEBT) next.withDebtIcon() else next
+    }
+
+    fun setDebt(draft: DebtDraft) = edit { it.copy(debt = draft).withDebtIcon() }
+
+    /** The icon follows the debt type until the user picks one of their own (default icon per debt type). */
+    private fun CategoryForm.withDebtIcon() = if (icon in DebtType.defaultIcons) copy(icon = debt.type.defaultIcon) else this
+
+    fun setFlexibility(n: Int) = edit { it.copy(flexibility = n) }
 
     fun togglePin() = edit { it.copy(pinned = !it.pinned) }
 
@@ -178,6 +232,16 @@ class CategoriesViewModel @Inject constructor(
 
     fun save(confirmWarning: Boolean = false) {
         val f = form.value ?: return
+        // P18: a Debt category needs its required fields before it can be saved (DT-C9); the form shows which are missing.
+        if (f.isDebt && f.debt.problems(schedule).isNotEmpty()) {
+            form.value = f.copy(tried = true)
+            return
+        }
+        if (f.leavesDebt && f.flexibility == null) {
+            form.value = f.copy(tried = true)
+            return
+        }
+        val debt = f.debt.toInput(schedule).takeIf { f.isDebt }
         viewModelScope.launch {
             val result = if (f.id == null) {
                 write(
@@ -192,6 +256,7 @@ class CategoriesViewModel @Inject constructor(
                             },
                             null, // P7: flexibility is set per period in Set limit; the repository picks the category's starting default
                             f.pinned,
+                            debt,
                         ),
                         confirmWarning,
                     ),
@@ -207,9 +272,10 @@ class CategoriesViewModel @Inject constructor(
                             f.bucket.takeIf {
                                 f.isExpense
                             },
-                            null, // P7: an edit leaves the category's default flexibility as it is
+                            f.flexibility.takeIf { f.leavesDebt }, // P7: an edit leaves the default flexibility alone, except when leaving Debt (DT-C9)
                             f.pinned,
                             f.applyToPast,
+                            debt,
                         ),
                         confirmWarning,
                     ),

@@ -19,6 +19,9 @@ import app.pennypulse.domain.category.CategoryPeer
 import app.pennypulse.domain.category.CategoryValidation
 import app.pennypulse.domain.category.CategoryValidator
 import app.pennypulse.domain.category.NameNormalizer
+import app.pennypulse.domain.debt.DebtDetail
+import app.pennypulse.domain.debt.DebtPosition
+import app.pennypulse.domain.debt.DebtStore
 import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.Category
@@ -33,6 +36,7 @@ import app.pennypulse.domain.repo.IconChoice
 import app.pennypulse.domain.repo.MergeOutcome
 import app.pennypulse.domain.repo.MergeSummary
 import app.pennypulse.domain.repo.NewCategory
+import app.pennypulse.domain.result.PennyResult
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -53,6 +57,19 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+
+/** No Debt schedules: these tests are about the category rules, not the schedule. */
+private object NoDebts : DebtStore {
+    override fun observe(): Flow<List<DebtPosition>> = MutableStateFlow(emptyList())
+
+    override suspend fun load(): List<DebtPosition> = emptyList()
+
+    override suspend fun find(categoryId: String): DebtPosition? = null
+
+    override suspend fun save(detail: DebtDetail): PennyResult<Unit> = PennyResult.Ok(Unit)
+
+    override suspend fun remove(categoryId: String) = Unit
+}
 
 /** An in-memory repository that runs the real domain validators, so the ViewModel is tested against true rules. */
 private class FakeCategoryRepo(initial: List<CategoryWithStats>) : CategoryRepository {
@@ -177,6 +194,8 @@ class CategoriesViewModelTest {
 
     @After fun tearDown() = Dispatchers.resetMain()
 
+    private val clock: java.time.Clock = java.time.Clock.fixed(java.time.Instant.parse("2026-08-11T06:30:00Z"), java.time.ZoneId.of("Asia/Kolkata"))
+
     private fun vm(): CategoriesViewModel {
         val writes = setOf(
             CreateCategoryAction(repo),
@@ -186,7 +205,19 @@ class CategoriesViewModelTest {
             DeleteCategoryAction(repo),
             MergeCategoriesAction(repo),
         )
-        return CategoriesViewModel(repo, ActionExecutor(SetActionCatalog(writes), PolicyEngine { GateDecision.Allowed }, NoReviewSink), icons).also {
+        return CategoriesViewModel(
+            repo,
+            ActionExecutor(
+                SetActionCatalog(writes),
+                PolicyEngine {
+                    GateDecision.Allowed
+                },
+                NoReviewSink,
+            ),
+            icons,
+            NoDebts,
+            clock,
+        ).also {
             it.texts =
                 texts
         }

@@ -594,6 +594,10 @@ interface MaintenanceDao {
     @Query("DELETE FROM txn_link")
     suspend fun clearTxnLinks()
 
+    // The schedules of Debt categories (Room v9).
+    @Query("DELETE FROM debt_detail")
+    suspend fun clearDebtDetails()
+
     // The user's spending choices (Room v7).
     @Query("DELETE FROM spend_preference")
     suspend fun clearSpendPreferences()
@@ -614,6 +618,7 @@ interface MaintenanceDao {
     @Transaction
     suspend fun clearAllUserData() {
         clearTxnLinks()
+        clearDebtDetails()
         clearSpendPreferences()
         clearBehaviourLabels()
         clearBehaviourDismissals()

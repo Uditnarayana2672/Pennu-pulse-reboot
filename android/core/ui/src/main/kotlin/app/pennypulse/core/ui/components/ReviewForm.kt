@@ -43,6 +43,8 @@ import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.domain.behaviour.Daypart
 import app.pennypulse.domain.behaviour.StatedTime
+import app.pennypulse.domain.debt.DebtProblem
+import app.pennypulse.domain.debt.DebtType
 import java.time.LocalTime
 
 /** Why a row's amount needs a look: not said (never guessed), or the mistake check thinks it is wrong. */
@@ -88,6 +90,21 @@ data class ReviewRowUi(
     /** Time words from this row's own words (LLD 23 §4.1); the line shows only when there are some. */
     val time: StatedTime? = null,
     val daypart: Daypart? = null,
+    /** What a new category will be as a debt (P18), shown instead of "New category, made on Save". */
+    val debt: DebtSummary? = null,
+)
+
+/**
+ * A debt said in chat or by voice, ready to read (P18): the type, the amount (the monthly EMI for an EMI, the amount owed otherwise),
+ * the EMIs left, the due date and who is owed, each null when not said. [problems] are what the one debt validator found wrong.
+ */
+data class DebtSummary(
+    val type: DebtType,
+    val amount: String?,
+    val emisLeft: String?,
+    val dueOn: String?,
+    val counterparty: String?,
+    val problems: List<DebtProblem>,
 )
 
 data class ReviewFormActions(
@@ -205,7 +222,7 @@ private fun ProposalRow(
 ) {
     val c = PennyTheme.colors
     val summary = when (row.kind) {
-        ReviewRowKind.NEW_CATEGORY -> stringResource(R.string.ui_review_kind_new_category)
+        ReviewRowKind.NEW_CATEGORY -> row.debt?.let { debtSummary(row.categoryLabel, it) } ?: stringResource(R.string.ui_review_kind_new_category)
         ReviewRowKind.LIMIT -> stringResource(R.string.ui_review_kind_limit)
         ReviewRowKind.COPY_BUDGETS -> stringResource(R.string.ui_review_kind_copy_budgets)
         ReviewRowKind.NEW_ACCOUNT -> stringResource(R.string.ui_review_kind_new_account, row.title.orEmpty())
@@ -218,6 +235,8 @@ private fun ProposalRow(
         if (row.categoryLabel != null) CategoryTile(row) { actions.onCategory(row.id) }
         Column(Modifier.weight(1f)) {
             BasicText(summary, style = PennyTheme.type.s115.colored(c.muted), modifier = Modifier.padding(bottom = PennyTheme.spacing.s6))
+            // The fields the debt validator found wrong are said in red, in the words the category form uses.
+            row.debt?.problems?.forEach { BasicText(problemText(it), style = PennyTheme.type.s115.colored(c.bad)) }
             if (row.kind.hasAmount) AmountField(row) { actions.onAmount(row.id, it) }
         }
         // A row that logs no entry is a change, and TalkBack says so.
@@ -227,6 +246,24 @@ private fun ProposalRow(
             contentAlignment = Alignment.Center,
         ) { TablerIcon("x", size = 15.dp, tint = c.muted) }
     }
+}
+
+/** "Bike loan · Debt · ₹4,200/month · 14 left": what the new category will be, parts left out when not said. */
+@Composable
+private fun debtSummary(
+    name: String?,
+    debt: DebtSummary,
+): String {
+    val monthly = debt.amount?.takeIf { debt.type == DebtType.EMI }?.let { stringResource(R.string.ui_review_debt_per_month, it) }
+    val parts = listOfNotNull(
+        name,
+        stringResource(R.string.ui_review_debt),
+        monthly ?: debt.amount,
+        debt.emisLeft?.let { stringResource(R.string.ui_review_debt_left, it) },
+        debt.dueOn?.let { stringResource(R.string.ui_review_debt_due, it) },
+        debt.counterparty?.let { stringResource(R.string.ui_review_debt_owed_to, it) },
+    )
+    return parts.joinToString(" · ")
 }
 
 /** The 62dp tile: the category's icon and short name, or "Pick" when there is none yet; "New" for a category made on Save. */

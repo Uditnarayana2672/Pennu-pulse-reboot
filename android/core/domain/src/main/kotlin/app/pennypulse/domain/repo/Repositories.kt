@@ -2,6 +2,7 @@ package app.pennypulse.domain.repo
 
 import app.pennypulse.domain.category.CategoryErrorCode
 import app.pennypulse.domain.category.CategoryValidation
+import app.pennypulse.domain.debt.DebtInput
 import app.pennypulse.domain.lock.AppLockSettings
 import app.pennypulse.domain.lock.AutoLockDelay
 import app.pennypulse.domain.model.Bucket
@@ -30,7 +31,16 @@ interface IconCatalogRepository {
     suspend fun all(): List<IconChoice>
 }
 
-data class NewCategory(val name: String, val icon: String, val kind: CategoryKind, val bucket: Bucket?, val flexibility: Int?, val pinned: Boolean)
+data class NewCategory(
+    val name: String,
+    val icon: String,
+    val kind: CategoryKind,
+    val bucket: Bucket?,
+    val flexibility: Int?,
+    val pinned: Boolean,
+    /** P18: the schedule of a Debt category. Ignored for any other bucket; a Debt category without it shows "Add details". */
+    val debt: DebtInput? = null,
+)
 
 data class CategoryEdit(
     val name: String,
@@ -40,6 +50,8 @@ data class CategoryEdit(
     val pinned: Boolean,
     /** Re-bucket past spend too. Off by default: rewriting history silently changes every month already seen (S-CA-5). */
     val applyBucketToPast: Boolean = false,
+    /** P18: the schedule to save when the category is, or becomes, Debt. Required when a category becomes Debt (DT-C9). */
+    val debt: DebtInput? = null,
 )
 
 sealed interface CategoryOutcome {

@@ -82,4 +82,13 @@
     <string name="onboarding_bucket_wants">Wants</string>
     <string name="onboarding_bucket_future">Future</string>
     <string name="onboarding_bucket_debt">Debt</string>
+    <!-- P18: the "EMI & Loans" mini-form (English only) -->
+    <string name="onboarding_debt_title">Any EMIs or loans?</string>
+    <string name="onboarding_debt_sub">Add each one. Their monthly amount is budgeted for you.</string>
+    <string name="onboarding_debt_name">Name</string>
+    <string name="onboarding_debt_name_hint">Bike loan</string>
+    <string name="onboarding_debt_add">Add</string>
+    <string name="onboarding_debt_another">Add another</string>
+    <string name="onboarding_debt_skip">I have none</string>
+    <string name="onboarding_debt_remove">Remove this debt</string>
 </resources>

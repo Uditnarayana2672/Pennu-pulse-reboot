@@ -6,6 +6,9 @@ import app.pennypulse.domain.behaviour.LinkRequest
 import app.pennypulse.domain.behaviour.SpendPreference
 import app.pennypulse.domain.behaviour.StatedTime
 import app.pennypulse.domain.budget.AddMode
+import app.pennypulse.domain.debt.DebtDraft
+import app.pennypulse.domain.debt.DebtProblem
+import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.money.Money
 import java.time.LocalDate
 
@@ -53,16 +56,24 @@ sealed interface Proposal {
         override val isComplete: Boolean get() = amount != null && (categoryId != null || newCategoryName != null)
     }
 
-    /** "add Gym": a category made on Save. [alreadyExists] marks "already there", a row that is skipped (AI-U06). */
+    /**
+     * "add Gym": a category made on Save. [alreadyExists] marks "already there", a row that is skipped (AI-U06).
+     * P18: [bucket] is the bucket said (null: the app's default); [debt] is what was said about a debt, in the same draft the category
+     * form fills, so "EMIs left" becomes the last EMI month on the phone's clock only when it is read. [debtProblems] are what
+     * [app.pennypulse.domain.debt.DebtValidator] found wrong; the row is not saved until there are none.
+     */
     data class CreateCategory(
         override val id: String,
         val name: String,
         val income: Boolean,
         override val words: String? = null,
         val alreadyExists: Boolean = false,
+        val bucket: Bucket? = null,
+        val debt: DebtDraft? = null,
+        val debtProblems: List<DebtProblem> = emptyList(),
     ) : Proposal {
         override val actionName: String get() = ActionNames.CREATE_CATEGORY
-        override val isComplete: Boolean get() = name.isNotBlank() && !alreadyExists
+        override val isComplete: Boolean get() = name.isNotBlank() && !alreadyExists && debtProblems.isEmpty()
     }
 
     /** "food 8k": this period's limit for one category, an existing one or one this batch creates ([newCategoryName]). */

@@ -54,6 +54,8 @@ class SalaryDateService @Inject constructor(private val db: PennyDatabase, priva
             ),
         )
         planner.assertNoOverlap(db.budgetPeriodDao().all().map { it.span() })
+        // The stretched period's end moved and a new period began: their EMI due dates are not where they were (P18, DT-C4).
+        periods.syncDebtLimits()
         db.profileDao().update(
             profile.copy(monthStartDay = newDay, monthStartDayEffectiveFrom = plan.next.startsOn.toString(), updatedAt = now, version = profile.version + 1),
         )

@@ -9,6 +9,9 @@ import app.pennypulse.core.actions.budget.CopyBudgetsFromLastMonthAction
 import app.pennypulse.core.actions.budget.RemoveLimitAction
 import app.pennypulse.core.actions.budget.SetBudgetAction
 import app.pennypulse.core.actions.budget.SetIncomeSplitAction
+import app.pennypulse.core.actions.categories.ArchiveCategoryAction
+import app.pennypulse.core.actions.categories.RenameCategoryAction
+import app.pennypulse.core.actions.categories.UpdateCategoryInput
 import app.pennypulse.domain.budget.BoardView
 import app.pennypulse.domain.budget.CLOSED_PERIOD
 import app.pennypulse.domain.budget.IncomeSplit
@@ -16,6 +19,10 @@ import app.pennypulse.domain.budget.IncomeSplitChange
 import app.pennypulse.domain.budget.LimitChange
 import app.pennypulse.domain.budget.LimitKey
 import app.pennypulse.domain.budget.RolloverMode
+import app.pennypulse.domain.debt.DebtDraft
+import app.pennypulse.domain.debt.DebtProblem
+import app.pennypulse.domain.debt.DebtSchedule
+import app.pennypulse.domain.debt.DebtStore
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.BucketPercentages
 import app.pennypulse.domain.money.ExpressionEvaluator
@@ -24,9 +31,15 @@ import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.onboarding.OnboardingRules
 import app.pennypulse.domain.port.BudgetBoardReader
 import app.pennypulse.domain.port.PeriodNavigator
+import app.pennypulse.domain.repo.CategoryEdit
+import app.pennypulse.domain.repo.CategoryOutcome
+import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Clock
+import java.time.LocalDate
+import java.time.YearMonth
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -61,7 +74,27 @@ data class IncomeForm(val income: String, val pct: BucketPercentages, val needIn
     val valid: Boolean get() = IncomeSplit.isValid(pct)
 }
 
-data class BudgetUiState(val board: BoardView? = null, val limit: LimitForm? = null, val income: IncomeForm? = null, val busy: Boolean = false)
+/** The debt sheet (P18): the same fields as the category form, for a Debt row. [problems] show once [tried]. */
+data class DebtForm(
+    val categoryId: String,
+    val name: String,
+    val icon: String,
+    val draft: DebtDraft,
+    val lastEmi: YearMonth? = null,
+    val problems: List<DebtProblem> = emptyList(),
+    val tried: Boolean = false,
+    val today: LocalDate = LocalDate.EPOCH,
+    /** The category's own rejection (for example the details no longer valid), shown under the fields. */
+    val error: String? = null,
+)
+
+data class BudgetUiState(
+    val board: BoardView? = null,
+    val limit: LimitForm? = null,
+    val income: IncomeForm? = null,
+    val busy: Boolean = false,
+    val debt: DebtForm? = null,
+)
 
 sealed interface BudgetEffect {
     data class LimitSaved(val name: String, val amount: Money) : BudgetEffect
@@ -69,6 +102,10 @@ sealed interface BudgetEffect {
     data class LimitRemoved(val name: String) : BudgetEffect
 
     data object IncomeSaved : BudgetEffect
+
+    data class DebtSaved(val name: String) : BudgetEffect
+
+    data class DebtArchived(val name: String) : BudgetEffect
 
     data class Copied(val count: Int) : BudgetEffect
 
@@ -83,17 +120,22 @@ class BudgetViewModel @Inject constructor(
     private val boards: BudgetBoardReader,
     private val actions: ActionExecutor,
     private val saved: SavedStateHandle,
+    private val debts: DebtStore,
+    private val categories: CategoryReader,
+    private val clock: Clock,
 ) : ViewModel() {
+    private val schedule = DebtSchedule(clock)
     private val periodId = MutableStateFlow<String?>(saved["period"])
     private val limit = MutableStateFlow<LimitForm?>(null)
     private val income = MutableStateFlow<IncomeForm?>(null)
     private val busy = MutableStateFlow(false)
+    private val debt = MutableStateFlow<DebtForm?>(null)
     private val effects = Channel<BudgetEffect>(Channel.BUFFERED)
     val effectFlow = effects.receiveAsFlow()
 
     private val board = periodId.filterNotNull().flatMapLatest { boards.observeBoard(it) }
 
-    val state = combine(board, limit, income, busy) { b, l, i, w -> BudgetUiState(b, l, i, w) }
+    val state = combine(board, limit, income, busy, debt) { b, l, i, w, d -> BudgetUiState(b, l, i, w, d) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BudgetUiState())
 
     init {
@@ -135,6 +177,61 @@ class BudgetViewModel @Inject constructor(
                 periodLabel = span?.let { app.pennypulse.domain.format.DateLabels.range(it.startsOn, it.endsOn) }.orEmpty(),
             )
         }
+    }
+
+    /** A Debt row was tapped (P18): its details open instead of the limit sheet. */
+    fun openDebt(categoryId: String) {
+        val row = state.value.board?.debts?.firstOrNull { it.categoryId == categoryId } ?: return
+        viewModelScope.launch {
+            val draft = debts.find(categoryId)?.let { DebtDraft.from(it.detail, schedule) } ?: DebtDraft()
+            debt.value = form(DebtForm(categoryId, row.name, row.icon, draft, today = LocalDate.now(clock)))
+        }
+    }
+
+    fun closeDebt() {
+        debt.value = null
+    }
+
+    fun changeDebt(draft: DebtDraft) {
+        debt.value = debt.value?.let { form(it.copy(draft = draft, error = null)) }
+    }
+
+    private fun form(f: DebtForm) = f.copy(lastEmi = f.draft.lastEmi(schedule), problems = f.draft.problems(schedule))
+
+    fun saveDebt() {
+        val f = debt.value ?: return
+        if (f.problems.isNotEmpty()) {
+            debt.value = f.copy(tried = true)
+            return
+        }
+        viewModelScope.launch {
+            val input = UpdateCategoryInput(f.categoryId, editFor(f), confirmWarning = false)
+            perform<CategoryOutcome>(RenameCategoryAction.NAME, input) { outcome ->
+                when (outcome) {
+                    is CategoryOutcome.Saved -> {
+                        debt.value = null
+                        effects.send(BudgetEffect.DebtSaved(f.name))
+                    }
+                    is CategoryOutcome.Rejected -> debt.value = f.copy(tried = true, error = outcome.error.message)
+                    is CategoryOutcome.NeedsConfirmation -> Unit
+                }
+            }
+        }
+    }
+
+    /** Archive is there at any time, not only when finished: it covers a loan paid off early. It stops the limits from now on. */
+    fun archiveDebt(categoryId: String? = null) {
+        val id = categoryId ?: debt.value?.categoryId ?: return
+        val name = state.value.board?.debts?.firstOrNull { it.categoryId == id }?.name ?: debt.value?.name.orEmpty()
+        perform<CategoryOutcome>(ArchiveCategoryAction.NAME, id) {
+            debt.value = null
+            effects.send(BudgetEffect.DebtArchived(name))
+        }
+    }
+
+    private suspend fun editFor(f: DebtForm): CategoryEdit {
+        val c = categories.get(f.categoryId)
+        return CategoryEdit(f.name, c?.icon ?: f.icon, Bucket.DEBT, null, c?.pinned ?: false, debt = f.draft.toInput(schedule))
     }
 
     fun closeLimit() {

@@ -2666,3 +2666,72 @@ P16b next part: J
 P16b part J done
 
 P16b next part: K
+
+## P18 Phase 0 (2026-12-02) — debt categories and Budget sections, branch `Penny-Pulse-Debt-Categories`
+
+Cut from `Penny-Pulse-Phase-2-Step-11` with a clean tree. Room was at schema 8. No P16b or P17 migration is open: P17's two (6→7, 7→8) are committed, and P16b part K adds none. P17 itself is still in its I2 phone-test stage. Paths are under `android/`.
+
+**Findings**
+- **Flexibility** lives on `category.flexibility` and `budget_limit.flexibility_override`; a limit has no bucket column. The seed has one Debt template (`emi_loans`, flexibility 1) and no Future template.
+- **Two flexibility gaps:** custom onboarding categories got 3 whatever their bucket (`Onboarding.kt`), and `BoardQueries` fell back to 3 for a Debt category with no value.
+- **Limits:** one live row per (period, category). `copyPlan` resets a copied limit's `metadata`, so a metadata marker would not survive; derived limits are therefore identified by "its category has a live `debt_detail` row" and there is no marker.
+- **Period paths** that needed the sync: `prepareCurrent`, `nextPeriodId` and the salary-date change, which does not call `startPlan`.
+- **Paid/due (P17 part A)** is built but only asks "anything spent this period?".
+- **+ page** shows every non-archived expense category, so Debt categories already appear there.
+- **Chat** proposals carry only a name and income today, and the server route schema (`route_tools.ts`) has no bucket or debt fields.
+- **Backup** `PPB1` is unchanged; only the table list for schema 9 and `docs/formats/backup.md` change. Old backups restore with the new table empty.
+- **Privacy:** no new port method. Counterparty names go through `Identity.people` (`{Pn}`), amounts through `ToolResult.refs`.
+- **The comp** has no onboarding HTML (three PNGs only), no stepper and no EMIs-left field. The repo has no `values-hi*` resource folders: every string is English today.
+
+**Udit's answers (2 Dec)**
+- **Q1:** migration 8→9, one `debt_detail` table; Debt flexibility 1 on categories and on every limit including closed periods; no metadata marker; fix both flexibility gaps with a test each; hook the sync into all three period paths.
+- **Q2:** no stepper (a number field with a numeric keyboard and the live "Last EMI" line); keep Future as its own chip when editing an existing Future category; a Debt category with no schedule shows one "Add details" link on its Budget row; sketches before Phase 3.
+- **Q3:** no new onboarding step; the "EMI & Loans" tile opens a debt mini-form inline, with "Add another".
+- **Q4:** no phone-side parser; optional debt fields on `NewCategory`, `CategoryEdit` and the chat proposal; server route schema change in this branch, not deployed, deploy commands written here; note LLD 09 `{Pn}` in the vault list.
+- **Q5:** extend the paid/due function with an optional due amount; keep hand-set Debt limits until a schedule exists, then overwrite current and future periods.
+
+## P18 Phase 1 (2026-12-02): migration and data layer. Done.
+- **Room 8→9** (approved: Q1): `debt_detail` (one row per category, soft delete), plus `category.flexibility = 1` for every Debt category and `budget_limit.flexibility_override = 1` on every limit of one, closed periods included. No amount changes. Schema 9 committed, `Migration8To9Test` (open and closed periods, Debt with 4, 3, 1, other buckets untouched).
+- **No foreign key** from `debt_detail` to `category`, like every table added after the port; reads join live categories and a category's hard delete removes the row. DT-C2 named a foreign key, so this is a deliberate difference to confirm.
+- `DebtDetailEntity`, `DebtDao`, and `RoomDebtStore` behind the domain-owned `DebtStore`.
+- **Backup, export, delete-all:** `DEBT_TABLES`, `DEBT_SINCE = 9`, the export list, `clearDebtDetails`, `docs/formats/backup.md`. `BackupCoordinatorTest.aDebtScheduleRoundTripsThroughABackup`; the schema-5 backup test now also drops the debt table; the golden v1 backup still restores.
+
+## P18 Phase 2 (2026-12-02): domain and derived limits. Done.
+- **`:core:domain` `debt` package** (pure, injected `Clock`): `DebtSchedule` (due dates in a period, limit for a period, EMIs left ⇄ last EMI month, remaining owed, finished), `DebtValidator` (one validator for the form, onboarding and chat), `DebtTypeRules` (type change and "flexibility always 1"), `DebtInput`/`DebtDetail`, `DebtStore` port.
+- **Derived limits** (`DebtLimitSync`, in the caller's transaction): current and future periods only; closed periods never change; written on `prepareCurrent`, `nextPeriodId`, the salary-date change, and whenever a schedule is saved or removed. `copyPlan`, `startPlan` and "Set budget from last month" ignore Debt categories with a schedule, so "empty" means "no hand-set limits".
+- **Type changes** (`RoomCategoryRepository`): becoming Debt needs its details; leaving Debt needs a flexibility, soft-deletes the schedule, removes its limits from the current period on and clears the committed 1 on the open ones. Debt flexibility is stored as 1 whatever is asked. Both flexibility gaps fixed.
+- **Paid/due:** `LimitMath.figures` takes an optional `dueAmount`; a Debt row is Paid, **Part paid** (new status, new string) or Due against it. Every other committed row is unchanged.
+- **Differences from the prompt's wording to confirm:**
+  - A borrowed or one-time limit is what was still owed at the **start** of the period (total less what was logged from the day the debt was entered), not at the moment of sync. Otherwise a payment made inside the period would shrink the limit it is measured against.
+  - An EMI "finishes" the day after its last EMI date (the due day of the last month, or that month's end with no due day).
+  - Merging a Debt category into another leaves its schedule unused; nothing handles it yet.
+- **Tests (all passing):** `DebtScheduleTest` (17: salary-date periods, due day 5/28/31 with the February clamp and a leap year, no due day, a stretched period with two EMIs, last month inclusive, no limit after it, EMIs left 14 ⇄ month, borrowed ₹20,000 with ₹8,000 → ₹12,000, no due date, remaining 0, one-time in a future period, the type-change round trip, flexibility always 1, validation), `DebtPaidDueTest` (3), `DebtLimitsTest` (10: current period, new empty period, no duplicate on "Set budget from last month", edit mid-period with a closed period untouched, last EMI, salary date mid-EMI, hand-set limit kept then overwritten, borrowed, Need → Debt → Need, both flexibility gaps), `Migration8To9Test`. `ktlintCheck` and `detekt` pass.
+- **Not yet built:** Phases 3–5.
+
+## P18 Phases 3 to 5 (2 Dec 2026): UI, chat, verification. Done.
+
+**Udit's sketch answers (2 Dec), all built:** no lender field; the row title is always the category name and the person goes in the second line; fewer words per state ("Paid · 14 EMIs left · ends Mar 2028", "₹4,200 of ₹8,400 paid · 14 left · …", "₹4,200 due 5 Dec · 14 left · …", "Not logged yet · was due 5 Dec" for an EMI, "Overdue" only for borrowed or one-time money, "₹12,000 owed to Asha"); "EMIs left" = this period's unpaid EMIs plus every later one; the Debt heading is hidden with no Debt categories; Archive at any time (stops derived limits from the current period on, past periods untouched); onboarding as sketched; English-only strings (every new string is in a resource file; there are still no translation files); no foreign key, with the cases a foreign key would cover handled in code (hard delete removes the schedule; merging a category with a live schedule is refused with "Archive instead"; delete-all and backup cover the table).
+
+**Phase 3, UI**
+- **Categories:** type picker Need / Want / Debt (an existing Future category keeps its own tab; new ones never offer it); the shared `DebtFields` (type chips, EMI: amount, EMIs left with the live "Last EMI: Mar 2028" line, optional payment day; borrowed: amount, optional person and date; other: amount and date); the card-bill hint with "Add as account" (opens the new-account form); leaving Debt asks for a flexibility; the list reads "Need · flex 3", "Want · flex 5", "Debt · EMI · 14 left", "Debt · owed to Asha"; the icon follows the debt type until the user picks one (receipt, users, wallet).
+- **Budget:** "Budget categories" and "Debt" sections; Debt rows (Paid, Part paid, Due, Not logged, Overdue, Finished with Archive, none, "Add details" for an existing Debt category with no schedule); no pace bar and no flexibility on a Debt row; tapping a row opens the debt sheet (the same fields, Save and Archive). The section heading now reads "Budget categories".
+- **Onboarding:** the "EMI & Loans" tile opens a mini-form (name plus the shared fields, "Add", "Add another", "I have none"); each debt becomes a Debt category with its schedule and first-period limit; no step was added; step 3 asks no amount for a debt.
+- **Components:** no new component beyond the shared `DebtFields`, built from existing pieces. No stepper (a number field with the live line, as Udit asked).
+- **Screenshots:** every new state in all five themes (`budget-debt-*`, `sheet-debt-*`, `sheet-category-debt-*` (emi, borrowed, onetime, missing, card), `sheet-category-leaving-debt-*`, `categories-debt-rows-*`, `onboarding-debt-*`); goldens whose text changed were re-recorded. Reviewed by eye: Budget page and category form in all themes.
+
+**Phase 4, chat and voice** (built by a separate agent, checked here)
+- A setup segment of kind CREATE_CATEGORY can carry a bucket, debt type, amount, EMIs-left and payment-day references, a date reference and the person as a word span. The model never writes a number (HL5); the person's name goes through the people placeholders; validation is the one `DebtValidator`; a failing row is flagged and not saved; saving calls the existing `create_category` with the debt (no new action name; `docs/formats/action-names.txt` unchanged).
+- **Server:** the `setup` tool in `server/supabase/functions/_shared/model/route_tools.ts` has the new optional fields, with tests (`deno task test` passes). **Not deployed.** Deploy, from `server/`: `supabase functions deploy ai-converse --yes --project-ref snrkfyncxakbkgjfbxxy`. A phone on this build works against the old relay; debt messages just won't produce debt calls until then. No new prompt version was added.
+- **Open points for Udit:** a person's name is masked only when a cue is present ("borrowed from Asha", "owe Asha", "Asha se … udhaar"); a borrowed debt's category is named by the words the model points at, with no fallback to the person; a flagged chat row can only be removed, not edited (an editor would be a new component); the normaliser reads "15 Jan" as a one-day range, so the phone rolls a past date forward to its next occurrence.
+
+**Phase 5, verification**
+- Two independent reviewers (no part in the build) went through the work: a test-author (78 tests, coverage table against every DT-C item, the Phase 2 list and Udit's decisions) and a QA verifier (22 end-to-end tests: each debt type from Categories, onboarding and chat; three periods through the last EMI; type change both ways; archive and restore; "Set budget from last month"; salary-date change mid-EMI; backup and restore including the golden v1 file and a schema-8 backup).
+- **Defects they found, all fixed and kept as tests:** a hand-set limit on a Debt category could store a flexibility other than 1 (`BudgetRepository.saveLimit` now forces 1); a huge EMI could overflow and crash the limit sync (`DebtValidator` now caps amounts at the one-entry maximum); an EMI with no payment day put a limit in one period too many (a period now counts as the month it ends in, so "14 left" is 14 periods); a last EMI that was not logged read as Finished (it reads "Not logged yet" until it is logged, then Finished).
+- **Checks:** `./gradlew ktlintCheck detekt test verifyRoborazziDebug assembleDebug assembleInternal assembleRelease` passed (exit 0); `tools/check_tokens.sh` and `scripts/check-no-sample-data.sh` pass; `deno task test` passes.
+- **Behaviour to know about:** when a schedule exists and a period's derived amount is nothing (a borrowed debt with no due date, or a period after the last EMI), a hand-set limit in that open period is removed, per "overwritten once a schedule exists"; a refund of a debt payment does not raise the amount owed (the sum counts money going out only); an unknown stored debt type reads as one-time instead of failing.
+
+**Migration:** Room 8 to 9 (`debt_detail`; Debt flexibility 1). Schema `9.json` committed. Backup format unchanged.
+
+**Vault notes to update (not edited, per the prompt):** LLD 02 Data Model (new `debt_detail`; Debt flexibility always 1; no foreign key); LLD 04 Action Registry (`create_category` and `rename_category` take an optional debt; no new action); LLD 09 Privacy Floor and Placeholders (the `{Pn}` person placeholder is missing from the placeholder list; counterparty names use it; debt cues in `PeopleMasker`); LLD 16 Backup and Restore (schema 9 adds `debt_detail`; format unchanged); LLD 23 (§4.3 committed paid/due: Part paid and the due amount for Debt rows; Debt rows are not paced); THEME.md (section headings on the Budget page); Decision Log (Debt categories carry a schedule and their limits are derived; Future is no longer offered for new categories; English-only strings, which corrects DT-C14 of the P18 prompt); LLD 22 or the chat design (the setup tool's debt fields).
+
+P18 done

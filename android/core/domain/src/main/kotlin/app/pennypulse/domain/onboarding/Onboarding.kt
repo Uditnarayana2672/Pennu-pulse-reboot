@@ -5,6 +5,9 @@ import app.pennypulse.domain.budget.AllocationPlan
 import app.pennypulse.domain.budget.AllocationRow
 import app.pennypulse.domain.budget.BucketAllocator
 import app.pennypulse.domain.category.NameNormalizer
+import app.pennypulse.domain.debt.DebtInput
+import app.pennypulse.domain.debt.DebtSchedule
+import app.pennypulse.domain.debt.DebtTypeRules
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.BucketPercentages
 import app.pennypulse.domain.model.CategoryKind
@@ -28,6 +31,11 @@ data class OnboardingDraft(
     val custom: List<CategoryTemplate> = emptyList(),
     /** The amount the user set per category on step 3; a missing key means no limit. Null means "use the suggested split". */
     val limits: Map<String, Money>? = null,
+    /**
+     * Debts added from the "EMI & Loans" tile's mini-form, by the key of the custom Debt category each became (P18). Those categories
+     * are not tiles and have no amount field on step 3: their limit is worked out from the schedule.
+     */
+    val debts: Map<String, DebtInput> = emptyMap(),
 )
 
 object OnboardingRules {
@@ -69,7 +77,8 @@ object OnboardingRules {
      * `unaccounted_out` is created silently and never offered (S-ON-3).
      */
     fun choices(templates: List<CategoryTemplate>, draft: OnboardingDraft = OnboardingDraft()): List<CategoryTemplate> =
-        templates.filter { offerable(it) && (it.isStarter || it.key in draft.addedKeys) }.sortedBy { it.sortOrder } + draft.custom
+        templates.filter { offerable(it) && (it.isStarter || it.key in draft.addedKeys) }.sortedBy { it.sortOrder } +
+            draft.custom.filter { it.key !in draft.debts }
 
     /** What "Others" offers: catalogue expense categories not already on screen. */
     fun moreChoices(templates: List<CategoryTemplate>, draft: OnboardingDraft): List<CategoryTemplate> {
@@ -96,7 +105,8 @@ object OnboardingRules {
         icon = CategoryTemplate.CUSTOM_ICON,
         colour = CategoryTemplate.CUSTOM_COLOUR,
         bucket = bucket,
-        flexibility = CategoryTemplate.CUSTOM_FLEXIBILITY,
+        // DT-C3: a Debt category is always flexibility 1, even one the user names at onboarding.
+        flexibility = DebtTypeRules.flexibilityFor(bucket, CategoryTemplate.CUSTOM_FLEXIBILITY),
         suggestedSharePct = null,
         sortOrder = sortOrder,
         isStarter = false,
@@ -118,13 +128,17 @@ object OnboardingRules {
 
     /** The suggested split (S-ON-4): the placeholder of each amount field on step 3, and what "Use suggested amounts" fills in. */
     fun suggested(draft: OnboardingDraft, templates: List<CategoryTemplate>): AllocationPlan =
-        BucketAllocator.allocate(draft.incomeMinor ?: Money.ZERO, allocationInputs(draft, templates))
+        withoutDebts(draft, BucketAllocator.allocate(draft.incomeMinor ?: Money.ZERO, allocationInputs(draft, templates)))
+
+    /** Step 3 asks for no amount on a debt added at onboarding: its limit comes from its schedule. */
+    private fun withoutDebts(draft: OnboardingDraft, plan: AllocationPlan) = plan.copy(rows = plan.rows.filter { it.key !in draft.debts })
 
     /** Step 3: one row per chosen category with the amount the user set (zero when blank), or the suggested split when [OnboardingDraft.limits] is null. */
     fun preview(draft: OnboardingDraft, templates: List<CategoryTemplate>): AllocationPlan {
         val suggestion = suggested(draft, templates)
         val limits = draft.limits ?: return suggestion
-        val rows = chosen(draft, templates).map { AllocationRow(it.key, it.name, requireNotNull(it.bucket), limits[it.key] ?: Money.ZERO) }
+        val rows = chosen(draft, templates).filter { it.key !in draft.debts }
+            .map { AllocationRow(it.key, it.name, requireNotNull(it.bucket), limits[it.key] ?: Money.ZERO) }
         val allocated = Money(rows.sumOf { it.limit.minor })
         return AllocationPlan(suggestion.percentages, rows, allocated, (draft.incomeMinor ?: Money.ZERO) - allocated)
     }
@@ -135,6 +149,9 @@ enum class CustomNameError { BLANK, DUPLICATE }
 data class PlannedCategory(val id: String, val template: CategoryTemplate, val pinned: Boolean)
 
 data class PlannedLimit(val id: String, val categoryId: String, val limit: Money)
+
+/** A debt to write with its category (P18). */
+data class PlannedDebt(val categoryId: String, val input: DebtInput)
 
 data class ProfilePlan(val salaryDay: Int, val monthlyIncome: Money, val timezone: String, val effectiveFrom: LocalDate, val completedAt: Instant)
 
@@ -149,6 +166,8 @@ data class OnboardingPlan(
     val allocation: AllocationPlan,
     /** The category the + page opens with (S-ON-6). */
     val firstCategoryId: String,
+    /** Debts added at onboarding (P18); their limits are already among [limits]. */
+    val debts: List<PlannedDebt> = emptyList(),
 )
 
 class OnboardingPlanner(private val clock: Clock, private val ids: IdGenerator) {
@@ -171,10 +190,18 @@ class OnboardingPlanner(private val clock: Clock, private val ids: IdGenerator) 
 
         val allocation = OnboardingRules.preview(draft, templates)
         // A blank amount means no limit yet: the category is created, the limit row is not.
-        val limits = allocation.rows.filter { it.limit.minor > 0 }.map { PlannedLimit(ids.newId(), idByKey.getValue(it.key), it.limit) }
+        val handSet = allocation.rows.filter { it.limit.minor > 0 }.map { PlannedLimit(ids.newId(), idByKey.getValue(it.key), it.limit) }
 
         val today = LocalDate.now(clock)
         val period = periods.firstPeriod(ids.newId(), draft.salaryDay, today)
+        // P18: a debt's limit for the first period is worked out from its schedule, never asked for.
+        val schedule = DebtSchedule(clock)
+        val debts = draft.debts.map { (key, input) -> PlannedDebt(idByKey.getValue(key), input) }
+        val derived = debts.mapNotNull { d ->
+            schedule.periodLimit(d.input.toDetail(d.categoryId, today), period, Money.ZERO)?.takeIf { it.minor > 0 }
+                ?.let { PlannedLimit(ids.newId(), d.categoryId, it) }
+        }
+        val limits = handSet + derived
         return OnboardingPlan(
             profile = ProfilePlan(draft.salaryDay, income, clock.zone.id, period.startsOn, Instant.now(clock)),
             categories = planned,
@@ -184,6 +211,7 @@ class OnboardingPlanner(private val clock: Clock, private val ids: IdGenerator) 
             limits = limits,
             allocation = allocation,
             firstCategoryId = idByKey.getValue(chosen.first().key),
+            debts = debts,
         )
     }
 }

@@ -124,8 +124,18 @@ class OnboardingUiTest {
     @Test fun tappingATileReportsItsTemplateKey() {
         var key: String? = null
         content(base.copy(step = 2), onToggle = { key = it })
+        rule.onNodeWithText("Groceries").performClick()
+        assertEquals("groceries", key)
+    }
+
+    /** P18: the "EMI & Loans" tile opens the debt mini-form; it never toggles a generic category. */
+    @Test fun theEmiAndLoansTileOpensTheDebtFormInsteadOfToggling() {
+        var key: String? = null
+        var opened = 0
+        content(base.copy(step = 2), onToggle = { key = it }, actions = OnboardingActions(onOpenDebt = { opened++ }))
         rule.onNodeWithText("EMI & Loans").performClick()
-        assertEquals("emi_loans", key)
+        assertEquals(null, key)
+        assertEquals(1, opened)
     }
 
     @Test fun stepTwoWithNothingChosenDisablesContinue() {

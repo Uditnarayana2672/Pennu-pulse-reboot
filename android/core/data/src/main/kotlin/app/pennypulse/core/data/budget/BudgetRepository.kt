@@ -3,11 +3,14 @@ package app.pennypulse.core.data.budget
 import androidx.room.withTransaction
 import app.pennypulse.core.data.ClosedPeriodFreezer
 import app.pennypulse.core.data.adapterEdge
+import app.pennypulse.core.data.debt.DebtLimitSync
+import app.pennypulse.core.data.debt.RoomDebtStore
 import app.pennypulse.core.data.toDbTime
 import app.pennypulse.core.database.LocalUser
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.entity.BudgetLimitEntity
 import app.pennypulse.core.database.entity.BudgetPeriodEntity
+import app.pennypulse.core.database.entity.CategoryEntity
 import app.pennypulse.core.database.serializedTransaction
 import app.pennypulse.domain.behaviour.BehaviourRules
 import app.pennypulse.domain.behaviour.BehaviourRulesSource
@@ -22,11 +25,17 @@ import app.pennypulse.domain.budget.LimitKey
 import app.pennypulse.domain.budget.LimitSeed
 import app.pennypulse.domain.budget.RolloverMode
 import app.pennypulse.domain.category.BudgetLimitValidator
+import app.pennypulse.domain.debt.DebtCategoryFacts
+import app.pennypulse.domain.debt.DebtRow
+import app.pennypulse.domain.debt.DebtRows
+import app.pennypulse.domain.debt.DebtSchedule
+import app.pennypulse.domain.debt.DebtTypeRules
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.BucketPercentages
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.period.PeriodPlanner
+import app.pennypulse.domain.period.PeriodSpan
 import app.pennypulse.domain.port.BudgetBoardReader
 import app.pennypulse.domain.port.BudgetWriter
 import app.pennypulse.domain.port.PeriodNavigator
@@ -52,11 +61,14 @@ class BudgetRepository @Inject constructor(
     BudgetWriter {
     private val periods = PeriodService(db, clock, ids)
     private val planner = PeriodPlanner(clock)
+    private val debts = RoomDebtStore(db, clock, DebtLimitSync(db, clock, ids))
+    private val debtSchedule = DebtSchedule(clock)
 
     /** The id of the period holding today, materialised if the clock has moved into a new one. Also settles provisional carry-ins. */
     override suspend fun prepareCurrent(): String = db.serializedTransaction {
         val current = periods.ensureFor(LocalDate.now(clock))
         periods.startPlan(current)
+        periods.syncDebtLimits()
         db.budgetPeriodDao().all().filter { it.carriedFromBudgetPeriodId != null }.forEach { periods.refreshCarriedIn(db.budgetPeriodDao().get(it.id)!!) }
         current.id
     }
@@ -69,6 +81,7 @@ class BudgetRepository @Inject constructor(
         if (!planner.canNavigateForward(spans.first { it.id == fromId }, spans)) return@serializedTransaction null
         val following = all.firstOrNull { it.startsOn > from.endsOn }
             ?: periods.ensureFor(LocalDate.parse(from.endsOn).plusDays(1))
+        periods.syncDebtLimits(following)
         periods.refreshCarriedIn(following)
         following.id
     }
@@ -79,7 +92,9 @@ class BudgetRepository @Inject constructor(
     }
 
     override fun observeBoard(periodId: String): Flow<BoardView?> =
-        db.invalidationTracker.createFlow("budget_period", "budget_limit", "txn", "category", "recurring").map { db.withTransaction { board(periodId) } }
+        db.invalidationTracker.createFlow("budget_period", "budget_limit", "txn", "category", "recurring", "debt_detail").map {
+            db.withTransaction { board(periodId) }
+        }
 
     private suspend fun board(periodId: String): BoardView? {
         val all = db.budgetPeriodDao().all()
@@ -122,9 +137,26 @@ class BudgetRepository @Inject constructor(
             percentages = pct,
             model = model,
             isUpcoming = span.startsOn.isAfter(today),
-            canCopyPrevious = !closed && limits.isEmpty() && previous != null && db.budgetLimitDao().forPeriod(previous.id).isNotEmpty(),
+            canCopyPrevious = !closed && periods.plannedLimits(periodId).isEmpty() && previous != null && periods.plannedLimits(previous.id).isNotEmpty(),
             copiedFromPrevious = periods.isCopied(period),
+            debts = debtRows(span, today, closed, categories.values, spent, limited),
         )
+    }
+
+    /** The Debt section: every live Debt category, its schedule if it has one, and what was logged to it in this period. */
+    private suspend fun debtRows(
+        span: PeriodSpan,
+        today: LocalDate,
+        closed: Boolean,
+        categories: Collection<CategoryEntity>,
+        spent: Map<String, Long>,
+        limited: Set<String>,
+    ): List<DebtRow> {
+        val positions = debts.load().associateBy { it.detail.categoryId }
+        val facts = categories
+            .filter { it.kind == "expense" && !it.isArchived && it.mergedIntoCategoryId == null && it.defaultBucket == Bucket.DEBT.name }
+            .map { DebtCategoryFacts(it.id, it.name, it.icon, positions[it.id], Money(spent[it.id] ?: 0L), it.id in limited) }
+        return DebtRows.build(debtSchedule, span, today, closed, facts)
     }
 
     /**
@@ -134,11 +166,11 @@ class BudgetRepository @Inject constructor(
      */
     suspend fun copyFromPrevious(periodId: String): Int = db.serializedTransaction {
         val period = openPeriod(periodId)
-        require(db.budgetLimitDao().forPeriod(period.id).isEmpty()) { BudgetProblem.ALREADY_HAS_LIMITS.key }
+        require(periods.plannedLimits(period.id).isEmpty()) { BudgetProblem.ALREADY_HAS_LIMITS.key }
         val all = db.budgetPeriodDao().all()
         val previous = checkNotNull(all.getOrNull(all.indexOfFirst { it.id == period.id } - 1)) { BudgetProblem.NO_PREVIOUS_PERIOD.key }
         periods.copyPlan(previous, period, adjacent = true, copied = true)
-        db.budgetLimitDao().forPeriod(period.id).size
+        periods.plannedLimits(period.id).size
     }
 
     suspend fun limitSeed(periodId: String, categoryId: String): LimitSeed = db.withTransaction {
@@ -171,7 +203,9 @@ class BudgetRepository @Inject constructor(
         }
         val now = Instant.now(clock).toDbTime()
         // ADR-02: the override is stored only when it differs from the category default, so an untouched control freezes nothing.
-        val override = flexibility?.takeIf { it != category.flexibility }
+        // DT-C3: whatever is asked, a Debt limit carries flexibility 1 (a chat or voice set_limit can reach this path too).
+        val isDebt = category.defaultBucket == Bucket.DEBT.name
+        val override = if (isDebt) DebtTypeRules.DEBT_FLEXIBILITY else flexibility?.takeIf { it != category.flexibility }
         val existing = db.budgetLimitDao().find(period.id, categoryId)
         if (existing == null) {
             db.budgetLimitDao().insert(
@@ -185,7 +219,7 @@ class BudgetRepository @Inject constructor(
             db.budgetLimitDao().update(
                 existing.copy(
                     limitMinor = limit.minor,
-                    flexibilityOverride = if (flexibility == null) existing.flexibilityOverride else override,
+                    flexibilityOverride = if (flexibility == null && !isDebt) existing.flexibilityOverride else override,
                     rollover = mode.stored,
                     rolloverCapMinor = if (mode == RolloverMode.CARRY_CAPPED) existing.rolloverCapMinor else null,
                     updatedAt = now,

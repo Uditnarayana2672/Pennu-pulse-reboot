@@ -14,7 +14,7 @@
     <string name="budget_bucket_over">%1$s over target</string>
     <string name="budget_bucket_nothing">Nothing allocated yet</string>
     <string name="budget_bucket_spent">%1$s spent</string>
-    <string name="budget_categories">Budgeted categories</string>
+    <string name="budget_categories">Budget categories</string>
     <string name="budget_carried">Carried from last period</string>
     <string name="budget_first_period">First period · nothing carried in</string>
     <string name="budget_committed">committed</string>
@@ -73,6 +73,7 @@
     <string name="status_on_pace">On pace</string>
     <string name="status_paid">Paid</string>
     <string name="status_due">Due</string>
+    <string name="status_part_paid">Part paid</string>
     <string name="status_no_limit">No limit</string>
     <string name="budget_row_desc">%1$s, %2$s of %3$s</string>
     <string name="income_decrease">Decrease %1$s</string>
@@ -84,4 +85,32 @@
     <string name="budget_copied_title">Copied %1$d limits from last month</string>
     <string name="budget_copied_sub">Change any of them before the period starts</string>
     <string name="limit_close">Close</string>
+    <!-- P18: the Debt section and its sheet (English only; no translation files exist yet) -->
+    <string name="debt_heading">Debt</string>
+    <string name="debt_tag_add_details">Add details</string>
+    <string name="debt_tag_not_logged">Not logged</string>
+    <string name="debt_tag_overdue">Overdue</string>
+    <string name="debt_tag_finished">Finished</string>
+    <string name="debt_add_details_line">Tap to add the schedule</string>
+    <string name="debt_ends">ends %1$s</string>
+    <string name="debt_left_short">%1$d left</string>
+    <plurals name="debt_emis_left">
+        <item quantity="one">%1$d EMI left</item>
+        <item quantity="other">%1$d EMIs left</item>
+    </plurals>
+    <string name="debt_line_part_paid">%1$s of %2$s paid</string>
+    <string name="debt_line_due">%1$s due %2$s</string>
+    <string name="debt_line_not_logged">Not logged yet</string>
+    <string name="debt_line_was_due">was due %1$s</string>
+    <string name="debt_line_left">%1$s left</string>
+    <string name="debt_line_to">owed to %1$s</string>
+    <string name="debt_line_due_date">due %1$s</string>
+    <string name="debt_line_owed">%1$s owed</string>
+    <string name="debt_line_owed_to">%1$s owed to %2$s</string>
+    <string name="debt_line_all_paid">All paid</string>
+    <string name="debt_line_last_emi">Last EMI was %1$s</string>
+    <string name="debt_archive">Archive</string>
+    <string name="debt_save">Save</string>
+    <string name="debt_saved_title">Debt saved</string>
+    <string name="debt_archived_title">Archived</string>
 </resources>

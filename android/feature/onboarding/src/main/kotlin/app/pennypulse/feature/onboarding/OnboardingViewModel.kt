@@ -4,6 +4,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pennypulse.domain.budget.AllocationPlan
+import app.pennypulse.domain.debt.DebtDraft
+import app.pennypulse.domain.debt.DebtInput
+import app.pennypulse.domain.debt.DebtProblem
+import app.pennypulse.domain.debt.DebtSchedule
+import app.pennypulse.domain.debt.DebtType
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.CategoryTemplate
 import app.pennypulse.domain.money.Money
@@ -16,6 +21,8 @@ import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.repo.OnboardingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
+import java.time.LocalDate
+import java.time.YearMonth
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +46,11 @@ data class OnboardingUiState(
     val limitTexts: Map<String, String> = emptyMap(),
     val templates: List<CategoryTemplate> = emptyList(),
     val more: MoreSheetState? = null,
+    /** The debts added from the "EMI & Loans" tile, by the key of the custom Debt category each became (P18). */
+    val debts: Map<String, DebtInput> = emptyMap(),
+    /** The mini-form is open (P18). */
+    val debtForm: DebtMiniForm? = null,
+    val today: LocalDate = LocalDate.EPOCH,
     val creating: Boolean = false,
     val error: String? = null,
 ) {
@@ -50,6 +62,7 @@ data class OnboardingUiState(
             addedKeys = added,
             custom = custom,
             limits = limitTexts.mapNotNull { (k, v) -> OnboardingRules.parseIncome(v)?.let { k to it } }.toMap(),
+            debts = debts,
         )
     val choices: List<CategoryTemplate> get() = OnboardingRules.choices(templates, draft)
     val moreChoices: List<CategoryTemplate> get() = OnboardingRules.moreChoices(templates, draft)
@@ -80,6 +93,16 @@ data class OnboardingUiState(
     }
 }
 
+/** The mini-form under the "EMI & Loans" tile: a name and the shared debt fields. [tried] shows what is missing. */
+data class DebtMiniForm(
+    val name: String = "",
+    val draft: DebtDraft = DebtDraft(),
+    val tried: Boolean = false,
+    val nameError: CustomNameError? = null,
+    val lastEmi: YearMonth? = null,
+    val problems: List<DebtProblem> = emptyList(),
+)
+
 sealed interface OnboardingEvent {
     /** Created: open the + page with this category selected and the toast "Log one expense now" (S-ON-6). */
     data class Created(val firstCategoryId: String) : OnboardingEvent
@@ -99,6 +122,7 @@ class OnboardingViewModel @Inject constructor(
     private val ids: IdGenerator,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
+    private val schedule = DebtSchedule(clock)
     private val _state = MutableStateFlow(
         OnboardingUiState(
             step = saved["step"] ?: 1,
@@ -108,6 +132,8 @@ class OnboardingViewModel @Inject constructor(
             added = saved.get<ArrayList<String>>("added")?.toSet() ?: emptySet(),
             custom = saved.get<ArrayList<String>>("custom")?.mapNotNull(::decodeCustom) ?: emptyList(),
             limitTexts = saved.get<HashMap<String, String>>("limits") ?: emptyMap(),
+            debts = saved.get<ArrayList<String>>("debts")?.mapNotNull(::decodeDebt)?.toMap() ?: emptyMap(),
+            today = LocalDate.now(clock),
         ),
     )
     val state: StateFlow<OnboardingUiState> = _state.asStateFlow()
@@ -128,6 +154,7 @@ class OnboardingViewModel @Inject constructor(
             saved["added"] = ArrayList(it.added)
             saved["custom"] = ArrayList(it.custom.map(::encodeCustom))
             saved["limits"] = HashMap(it.limitTexts)
+            saved["debts"] = ArrayList(it.debts.map { (k, v) -> encodeDebt(k, v) })
         }
     }
 
@@ -136,6 +163,37 @@ class OnboardingViewModel @Inject constructor(
     fun setSalaryDay(day: Int) = mutate { it.copy(salaryDay = if (PeriodPlanner.isValidSalaryDay(day)) day else day.coerceIn(1, 28)) }
 
     fun toggle(key: String) = mutate { s -> s.copy(selected = if (key in s.selected) s.selected - key else s.selected + key) }
+
+    /** The "EMI & Loans" tile opens the mini-form instead of toggling (P18, Udit's answer to Q3). */
+    fun openDebt() = mutate { it.copy(debtForm = DebtMiniForm()) }
+
+    fun closeDebt() = mutate { it.copy(debtForm = null) }
+
+    fun setDebtName(name: String) = mutate { s -> s.copy(debtForm = s.debtForm?.copy(name = name, nameError = null)) }
+
+    fun changeDebt(draft: DebtDraft) = mutate { s ->
+        s.copy(debtForm = s.debtForm?.copy(draft = draft, lastEmi = draft.lastEmi(schedule), problems = draft.problems(schedule)))
+    }
+
+    /** Adds the typed debt as a Debt category of its own. [another] keeps the form open and empty; otherwise it closes. */
+    fun addDebt(another: Boolean) = mutate { s ->
+        val form = s.debtForm ?: return@mutate s
+        val nameError = OnboardingRules.customNameError(form.name, s.templates, s.draft)
+        val problems = form.draft.problems(schedule)
+        if (nameError != null || problems.isNotEmpty()) return@mutate s.copy(debtForm = form.copy(tried = true, nameError = nameError, problems = problems))
+        val key = CategoryTemplate.CUSTOM_PREFIX + ids.newId()
+        val template = OnboardingRules.customTemplate(key, form.name, Bucket.DEBT, CUSTOM_SORT_BASE + s.custom.size).copy(icon = form.draft.type.defaultIcon)
+        s.copy(
+            custom = s.custom + template,
+            selected = s.selected + key,
+            debts = s.debts + (key to form.draft.toInput(schedule)),
+            debtForm = if (another) DebtMiniForm() else null,
+        )
+    }
+
+    fun removeDebt(key: String) = mutate { s ->
+        s.copy(custom = s.custom.filter { it.key != key }, selected = s.selected - key, debts = s.debts - key)
+    }
 
     fun openMore() = mutate { it.copy(more = MoreSheetState()) }
 
@@ -215,6 +273,34 @@ class OnboardingViewModel @Inject constructor(
         const val CUSTOM_SORT_BASE = 1000
         const val PAISE_PER_RUPEE = 100L
         const val SEP = '\u001F'
+
+        fun encodeDebt(key: String, d: DebtInput) = listOf(
+            key,
+            d.type.stored,
+            d.emiAmount?.minor ?: "",
+            d.lastDueMonth ?: "",
+            d.dueDay ?: "",
+            d.totalOwed?.minor ?: "",
+            d.counterparty ?: "",
+            d.dueOn ?: "",
+        ).joinToString("$SEP")
+
+        fun decodeDebt(s: String): Pair<String, DebtInput>? {
+            val p = s.split(SEP)
+            if (p.size != DEBT_FIELDS) return null
+            val type = DebtType.parse(p[1]) ?: return null
+            return p[0] to DebtInput(
+                type,
+                p[2].toLongOrNull()?.let(::Money),
+                p[3].takeIf { it.isNotEmpty() }?.let(YearMonth::parse),
+                p[4].toIntOrNull(),
+                p[5].toLongOrNull()?.let(::Money),
+                p[6].ifEmpty { null },
+                p[7].takeIf { it.isNotEmpty() }?.let(LocalDate::parse),
+            )
+        }
+
+        const val DEBT_FIELDS = 8
 
         fun encodeCustom(t: CategoryTemplate) = listOf(t.key, t.name, requireNotNull(t.bucket).name, t.sortOrder).joinToString("$SEP")
 

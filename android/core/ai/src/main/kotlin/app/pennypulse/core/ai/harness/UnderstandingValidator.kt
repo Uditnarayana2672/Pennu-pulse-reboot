@@ -159,6 +159,9 @@ class UnderstandingValidator(private val workflows: WorkflowCatalog, private val
         private val amountIds = input.amounts.map { it.id }.toSet()
         private val dateIds = input.dates.map { it.id }.toSet()
         private val timeIds = input.times.map { it.id }.toSet()
+
+        /** "15 Jan" is found as a one-day range, not as a date; a debt's due date may be either (P18). */
+        private val singleDayRangeIds = input.dateRanges.filter { it.from != null && it.from == it.to }.map { it.id }.toSet()
         private val categories = input.categories.associateBy { it.id }
         private val accountIds = input.accounts.map { it.id }.toSet()
         private val recentIds = input.recentEntries.map { it.id }.toSet()
@@ -174,7 +177,10 @@ class UnderstandingValidator(private val workflows: WorkflowCatalog, private val
 
         fun words(r: IntRange) = r.joinToString(" ") { input.words[it].text }
 
-        fun amountOk(id: String?): String? = id?.let { if (it in amountIds) it else null.also { flag("amount", FlagReason.NOT_A_CANDIDATE) } }
+        fun amountOk(
+            id: String?,
+            field: String = "amount",
+        ): String? = id?.let { if (it in amountIds) it else null.also { flag(field, FlagReason.NOT_A_CANDIDATE) } }
 
         fun log(
             s: Segment,
@@ -248,7 +254,20 @@ class UnderstandingValidator(private val workflows: WorkflowCatalog, private val
             val nameWords = f.nameWords?.takeIf { inMessage(it) } ?: null.also { if (f.nameWords != null) flag("name", FlagReason.NOT_IN_MESSAGE) }
             val categoryId = f.categoryId?.takeIf { it in categories && categories.getValue(it).archived.not() }
                 ?: null.also { if (f.categoryId != null) flag("category", FlagReason.UNKNOWN_ID) }
-            return f.copy(nameWords = nameWords, categoryId = categoryId, amountId = amountOk(f.amountId))
+            val counterparty = f.counterpartyWords?.takeIf { inMessage(it) }
+                ?: null.also { if (f.counterpartyWords != null) flag("counterparty", FlagReason.NOT_IN_MESSAGE) }
+            val dueDate =
+                f.dueDateId?.takeIf { it in dateIds || it in singleDayRangeIds }
+                    ?: null.also { if (f.dueDateId != null) flag("due_date", FlagReason.UNKNOWN_ID) }
+            return f.copy(
+                nameWords = nameWords,
+                categoryId = categoryId,
+                amountId = amountOk(f.amountId),
+                emisLeftId = amountOk(f.emisLeftId, "emis_left"),
+                dueDayId = amountOk(f.dueDayId, "due_day"),
+                dueDateId = dueDate,
+                counterpartyWords = counterparty,
+            )
         }
 
         fun edit(

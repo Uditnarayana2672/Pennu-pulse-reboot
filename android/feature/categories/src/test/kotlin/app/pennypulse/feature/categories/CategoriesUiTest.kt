@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import app.pennypulse.core.ui.preview.DevData
 import app.pennypulse.core.ui.preview.DevIcons
 import app.pennypulse.core.ui.preview.PhoneFrame
@@ -50,9 +51,9 @@ class CategoriesUiTest {
 
     @Test fun rowsShowMetaAndStatsAndNeverUsed() {
         show(list)
-        assertTrue(rule.onAllNodesWithText("WANTS · flex 4").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("Want · flex 4").fetchSemanticsNodes().isNotEmpty())
         rule.onNodeWithText("12 txns · ₹3,330 · last 10 Aug").assertIsDisplayed()
-        assertTrue(rule.onAllNodesWithText("NEEDS · flex 3 · system").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("Need · flex 3 · system").fetchSemanticsNodes().isNotEmpty())
         assertTrue(rule.onAllNodesWithText("Never used").fetchSemanticsNodes().isNotEmpty())
     }
 
@@ -119,18 +120,70 @@ class CategoriesUiTest {
     }
 
     /** P7 §0.4.1: Name, Icon and Default bucket; flexibility moved to Set limit. */
-    @Test fun expenseDialogShowsBucketChipsAndNoFlexibility() {
+    /** P18, DT-C1: Need, Want or Debt. Future is not offered for a category that is not already Future. */
+    @Test fun expenseDialogShowsTheThreeTypesAndNoFlexibility() {
         show(list.copy(form = editForm()))
-        rule.onNodeWithText("DEFAULT BUCKET").assertIsDisplayed()
-        listOf("NEEDS", "WANTS", "FUTURE", "DEBT").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        rule.onNodeWithText("TYPE").assertIsDisplayed()
+        listOf("Need", "Want").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        // "Debt" is also the second line of a Debt row behind the dialog, so the tab is the last one on screen.
+        rule.onAllNodesWithText("Debt").onLast().assertIsDisplayed()
+        assertTrue(rule.onAllNodesWithText("Future").fetchSemanticsNodes().isEmpty())
         assertTrue(rule.onAllNodesWithText("FLEXIBILITY").fetchSemanticsNodes().isEmpty())
     }
 
-    @Test fun bucketChipsReportTheChoice() {
+    @Test fun anExistingFutureCategoryKeepsItsOwnTab() {
+        show(list.copy(form = editForm().copy(bucket = Bucket.FUTURE, originalBucket = Bucket.FUTURE)))
+        rule.onNodeWithText("Future").assertIsDisplayed()
+    }
+
+    @Test fun theTypeTabsReportTheChoice() {
         var bucket: Bucket? = null
         show(list.copy(form = editForm()), CategoriesActions(onBucket = { bucket = it }))
-        rule.onNodeWithText("FUTURE").performClick()
-        assertEquals(Bucket.FUTURE, bucket)
+        rule.onAllNodesWithText("Debt").onLast().performClick()
+        assertEquals(Bucket.DEBT, bucket)
+    }
+
+    @Test fun choosingDebtShowsTheEmiFieldsAndTheLiveLastEmiLine() {
+        val form = editForm().copy(bucket = Bucket.DEBT, debt = app.pennypulse.domain.debt.DebtDraft(amount = "4200", emisLeft = "14"))
+        show(list.copy(form = form, lastEmi = java.time.YearMonth.of(2028, 3), today = java.time.LocalDate.of(2026, 8, 11)))
+        rule.onNodeWithText("MONTHLY EMI").assertIsDisplayed()
+        rule.onNodeWithText("EMIS LEFT").assertIsDisplayed()
+        rule.onNodeWithText("Last EMI: Mar 2028").assertIsDisplayed()
+        assertTrue(rule.onAllNodesWithText("LENDER").fetchSemanticsNodes().isEmpty(), "no lender field")
+    }
+
+    @Test fun aCardBillNameShowsTheHintAndStillAllowsSaving() {
+        var account = 0
+        val form = editForm().copy(name = "Credit card bill", bucket = Bucket.DEBT)
+        show(list.copy(form = form, cardHint = true, today = java.time.LocalDate.of(2026, 8, 11)), CategoriesActions(onAddAccount = { account++ }))
+        rule.onNodeWithText("Cards work best as an account", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Add as account").performScrollTo().performClick()
+        rule.onNodeWithText("Save category").assertExists()
+        assertEquals(1, account)
+    }
+
+    @Test fun leavingDebtAsksForAFlexibility() {
+        var chosen = 0
+        val form = editForm().copy(originalBucket = Bucket.DEBT, bucket = Bucket.WANTS, tried = true)
+        show(list.copy(form = form), CategoriesActions(onFlexibility = { chosen = it }))
+        rule.onNodeWithText("Pick a flexibility (1 to 5).").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Flexibility 4 of 5").performClick()
+        assertEquals(4, chosen)
+    }
+
+    @Test fun aDebtRowReadsAsDebtWithItsEmisLeftAndNeverShowsFlexibility() {
+        val debt = DevData.expenseCategories.first { it.category.templateKey == "food" }.let {
+            it.copy(category = it.category.copy(id = "loan", name = "Bike loan", bucket = Bucket.DEBT, flexibility = 1, templateKey = null))
+        }
+        val detail = app.pennypulse.domain.debt.DebtDetail(
+            "loan",
+            app.pennypulse.domain.debt.DebtType.EMI,
+            java.time.LocalDate.of(2026, 8, 11),
+            emiAmount = app.pennypulse.domain.money.Money.rupees(4_200),
+            lastDueMonth = java.time.YearMonth.of(2028, 3),
+        )
+        show(CategoriesUiState(items = listOf(debt), loaded = true, debts = mapOf("loan" to detail), emisLeft = mapOf("loan" to 14)))
+        rule.onNodeWithText("Debt · EMI · 14 left").assertIsDisplayed()
     }
 
     /** P7 §0.4.1: editing keeps merge, archive and delete under Save; New has none of them, nor the pin. */

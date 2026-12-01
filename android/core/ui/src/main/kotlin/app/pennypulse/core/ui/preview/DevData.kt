@@ -150,10 +150,17 @@ object DevData {
  * spacer so a rendered screen lines up with the cropped reference PNG.
  */
 @Composable
-fun PhoneFrame(content: @Composable () -> Unit) {
+fun PhoneFrame(content: @Composable () -> Unit) = PhoneFrameOfHeight(844.dp, content)
+
+/** [PhoneFrame] at another height, for a screen that scrolls (a dialog with many fields) so a golden can show all of it. */
+@Composable
+fun PhoneFrameOfHeight(
+    height: androidx.compose.ui.unit.Dp,
+    content: @Composable () -> Unit,
+) {
     PennyTheme(PreviewTheme.current) {
         ProvideIcons(DevIcons.resolver) {
-            Column(Modifier.size(width = 390.dp, height = 844.dp).background(PennyTheme.colors.bg)) {
+            Column(Modifier.size(width = 390.dp, height = height).background(PennyTheme.colors.bg)) {
                 Spacer(Modifier.fillMaxWidth().height(36.dp))
                 Box(Modifier.weight(1f).fillMaxWidth()) { content() }
             }

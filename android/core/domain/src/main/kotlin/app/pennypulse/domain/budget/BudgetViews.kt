@@ -22,6 +22,8 @@ data class BoardView(
     val canCopyPrevious: Boolean = false,
     /** The limits came from "Set budget from last month". */
     val copiedFromPrevious: Boolean = false,
+    /** The Debt section (P18): every Debt category, with what is due. Its limits are also among [model]'s rows; the screen shows them here only. */
+    val debts: List<app.pennypulse.domain.debt.DebtRow> = emptyList(),
 )
 
 /** What the limit sheet opens with. */

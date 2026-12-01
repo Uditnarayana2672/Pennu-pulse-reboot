@@ -348,7 +348,7 @@ private fun AppNavContent(
                         devTools = devTools,
                     )
                 }
-                composable(Routes.ACCOUNTS) { AccountsRoute(onBack = { nav.popBackStack() }) }
+                accountRoutes(nav)
                 composable(Routes.MEMORY) { MemoryRoute(onBack = { nav.popBackStack() }) }
                 composable(Routes.VOICE_MODEL) { VoiceModelRoute(onBack = { nav.popBackStack() }, onPlans = { nav.navigate(Routes.plans()) }) }
                 composable(Routes.LICENCES) { LicencesScreen(onBack = { nav.popBackStack() }) }
@@ -388,7 +388,7 @@ private fun AppNavContent(
                         }, onCancel = { nav.popBackStack() })
                     }
                 }
-                composable(Routes.CATEGORIES) { CategoriesRoute(onBack = { nav.popBackStack() }) }
+                composable(Routes.CATEGORIES) { CategoriesRoute(onBack = { nav.popBackStack() }, onAddAccount = { nav.navigate(Routes.ACCOUNTS_NEW) }) }
                 lockRoutes(nav, toast, context)
             }
             if (route in shellRoutes) {
@@ -717,4 +717,10 @@ private fun settingsDevTools(
         onRemoveModel = appViewModel::removeModel.takeIf { localModel?.usable == true },
         testData = testData,
     )
+}
+
+/** The Accounts page, and the same page with its "new account" form open (the card-bill hint's "Add as account", P18). */
+private fun NavGraphBuilder.accountRoutes(nav: NavHostController) {
+    composable(Routes.ACCOUNTS) { AccountsRoute(onBack = { nav.popBackStack() }) }
+    composable(Routes.ACCOUNTS_NEW) { AccountsRoute(onBack = { nav.popBackStack() }, startNew = true) }
 }

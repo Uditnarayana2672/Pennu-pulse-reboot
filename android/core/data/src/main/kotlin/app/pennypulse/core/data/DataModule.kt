@@ -18,6 +18,7 @@ import app.pennypulse.core.data.chat.CloudConsentStore
 import app.pennypulse.core.data.chat.RoomChatStore
 import app.pennypulse.core.data.choices.RoomSpendChoiceStore
 import app.pennypulse.core.data.choices.RoomTxnLinkStore
+import app.pennypulse.core.data.debt.RoomDebtStore
 import app.pennypulse.core.data.export.DataExporter
 import app.pennypulse.core.data.memory.RoomMemoryStore
 import app.pennypulse.core.data.review.RoomAtomicWrites
@@ -39,6 +40,7 @@ import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.chat.ChatSessions
 import app.pennypulse.domain.chat.ChatStore
 import app.pennypulse.domain.content.ContentHistory
+import app.pennypulse.domain.debt.DebtStore
 import app.pennypulse.domain.memory.MemoryStore
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.AccountWriter
@@ -172,6 +174,9 @@ abstract class DataBindings {
 
     // P17 part H: money that came back for a payment (LLD 23 §4.4).
     @Binds abstract fun txnLinks(impl: RoomTxnLinkStore): TxnLinkStore
+
+    // P18: the schedules of Debt categories (DT-C2).
+    @Binds abstract fun debtStore(impl: RoomDebtStore): DebtStore
 
     @Binds abstract fun atomicWrites(impl: RoomAtomicWrites): AtomicWrites
 

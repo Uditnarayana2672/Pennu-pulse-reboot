@@ -80,8 +80,8 @@ object ReviewModule {
 
     /** Saves the setup rows of a confirmed chat batch (P13 part G, AI-U06). */
     @Provides @Singleton
-    fun chatSetup(executor: ActionExecutor, periods: PeriodNavigator, icons: IconCatalogRepository): ChatSetup =
-        ChatSetup(executor, periods, CategoryMaker(executor, icons))
+    fun chatSetup(executor: ActionExecutor, periods: PeriodNavigator, icons: IconCatalogRepository, clock: Clock): ChatSetup =
+        ChatSetup(executor, periods, CategoryMaker(executor, icons), clock)
 
     /** Settings by chat (P13 part G): applied at once with Undo, or saved from a confirm card. */
     @Provides @Singleton

@@ -18,6 +18,11 @@ import app.pennypulse.domain.behaviour.PreferenceValue
 import app.pennypulse.domain.behaviour.SpendPreference
 import app.pennypulse.domain.behaviour.StatedTime
 import app.pennypulse.domain.budget.AddMode
+import app.pennypulse.domain.debt.DebtDraft
+import app.pennypulse.domain.debt.DebtField
+import app.pennypulse.domain.debt.DebtProblem
+import app.pennypulse.domain.debt.DebtType
+import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.result.PennyResult
@@ -112,7 +117,7 @@ internal object ProposalJson {
     fun encode(p: Proposal): String =
         when (p) {
             is Proposal.Log -> encodeLog(p)
-            is Proposal.CreateCategory -> JSONObject().put("name", p.name).put("income", p.income).put("exists", p.alreadyExists)
+            is Proposal.CreateCategory -> encodeCategory(p)
             is Proposal.SetLimit ->
                 JSONObject().apply {
                     p.amount?.let { put("amount_minor", it.minor) }
@@ -141,7 +146,7 @@ internal object ProposalJson {
         val words = o.text("words")
         return when (actionName) {
             ActionNames.LOG_TRANSACTION -> decodeLog(id, o)
-            ActionNames.CREATE_CATEGORY -> Proposal.CreateCategory(id, o.getString("name"), o.optBoolean("income"), words, o.optBoolean("exists"))
+            ActionNames.CREATE_CATEGORY -> decodeCategory(id, o, words)
             ActionNames.SET_BUDGET ->
                 Proposal.SetLimit(
                     id,
@@ -225,6 +230,45 @@ internal object ProposalJson {
             "now" -> StatedTime.JustNow
             else -> null
         }
+    }
+
+    /** The debt keys are optional: a row stored before P18 has none and reads as a plain category. */
+    private fun encodeCategory(p: Proposal.CreateCategory): JSONObject =
+        JSONObject().put("name", p.name).put("income", p.income).put("exists", p.alreadyExists).apply {
+            p.bucket?.let { put("bucket", it.name) }
+            p.debt?.let { d ->
+                put(
+                    "debt",
+                    JSONObject().put("type", d.type.stored).put("amount", d.amount).put("emis_left", d.emisLeft).put("due_day", d.dueDay)
+                        .put("counterparty", d.counterparty).put("due_on", d.dueOn?.toString() ?: JSONObject.NULL),
+                )
+            }
+            if (p.debtProblems.isNotEmpty()) {
+                put("debt_problems", JSONArray(p.debtProblems.map { JSONObject().put("field", it.field.name).put("code", it.code) }))
+            }
+        }
+
+    private fun decodeCategory(id: String, o: JSONObject, words: String?): Proposal.CreateCategory {
+        val debt = o.optJSONObject("debt")?.let { d ->
+            DebtType.parse(d.optString("type"))?.let { type ->
+                DebtDraft(
+                    type,
+                    d.optString("amount"),
+                    d.optString("emis_left"),
+                    d.optString("due_day"),
+                    d.optString("counterparty"),
+                    d.text("due_on")?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+                )
+            }
+        }
+        val problems = o.optJSONArray("debt_problems")?.let { a ->
+            (0 until a.length()).mapNotNull { i ->
+                val p = a.getJSONObject(i)
+                DebtField.entries.firstOrNull { it.name == p.optString("field") }?.let { DebtProblem(it, p.optString("code")) }
+            }
+        }.orEmpty()
+        val bucket = o.text("bucket")?.let { name -> Bucket.entries.firstOrNull { it.name == name } }
+        return Proposal.CreateCategory(id, o.getString("name"), o.optBoolean("income"), words, o.optBoolean("exists"), bucket, debt, problems)
     }
 
     private fun decodeLog(id: String, o: JSONObject): Proposal.Log {

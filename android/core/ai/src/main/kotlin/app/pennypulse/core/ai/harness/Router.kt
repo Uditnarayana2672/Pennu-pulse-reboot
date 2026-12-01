@@ -14,11 +14,14 @@ import app.pennypulse.domain.ai.SegmentFields
 import app.pennypulse.domain.ai.SetupKind
 import app.pennypulse.domain.behaviour.StatedTime
 import app.pennypulse.domain.budget.AddMode
+import app.pennypulse.domain.debt.DebtDraft
+import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.repo.IdGenerator
 import app.pennypulse.domain.review.EntryField
 import app.pennypulse.domain.review.FieldFlag
 import app.pennypulse.domain.review.Proposal
+import java.time.LocalDate
 
 /** A review-form row built from a LOG part, with its ask-back when the money is unclear (H10). */
 data class LogRow(val proposal: Proposal.Log, val ask: AskBack?, val item: String, val candidates: List<Money>)
@@ -110,7 +113,24 @@ class Router(private val ids: IdGenerator) {
             val f = s.fields as SegmentFields.Setup
             val said = text(s.words)
             when (f.kind) {
-                SetupKind.CREATE_CATEGORY -> name(f.nameWords)?.let { made += Proposal.CreateCategory(ids.newId(), it, income = false, words = said) }
+                SetupKind.CREATE_CATEGORY -> name(f.nameWords)?.let {
+                    val debt = debtDraft(f, input)
+                    made +=
+                        Proposal.CreateCategory(
+                            ids.newId(),
+                            it,
+                            income = false,
+                            words = said,
+                            bucket = if (debt !=
+                                null
+                            ) {
+                                Bucket.DEBT
+                            } else {
+                                f.bucket
+                            },
+                            debt = debt,
+                        )
+                }
                 SetupKind.CREATE_ACCOUNT -> name(f.nameWords)?.let {
                     made +=
                         Proposal.CreateAccount(ids.newId(), it, accountType(f.accountType), amount(f.amountId), said)
@@ -124,6 +144,42 @@ class Router(private val ids: IdGenerator) {
             }
         }
         return made + copies.take(1) + limits
+    }
+
+    /**
+     * What was said about a debt, as the draft the category form fills (P18). The model only pointed: every number is the amount the
+     * preparer found ("14" is plain digits, read back as a count), the date is the preparer's, the counterparty is the user's own words.
+     * Whether the draft is enough is [app.pennypulse.domain.debt.DebtValidator]'s call, made when the row is checked.
+     */
+    private fun debtDraft(
+        f: SegmentFields.Setup,
+        input: PreparedInput,
+    ): DebtDraft? {
+        val type = f.debtType ?: return null
+        fun plain(id: String?) = DebtDraft.plain(id?.let { a -> input.amounts.firstOrNull { it.id == a }?.value })
+        val who = f.counterpartyWords?.joinToString(" ") { input.words[it].text }?.replaceFirstChar { it.uppercase() }.orEmpty()
+        return DebtDraft(
+            type = type,
+            amount = plain(f.amountId),
+            emisLeft = plain(f.emisLeftId),
+            dueDay = plain(f.dueDayId),
+            counterparty = who,
+            dueOn = f.dueDateId?.let { dueDate(it, input) },
+        )
+    }
+
+    /**
+     * The date the preparer found for [id]: a date candidate, or a written calendar day ("15 Jan"), which the preparer resolves to the
+     * latest such day on or before today (it was made for the ledger). A debt falls due ahead, so a day found in the past means its next
+     * coming one.
+     */
+    private fun dueDate(
+        id: String,
+        input: PreparedInput,
+    ): LocalDate? {
+        input.dates.firstOrNull { it.id == id }?.let { return it.value }
+        val found = input.dateRanges.firstOrNull { it.id == id }?.from ?: return null
+        return if (found.isBefore(input.today)) found.plusYears(1).takeIf { !it.isBefore(input.today) } else found
     }
 
     private fun accountType(said: String?) = said?.takeIf { it in ACCOUNT_TYPES } ?: DEFAULT_ACCOUNT_TYPE

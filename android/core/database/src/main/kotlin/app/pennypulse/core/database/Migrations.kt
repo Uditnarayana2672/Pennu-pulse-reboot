@@ -184,3 +184,31 @@ private val V8_TABLES = listOf(
     "CREATE UNIQUE INDEX IF NOT EXISTS `txn_link_pair` ON `txn_link` (`from_txn_id`, `to_txn_id`)",
     "CREATE INDEX IF NOT EXISTS `txn_link_to` ON `txn_link` (`to_txn_id`)",
 )
+
+/**
+ * v8 -> v9 (P18, DT-C2, DT-C3): the Debt schedule table, empty, and Debt always has flexibility 1. Every Debt category, and every limit on
+ * one (closed periods included), gets 1. No amount changes: Debt is committed by definition, so nothing that reads it changes meaning.
+ * Frozen once released.
+ */
+internal val MIGRATION_8_9 =
+    object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            V9_TABLES.forEach(db::execSQL)
+            val now = "strftime('%Y-%m-%dT%H:%M:%SZ', 'now')"
+            db.execSQL(
+                "UPDATE category SET flexibility = 1, updated_at = $now, version = version + 1 " +
+                    "WHERE default_bucket = 'DEBT' AND (flexibility IS NULL OR flexibility <> 1)",
+            )
+            db.execSQL(
+                "UPDATE budget_limit SET flexibility_override = 1, updated_at = $now, version = version + 1 " +
+                    "WHERE category_id IN (SELECT id FROM category WHERE default_bucket = 'DEBT') " +
+                    "AND (flexibility_override IS NULL OR flexibility_override <> 1)",
+            )
+        }
+    }
+
+private val V9_TABLES = listOf(
+    "CREATE TABLE IF NOT EXISTS `debt_detail` (`category_id` TEXT NOT NULL, `debt_type` TEXT NOT NULL, `emi_amount_minor` INTEGER, " +
+        "`last_due_month` TEXT, `due_day` INTEGER, `total_owed_minor` INTEGER, `counterparty_name` TEXT, `due_on` TEXT, " +
+        "`created_at` TEXT NOT NULL, `updated_at` TEXT NOT NULL, `deleted_at` TEXT, `version` INTEGER NOT NULL, PRIMARY KEY(`category_id`))",
+)

@@ -10,6 +10,12 @@ object DateLabels {
     /** "10 Aug". */
     fun dayMonth(d: LocalDate) = "${d.dayOfMonth} ${months[d.monthValue - 1]}"
 
+    /** "10 Aug 2027". */
+    fun dayMonthYear(d: LocalDate) = "${dayMonth(d)} ${d.year}"
+
+    /** "Mar 2028". */
+    fun monthYear(m: java.time.YearMonth) = "${months[m.monthValue - 1]} ${m.year}"
+
     /** "Tue 11 Aug". */
     fun weekdayDayMonth(d: LocalDate) = "${weekdays[d.dayOfWeek.value - 1]} ${dayMonth(d)}"
 

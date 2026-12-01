@@ -1,6 +1,10 @@
 package app.pennypulse.domain.review
 
 import app.pennypulse.domain.budget.AddMode
+import app.pennypulse.domain.debt.DebtDraft
+import app.pennypulse.domain.debt.DebtField
+import app.pennypulse.domain.debt.DebtType
+import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.money.Money
 import java.time.Clock
 import java.time.LocalDate
@@ -131,6 +135,32 @@ class ProposalValidatorTest {
         assertEquals(listOf(true, false, false, false), rows.map { it.alreadyExists })
         assertEquals("Gym", rows[1].name, "the name is trimmed")
         assertTrue(!rows[0].isComplete && rows[1].isComplete, "an existing one cannot be saved, a new one can")
+    }
+
+    @Test fun aDebtRowIsHeldByTheSharedDebtValidatorAndFlagsTheFieldThatIsWrong() = runTest {
+        fun debt(draft: DebtDraft) = Proposal.CreateCategory("d", "Loan", income = false, bucket = Bucket.DEBT, debt = draft)
+        val rows = validator().validate(
+            listOf(
+                debt(DebtDraft(DebtType.EMI, amount = "4200", emisLeft = "14")),
+                debt(DebtDraft(DebtType.EMI, amount = "4200")),
+                debt(DebtDraft(DebtType.EMI, emisLeft = "14", dueDay = "40")),
+                debt(DebtDraft(DebtType.ONE_TIME, amount = "9000")),
+                debt(DebtDraft(DebtType.BORROWED, amount = "20000", counterparty = "Asha")),
+            ),
+        ).map { it as Proposal.CreateCategory }
+        assertEquals(
+            listOf(
+                emptyList(),
+                listOf(DebtField.EMIS_LEFT),
+                listOf(DebtField.EMI_AMOUNT, DebtField.DUE_DAY),
+                listOf(DebtField.DUE_ON),
+                emptyList(),
+            ),
+            rows.map { r -> r.debtProblems.map { it.field } },
+        )
+        assertEquals(listOf(true, false, false, false, true), rows.map { it.isComplete })
+        // The same draft, validated the way the category form validates it: no second set of rules.
+        assertEquals(rows[1].debtProblems, rows[1].debt!!.problems(app.pennypulse.domain.debt.DebtSchedule(clock)))
     }
 
     @Test fun aLimitIsForARealExpenseCategoryAndAnAmountInRangeOrItIsLeftEmpty() = runTest {

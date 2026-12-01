@@ -21,6 +21,8 @@ import app.pennypulse.domain.ai.SegmentFields
 import app.pennypulse.domain.ai.SetupKind
 import app.pennypulse.domain.ai.SlotValue
 import app.pennypulse.domain.ai.Understanding
+import app.pennypulse.domain.debt.DebtType
+import app.pennypulse.domain.model.Bucket
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -39,6 +41,9 @@ import kotlinx.serialization.json.jsonObject
  */
 object RouteReplyParser {
     const val MODEL_ID = "cloud"
+
+    /** The buckets a chat or voice setup can name (P18); the others are never chosen by words. */
+    private val SETUP_BUCKETS = arrayOf(Bucket.NEEDS, Bucket.WANTS, Bucket.DEBT)
 
     private class Bad : Exception() {
         companion object {
@@ -131,6 +136,12 @@ object RouteReplyParser {
                         categoryId = str("category"),
                         amountId = str("amount"),
                         accountType = str("account_type"),
+                        bucket = enum(str("bucket"), SETUP_BUCKETS),
+                        debtType = str("debt_type")?.let { v -> DebtType.parse(v) ?: bad() },
+                        emisLeftId = str("emis_left"),
+                        dueDayId = str("due_day"),
+                        dueDateId = str("due_date"),
+                        counterpartyWords = span("counterparty_words"),
                     ),
                 )
                 "edit_entry" -> Segment(words, Intent.EDIT, edit())

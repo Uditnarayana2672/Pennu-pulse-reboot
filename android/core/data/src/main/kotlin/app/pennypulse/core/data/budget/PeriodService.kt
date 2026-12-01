@@ -1,7 +1,9 @@
 package app.pennypulse.core.data.budget
 
+import app.pennypulse.core.data.debt.DebtLimitSync
 import app.pennypulse.core.data.toDbTime
 import app.pennypulse.core.database.PennyDatabase
+import app.pennypulse.core.database.entity.BudgetLimitEntity
 import app.pennypulse.core.database.entity.BudgetPeriodEntity
 import app.pennypulse.domain.budget.Rollover
 import app.pennypulse.domain.budget.RolloverMode
@@ -22,6 +24,7 @@ import org.json.JSONObject
  */
 class PeriodService @Inject constructor(private val db: PennyDatabase, private val clock: Clock, private val ids: IdGenerator) {
     private val planner = PeriodPlanner(clock)
+    private val debt = DebtLimitSync(db, clock, ids)
 
     fun today(): LocalDate = planner.today()
 
@@ -29,6 +32,20 @@ class PeriodService @Inject constructor(private val db: PennyDatabase, private v
 
     /** A period is closed once its last day is before today. Closed periods never change (ADR-02, S-BU-9). */
     fun isClosed(period: BudgetPeriodEntity): Boolean = LocalDate.parse(period.endsOn).isBefore(today())
+
+    /**
+     * Debt limits are derived from the schedules, never copied (P18, DT-C4): a limit is derived if its category has a live schedule.
+     * [syncDebtLimits] brings every open period's derived limits in line; the one-period form is for a period just created.
+     */
+    suspend fun syncDebtLimits() = debt.syncAll()
+
+    suspend fun syncDebtLimits(period: BudgetPeriodEntity) = debt.syncPeriod(period)
+
+    /** The limits the user plans by hand: a period's limits without the derived debt ones. What "empty" and "copy" mean (DT-C4). */
+    suspend fun plannedLimits(periodId: String): List<BudgetLimitEntity> {
+        val derived = db.debtDao().live().map { it.categoryId }.toSet()
+        return db.budgetLimitDao().forPeriod(periodId).filter { it.categoryId !in derived }
+    }
 
     /**
      * The period holding [date], creating whatever is missing (S-AD-12, C-07, C-08). Never falls back to "the last period".
@@ -69,9 +86,9 @@ class PeriodService @Inject constructor(private val db: PennyDatabase, private v
      */
     suspend fun startPlan(period: BudgetPeriodEntity) {
         if (meta(period).optBoolean(PLAN_STARTED, false)) return
-        if (db.budgetLimitDao().forPeriod(period.id).isEmpty()) {
+        if (plannedLimits(period.id).isEmpty()) {
             val earlier = db.budgetPeriodDao().all().filter { it.startsOn < period.startsOn }.asReversed()
-            val source = earlier.firstOrNull { db.budgetLimitDao().forPeriod(it.id).isNotEmpty() }
+            val source = earlier.firstOrNull { plannedLimits(it.id).isNotEmpty() }
             if (source != null) copyPlan(source, period, adjacent = source.id == earlier.firstOrNull()?.id, copied = false)
         }
         val fresh = checkNotNull(db.budgetPeriodDao().get(period.id))
@@ -85,7 +102,8 @@ class PeriodService @Inject constructor(private val db: PennyDatabase, private v
      */
     suspend fun copyPlan(from: BudgetPeriodEntity, to: BudgetPeriodEntity, adjacent: Boolean, copied: Boolean) {
         val now = Instant.now(clock).toDbTime()
-        val live = db.categoryDao().allLive().filter { !it.isArchived && it.mergedIntoCategoryId == null }.map { it.id }.toSet()
+        val derived = db.debtDao().live().map { it.categoryId }.toSet()
+        val live = db.categoryDao().allLive().filter { !it.isArchived && it.mergedIntoCategoryId == null }.map { it.id }.toSet() - derived
         for (limit in db.budgetLimitDao().forPeriod(from.id).filter { it.categoryId in live }) {
             db.budgetLimitDao().insert(
                 limit.copy(id = ids.newId(), budgetPeriodId = to.id, carriedInMinor = 0, metadata = "{}", createdAt = now, updatedAt = now, version = 1),

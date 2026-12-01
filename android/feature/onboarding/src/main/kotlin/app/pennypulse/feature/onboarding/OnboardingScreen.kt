@@ -55,12 +55,16 @@ import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.domain.budget.AllocationRow
+import app.pennypulse.domain.debt.DebtDraft
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.CategoryTemplate
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.money.MoneyFormatter
 import app.pennypulse.domain.onboarding.CustomNameError
 import app.pennypulse.domain.period.PeriodPlanner
+
+/** The catalogue key of the "EMI & Loans" tile, which opens the debt mini-form instead of toggling. */
+private const val DEBT_TILE_KEY = "emi_loans"
 
 /** Every callback the onboarding screen raises. Defaults are no-ops so tests and previews pass only what they need. */
 class OnboardingActions(
@@ -78,6 +82,13 @@ class OnboardingActions(
     val onLimit: (key: String, text: String) -> Unit = { _, _ -> },
     val onUseSuggested: () -> Unit = {},
     val onSkip: () -> Unit = {},
+    /** P18: the "EMI & Loans" tile's mini-form. */
+    val onOpenDebt: () -> Unit = {},
+    val onCloseDebt: () -> Unit = {},
+    val onDebtName: (String) -> Unit = {},
+    val onDebtChange: (DebtDraft) -> Unit = {},
+    val onAddDebt: (another: Boolean) -> Unit = {},
+    val onRemoveDebt: (String) -> Unit = {},
 )
 
 /** Stateful entry: wires the ViewModel and routes its one-shot events. */
@@ -109,6 +120,12 @@ fun OnboardingRoute(onCreated: (firstCategoryId: String) -> Unit, onExit: () -> 
             onLimit = viewModel::setLimit,
             onUseSuggested = viewModel::useSuggested,
             onSkip = viewModel::skip,
+            onOpenDebt = viewModel::openDebt,
+            onCloseDebt = viewModel::closeDebt,
+            onDebtName = viewModel::setDebtName,
+            onDebtChange = viewModel::changeDebt,
+            onAddDebt = viewModel::addDebt,
+            onRemoveDebt = viewModel::removeDebt,
         ),
     )
 }
@@ -157,7 +174,7 @@ fun OnboardingContent(state: OnboardingUiState, actions: OnboardingActions = Onb
             ) {
                 when (state.step) {
                     1 -> StepIncome(state, actions.onIncome, actions.onSalaryDay)
-                    2 -> StepCategories(state, actions.onToggle, actions.onOpenMore)
+                    2 -> StepCategories(state, actions.onToggle, actions.onOpenMore, actions.onOpenDebt)
                     else -> StepBudget(state, actions.onLimit, actions.onUseSuggested)
                 }
             }
@@ -186,6 +203,9 @@ fun OnboardingContent(state: OnboardingUiState, actions: OnboardingActions = Onb
         }
         state.more?.let { more ->
             Box(Modifier.fillMaxSize().imePadding()) { MoreSheet(state, more, actions) }
+        }
+        state.debtForm?.let { form ->
+            Box(Modifier.fillMaxSize().imePadding()) { DebtSheet(state, form, actions) }
         }
     }
 }
@@ -243,7 +263,7 @@ private fun StepIncome(state: OnboardingUiState, onIncome: (String) -> Unit, onS
 }
 
 @Composable
-private fun StepCategories(state: OnboardingUiState, onToggle: (String) -> Unit, onOpenMore: () -> Unit) {
+private fun StepCategories(state: OnboardingUiState, onToggle: (String) -> Unit, onOpenMore: () -> Unit, onOpenDebt: () -> Unit) {
     val c = PennyTheme.colors
     StepTitle(stringResource(R.string.onboarding_categories_title), stringResource(R.string.onboarding_categories_body))
     Row(
@@ -260,7 +280,14 @@ private fun StepCategories(state: OnboardingUiState, onToggle: (String) -> Unit,
         if (t == null) {
             ChoiceTile(others, selected = false, onClick = onOpenMore, modifier = mod) { tint -> TablerIcon("plus", size = 16.dp, tint = tint) }
         } else {
-            ChoiceTile(t.name, selected = t.key in state.selected, onClick = { onToggle(t.key) }, modifier = mod) { tint ->
+            // The "EMI & Loans" tile opens the debt mini-form; it counts as chosen once a debt is added (P18, Q3).
+            val isDebtTile = t.key == DEBT_TILE_KEY
+            ChoiceTile(
+                if (isDebtTile && state.debts.isNotEmpty()) "${t.name} · ${state.debts.size}" else t.name,
+                selected = if (isDebtTile) state.debts.isNotEmpty() else t.key in state.selected,
+                onClick = if (isDebtTile) onOpenDebt else ({ onToggle(t.key) }),
+                modifier = mod,
+            ) { tint ->
                 TokenIcon(t.icon, size = 16.dp, tint = tint)
             }
         }

@@ -87,6 +87,7 @@ import app.pennypulse.domain.budget.BudgetStatus
 import app.pennypulse.domain.budget.BudgetedRow
 import app.pennypulse.domain.budget.CLOSED_PERIOD
 import app.pennypulse.domain.budget.RolloverMode
+import app.pennypulse.domain.debt.DebtDraft
 import app.pennypulse.domain.format.DateLabels
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.money.MoneyFormatter
@@ -109,6 +110,11 @@ data class BudgetActions(
     val onBump: (Bucket, Int) -> Unit = { _, _ -> },
     val onSaveIncome: () -> Unit = {},
     val onCopyPrevious: () -> Unit = {},
+    val onOpenDebt: (String) -> Unit = {},
+    val onCloseDebt: () -> Unit = {},
+    val onDebtChange: (DebtDraft) -> Unit = {},
+    val onSaveDebt: () -> Unit = {},
+    val onArchiveDebt: (String) -> Unit = {},
 )
 
 /**
@@ -142,6 +148,8 @@ fun BudgetRoute(
                     )
                 is BudgetEffect.LimitRemoved -> toast.show(res.getString(R.string.limit_removed_title), res.getString(R.string.limit_removed_sub, e.name))
                 BudgetEffect.IncomeSaved -> toast.show(res.getString(R.string.income_saved_title), res.getString(R.string.income_saved_sub))
+                is BudgetEffect.DebtSaved -> toast.show(res.getString(R.string.debt_saved_title), e.name)
+                is BudgetEffect.DebtArchived -> toast.show(res.getString(R.string.debt_archived_title), e.name)
                 is BudgetEffect.Copied -> toast.show(res.getString(R.string.budget_copied_title, e.count), res.getString(R.string.budget_copied_sub))
                 is BudgetEffect.Failed -> toast.show(res.getString(R.string.budget_action_failed), failureDetail(e.error, res::getString))
             }
@@ -153,6 +161,7 @@ fun BudgetRoute(
             viewModel::previous, viewModel::next, viewModel::openLimit, onNewCategory, viewModel::openIncome, viewModel::closeLimit,
             viewModel::setLimitAmount, viewModel::setRollover, viewModel::setFlexibility, viewModel::saveLimit, viewModel::removeLimit,
             viewModel::closeIncome, viewModel::setIncomeAmount, viewModel::bump, viewModel::saveIncome, viewModel::copyFromPrevious,
+            viewModel::openDebt, viewModel::closeDebt, viewModel::changeDebt, viewModel::saveDebt, { viewModel.archiveDebt(it) },
         ),
     )
 }
@@ -200,15 +209,18 @@ fun BudgetContent(state: BudgetUiState, actions: BudgetActions) {
                     if (board.isUpcoming) Banner(stringResource(R.string.budget_future_banner))
                     CapFontScale { SummaryCard(board, onClick = if (board.closed) null else actions.onOpenIncome) }
                     BucketCard(board.model.buckets)
-                    SectionHeader(board)
-                    if (board.model.rows.isEmpty()) EmptyRows(board.canCopyPrevious)
+                    // P18: Debt categories have their own section below; "Budget categories" holds the rest.
+                    val regular = board.model.rows.filter { it.limit.bucket != Bucket.DEBT }
+                    SectionHeader(board, regular.isNotEmpty())
+                    if (regular.isEmpty()) EmptyRows(board.canCopyPrevious)
                     Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s21)) {
-                        board.model.rows.forEachIndexed { i, row ->
+                        regular.forEachIndexed { i, row ->
                             Box(if (i == 0) Modifier.tourTarget(TourStep.BUDGET, priority = 2) else Modifier) {
                                 BudgetRowCard(row, board.model.header.pace.tenths, enabled = !board.closed) { actions.onOpenLimit(row.limit.categoryId) }
                             }
                         }
                     }
+                    if (board.debts.isNotEmpty()) DebtSection(board.debts, board.closed, actions)
                     if (board.model.unbudgeted.isNotEmpty()) Unbudgeted(board.model.unbudgeted, board.closed, actions)
                     if (!board.closed) BottomActions(board.canCopyPrevious, actions)
                 }
@@ -218,6 +230,7 @@ fun BudgetContent(state: BudgetUiState, actions: BudgetActions) {
         }
         state.limit?.let { LimitDialog(it, actions) }
         state.income?.let { IncomeSheet(it, actions) }
+        state.debt?.let { DebtDialog(it, actions) }
     }
 }
 
@@ -347,8 +360,7 @@ private fun BucketLine(row: BucketRow) {
 
 /** "Budgeted categories" with, on the right: copied / carried / first period; nothing for an upcoming or empty period (P7 §0.5). */
 @Composable
-private fun SectionHeader(board: BoardView) {
-    val hasLimits = board.model.rows.isNotEmpty()
+private fun SectionHeader(board: BoardView, hasLimits: Boolean) {
     val note = when {
         !hasLimits -> null
         board.copiedFromPrevious -> R.string.budget_copied
@@ -390,6 +402,7 @@ private fun BudgetRowCard(row: BudgetedRow, paceTenths: Int, enabled: Boolean, o
             BudgetStatus.OnPace -> R.string.status_on_pace
             BudgetStatus.Paid -> R.string.status_paid
             BudgetStatus.Due -> R.string.status_due
+            BudgetStatus.PartPaid -> R.string.status_part_paid
             BudgetStatus.NoLimit -> R.string.status_no_limit
         },
     )

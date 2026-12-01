@@ -60,6 +60,9 @@ enum class BudgetStatus(val label: String) {
 
     /** A fixed commitment not paid yet this period. */
     Due("Due"),
+
+    /** A commitment with a due amount (a Debt row, P18): something paid, but less than is due. Never compared with pace. */
+    PartPaid("Part paid"),
     NoLimit("No limit"),
 }
 
@@ -86,6 +89,7 @@ object LimitMath {
         spent: Money,
         pace: Percent,
         fixed: Boolean = false,
+        dueAmount: Money? = null,
     ): LimitFigures {
         val effective = limit + carriedIn
         val remaining = effective - spent
@@ -96,11 +100,22 @@ object LimitMath {
         val status =
             when {
                 remaining.isNegative -> BudgetStatus.Breached
+                fixed && dueAmount != null -> paidAgainst(dueAmount, spent)
                 fixed -> if (spent.minor > 0L) BudgetStatus.Paid else BudgetStatus.Due
                 spentPct - pace > SLACK -> BudgetStatus.OverPace
                 pace - spentPct > SLACK -> BudgetStatus.UnderPace
                 else -> BudgetStatus.OnPace
             }
         return LimitFigures(effective, spent, remaining, spentPct, status)
+    }
+
+    /** P18, Q5: a row with a due amount (the EMIs due in the period) is Paid once that much is spent, Part paid before, Due at nothing. */
+    private fun paidAgainst(
+        due: Money,
+        spent: Money,
+    ) = when {
+        spent >= due -> BudgetStatus.Paid
+        spent.minor > 0L -> BudgetStatus.PartPaid
+        else -> BudgetStatus.Due
     }
 }

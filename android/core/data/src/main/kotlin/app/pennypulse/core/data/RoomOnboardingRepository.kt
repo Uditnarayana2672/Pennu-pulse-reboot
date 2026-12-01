@@ -5,6 +5,7 @@ import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.entity.BudgetLimitEntity
 import app.pennypulse.core.database.entity.BudgetPeriodEntity
 import app.pennypulse.core.database.entity.CategoryEntity
+import app.pennypulse.core.database.entity.DebtDetailEntity
 import app.pennypulse.core.database.entity.ProfileEntity
 import app.pennypulse.core.database.entity.StreakEntity
 import app.pennypulse.core.database.serializedTransaction
@@ -110,9 +111,11 @@ class RoomOnboardingRepository @Inject constructor(private val db: PennyDatabase
             ),
         )
         // Goes through the guarded DAO: the same rule the deployed trigger enforced (income / EXCLUDED are never budgeted).
+        val debtIds = plan.debts.map { it.categoryId }.toSet()
         for (l in plan.limits) {
             db.budgetLimitDao().insert(
                 BudgetLimitEntity(
+                    flexibilityOverride = if (l.categoryId in debtIds) 1 else null, // DT-C3
                     id = l.id,
                     userId = LocalUser.ID,
                     budgetPeriodId = plan.period.id,
@@ -120,6 +123,17 @@ class RoomOnboardingRepository @Inject constructor(private val db: PennyDatabase
                     limitMinor = l.limit.minor,
                     createdAt = now,
                     updatedAt = now,
+                ),
+            )
+        }
+        // P18: the schedules of the debts added at onboarding; their first-period limits are already among the planned limits.
+        for (d in plan.debts) {
+            db.debtDao().upsert(
+                DebtDetailEntity(
+                    categoryId = d.categoryId, debtType = d.input.type.stored, emiAmountMinor = d.input.emiAmount?.minor,
+                    lastDueMonth = d.input.lastDueMonth?.toString(), dueDay = d.input.dueDay, totalOwedMinor = d.input.totalOwed?.minor,
+                    counterpartyName = d.input.counterparty?.trim()?.ifEmpty { null }, dueOn = d.input.dueOn?.toString(),
+                    createdAt = now, updatedAt = now, deletedAt = null, version = 1,
                 ),
             )
         }

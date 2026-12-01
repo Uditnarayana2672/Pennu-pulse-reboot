@@ -1,5 +1,8 @@
 package app.pennypulse.domain.ai
 
+import app.pennypulse.domain.debt.DebtType
+import app.pennypulse.domain.model.Bucket
+
 // LLD 21 §5 (H11): the one structure every model returns. The cloud adapter (step 7) and the local adapter (step 11) both produce
 // it; the validator and everything after it never know which one ran. Every field is an id from a list the phone supplied or a
 // word position in the user's text, never a number and never free text (App computes, AI explains; PP-D100).
@@ -77,6 +80,18 @@ sealed interface SegmentFields {
         val categoryId: String? = null,
         val amountId: String? = null,
         val accountType: String? = null,
+        /** P18, [SetupKind.CREATE_CATEGORY] only: the bucket said (needs, wants or debt); null is not said. */
+        val bucket: Bucket? = null,
+        /** P18: a debt. [amountId] is then the monthly EMI (EMI) or the amount owed (borrowed, one-time). */
+        val debtType: DebtType? = null,
+        /** P18: the amount candidate that is the number of EMIs left ("14 left"); the phone reads it as a plain count. */
+        val emisLeftId: String? = null,
+        /** P18: the amount candidate that is the day of the month the EMI is paid. */
+        val dueDayId: String? = null,
+        /** P18: the date candidate a borrowed or one-time debt falls due. */
+        val dueDateId: String? = null,
+        /** P18: the user's own words naming who is owed ("Asha"), a span like [nameWords]; masked on the way out as a person. */
+        val counterpartyWords: IntRange? = null,
     ) : SegmentFields
 
     /** [Intent.EDIT]: change one field of a saved entry. [value] is a candidate or option id for [field]. */

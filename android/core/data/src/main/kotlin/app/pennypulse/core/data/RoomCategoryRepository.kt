@@ -1,6 +1,8 @@
 package app.pennypulse.core.data
 
 import android.database.sqlite.SQLiteConstraintException
+import app.pennypulse.core.data.debt.DebtLimitSync
+import app.pennypulse.core.data.debt.RoomDebtStore
 import app.pennypulse.core.database.LocalUser
 import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.entity.CategoryEntity
@@ -15,6 +17,11 @@ import app.pennypulse.domain.category.CategoryValidator
 import app.pennypulse.domain.category.LimitMergeOp
 import app.pennypulse.domain.category.LimitRef
 import app.pennypulse.domain.category.NameNormalizer
+import app.pennypulse.domain.debt.DebtChange
+import app.pennypulse.domain.debt.DebtInput
+import app.pennypulse.domain.debt.DebtSchedule
+import app.pennypulse.domain.debt.DebtTypeRules
+import app.pennypulse.domain.debt.DebtValidator
 import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryKind
@@ -38,6 +45,9 @@ import kotlinx.coroutines.flow.combine
 class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, private val clock: Clock, private val ids: IdGenerator) :
     CategoryRepository {
     private val dao get() = db.categoryDao()
+    private val debtSync = DebtLimitSync(db, clock, ids)
+    private val debts = RoomDebtStore(db, clock, debtSync)
+    private val debtSchedule = DebtSchedule(clock)
     private val now: String get() = Instant.now(clock).toDbTime()
     private val today: String get() = LocalDate.now(clock).toString()
 
@@ -71,6 +81,8 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
         val isExpense = new.kind == CategoryKind.EXPENSE
         val bucket = if (isExpense) (new.bucket ?: Bucket.NEEDS) else null
         require(bucket != Bucket.EXCLUDED) { "EXCLUDED is never selectable in Phase 1 (S-G-3)" }
+        val debt = new.debt.takeIf { bucket == Bucket.DEBT }
+        debtProblem(debt)?.let { return@serializedTransaction CategoryOutcome.Rejected(it) }
         val swatches = db.iconDao().swatches()
         val liveCount = dao.allLive().size
         val entity = CategoryEntity(
@@ -85,7 +97,7 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
             kind = new.kind.dbValue,
             defaultBucket = bucket?.name,
             // P7 Q12: the dialog no longer asks; a DEBT category starts committed (1), anything else at 3, like the seeds.
-            flexibility = if (isExpense) (new.flexibility ?: if (bucket == Bucket.DEBT) DEBT_FLEX else DEFAULT_FLEX) else null,
+            flexibility = if (isExpense) DebtTypeRules.flexibilityFor(bucket!!, new.flexibility ?: DEFAULT_FLEX) else null,
             isPinned = new.pinned,
             sortOrder = dao.maxSortOrder(new.kind.dbValue) + 1,
             createdAt = now,
@@ -96,6 +108,7 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
         } catch (@Suppress("SwallowedException") e: SQLiteConstraintException) { // lost a race with an identical name: the partial unique index is the backstop
             return@serializedTransaction CategoryOutcome.Rejected(duplicate(new.name, new.kind))
         }
+        debt?.let { debts.write(it.toDetail(entity.id, LocalDate.now(clock))) }
         CategoryOutcome.Saved(entity.toDomain())
     }
 
@@ -115,9 +128,13 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
                 return@serializedTransaction CategoryOutcome.Rejected(it)
             }
         }
+        // P18, DT-C9: becoming Debt needs its details; leaving Debt needs a flexibility and drops the schedule.
+        val change = if (newBucket != null) DebtTypeRules.change(current.defaultBucket?.let(Bucket::parse), newBucket) else DebtChange.NONE
+        val debt = edit.debt.takeIf { newBucket == Bucket.DEBT }
+        debtGate(change, debt, edit.flexibility)?.let { return@serializedTransaction CategoryOutcome.Rejected(it) }
         // ADR-02: a limit's flexibility and bucket come from its category unless frozen. Freeze every closed period first,
         // so this edit changes the current and future periods only.
-        val newFlexibility = if (isExpense) (edit.flexibility ?: current.flexibility) else null
+        val newFlexibility = if (isExpense) DebtTypeRules.flexibilityFor(newBucket!!, edit.flexibility ?: current.flexibility) else null
         if (isExpense && (newFlexibility != current.flexibility || newBucket?.name != current.defaultBucket)) {
             ClosedPeriodFreezer.freeze(db, current, today, now)
         }
@@ -128,7 +145,7 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
             shortLabel = if (renamed) edit.name.trim().substringBefore(' ') else current.shortLabel,
             icon = edit.icon,
             defaultBucket = newBucket?.name,
-            flexibility = if (isExpense) (edit.flexibility ?: current.flexibility) else null,
+            flexibility = newFlexibility,
             isPinned = edit.pinned,
             updatedAt = now,
             version = current.version + 1,
@@ -138,11 +155,50 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
         } catch (@Suppress("SwallowedException") e: SQLiteConstraintException) {
             return@serializedTransaction CategoryOutcome.Rejected(duplicate(edit.name, kind))
         }
+        if (change == DebtChange.DROPS_DETAILS) {
+            debts.delete(id)
+            clearOpenOverrides(id)
+        }
+        debt?.let { debts.write(it.toDetail(id, LocalDate.now(clock))) }
         // C-21: history is rewritten only when the user opted in; otherwise every transaction keeps the bucket it was saved with.
         if (edit.applyBucketToPast && newBucket != null && newBucket.name != current.defaultBucket) {
             dao.rebucketTransactions(id, newBucket.name, now)
         }
         CategoryOutcome.Saved(updated.toDomain())
+    }
+
+    private suspend fun hasSchedule(id: String) = db.debtDao().find(id)?.let { it.deletedAt == null } == true
+
+    /** DT-C9: what a type change still needs, as a rejection; null when it may go ahead. */
+    private fun debtGate(
+        change: DebtChange,
+        debt: DebtInput?,
+        flexibility: Int?,
+    ): CategoryValidation.Error? =
+        when {
+            change == DebtChange.NEEDS_DETAILS && debt == null -> CategoryValidation.Error(CategoryErrorCode.DEBT_DETAILS_INVALID, "debt_details_required")
+            DebtTypeRules.needsFlexibilityChoice(
+                change,
+                flexibility,
+            ) -> CategoryValidation.Error(CategoryErrorCode.FLEXIBILITY_REQUIRED, "flexibility_required")
+            else -> debtProblem(debt)
+        }
+
+    /** The first problem with a Debt category's details, as a rejection; null when they are fine or absent. */
+    private fun debtProblem(debt: DebtInput?): CategoryValidation.Error? {
+        debt ?: return null
+        val problems = DebtValidator.validate(debt.toDetail("new", LocalDate.now(clock)), debtSchedule)
+        return problems.takeIf { it.isNotEmpty() }
+            ?.let { CategoryValidation.Error(CategoryErrorCode.DEBT_DETAILS_INVALID, it.joinToString(",") { p -> "${p.field.name.lowercase()}:${p.code}" }) }
+    }
+
+    /** DT-C9: limits of a category that left Debt no longer carry the committed 1, from the current period on. Closed ones were frozen. */
+    private suspend fun clearOpenOverrides(id: String) {
+        val open = db.budgetPeriodDao().all().filter { !LocalDate.parse(it.endsOn).isBefore(LocalDate.now(clock)) }.map { it.id }
+        if (open.isEmpty()) return
+        db.budgetLimitDao().ofCategoryInPeriods(id, open).forEach {
+            db.budgetLimitDao().update(it.copy(flexibilityOverride = null, updatedAt = now, version = it.version + 1))
+        }
     }
 
     override suspend fun archive(id: String): CategoryOutcome = db.serializedTransaction {
@@ -151,6 +207,8 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
         // An archived category leaves the entry grid, so it also gives up its pin slot (max 4 per kind).
         val updated = c.copy(isArchived = true, archivedAt = now, isPinned = false, updatedAt = now, version = c.version + 1)
         dao.update(updated)
+        // P18: archiving a debt stops its derived limits from the current period on (a loan paid off early); past periods are untouched.
+        if (hasSchedule(id)) debtSync.stop(id)
         CategoryOutcome.Saved(updated.toDomain())
     }
 
@@ -162,6 +220,7 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
         if (clash) return@serializedTransaction CategoryOutcome.Rejected(duplicate(c.name, kind))
         val updated = c.copy(isArchived = false, archivedAt = null, updatedAt = now, version = c.version + 1)
         dao.update(updated)
+        if (hasSchedule(id)) debtSync.syncAll()
         CategoryOutcome.Saved(updated.toDomain())
     }
 
@@ -174,6 +233,10 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
             source == null || target == null -> return@serializedTransaction MergeOutcome.Rejected(
                 CategoryErrorCode.VALIDATION_ERROR,
                 "Category not found.",
+            )
+            hasSchedule(sourceId) || hasSchedule(targetId) -> return@serializedTransaction MergeOutcome.Rejected(
+                CategoryErrorCode.DEBT_CANNOT_MERGE,
+                "archive_instead",
             )
             sourceId == targetId -> return@serializedTransaction MergeOutcome.Rejected(
                 CategoryErrorCode.VALIDATION_ERROR,
@@ -235,6 +298,7 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
         val c = dao.get(id) ?: return@serializedTransaction notFound()
         val check = CategoryValidator.canHardDelete(dao.txnRowCount(id), dao.limitRowCount(id), c.isSystem)
         if (check is CategoryValidation.Error) return@serializedTransaction CategoryOutcome.Rejected(check)
+        db.debtDao().hardDelete(id)
         dao.delete(id)
         CategoryOutcome.Saved(c.toDomain())
     }
@@ -253,7 +317,6 @@ class RoomCategoryRepository @Inject constructor(private val db: PennyDatabase, 
     private companion object {
         const val DEFAULT_COLOUR = "#889096"
         const val DEFAULT_FLEX = 3
-        const val DEBT_FLEX = 1
     }
 }
 

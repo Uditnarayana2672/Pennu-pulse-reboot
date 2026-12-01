@@ -23,6 +23,11 @@ data class BoardLimit(
     val templateKey: String? = null,
     /** A commitment by template, flexibility 1 or a recurring row (LLD 23 §4.3); see [app.pennypulse.domain.behaviour.Commitments]. */
     val fixed: Boolean = false,
+    /**
+     * What is due in this period when the category has a Debt schedule (P18): the EMIs falling in it, or what is owed. Null for every
+     * other row, which are only ever "paid" once anything is spent.
+     */
+    val dueAmount: Money? = null,
 )
 
 /** An expense category without a limit in the viewed period (S-BU-12). */
@@ -74,7 +79,7 @@ object BudgetBoardBuilder {
         val rows = limits.map {
             val committed = isCommitted(it.bucket, it.flexibility)
             val fixed = committed || it.fixed
-            BudgetedRow(it, LimitMath.figures(it.limit, it.carriedIn, it.spent, pace, fixed), committed, fixed)
+            BudgetedRow(it, LimitMath.figures(it.limit, it.carriedIn, it.spent, pace, fixed, it.dueAmount), committed, fixed)
         }
             .sortedWith(compareByDescending<BudgetedRow> { it.committed }.thenBy { it.limit.name.lowercase() })
         val allocated = Money(limits.sumOf { it.limit.minor })

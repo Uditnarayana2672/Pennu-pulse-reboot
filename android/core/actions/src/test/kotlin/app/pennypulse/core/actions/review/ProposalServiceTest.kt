@@ -22,8 +22,13 @@ import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.SaveSummary
 import app.pennypulse.domain.budget.TransactionDraft
 import app.pennypulse.domain.budget.TxnEdit
+import app.pennypulse.domain.debt.DebtDraft
+import app.pennypulse.domain.debt.DebtField
+import app.pennypulse.domain.debt.DebtSchedule
+import app.pennypulse.domain.debt.DebtType
 import app.pennypulse.domain.gate.Channel
 import app.pennypulse.domain.gate.GateDecision
+import app.pennypulse.domain.model.Bucket
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.Money
@@ -60,6 +65,7 @@ import app.pennypulse.domain.review.ReviewReason
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -486,6 +492,7 @@ class ProposalServiceTest {
                 override suspend fun nextPeriodId(fromId: String): String? = null
             },
             CategoryMaker(setupExecutor, icons),
+            clock,
         )
         val withSetup = ProposalService(store, validator, setupExecutor, Atomic(), marks, learned, icons, setup = chatSetup)
 
@@ -515,6 +522,50 @@ class ProposalServiceTest {
         assertEquals("2026-11", seen.first { it.first == "copy_budgets_from_last_month" }.second)
         assertTrue(confirmedBy.all { it is Confirmation.Proposal }, "every write carries a row as its confirmation")
         assertEquals(BatchStatus.CONFIRMED, store.get(id)?.status)
+    }
+
+    private fun debtService(): ProposalService {
+        val setupExecutor = ActionExecutor(SetActionCatalog(setOf(CreateCategoryAction(categories))), PolicyEngine { GateDecision.Allowed }, intake)
+        val navigator = object : app.pennypulse.domain.port.PeriodNavigator {
+            override suspend fun prepareCurrent() = "2026-11"
+
+            override suspend fun previousPeriodId(fromId: String): String? = null
+
+            override suspend fun nextPeriodId(fromId: String): String? = null
+        }
+        val chatSetup = ChatSetup(setupExecutor, navigator, CategoryMaker(setupExecutor, icons), clock)
+        return ProposalService(store, validator, setupExecutor, Atomic(), marks, learned, icons, setup = chatSetup)
+    }
+
+    /** P18 Phase 4: the reviewed debt row saves through the existing `create_category` with the Debt bucket and the schedule the draft means today. */
+    @Test fun aSavedDebtRowCreatesTheCategoryThroughCreateCategoryWithItsScheduleAndTheDebtBucket() = runTest {
+        val draft = DebtDraft(DebtType.EMI, amount = "4200", emisLeft = "14", dueDay = "5")
+        val id = intake.propose(
+            ProposalOrigin.NL_TEXT,
+            null,
+            listOf(Proposal.CreateCategory("debt", "Bike loan", income = false, bucket = Bucket.DEBT, debt = draft)),
+        ).single()
+        assertIs<PennyResult.Ok<SavedBatch>>(debtService().confirm(id))
+        val made = categories.created.single()
+        assertEquals("Bike loan", made.name)
+        assertEquals(Bucket.DEBT, made.bucket)
+        assertEquals(DebtType.EMI.defaultIcon, made.icon)
+        assertEquals(draft.toInput(DebtSchedule(clock)), made.debt)
+        assertEquals(Money.rupees(4_200), made.debt!!.emiAmount)
+        assertEquals(YearMonth.from(LocalDate.now(clock)).plusMonths(13), made.debt!!.lastDueMonth)
+    }
+
+    @Test fun aDebtRowThatFailsTheDebtValidatorIsNotSavedAndTheFormShowsTheFlaggedField() = runTest {
+        val flagged = Proposal.CreateCategory("fees", "Fees", income = false, bucket = Bucket.DEBT, debt = DebtDraft(DebtType.ONE_TIME, amount = "9000"))
+        val id = intake.propose(ProposalOrigin.NL_TEXT, null, listOf(flagged)).single()
+        assertEquals(
+            listOf(DebtField.DUE_ON),
+            (store.get(id)!!.proposals.single() as Proposal.CreateCategory).debtProblems.map { it.field },
+            "the form is shown with the field flagged",
+        )
+        assertIs<PennyResult.Err>(debtService().confirm(id))
+        assertTrue(categories.created.isEmpty())
+        assertEquals(BatchStatus.OPEN, store.get(id)?.status)
     }
 
     @Test fun anAlreadyThereCategoryIsSkippedAndAnIncompleteLimitKeepsTheBatchFromSavingAnythingStale() = runTest {

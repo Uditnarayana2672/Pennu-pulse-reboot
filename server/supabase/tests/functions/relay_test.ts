@@ -63,6 +63,31 @@ Deno.test("route: the tool calls go back as one JSON text with raw arguments, wi
   assertEquals(JSON.parse(req.messages[0].content).question, "auto 250 dinner 300");
 });
 
+Deno.test("setup offers the debt fields as references and closed enums, and a debt call goes back untouched (P18)", async () => {
+  const setup = ROUTE_TOOLS.find((t) => t.name === "setup")!;
+  const props =
+    (setup.parameters as { properties: Record<string, { enum?: string[]; type?: string }>; additionalProperties: boolean }).properties;
+  assertEquals(props.bucket.enum, ["NEEDS", "WANTS", "DEBT"]);
+  assertEquals(props.debt_type.enum, ["emi", "borrowed", "one_time"]);
+  for (const key of ["emis_left", "due_day", "due_date"]) assertEquals(props[key].type, "string", `${key} is an id, never a number`);
+  assertEquals(props.counterparty_words.type, "array");
+  assertEquals((setup.parameters as { additionalProperties: boolean }).additionalProperties, false);
+  assert(!("total" in props) && !("emi" in props), "no field takes a written amount");
+
+  const debt = {
+    words: [0, 5],
+    kind: "create_category",
+    name_words: [0, 1],
+    bucket: "DEBT",
+    debt_type: "emi",
+    amount: "a1",
+    emis_left: "a2",
+  };
+  const { kit, session } = await arrange([call("setup", debt), usage(900, 60)]);
+  const reply = JSON.parse(deltas(await readSse(await ask(kit, session, "route"))));
+  assertEquals(JSON.parse(reply.calls[0].arguments), debt);
+});
+
 Deno.test("log uses only the logging tools", async () => {
   const { kit, session, provider } = await arrange([call("log_entry", { words: [0, 1], direction: "expense", amount: "a1" })]);
   await (await ask(kit, session, "log")).text();

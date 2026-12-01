@@ -1,6 +1,7 @@
 package app.pennypulse.domain.review
 
 import app.pennypulse.domain.budget.AddMode
+import app.pennypulse.domain.debt.DebtSchedule
 import app.pennypulse.domain.money.Money
 import java.time.Clock
 import java.time.LocalDate
@@ -10,6 +11,8 @@ import java.time.LocalDate
  * empty and flagged (PP-D50). Runs when a batch arrives, after every edit, and again just before saving (FC-46).
  */
 class ProposalValidator(private val facts: ReviewFacts, private val suspicious: SuspiciousAmount, private val clock: Clock) {
+    private val schedule = DebtSchedule(clock)
+
     /**
      * Checks the [Proposal.Log] rows, the setup rows ([Proposal.CreateCategory]: "already there"; [Proposal.SetLimit]: a real expense
      * category and an amount in range) and passes the other kinds through as they are until their writes by chat are built (P13 part G).
@@ -53,7 +56,8 @@ class ProposalValidator(private val facts: ReviewFacts, private val suspicious: 
     ): Proposal.CreateCategory {
         val name = row.name.trim()
         val there = categories.any { !it.archived && it.isIncome == row.income && it.name.equals(name, ignoreCase = true) }
-        return row.copy(name = name, alreadyExists = there)
+        val problems = row.debt?.problems(schedule).orEmpty()
+        return row.copy(name = name, alreadyExists = there, debtProblems = problems)
     }
 
     /** A limit is for an existing expense category (income has no limit, ADR-05) and an amount in range; anything else is left empty. */
