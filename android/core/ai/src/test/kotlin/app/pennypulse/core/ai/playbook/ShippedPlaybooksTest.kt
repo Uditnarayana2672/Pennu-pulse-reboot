@@ -4,6 +4,12 @@ import app.pennypulse.core.actions.Action
 import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.PolicyEngine
 import app.pennypulse.core.actions.SetActionCatalog
+import app.pennypulse.core.actions.affordability.AffordCheckAction
+import app.pennypulse.core.actions.affordability.AffordRunner
+import app.pennypulse.core.actions.affordability.AffordScenarioAction
+import app.pennypulse.core.actions.affordability.CutPlanAction
+import app.pennypulse.core.actions.affordability.EmiEnvelopeAction
+import app.pennypulse.core.actions.affordability.OfferCheckAction
 import app.pennypulse.core.actions.analysis.CategoryTrendAction
 import app.pennypulse.core.actions.analysis.CompareMonthsAction
 import app.pennypulse.core.actions.analysis.SavingsThisMonthAction
@@ -50,7 +56,10 @@ class ShippedPlaybooksTest {
         NoSpendDaysAction(port(), port(), port(), clock), GetBudgetStatusAction(port()), SpendingByDayAction(port(), clock),
         BudgetBasisAction(port(), port(), port(), port(), clock), RecurringDetectorAction(port(), port(), port(), port(), clock),
         SuggestLimitsAction(port(), port(), port(), port(), clock), DiagnoseSpendingAction(loader()), SpendForecastAction(loader()),
+        AffordCheckAction(afford()), AffordScenarioAction(afford()), EmiEnvelopeAction(afford()), OfferCheckAction(afford()), CutPlanAction(afford()),
     )
+
+    private fun afford() = AffordRunner(port(), port(), port(), port(), clock)
 
     private fun loader() = BehaviourLoader(port(), port(), port(), port(), port(), ProfileCache { 0 }, Clock.systemUTC())
     private val policy = PolicyEngine { GateDecision.Allowed }
@@ -83,7 +92,7 @@ class ShippedPlaybooksTest {
     }
 
     @Test fun theFiveConvertedPlaybooksKeepTheirV1FilesAndTheOtherTwentyOneStayV1() {
-        val converted = playbooks.map { it.id }.filter { it != "plan_budget" && it != "diagnose_spending" }
+        val converted = playbooks.map { it.id }.filter { it != "plan_budget" && it != "diagnose_spending" && it != "afford_purchase" }
         assertEquals(listOf("overspend_why", "budget_health", "month_summary", "can_i_spend", "compare_last_month"), converted)
         assertEquals(26, v1.size)
         assertEquals(21, v1.count { it.id !in converted })
@@ -97,6 +106,18 @@ class ShippedPlaybooksTest {
         assertEquals(listOf("diagnose_spending"), file.open.map { it.action })
         assertTrue(!file.agent.mayAsk && file.agent.mayPropose.isEmpty())
         assertTrue(library().runnable("diagnose_spending") != null)
+    }
+
+    /** LLD 24 §13: one explain turn over the phone's complete answer; the asks come from the dialogue planner, so the model asks nothing. */
+    @Test fun affordPurchaseOpensOnAffordCheckAndNeverAsksOrProposes() {
+        val file = playbooks.single { it.id == "afford_purchase" }
+        assertEquals(Playbooks.MODE_EXPLAIN, file.agent.mode)
+        assertEquals(listOf("afford_check"), file.open.map { it.action })
+        assertEquals(setOf("amount", "deadline", "emi"), file.open.single().args.keys)
+        assertTrue(!file.agent.mayAsk && file.agent.mayPropose.isEmpty(), "proposals come in part G, once the writes exist")
+        assertEquals("tmpl.afford", file.answer.template)
+        assertNotNull(library().runnable("afford_purchase"))
+        assertNull(v1.firstOrNull { it.id == "afford_purchase" }, "no v1 twin: an old phone keeps can_i_spend")
     }
 
     @Test fun planBudgetMayProposeOnlyLimitsAndOpensOnTheBudgetSkills() {

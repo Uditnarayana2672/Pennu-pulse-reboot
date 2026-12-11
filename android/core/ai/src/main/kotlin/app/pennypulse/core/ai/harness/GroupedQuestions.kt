@@ -259,6 +259,9 @@ class GroupedQuestions(
     /** Whether this build and its config can run `diagnose_spending`. */
     fun answersSpending(): Boolean = books.runnable(SpendReply.PLAYBOOK) != null
 
+    /** Whether this build and its config can run `afford_purchase` (LLD 24 §3); without it affordability stays on `can_i_spend`. */
+    fun answersAffordability(): Boolean = books.runnable(AffordRouting.PLAYBOOK) != null
+
     /** The segment's own words, prepared again so another part's dates and categories don't leak into its frame. */
     private fun spendFrame(task: QuestionTask, question: SegmentFields.Question, text: String): BehaviourRequest? {
         if (!answersSpending()) return null

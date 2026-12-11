@@ -63,6 +63,7 @@ class PhoneContext(
         val stored = profile.profile.first()
         val name = stored?.displayName
         val remembered = memory?.lines().orEmpty()
+        val safeToday = home.observe().first().model?.safe?.leftToday?.minor
         return ContextSnapshot(
             language = Language.EN,
             today = LocalDate.now(clock),
@@ -82,6 +83,7 @@ class PhoneContext(
             ),
             meanings = meanings(remembered, cats.filterNot { it.archived }),
             profile = profileCard(stored?.createdAt),
+            safeToday = safeToday,
             cloud = when {
                 signedIn == null -> CloudReadiness.NEEDS_SIGN_IN
                 consent != null && !consent.noticeSeen.first() -> CloudReadiness.NEEDS_NOTICE

@@ -19,12 +19,20 @@ object LaneSelector {
         else -> AgentLane.L3
     }
 
-    fun resolve(segment: Segment, input: PreparedInput, previous: String?): Segment {
+    /**
+     * [afford] is what the router knows about the phone for affordability (LLD 24 §3): with it, an affordability question that is not T0
+     * goes to `afford_purchase`; without it, or on a phone that can't run that playbook, everything stays on `can_i_spend`.
+     */
+    fun resolve(segment: Segment, input: PreparedInput, previous: String?, afford: AffordRoute? = null): Segment {
         val text = segment.words.mapNotNull { input.words.getOrNull(it)?.text }.joinToString(" ")
         val setup = segment.fields as? SegmentFields.Setup
         val question = segment.fields as? SegmentFields.Question
         val amounts = input.amounts.filter { it.words.first in segment.words && !it.computed }
+        val deadline = input.dates.firstOrNull { it.words.first in segment.words }
+        val strength = PaymentHints.strength(text)
+        val affordTarget = affordTarget(afford, question, text, amounts.singleOrNull()?.value?.minor, deadline != null, strength)
         val id = when {
+            affordTarget != null -> affordTarget
             setup?.kind in setOf(
                 SetupKind.SET_LIMIT,
                 SetupKind.COPY_LAST_MONTH,
@@ -39,6 +47,7 @@ object LaneSelector {
             else -> return segment
         }
         val slots = when {
+            id == AffordRouting.PLAYBOOK -> affordSlots(amounts.single().id, deadline?.id, PaymentHints.slot(text))
             id == "can_i_spend" && amounts.size == 1 -> mapOf("amount" to SlotValue.Id(amounts.single().id))
             id == previous && PERIOD.matches(text.trim()) -> mapOf("period" to SlotValue.Id("last"))
             else -> emptyMap()
@@ -46,6 +55,31 @@ object LaneSelector {
         val fields = (question ?: SegmentFields.Question(id)).copy(workflowId = id, slots = question?.slots.orEmpty() + slots)
         return segment.copy(intent = Intent.QUESTION, fields = fields)
     }
+
+    private fun affordSlots(
+        amountId: String,
+        deadlineId: String?,
+        emi: String?,
+    ): Map<String, SlotValue> = buildMap {
+        put("amount", SlotValue.Id(amountId))
+        deadlineId?.let { put("deadline", SlotValue.Id(it)) }
+        emi?.let { put("emi", SlotValue.Id(it)) }
+    }
+
+    private fun affordTarget(
+        route: AffordRoute?,
+        question: SegmentFields.Question?,
+        text: String,
+        amountMinor: Long?,
+        hasDeadline: Boolean,
+        strength: app.pennypulse.domain.affordability.PaymentStrength,
+    ): String? {
+        if (route == null || !route.available || question == null || amountMinor == null) return null
+        val affordable = question.workflowId in AFFORD_WORKFLOWS || question.workflowId == null && AFFORD.containsMatchIn(text)
+        return if (affordable) AffordRouting.target(route, amountMinor, hasDeadline, strength) else null
+    }
+
+    private val AFFORD_WORKFLOWS = setOf("can_i_spend", AffordRouting.PLAYBOOK)
 
     fun policyReply(text: String): HarnessEvent.Replied {
         val plans = Regex("""plan|refund|subscription|pricing|रिफंड|सदस्यता|प्लान""", RegexOption.IGNORE_CASE).containsMatchIn(text)

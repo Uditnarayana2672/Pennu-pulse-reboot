@@ -134,6 +134,8 @@ class ToolResult(
     val claims: ClaimGrant? = null,
     /** The engine's complete local answer, for the phone only: it is never part of [modelPayload]. */
     val behaviour: BehaviourAnswer? = null,
+    /** The affordability engine's answer with its report, for the phone only (LLD 24 N30): never part of [modelPayload]. */
+    val afford: AffordLocal? = null,
 ) {
     fun modelPayload(): JsonObject = buildJsonObject {
         put("id", id)

@@ -46,3 +46,7 @@ A section that is not `version` 1 gives nothing. A bad item is skipped on its ow
 
 ## Limits that go with it (`limits` in the config)
 `mistakeCheck`, `budgetWarning` (`thresholds`), `quotes` and `insights`: whole numbers only, each field falls back to the decided default when missing or bad. The published values are the defaults; `ContentRepositoryTest.thePublishedLimitsAreTheDecidedDefaults` locks that.
+
+## Affordability templates (`tmpl.afford.*`, P19 part D)
+
+One item per key and language, id `t-tmpl.afford.<key>-<lang>` (`en`, `hinglish`, `hi`), body at most 400 characters. The keys are every entry of `ReportKeys.ALL` (verdicts, why, past, when, options, envelope, risk, change, chips, confidence, assumptions) plus `distress`, `security` and `chip.contribution`. Money in the report is a reference token (`{r1.rep.m3_free}`); a template never puts a currency sign before it, because `privacy.fill` writes the amount on the phone. `AffordTemplatesShippedTest` checks that the keys exist in all three languages and that `test.json`, `prod.json` and `bundled.json` agree.

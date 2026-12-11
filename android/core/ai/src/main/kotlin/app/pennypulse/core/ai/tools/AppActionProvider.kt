@@ -105,6 +105,8 @@ private suspend fun Arguments.bind(tool: String, ledger: LedgerReader): Any? = w
     "get_balance" -> accountId(requireText("account"), "account")
     "budget_basis" -> BasisQuery(enum("basis"), planTarget())
     "suggest_limits" -> suggestQuery()
+    "afford_check", "offer_check", "emi_envelope", "cut_plan" -> affordQuery(ledger, scenario = false)
+    "afford_scenario" -> affordQuery(ledger, scenario = true)
     "list_accounts", "list_open_proposals", "list_learned", "streak_status", "recurring_detector" -> Unit
     else -> error("No argument binding for $tool")
 }

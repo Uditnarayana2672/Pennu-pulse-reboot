@@ -13,6 +13,13 @@ import app.pennypulse.core.actions.accounts.GetBalanceAction
 import app.pennypulse.core.actions.accounts.ListAccountsAction
 import app.pennypulse.core.actions.accounts.RestoreAccountAction
 import app.pennypulse.core.actions.accounts.UpdateAccountAction
+import app.pennypulse.core.actions.affordability.AffordCheckAction
+import app.pennypulse.core.actions.affordability.AffordRunner
+import app.pennypulse.core.actions.affordability.AffordScenarioAction
+import app.pennypulse.core.actions.affordability.BehaviourHabits
+import app.pennypulse.core.actions.affordability.CutPlanAction
+import app.pennypulse.core.actions.affordability.EmiEnvelopeAction
+import app.pennypulse.core.actions.affordability.OfferCheckAction
 import app.pennypulse.core.actions.analysis.CategoryTrendAction
 import app.pennypulse.core.actions.analysis.CompareMonthsAction
 import app.pennypulse.core.actions.analysis.GetIncomeAction
@@ -70,6 +77,8 @@ import app.pennypulse.core.actions.settings.DeleteAllDataAction
 import app.pennypulse.core.actions.settings.ExportDataAction
 import app.pennypulse.core.actions.settings.SetPreferenceAction
 import app.pennypulse.core.config.ConfigFeatureGate
+import app.pennypulse.domain.affordability.AffordFactsReader
+import app.pennypulse.domain.affordability.AffordRulesSource
 import app.pennypulse.domain.ai.CloudConsent
 import app.pennypulse.domain.behaviour.BehaviourRulesSource
 import app.pennypulse.domain.behaviour.SpendChoiceStore
@@ -286,6 +295,30 @@ abstract class ActionsModule {
 
         @Provides @IntoSet
         fun diagnoseSpending(loader: BehaviourLoader): Action<*, *> = DiagnoseSpendingAction(loader)
+
+        @Provides
+        fun affordRunner(
+            facts: AffordFactsReader,
+            rules: AffordRulesSource,
+            behaviour: BehaviourRulesSource,
+            loader: BehaviourLoader,
+            clock: Clock,
+        ): AffordRunner = AffordRunner(facts, rules, behaviour, BehaviourHabits(loader), clock)
+
+        @Provides @IntoSet
+        fun affordCheck(runner: AffordRunner): Action<*, *> = AffordCheckAction(runner)
+
+        @Provides @IntoSet
+        fun affordScenario(runner: AffordRunner): Action<*, *> = AffordScenarioAction(runner)
+
+        @Provides @IntoSet
+        fun emiEnvelope(runner: AffordRunner): Action<*, *> = EmiEnvelopeAction(runner)
+
+        @Provides @IntoSet
+        fun offerCheck(runner: AffordRunner): Action<*, *> = OfferCheckAction(runner)
+
+        @Provides @IntoSet
+        fun cutPlan(runner: AffordRunner): Action<*, *> = CutPlanAction(runner)
 
         @Provides @IntoSet
         fun overrunStatus(loader: BehaviourLoader): Action<*, *> = OverrunStatusAction(loader)

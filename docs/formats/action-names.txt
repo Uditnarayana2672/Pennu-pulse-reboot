@@ -57,3 +57,8 @@ confirm_label
 dismiss_finding
 confirm_link
 remove_link
+afford_check
+afford_scenario
+emi_envelope
+offer_check
+cut_plan

@@ -77,7 +77,16 @@ class PlaybookFormatTest {
         val v1 = (payload.workflows as kotlinx.serialization.json.JsonArray).map { FormatJson.decodeFromJsonElement(WorkflowFile.serializer(), it) }
         val allReads = File("../../../docs/formats/action-names.txt").readLines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         assertEquals(
-            listOf("overspend_why", "budget_health", "month_summary", "can_i_spend", "compare_last_month", "plan_budget", "diagnose_spending"),
+            listOf(
+                "overspend_why",
+                "budget_health",
+                "month_summary",
+                "can_i_spend",
+                "compare_last_month",
+                "plan_budget",
+                "diagnose_spending",
+                "afford_purchase",
+            ),
             playbooks.map {
                 it.id
             },
@@ -85,11 +94,15 @@ class PlaybookFormatTest {
         playbooks.forEach { assertEquals(emptyList(), PlaybookValidator.validate(it, allReads, writes), it.id) }
         // The other 21 workflows stay v1, and each converted one keeps its v1 file so a phone from before v2 still answers it.
         assertEquals(26, v1.size)
-        // diagnose_spending is new (P17 part F): it replaces the overspending path of the v1 files, which stay for older phones (SB14).
+        // diagnose_spending (P17 part F) and afford_purchase (P19 part D) are new: they replace the paths of v1 files, which stay for older phones (SB14).
         playbooks.filter {
-            it.id != "plan_budget" && it.id != "diagnose_spending"
+            it.id !in NEW_PLAYBOOKS
         }.forEach { p -> assertTrue(v1.any { it.id == p.id }, "${p.id} must keep its v1 file") }
-        assertNull(v1.firstOrNull { it.id == "plan_budget" || it.id == "diagnose_spending" })
+        assertNull(v1.firstOrNull { it.id in NEW_PLAYBOOKS })
         listOf("overspend_why", "budget_tight", "where_money_went").forEach { id -> assertTrue(v1.any { it.id == id }, "$id v1 stays") }
+    }
+
+    private companion object {
+        val NEW_PLAYBOOKS = setOf("plan_budget", "diagnose_spending", "afford_purchase")
     }
 }

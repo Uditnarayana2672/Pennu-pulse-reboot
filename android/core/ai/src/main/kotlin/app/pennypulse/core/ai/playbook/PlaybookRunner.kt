@@ -7,8 +7,10 @@ import app.pennypulse.core.ai.context.TurnToolCall
 import app.pennypulse.core.ai.harness.HarnessEvent
 import app.pennypulse.core.ai.harness.ProposalDesk
 import app.pennypulse.core.ai.harness.RunTrace
+import app.pennypulse.core.ai.harness.StepName
 import app.pennypulse.core.ai.harness.Stop
 import app.pennypulse.core.ai.harness.Texts
+import app.pennypulse.core.ai.harness.Where
 import app.pennypulse.core.ai.loop.AgentLoop
 import app.pennypulse.core.ai.loop.AgentRequest
 import app.pennypulse.core.ai.loop.LedgerStep
@@ -20,6 +22,7 @@ import app.pennypulse.core.ai.loop.TurnValidator
 import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.core.ai.privacy.AgentPrivacy
 import app.pennypulse.core.ai.privacy.Held
+import app.pennypulse.core.ai.tools.AffordLocal
 import app.pennypulse.core.ai.tools.BehaviourAnswer
 import app.pennypulse.core.ai.tools.BehaviourRequest
 import app.pennypulse.core.ai.tools.ToolCatalog
@@ -109,7 +112,7 @@ class PlaybookRunner(
         val language = request.context.question.language
         val template = file.answer.template?.let { texts.line(it, language) } ?: BUILT_IN_TEMPLATES[file.id]
         val opening = if (askReply == null && !restored) openingSteps(file, slots, request) else Opening(emptyList(), null)
-        val local = opening.behaviour?.let { local(it, request) }
+        val local = opening.behaviour?.let { local(it, request) } ?: opening.afford?.let { affordLocal(it, request, trace) }
         // The model is asked to reword only what it can reword; otherwise the phone's answer is the answer.
         val phoneOnly = file.agent.mode == Playbooks.MODE_NONE || local != null && !request.privacy.canBeReworded(local.text)
         if (local != null) show(local, phoneOnly, request, trace)
@@ -199,7 +202,17 @@ class PlaybookRunner(
         )
     }
 
-    private class Opening(val steps: List<LedgerStep>, val last: ToolResult?, val behaviour: BehaviourAnswer? = null)
+    /** The affordability engine's own answer (LLD 24 N30): the layered report in the user's language, and the trace lines of §15. */
+    private suspend fun affordLocal(
+        afford: AffordLocal,
+        request: PlaybookRequest,
+        trace: RunTrace,
+    ): LocalAnswer? {
+        AffordTrace.lines(afford).forEach { trace.begin(StepName.RUN, Where.PHONE, it.tool).finish(it.text) }
+        return AffordReply(texts).answer(afford, request.context.question.language)
+    }
+
+    private class Opening(val steps: List<LedgerStep>, val last: ToolResult?, val behaviour: BehaviourAnswer? = null, val afford: AffordLocal? = null)
 
     private suspend fun openingSteps(file: PlaybookFile, slots: Map<String, String>, request: PlaybookRequest): Opening {
         val input = request.privacy.toolInput(request.context.question)
@@ -233,7 +246,7 @@ class PlaybookRunner(
             )
         }
         val done = results.mapNotNull { it.second.getOrNull() }
-        return Opening(steps, done.lastOrNull(), done.firstNotNullOfOrNull { it.behaviour })
+        return Opening(steps, done.lastOrNull(), done.firstNotNullOfOrNull { it.behaviour }, done.firstNotNullOfOrNull { it.afford })
     }
 
     /** Argument values are text in the file; the tool's schema says which are numbers, flags or lists. Blank values are left out. */

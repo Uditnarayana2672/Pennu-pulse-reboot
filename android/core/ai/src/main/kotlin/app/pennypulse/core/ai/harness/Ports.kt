@@ -74,6 +74,8 @@ data class ContextSnapshot(
     val cloud: CloudReadiness = CloudReadiness.READY,
     /** Words the user told Penny the meaning of, as category hints for the cloud's understanding call only. */
     val meanings: List<LearnedHint> = emptyList(),
+    /** What is left to spend today, minor units, as Home shows it; null with no budget. Routes a small amount to the instant answer (LLD 24 N4). */
+    val safeToday: Long? = null,
 ) {
     val accountNames: List<AccountName> get() = accounts.map { AccountName(it.id, it.name, accountAliases[it.id].orEmpty()) }
 }

@@ -7,6 +7,12 @@ import app.pennypulse.core.actions.accounts.GetBalanceAction
 import app.pennypulse.core.actions.accounts.ListAccountsAction
 import app.pennypulse.core.actions.accounts.RestoreAccountAction
 import app.pennypulse.core.actions.accounts.UpdateAccountAction
+import app.pennypulse.core.actions.affordability.AffordCheckAction
+import app.pennypulse.core.actions.affordability.AffordRunner
+import app.pennypulse.core.actions.affordability.AffordScenarioAction
+import app.pennypulse.core.actions.affordability.CutPlanAction
+import app.pennypulse.core.actions.affordability.EmiEnvelopeAction
+import app.pennypulse.core.actions.affordability.OfferCheckAction
 import app.pennypulse.core.actions.analysis.CategoryTrendAction
 import app.pennypulse.core.actions.analysis.CompareMonthsAction
 import app.pennypulse.core.actions.analysis.GetIncomeAction
@@ -106,7 +112,11 @@ class CatalogueTest {
             app.pennypulse.core.actions.behaviour.DismissFindingAction(unused()),
             app.pennypulse.core.actions.behaviour.ConfirmLinkAction(unused()),
             app.pennypulse.core.actions.behaviour.RemoveLinkAction(unused()),
+            AffordCheckAction(afford()), AffordScenarioAction(afford()), EmiEnvelopeAction(afford()), OfferCheckAction(afford()),
+            CutPlanAction(afford()),
         )
+
+    private fun afford() = AffordRunner(unused(), unused(), unused(), unused(), Clock.systemUTC())
 
     private fun loader() = BehaviourLoader(unused(), unused(), unused(), unused(), unused(), ProfileCache { 0 }, Clock.systemUTC())
     private val specs = all.map { it.spec }
@@ -149,6 +159,8 @@ class CatalogueTest {
                 "set_spend_preference", "confirm_label", "dismiss_finding",
                 // P17 part H
                 "confirm_link", "remove_link",
+                // P19 part D: the affordability skills (LLD 24 §13)
+                "afford_check", "afford_scenario", "emi_envelope", "offer_check", "cut_plan",
             )
         val names = specs.map { it.name.value }
         assertEquals(names.size, names.toSet().size, "action names are unique")

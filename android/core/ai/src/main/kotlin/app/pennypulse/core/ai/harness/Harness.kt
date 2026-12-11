@@ -187,6 +187,7 @@ class Harness(
             if (grouped?.resumeOption(m.text, this) == true) return
             // On the phone (part I): the cloud's gates don't apply to a message the local model understands.
             val ctx = context.snapshot()
+            if (affordPreflight(m.text, ctx)) return
             if (answeredByCode(m.text, ctx)) return
             grouped?.lapseSpendQuestion()
             val agentId = grouped?.activeId
@@ -219,7 +220,13 @@ class Harness(
             val u = understoodAlready(m) ?: understand(input, requestId, ctx) ?: return
 
             val check = begin(StepName.CHECK, Where.PHONE, "UnderstandingValidator.check")
-            val resolved = if (grouped == null) u else u.copy(segments = u.segments.map { LaneSelector.resolve(it, input, state.lastWorkflow?.id) })
+            val resolved = if (grouped ==
+                null
+            ) {
+                u
+            } else {
+                u.copy(segments = u.segments.map { LaneSelector.resolve(it, input, state.lastWorkflow?.id, affordRoute(ctx)) })
+            }
             val currentValidator = if (grouped?.alreadyCounted?.invoke(requestId) == true) validator.forCountedRequest() else validator
             val validated = currentValidator.check(resolved, input)
             val checked = if (agentId == null) validated else remainingAfterAsk(validated, input, grouped, check) ?: return
@@ -239,6 +246,35 @@ class Harness(
             if (open != null && plan.any { it !is Task.AnswerAsk && it !is Task.Propose }) parkAsks()
             performOrHandOver(questionsFor(m.text, u, checked, executionId), checked, input, executionId, ctx, plan)
         }
+
+        /**
+         * N0 (LLD 24): distress gets a calm line and no verdict; a "which fund" is refused, and a contribution check is offered
+         * when an amount came with it.
+         */
+        private suspend fun affordPreflight(text: String, ctx: ContextSnapshot): Boolean {
+            if (grouped == null) return false
+            val amount = prepared(text, ctx).amounts.firstOrNull { !it.computed }
+            return when (val verdict = AffordPreflight.check(text, amount != null)) {
+                AffordPreflight.Verdict.Proceed -> false
+                AffordPreflight.Verdict.Distress -> {
+                    emit(HarnessEvent.Replied(texts.line("tmpl.afford.distress", ctx.language) ?: AffordTexts.DISTRESS))
+                    true
+                }
+                is AffordPreflight.Verdict.Security -> {
+                    val chip = amount?.takeIf { verdict.hasAmount }?.let {
+                        val shown = app.pennypulse.core.ai.workflow.Format.money(it.value)
+                        Chip(
+                            texts.line("tmpl.afford.chip.contribution", ctx.language, mapOf("amount" to shown)) ?: AffordTexts.contribution(shown),
+                            ChipAction.Say(AffordTexts.contributionQuestion(shown)),
+                        )
+                    }
+                    emit(HarnessEvent.Replied(texts.line("tmpl.afford.security", ctx.language) ?: AffordTexts.SECURITY, listOfNotNull(chip)))
+                    true
+                }
+            }
+        }
+
+        private fun affordRoute(ctx: ContextSnapshot) = grouped?.let { AffordRoute(ctx.safeToday, it.answersAffordability()) }
 
         private fun requestIdFor(m: UserMessage, agentId: String?, open: RowAsk?): String =
             m.spoken?.requestId ?: agentId ?: open?.requestId ?: newRequestId()

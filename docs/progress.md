@@ -2962,3 +2962,23 @@ Open items:
 
 P19 part C done
 P19 next part: D
+
+## P19 part D (2026-12-12): insights, layered report, tools, playbook, routing
+
+`:core:domain` `affordability/`: `InsightBuilder` (N29: waterfall, binding day, what-would-change-it, month-by-month balances, comparison rows, habit levers from the ledger only, past-outcome hook, cushion impact, over-pace) and `ReportBuilder` (N30: layered report with template keys `tmpl.afford.<key>`). `:core:actions`: five reads (`afford_check`, `afford_scenario`, `emi_envelope`, `offer_check`, `cut_plan`) on `AffordRunner`. `:core:ai`: tool cards and argument binding, `AffordRouting` (T0 to `can_i_spend`, T1/T2 to `afford_purchase`), `PaymentHints` (N1), `AffordPreflight` (N0), `AffordReply` (template-only answer, zero model calls), `AffordTrace` (§15). 111 template keys x 3 languages in `test.json`, `prod.json` and `bundled.json`; playbook `afford_purchase` in `test.json`. Tests: `AffordInsightTest` (21), `AffordToolsTest` (privacy canaries, §12 examples in en/hinglish/hi, trace), `AffordRoutingTest` (routing table, golden payment strength in en/hinglish/hi, preflight), `AffordTemplatesShippedTest`.
+
+Checks run: ktlintCheck, detekt, `test`, `:app:compileDebugKotlin`, `:konsist:test`, `tools/check_tokens.sh`, `scripts/check-no-sample-data.sh`. `ChatSessionsTest` failed once in a full run and passed on the re-run (looks flaky, unrelated).
+
+Decisions (please confirm):
+- `mayPropose` is empty and `agent.mode` is `explain`: the prompt asked for set_budget/create_goal/add_wishlist/create_debt, but the validator allows only set_budget and copy_budgets_from_last_month, and only in `investigate`. Proposal writes arrive in part G.
+- `extraTools` empty and `maxExtraSteps` 0 (tool-card context budget).
+- Five names appended to the frozen `action-names.txt` (append-only, "Adding is fine"); count 54 to 59 in the README. Flag for Udit.
+- A locked app reuses the existing `Stop.AppLocked` path.
+- Distress: new `tmpl.afford.distress`, no phone number until a verified helpline is supplied.
+- N1 is phone-side only; no server or `SegmentFields.Question` change (see `docs/prompts/P19-part-D-server-note.md`; nothing deployed).
+- Signed `bundled.json` config copies were not re-signed (needs Udit's key).
+
+Open items: `salaryDayDrifted` still not filled by the Room reader; hackathon golden fixtures wait on Q5; Q3, Q4, Q7 unanswered; LLD v1.2 text missing on this machine.
+
+P19 part D done
+P19 next part: E

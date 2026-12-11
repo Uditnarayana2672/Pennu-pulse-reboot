@@ -48,3 +48,7 @@ and `budget_tight` on phones that can run it; their v1 files stay for older phon
   arguments, because a follow-up can exclude entry ids and those never leave the phone;
 - the phone's own answer is complete before the model turn, and replaces a model reply that fails a guard;
 - it has no `extraTools`: with any other card beside its own, the turn doesn't fit the tool-card context budget.
+
+## Shipped: `afford_purchase` (P19 part D)
+
+`afford_purchase` ships in `config/source/test.json`: mode `explain`, opens on `afford_check` (args `amount`, `deadline`, `emi`), `extraTools` empty, `maxExtraSteps` 0, `mayAsk` false, `mayPropose` empty, `answer.template` `tmpl.afford`. `mayPropose` stays empty until part G: the validator only allows `set_budget` and `copy_budgets_from_last_month`, and only in `mode: investigate`. The answer is built on the phone from the layered report and the `tmpl.afford.*` content keys, so a template-only answer needs no model call.
