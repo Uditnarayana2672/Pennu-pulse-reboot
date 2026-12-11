@@ -1,8 +1,15 @@
 # Prompt 19 — Affordability Agent ("Buy or Wait?"), staged for GitHub Copilot
 
-**Design source (source of truth):** the vault's `09 Design/LLD/LLD 24 Affordability Agent.md` (v1.1, **decided
-3 Dec 2026**, AF1–AF25, guardrails G1–G7). It builds on LLD 22 (hybrid loop, ask card, ModelRouter, refs) and LLD 23
-(behaviour engine, forecast chart, claim guard). Where they differ for affordability, LLD 24 wins.
+**Design source (source of truth):** the vault's `09 Design/LLD/LLD 24 Affordability Agent.md` (v1.2, **decided
+3 Dec and 11 Dec 2026**, AF1–AF28, guardrails G1–G7). It builds on LLD 22 (hybrid loop, ask card, ModelRouter, refs)
+and LLD 23 (behaviour engine, forecast chart, claim guard). Where they differ, LLD 24 wins.
+
+**Two things in this cycle:**
+1. The affordability agent itself (parts A–D, F–I).
+2. **LLD 24 §21, the Penny voice and response pipeline, for the whole app** (part E). Every Penny answer, not only
+   affordability, moves from "model polishes a template" to "code builds an answer brief and picks a response shape;
+   the model composes inside it in Penny's professional analyst voice". Part E lands before the affordability
+   composer (part G) so affordability is built on it from the start.
 
 **Prerequisite:** P18 (Debt categories with schedules) merged. Debt schedules are the engine's main commitment source.
 
@@ -22,8 +29,8 @@
 5. **Review in a separate chat.** After each part, open a fresh chat and paste the **Review block** (end of this file)
    with the part letter. Fix what it finds in the build chat (or a new one with the **Fix block**).
 6. **Commit and record.** Each part ends with commit "P19 part X" and the line "P19 next part: Y" in `docs/progress.md`.
-7. **Model choice in Copilot:** use the strongest reasoning model available for parts A, B and C (the maths); any
-   capable model for D–G.
+7. **Model choice in Copilot:** use the strongest reasoning model available for parts A, B, C (the maths) and E (the
+   response pipeline touches every answer); any capable model for D and F–I.
 
 ---
 
@@ -51,6 +58,8 @@ CODE MAP (look here before writing anything new):
                           tools/ (ToolCatalog, BehaviourTools, PlanTools, ReadDefinitions)
                           privacy/ (NumberGuard, ClaimGuard, PrivacyFloor, TokenTable, PeopleMasker)
                           context/ models/ prepare/ workflow/
+                          response/       ← new in part E: AnswerBrief, BriefBuilder, ShapeSelector, SessionThread,
+                                            ResponseComposer, ShapeRenderer, StyleLint, SentenceRepair, ExemplarLibrary
   Data adapters:         android/core/data, android/core/database (feature modules must not import these)
   Chat UI:               android/feature/chat
   Shipped content:       android/app/src/main/assets/content/bundled.json (playbooks, templates, config)
@@ -76,6 +85,11 @@ NAMED CONSTRAINTS (from LLD 24; quote the ID when you apply one):
   AF-C10 Room change, new dependency, new UI component not in the comp, frozen-format bump, server deploy: STOP and ask.
          For server changes, write the exact deploy commands for Udit; never deploy yourself.
   AF-C11 Tests are named after LLD 24 IDs (AF-E.., G1–G7, N-numbers). Build and checks green before any commit.
+  AF-C12 The budget is the spending plan (LLD 24 N8, AF26): effective limits incl. rollover; the latest budget is the
+         plan for future periods that have no limits yet; unallocated money is never spending; the exact pace rule.
+  AF-C13 Every answer goes through the response pipeline (LLD 24 §21): code builds the brief, picks the shape and owns
+         every number; the model composes inside the shape in Penny's voice (§21.2), obeys the readability rules
+         (§21.8), and is repaired sentence by sentence (§21.11). No answer bypasses StyleLint.
 
 WORK STYLE:
   - Plan first: list files to add/change, mapped to LLD 24 node IDs, and the tests. Wait for my OK.
@@ -114,8 +128,14 @@ PART: Phase 0. Read only. Change no code.
      i. Understanding: where slots like payment hints would be added (local model output vs cloud understand prompt);
         whether new slots need a frozen-format bump or a prompt version on the server.
      j. Ask card: does it support `form` and `confirm_facts` kinds, multi-select, typed inputs (amount, date, percent)?
-     k. Server ai-converse: how purposes are declared; what adding `afford_ask` and `afford_write` needs.
+     k. Server ai-converse: how purposes are declared; what adding `afford_ask` and `compose` (app-wide, part E) needs.
      l. Signed config: where `afford.*` would go; how config defaults are tested.
+     m. Budget data for N8: effective limit (rollover carried-in), how empty future periods are represented, how
+        "Set budget from last month" works, where pace is computed today (Budget page, Home) so N8 reuses it.
+     n. Response pipeline (LLD 24 §21): where the explain step is built and called today (harness, playbooks,
+        templates in bundled.json, server purpose `explain`); every playbook's answer fields; which LLD 23 findings
+        can expose meanings (vs plan, vs usual, trend, rank); what the chat renderer supports today (bold, bullets,
+        sections, chips, visuals); where a session thread (C12) fits in ContextBuilder.
 4. Golden data: ask Udit for the HackerRank "Buy or Wait?" dataset (sample_requests.csv and the supporting CSVs) to
    place under tests/fixtures/affordability/hackathon/. Propose how to convert the sample rows into engine fixtures
    (FinancialState + AffordRequest → expected 7 outputs), skipping rows whose facts only exist in images.
@@ -135,6 +155,8 @@ QUESTIONS FOR UDIT (put them at the end):
   Q4 Understanding: new payment-hint slots via the cloud understand prompt first, local model later?
   Q5 Hackathon dataset location and fixture plan OK?
   Q6 Anything in LLD 24 that contradicts the code?
+  Q7 Response pipeline: the playbook → shape mapping (§21.7) and the rollout of purpose `compose` (old app versions keep
+     `explain`) OK? Who writes the first exemplars (2–3 per shape per language)?
 
 STOP.
 ```
@@ -155,9 +177,12 @@ BUILD (domain/affordability, pure Kotlin):
     NeedItem (no PlanOption/Decision yet beyond what A needs).
   - CommitmentsSource port + adapters in :core:data: DebtScheduleSource (P18), BudgetCommittedSource,
     CardDueSource, UserConfirmedSource; dedup rules (N7).
-  - SpendingModeler (N8): max(limit, pace) for current period, max(limit, 3-period avg) later, spikes excluded
-    (spikeMultiple), lumpy kinds via behaviour KindPace, unlogged residual from capture rate (captureRateFloor),
-    daily spread.
+  - SpendingModeler (N8, AF-C12): per category, max(effectiveLimit, paceProjection) − spent for the current period,
+    max(planLimit, 3-period avg) later; effectiveLimit = limit + carried-in; paceProjection = spent ÷ completed days ×
+    days in period, reusing the app's existing pace code; nothing spent yet → effectiveLimit; planLimit for a future
+    period without limits = the latest budget's limit; unallocated money never spending; categories without a limit
+    from history; spikes excluded (spikeMultiple); lumpy kinds via behaviour KindPace; unlogged residual from capture
+    rate (captureRateFloor); daily spread; over-pace record for the insight pack.
   - IncomeModeler (N9): confirmed salary events, clamp to month end, "already received" rule (≥ 80%), no pending
     credits, scenario income only as ScenarioEvent.
   - OpeningPosition (N10): bank + cash + wallet, minus pending To-review expenses, minus reserved goal money except the
@@ -177,6 +202,10 @@ TESTS (named):
   - AF-E21, E22, E26–E28, E32–E35, E38, E39 from §11.2.
   - LLD 24 §12 worked example 1 (laptop): M(0) = 4,800; t* = 1 Jan; lowest ₹19,800 on 31 Dec — exact.
   - LLD 24 §12 example 2 (₹1,20,000): M(0) = 86,800.
+  - LLD 24 §12 third case (budget per category): still to spend ₹19,210; M(0) = 35,790; full now → zero day 27 Dec;
+    31 Jan low ₹57,290; earliest full date 1 Feb (in part B).
+  - AF-C12 rules, each named: rollover uses the effective limit; empty January uses December's limits; unallocated
+    money is not spent; nothing-spent category uses its limit; no budget at all uses history only.
   - Hackathon fixtures that only need parts A–B are added in part B.
   - Performance: evaluate state + projection < 30 ms for 2,000 transactions (JVM test with a budget, not flaky).
 
@@ -260,8 +289,10 @@ PART D. LLD 24 sections: §3, §6 N0–N1, N4, N29–N30, §8, §9, §13, §15; 
 
 BUILD:
   - InsightBuilder (N29, domain): shortfall waterfall, binding day, what-would-change-it, everyday-terms impact,
-    month-by-month balances, goal and cushion impact, habit levers from behaviour Findings (allowed claims only),
-    past outcome hook, assumptions + grade, comparisons. Money as refs.
+    month-by-month balances, goal and cushion impact, over-pace categories (from N8), "budget carried as plan" line,
+    habit levers from behaviour Findings (allowed claims only), past outcome hook, assumptions + grade, comparisons.
+    Money as refs. It fills the app-wide AnswerBrief format that part E defines; keep InsightBuilder's output a plain
+    domain type so part E can map it.
   - Layered report templates (N30) in en, hi-Latn, hi in bundled content: verdict, why, when-in-full, options rows,
     risks, what changes it, next steps, confidence. Sections with nothing true are omitted.
   - Tools/skills with cards (LLD 22 §8.2 "returns" style): afford_check, afford_scenario, emi_envelope, offer_check,
@@ -286,12 +317,69 @@ DONE WHEN: all green; progress "P19 part D done", "P19 next part: E"; commit "P1
 
 ---
 
-## Part E — Asks in the chat: composer, forms, facts card, dialogue
+## Part E — Penny voice and response pipeline (app-wide)
 
 ```
 Context block above, then:
 
-PART E. LLD 24 sections: §7.4–§7.7, §6 N12–N14, N22–N27; LLD 22 §12.
+PART E. LLD 24 §21 (all of it), §0 AF27–AF28; LLD 22 §5.3, §6.1, §9.2, §17; LLD 23 §5.10.
+This part changes how EVERY Penny answer is produced. Affordability will use it in part G.
+STOP first if Phase 0 Q7 isn't answered. A new frozen format (the answer brief) or a playbook-format change needs the
+version bump Udit approved in Phase 0; otherwise STOP.
+
+BUILD:
+  - response/AnswerBrief (§21.4) as a frozen format with docs in docs/formats/: intent, shape, headline, facts with
+    refs and plain meanings (vs plan, vs usual, trend, rank, share of income, days), person (goals, preferences,
+    context, thread links), mood, must/may include, visual, follow-ups, length, language.
+  - BriefBuilder per existing playbook and simple-read route, mapping LLD 23 findings and tool facts into the brief;
+    add meanings to findings where missing (code, no new maths).
+  - Mood signals (§21.5) from data and preflight flags.
+  - ShapeSelector (§21.7) with the playbook → shape table; mood overrides; one section per question for multi-question
+    messages (LLD 22 §7.7).
+  - SessionThread (§21.6) as context layer C12 in ContextBuilder (≤ 400 tokens, masked, rebuilt by code after every
+    answer from findings, ledger results, user statements and decisions).
+  - ResponseComposer: purpose `compose` on the server (voice system prompt §21.2, shape rules §21.7–§21.9, exemplars
+    §21.10, refs only), replacing `explain` for this app version; `explain` stays for old versions. Write the deploy
+    commands; don't deploy.
+  - StyleLint (§21.8): first sentence bold and answers the question; paragraph and bullet limits; money and date
+    formats; numbers with a meaning; banned phrases per language (config `voice.banned.*`); length ± 15%; auto-fix
+    formatting.
+  - SentenceRepair (§21.11): number, claim and advice guards mark failing sentences → regenerate once (same request id)
+    or drop; verdict-sentence failure or > 30% dropped → ShapeRenderer.
+  - ShapeRenderer: template version of every shape in en, hi-Latn, hi, filled from the brief's facts and meanings; used
+    offline, locked, out of allowance and as the fallback. It must already read better than today's templates.
+  - ExemplarLibrary from signed config `voice.exemplars.<shape>.<lang>`; seed with the §21.14 target answers
+    (English) plus placeholders for hi-Latn and hi marked for the team to write. Never invent Hindi exemplars silently;
+    list what's missing in docs/progress.md.
+  - Chat rendering (feature/chat): bold lead, bold labels, bullets, sections over 150 words, italic basis line, chips,
+    visuals per shape, using existing components and theme tokens only (new component = STOP).
+  - Playbook format: `answer.shape` replaces `answer.maxWords`; per-shape template keys; v1/v2 files keep loading.
+
+TESTS:
+  - Every shape: a golden brief → composed answer (fake model) passes StyleLint; ShapeRenderer output passes StyleLint.
+  - Guards: a sentence with an invented number is regenerated or dropped, the rest kept; a wrong verdict sentence →
+    template; > 30% dropped → template.
+  - Session thread: a second question in the session receives the first question's FOUND line; masked; sensitive kinds
+    never kept; ≤ 400 tokens with folding.
+  - Mood → shape overrides (near_broke → HEADS_UP prefix; distress → TOUGH_MOMENT).
+  - Every existing playbook now answers through the pipeline (no direct explain call left; a Konsist or unit test
+    proves it).
+  - Style rubric script (offline reviewer model, recorded briefs): average ≥ 4.0, no item < 3, on ≥ 10 golden answers
+    per shape in English; results saved under tests/style/.
+  - Privacy canaries: no balance, income or goal amount in any compose body.
+
+DONE WHEN: all green; pixel review of the new answer rendering in all five themes; progress "P19 part E done",
+"P19 next part: F"; commit "P19 part E".
+```
+
+---
+
+## Part F — Asks in the chat: composer, forms, facts card, dialogue
+
+```
+Context block above, then:
+
+PART F. LLD 24 sections: §7.4–§7.7, §6 N12–N14, N22–N27; LLD 22 §12.
 STOP first if Phase 0 Q3 (UI sketches) isn't approved for the facts card, EMI offer form and cut picker.
 
 BUILD:
@@ -311,23 +399,25 @@ TESTS: each ask kind renders and resolves (tap, typed, spoken text through AskRe
 with an invented number, > 5 options, multi-select on exclusive options; fallback to templates; Save card Yes/No paths;
 §7.8 paths end to end with a fake model; AF-E60–E62, E90–E93; Roborazzi for new UI in all five themes.
 
-DONE WHEN: all green; pixel review done for new UI; progress "P19 part E done", "P19 next part: F"; commit "P19 part E".
+DONE WHEN: all green; pixel review done for new UI; progress "P19 part F done", "P19 next part: G"; commit "P19 part F".
 ```
 
 ---
 
-## Part F — Writer, Tell me more, report card, proposals, follow-ups
+## Part G — Writer, Tell me more, report card, proposals, follow-ups
 
 ```
 Context block above, then:
 
-PART F. LLD 24 sections: §0 AF18–AF21, AF25; §6 N28–N35; §8; §12 (the rich answer text).
+PART G. LLD 24 sections: §0 AF18–AF21, AF25; §6 N28–N35; §8; §12 (the rich answer text).
 
 BUILD:
-  - Writer (N31): server purpose `afford_write` (cloud.small, refs only), length by tier from config, input = insight
-    pack + report skeleton + memory tone lines; never changes verdict, method, numbers, dates or ranking.
-  - Guards (N32): NumberGuard + ClaimGuard reused; add verdict guard and wording guard; one rewrite, then the
-    code-built report.
+  - Composer for affordability (N31) through the part E pipeline: BriefBuilder for `afford_purchase` (insight pack →
+    AnswerBrief), shape VERDICT (HEADS_UP prepended when the stress test fails or the user is below the cushion;
+    TOUGH_MOMENT for distress/emergency), purpose `compose`; length by tier; never changes verdict, method, numbers,
+    dates or ranking.
+  - Guards (N32): part E's sentence-level repair + StyleLint, plus the affordability verdict guard and wording guard
+    ("fits your money safely", never "you should buy").
   - Tell me more (N31b, Pro/Max via the feature gate): AgentLoop read-only (mayAsk = false, mayPropose = false),
     tools query_ledger + behaviour findings + category_trend + goal progress, max 2 turns; verdict locked from the case.
   - Report card UI: verdict, sections, option table, forecast chart reuse (LINE "forecast") with cushion line and
@@ -337,22 +427,22 @@ BUILD:
   - Affordability Case in session state (N34): follow-ups map to case changes and re-run the engine; dataVersion bump
     → "Numbers updated".
 
-TESTS: §12 example 1 and 2 answers contain the waterfall, earliest full date, every eligible option with cost, and the
-risk line (example 1); writer output that changes a number/verdict is rejected and the template stands; Tell me more
+TESTS: §12 examples 1–3 answers contain the waterfall, earliest full date, every eligible option with cost, the risk
+line (example 1) and the over-pace line (example 3), and match the §21.14 VERDICT target in structure; writer output that changes a number/verdict is rejected and the template stands; Tell me more
 can't change the verdict; follow-up "what if ₹40k?" re-runs with no new use; AF-E63–E70; server tests for both
-purposes.
+purposes; style rubric ≥ 4/5 on the affordability golden answers.
 
-DONE WHEN: all green; pixel review done; progress "P19 part F done", "P19 next part: G"; commit "P19 part F".
+DONE WHEN: all green; pixel review done; progress "P19 part G done", "P19 next part: H"; commit "P19 part G".
 ```
 
 ---
 
-## Part G — Manual sheet, advice log, metrics, silent mode
+## Part H — Manual sheet, advice log, metrics, silent mode
 
 ```
 Context block above, then:
 
-PART G. LLD 24 sections: §0 AF16–AF17; §6 N35; §15; §16.
+PART H. LLD 24 sections: §0 AF16–AF17; §6 N35; §15; §16.
 
 BUILD:
   - Manual "Can I afford?" sheet (AF17) at the entry point Udit chose in Phase 0 Q3: amount + by when (+ optional EMI
@@ -366,28 +456,31 @@ BUILD:
 
 TESTS: sheet flows offline and on Free with 0 uses; outcome linking edge cases; silent mode never asks.
 
-DONE WHEN: all green; progress "P19 part G done", "P19 next part: H"; commit "P19 part G".
+DONE WHEN: all green; progress "P19 part H done", "P19 next part: I"; commit "P19 part H".
 ```
 
 ---
 
-## Part H — Golden set, phone test, docs
+## Part I — Golden set, phone test, docs
 
 ```
 Context block above, then:
 
-PART H. LLD 24 sections: §11 (all), §14, §19.
+PART I. LLD 24 sections: §11 (all), §14, §19.
 
-H1:
+I1:
   - Every AF-E case in §11 has a named passing test; every G1–G7 boundary; the hackathon set; properties; determinism.
   - Golden questions ≥ 40 per language (en, hi-Latn, hi) for understanding + expected asks + expected non-asks.
-  - Write docs/test-plans/P19-part-H.md for Udit's phone test: the §12 laptop flow, the ₹1,20,000 EMI-only flow,
+  - Write docs/test-plans/P19-part-I.md for Udit's phone test: the §12 laptop flow, the ₹1,20,000 EMI-only flow,
+    the budget-per-category flow (§12 third case), one question per response shape (§21.14) to judge Penny's voice,
     "bike on EMI" with no offer, "education loan 8 lakh 10 years", an emergency, offline, locked, Free with 0 uses,
     Hinglish and Hindi.
   - STOP for Udit's phone test.
-H2 (after the results):
+I2 (after the results):
   - Fix list from the phone test (one commit per fix).
   - ADR "Affordability engine: deterministic headroom solver, code-decided asks, model-written explanation".
+  - ADR "Penny response pipeline: answer brief, response shapes, session thread, sentence-level repair" (LLD 24 §21).
+  - Style rubric re-run on all shapes after the phone-test fixes; results in tests/style/.
   - docs/progress.md: "P19 done"; the server deploy and config-publish commands for Udit; the list of vault notes to
     update (LLD 00 Index line for LLD 24, Decision Log entries). Do not edit the vault.
 
