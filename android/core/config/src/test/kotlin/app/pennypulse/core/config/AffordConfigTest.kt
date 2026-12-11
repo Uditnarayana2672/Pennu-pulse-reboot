@@ -112,4 +112,32 @@ class AffordConfigTest {
         assertEquals(AffordRules().emiDefaultFeeMinor, rules.emiDefaultFeeMinor)
         assertEquals(AffordRules().envelopeRatesBps, rules.envelopeRatesBps)
     }
+
+    @Test fun theAskCutAndLoanKeysAreRead() {
+        val rules = AffordConfig.from(
+            payload(
+                """{"maxAsks":2,"ask":{"voiRanges":{"balance":0.3,"income":0.05,"incomeDays":5,"fixedCosts":0.1,"firstEmiDays":20}},""" +
+                    """"cut":{"maxShare":0.4,"maxChanges":2},"loan":{"defaultFeeShare":0.02,"floatingStress":0.015}}""",
+            ),
+        )
+        assertEquals(2, rules.maxAsks)
+        assertEquals(3_000, rules.voiBalanceDownBps)
+        assertEquals(500, rules.voiIncomeBps)
+        assertEquals(5, rules.voiIncomeDays)
+        assertEquals(1_000, rules.voiFixedCostsUpBps)
+        assertEquals(20, rules.voiFirstEmiDays)
+        assertEquals(4_000, rules.cutMaxShareBps)
+        assertEquals(2, rules.cutMaxChanges)
+        assertEquals(200, rules.loanDefaultFeeBps)
+        assertEquals(150, rules.loanFloatingStressBps)
+    }
+
+    @Test fun badAskAndCutValuesKeepTheirDefaults() {
+        val rules = AffordConfig.from(payload("""{"maxAsks":99,"cut":{"maxShare":0,"maxChanges":0},"ask":{"voiRanges":{"incomeDays":-1}}}"""))
+        val d = AffordRules()
+        assertEquals(d.maxAsks, rules.maxAsks)
+        assertEquals(d.cutMaxShareBps, rules.cutMaxShareBps)
+        assertEquals(d.cutMaxChanges, rules.cutMaxChanges)
+        assertEquals(d.voiIncomeDays, rules.voiIncomeDays)
+    }
 }

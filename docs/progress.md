@@ -2936,4 +2936,29 @@ Open items and simplifications:
 - Q3, Q4, Q7 still unanswered.
 
 P19 part B done
-P19 next part: C
+
+## P19 part C (2026-12-12): questions engine and cut optimiser
+
+Pure Kotlin in `:core:domain` `affordability/`: `NeedChecks` (N6, wired into `StateBuilder`, so `FinancialState.needs` is filled), `FactSchemas` (§7.2), `VoiTester` + `MissingFacts` (§7.3), `Dialogue` + `DialoguePlanner` (N12, N22, N23-N26: `AskSpec`, `DialogueSession`, `DialogueStep`), `ConsistencyChecks` (§7.5), `RequestNormaliser` (N2) and `Tiers.isMicro` (N4 T0), `LoanTerms` (long loans as one offer; study break AF-E88; floating +1% AF-E89), `CutOptimiser` (N27; `AffordEngine.evaluate(..., cuts)`, `suggestCuts`, `cutOutcome`). New config keys in `AffordConfig` and `docs/formats/config.md` (`maxAsks`, `ask.voiRanges.*`, `cut.*`, `loan.*`). Tests: `AffordNeedsTest` (30), `CutOptimiserTest` (10), `AffordDialogueTest` (28), `AffordConfigTest` (+2). No Room, dependency, port or format change.
+
+Checks run: ktlintCheck, detekt, `:core:domain:test`, `:core:config:test`, `:core:data:testDebugUnitTest`, `:app:compileDebugKotlin`, `:konsist:test`, `tools/check_tokens.sh`, `scripts/check-no-sample-data.sh`.
+
+Decisions taken where LLD 24 is silent or ambiguous (please confirm):
+- **G3 does not apply to a long loan** (a car or education loan's interest is its purpose; G3 would reject every loan). G4 rate and G2 debt load still apply. A loan's own G5 cap follows the table; education has none.
+- **A3, A4, A5 are rows of the facts card A2**, not three separate asks (one card, fewer taps). A6 and A7 stay single asks.
+- **VOI guardrail comparison looks at the chosen option only**, so a fee that only changes an option nobody would pick is not asked.
+- **Cuts apply as a monthly reduction to every budget period that starts on or before the target date** (the deadline, else today); the optimiser caps each at `cut.maxShare` of the period's expected amount and never produces `stop`. The picker may go past the cap.
+- **With no offer and EMI accepted, the envelope ends the dialogue** (N25 step 5) instead of asking "is it needed now?".
+- A loan with no stated preference accepts EMI only.
+- `ASK_UNTRACKED` uses the biggest anchor gap; `ASK_IS_EMI` needs the amount to repeat once a month (not several times inside a month) and to be at least 5% of income.
+- A fact with no VOI range (new commitment, card due day, repeating payment) is asked whenever its need is raised.
+
+Open items:
+- Adapter gap: `IncomeFacts.salaryDayDrifted` and the "salary arrives on a different day twice running" check are not filled by `RoomAffordFactsReader`, so `CONFIRM_SALARY_DAY` never fires on a phone yet.
+- A loan's default fee (`loan.defaultFeeShare`) is read but unused until the writer shows costs of loans (part G).
+- The consistency asks return `Inconsistency` values; wording and the likely-fix option come with the ask composer (part E/F).
+- A1 (amount) is `DialoguePlanner.amountAsk`; the language side of N1/N2 (words to amounts and dates) is the harness's.
+- Hackathon golden fixtures still wait for Q5 (dataset in the repo). Q3, Q4, Q7 unanswered.
+
+P19 part C done
+P19 next part: D

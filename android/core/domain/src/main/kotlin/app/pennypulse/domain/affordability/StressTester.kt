@@ -32,6 +32,8 @@ internal class StressTester(private val e: Evaluation) {
                         },
                     )
                 }
+                // A rate rise is tested on the loan's own schedule (AffordEngine), never as a change to the state.
+                StressScenario.RATE_UP -> s
                 StressScenario.ESSENTIALS_UP ->
                     s.copy(
                         spending = s.spending.copy(

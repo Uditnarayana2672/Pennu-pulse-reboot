@@ -73,3 +73,16 @@ internal fun projectionOf(
     state: FinancialState,
     rules: AffordRules = AffordRules(),
 ): Projection = CashProjector(rules).project(state)
+
+/** The §12 user plus two flexible wants: dining out (flexibility 5, ₹6,000 a period) and shopping (flexibility 4, ₹4,000). The wants take ₹10,000 of the headroom, so the balance is ₹20,000 higher and the safe amount today is ₹14,800. */
+internal fun factsWithWants(balance: Long = r(58_000)): AffordFacts {
+    val base = laptopFacts(balance = balance)
+    val first = base.periods.first()
+    return base.copy(
+        categories = base.categories + listOf(
+            CategoryFact("dining", "Dining out", Bucket.WANTS, 5),
+            CategoryFact("shopping", "Shopping", Bucket.WANTS, 4),
+        ),
+        periods = listOf(first.copy(lines = first.lines + listOf(LimitLine("dining", r(6_000)), LimitLine("shopping", r(4_000))))) + base.periods.drop(1),
+    )
+}

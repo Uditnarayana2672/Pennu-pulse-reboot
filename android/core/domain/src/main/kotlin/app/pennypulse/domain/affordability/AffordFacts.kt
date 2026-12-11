@@ -60,6 +60,8 @@ data class IncomeFacts(
     /** Salary-category income logged in the current period. */
     val receivedInCurrent: Long,
     val lastConfirmedSalaryOn: LocalDate? = null,
+    /** The salary arrived on a different day than the saved one twice running (N6). The adapter does not detect this yet. */
+    val salaryDayDrifted: Boolean = false,
 )
 
 /** Between two balance anchors: how many days, what was logged going out, and what the anchors imply was NOT logged. */

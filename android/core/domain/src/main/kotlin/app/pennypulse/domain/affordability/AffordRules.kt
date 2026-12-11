@@ -51,11 +51,31 @@ data class AffordRules(
     /** N20: the stress test. */
     val stressSalaryDelayDays: Int = 3,
     val stressEssentialUpliftBps: Int = 1_000,
+    /** §7 and N12: the most asks per request (a facts card or a form counts as one). */
+    val maxAsks: Int = 3,
+    /** §7.3 value-of-information ranges: how far a missing fact may plausibly be from what is known. */
+    val voiBalanceDownBps: Int = 2_000,
+    val voiIncomeBps: Int = 1_000,
+    val voiIncomeDays: Int = 3,
+    val voiFixedCostsUpBps: Int = 2_000,
+    val voiFirstEmiDays: Int = 30,
+    /** N27: the most one category can be cut by (share of its expected amount) and the most changes in one plan. */
+    val cutMaxShareBps: Int = 5_000,
+    val cutMaxChanges: Int = 3,
+    /** §7.2 long loans: the default processing fee as a share of the loan, and the extra rate a floating loan is stressed with. */
+    val loanDefaultFeeBps: Int = 100,
+    val loanFloatingStressBps: Int = 100,
+    /** §7.5: an offer whose implied yearly rate is outside this range does not fit its own numbers (not in §10; fixed by the LLD text). */
+    val offerRateMaxBps: Int = 6_000,
+    val offerRateMinBps: Int = -100,
+    /** N6 ASK_IS_EMI: a repeating payment must be at least this share of the monthly income to be worth asking about. */
+    val repeatMinIncomeShareBps: Int = 500,
 ) {
     init {
         require(horizonMinDays in 1..horizonMaxDays) { "afford_horizon_range" }
         require(envelopeRoundMinor > 0) { "afford_envelope_round" }
         require(rateWarnBps <= rateRejectBps) { "afford_rate_order" }
+        require(maxAsks >= 0 && cutMaxChanges >= 1 && cutMaxShareBps in 1..10_000) { "afford_ask_cut_range" }
     }
 
     companion object {

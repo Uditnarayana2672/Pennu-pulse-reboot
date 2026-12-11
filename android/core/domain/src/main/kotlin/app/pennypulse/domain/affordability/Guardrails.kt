@@ -66,7 +66,8 @@ internal class Guardrails(private val rules: AffordRules, private val costing: E
         }
 
         // G3 real extra cost (guard view: stated facts only, Q0 b). Emergency: shown, no cap.
-        if (stakes != Stakes.EMERGENCY) {
+        // A long loan's interest is its purpose, not an offer to compare with the price: G3 is for store, card and finance-company EMIs.
+        if (stakes != Stakes.EMERGENCY && e.request.loan == null) {
             val capBps = if (stakes == Stakes.WANTS) rules.emiCostWantsBps else rules.emiCostNeedsBps
             if (cost.extraGuard * 10_000L > capBps.toLong() * price) reasons += FailReason.EmiTooCostly(cost.extraGuard, price * capBps / 10_000L)
         }

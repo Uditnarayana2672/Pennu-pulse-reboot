@@ -65,6 +65,8 @@ data class AffordRequest(
     val methodsAccepted: Set<Method>? = null,
     val mode: Mode = Mode.INTERACTIVE,
     val scenario: List<ScenarioEvent> = emptyList(),
+    /** A long loan for the purchase; the engine turns it into one more offer (LLD 24 §7.2). */
+    val loan: LoanTerms? = null,
 ) {
     init {
         require(amount > 0) { "afford_amount_positive" }
@@ -132,6 +134,9 @@ data class CashEvent(val date: LocalDate, val amount: Long, val kind: EventKind,
 /** Money set aside for a goal (N10). Goals are deferred in P19, so this list is empty until they exist. */
 data class Reservation(val id: String, val name: String, val amount: Long, val isEmergencyFund: Boolean = false, val linkedToPurchase: Boolean = false)
 
+/** A category as the cut optimiser sees it: how flexible it is and what it is called. */
+data class CutCandidate(val id: String, val name: String, val flexibility: Int)
+
 /** A credit card account: what it owes and its payment day (card float, N18). Dormant until an account is a card (Q7). */
 data class CardInfo(val accountId: String, val dueDay: Int?, val owed: Long)
 
@@ -155,6 +160,14 @@ enum class AssumptionCode(val gradeDrop: Int) {
     DEFAULT_FEE(0),
     ASSUMED_CARD_RATE(0),
     RANGE_UPPER_BOUND(0),
+    DEADLINE_IN_PAST(0),
+    APPROXIMATE_AMOUNT(0),
+
+    /** A fact the value-of-information test showed cannot change the answer: the safer value was used and nothing was asked (§7.3). */
+    VOI_SKIPPED(0),
+
+    /** A fact that does matter but was not asked (cap reached, silent mode, or "Not sure"): the safer value was used (AF-E93). */
+    NOT_ASKED(1),
 }
 
 /** Something the engine assumed because it did not know; it lowers the confidence and the report lists it. */
@@ -268,6 +281,8 @@ data class FinancialState(
     /** What the existing Debt schedules take in a month (G2's numerator, before this EMI). */
     val monthlyDebt: Long = 0L,
     val cards: List<CardInfo> = emptyList(),
+    /** What the user's categories look like to the cut optimiser (N27). */
+    val categories: List<CutCandidate> = emptyList(),
 ) {
     val grade: Grade get() = Grade.from(assumptions)
 }

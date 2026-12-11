@@ -207,4 +207,18 @@ An optional top-level section with the affordability engine's numbers. Phones ol
 | `emi.assumedCardRate` | share | `0.16` | The yearly rate assumed inside a "no-cost" card EMI to estimate its GST. |
 | `emi.envelopeRates` | 1–5 shares | `[0, 0.13, 0.18]` | The yearly rates the EMI envelope's cost bands are shown at. One bad element keeps the default list. |
 
-Part C adds the loan, ask, answer and cut keys of LLD 24 §10 to this section. The source files don't carry the `afford` section: the defaults in code apply until Udit publishes a config that has it.
+`maxAsks`, `ask`, `cut`, `loan` (P19 part C, LLD 24 §7, N12, N27):
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `maxAsks` | integer (0–10) | `3` | The most asks per request; a facts card or a form counts as one. |
+| `ask.voiRanges.balance` | share | `0.2` | The balance may be this much lower than known (value-of-information test). |
+| `ask.voiRanges.income`, `.incomeDays` | share, days | `0.1`, `3` | Income may be this much off, or arrive this many days earlier or later. |
+| `ask.voiRanges.fixedCosts` | share | `0.2` | Fixed costs may be this much higher. |
+| `ask.voiRanges.firstEmiDays` | days | `30` | The first EMI may be this many days later than next month. |
+| `cut.maxShare` | share (above 0) | `0.5` | The most the optimiser cuts one category by. |
+| `cut.maxChanges` | integer (1–10) | `3` | The most changes in one cut plan. |
+| `loan.defaultFeeShare` | share | `0.01` | A long loan's processing fee when unstated (shown only; never charged to the guards). |
+| `loan.floatingStress` | share | `0.01` | The extra yearly rate a floating-rate loan is stressed with. |
+
+Part D adds the answer and tell-me-more keys of LLD 24 §10 to this section. The source files don't carry the `afford` section: the defaults in code apply until Udit publishes a config that has it.

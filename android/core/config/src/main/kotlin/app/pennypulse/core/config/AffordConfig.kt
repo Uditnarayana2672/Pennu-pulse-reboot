@@ -19,6 +19,8 @@ object AffordConfig {
     private const val MAX_MULTIPLE = 100
     private const val MAX_TENURE = 120
     private const val MAX_RATES = 5
+    private const val MAX_ASKS = 10
+    private const val MAX_CHANGES = 10
 
     fun from(payload: ConfigPayload): AffordRules {
         val section = payload.afford as? JsonObject ?: return AffordRules()
@@ -33,23 +35,26 @@ object AffordConfig {
         val max = horizon.int("maxDays", 1..MAX_DAYS) ?: d.horizonMaxDays
         // A pair that contradicts itself is a bad pair: both keep their defaults.
         val ordered = min <= max
-        return guardAndEmi(
+        return askCutLoan(
             section,
-            d.copy(
-                t2BalanceShareBps = tiers.share("t2BalanceShare") ?: d.t2BalanceShareBps,
-                t2IncomeShareBps = tiers.share("t2IncomeShare") ?: d.t2IncomeShareBps,
-                balanceDays = fresh.int("balanceDays", 1..MAX_DAYS) ?: d.balanceDays,
-                salaryDeltaBps = fresh.share("salaryDelta") ?: d.salaryDeltaBps,
-                salaryDays = fresh.int("salaryDays", 1..MAX_DAYS) ?: d.salaryDays,
-                commitmentsCheckIncomeShareBps = fresh.share("commitmentsCheckIncomeShare") ?: d.commitmentsCheckIncomeShareBps,
-                gapIncomeShareBps = fresh.share("gapIncomeShare") ?: d.gapIncomeShareBps,
-                horizonMinDays = if (ordered) min else d.horizonMinDays,
-                horizonMaxDays = if (ordered) max else d.horizonMaxDays,
-                spikeMultiple = spend.int("spikeMultiple", 1..MAX_MULTIPLE) ?: d.spikeMultiple,
-                captureRateFloorBps = spend.share("captureRateFloor") ?: d.captureRateFloorBps,
-                cushionDefaultMonthsTenths = cushion.tenths("defaultMonths") ?: d.cushionDefaultMonthsTenths,
-                stressSalaryDelayDays = stress.int("salaryDelayDays", 0..MAX_DAYS) ?: d.stressSalaryDelayDays,
-                stressEssentialUpliftBps = stress.share("essentialUplift") ?: d.stressEssentialUpliftBps,
+            guardAndEmi(
+                section,
+                d.copy(
+                    t2BalanceShareBps = tiers.share("t2BalanceShare") ?: d.t2BalanceShareBps,
+                    t2IncomeShareBps = tiers.share("t2IncomeShare") ?: d.t2IncomeShareBps,
+                    balanceDays = fresh.int("balanceDays", 1..MAX_DAYS) ?: d.balanceDays,
+                    salaryDeltaBps = fresh.share("salaryDelta") ?: d.salaryDeltaBps,
+                    salaryDays = fresh.int("salaryDays", 1..MAX_DAYS) ?: d.salaryDays,
+                    commitmentsCheckIncomeShareBps = fresh.share("commitmentsCheckIncomeShare") ?: d.commitmentsCheckIncomeShareBps,
+                    gapIncomeShareBps = fresh.share("gapIncomeShare") ?: d.gapIncomeShareBps,
+                    horizonMinDays = if (ordered) min else d.horizonMinDays,
+                    horizonMaxDays = if (ordered) max else d.horizonMaxDays,
+                    spikeMultiple = spend.int("spikeMultiple", 1..MAX_MULTIPLE) ?: d.spikeMultiple,
+                    captureRateFloorBps = spend.share("captureRateFloor") ?: d.captureRateFloorBps,
+                    cushionDefaultMonthsTenths = cushion.tenths("defaultMonths") ?: d.cushionDefaultMonthsTenths,
+                    stressSalaryDelayDays = stress.int("salaryDelayDays", 0..MAX_DAYS) ?: d.stressSalaryDelayDays,
+                    stressEssentialUpliftBps = stress.share("essentialUplift") ?: d.stressEssentialUpliftBps,
+                ),
             ),
         )
     }
@@ -81,6 +86,28 @@ object AffordConfig {
             gstBps = emi.share("gstRate") ?: d.gstBps,
             assumedCardRateBps = emi.share("assumedCardRate") ?: d.assumedCardRateBps,
             envelopeRatesBps = rates(emi?.get("envelopeRates")) ?: d.envelopeRatesBps,
+        )
+    }
+
+    /** N12 and §7.3 asks, N27 cuts, §7.2 loans. */
+    private fun askCutLoan(
+        section: JsonObject,
+        d: AffordRules,
+    ): AffordRules {
+        val voi = section.obj("ask").obj("voiRanges")
+        val cut = section.obj("cut")
+        val loan = section.obj("loan")
+        return d.copy(
+            maxAsks = section.int("maxAsks", 0..MAX_ASKS) ?: d.maxAsks,
+            voiBalanceDownBps = voi.share("balance") ?: d.voiBalanceDownBps,
+            voiIncomeBps = voi.share("income") ?: d.voiIncomeBps,
+            voiIncomeDays = voi.int("incomeDays", 0..MAX_DAYS) ?: d.voiIncomeDays,
+            voiFixedCostsUpBps = voi.share("fixedCosts") ?: d.voiFixedCostsUpBps,
+            voiFirstEmiDays = voi.int("firstEmiDays", 0..MAX_DAYS) ?: d.voiFirstEmiDays,
+            cutMaxShareBps = cut.share("maxShare")?.takeIf { it > 0 } ?: d.cutMaxShareBps,
+            cutMaxChanges = cut.int("maxChanges", 1..MAX_CHANGES) ?: d.cutMaxChanges,
+            loanDefaultFeeBps = loan.share("defaultFeeShare") ?: d.loanDefaultFeeBps,
+            loanFloatingStressBps = loan.share("floatingStress") ?: d.loanFloatingStressBps,
         )
     }
 

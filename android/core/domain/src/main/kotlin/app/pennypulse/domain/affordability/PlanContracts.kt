@@ -49,7 +49,7 @@ sealed interface Warning {
 /** N20: whether a plan survives a late salary and dearer essentials. Both are run on their own; [passed] needs both to hold. */
 data class StressResult(val passed: Boolean, val worstDate: LocalDate?, val shortfall: Long, val scenario: StressScenario?)
 
-enum class StressScenario { SALARY_LATE, ESSENTIALS_UP }
+enum class StressScenario { SALARY_LATE, ESSENTIALS_UP, RATE_UP }
 
 data class PlanOption(
     val method: Method,

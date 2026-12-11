@@ -45,7 +45,7 @@ class StateBuilder(private val clock: Clock, private val rules: AffordRules = Af
             assumptions += Assumption(AssumptionCode.NO_BUDGET_OR_HISTORY)
         }
 
-        return FinancialState(
+        val state = FinancialState(
             today = facts.today,
             opening = opening.opening,
             openingParts = opening.parts,
@@ -64,7 +64,10 @@ class StateBuilder(private val clock: Clock, private val rules: AffordRules = Af
             monthlyTakeHome = facts.income.profileMonthly ?: facts.periods.first().expectedIncome ?: 0L,
             monthlyDebt = monthlyDebt(commitments, timeline),
             cards = facts.accounts.filter { it.kind == AccountKind.CARD }.map { CardInfo(it.id, it.dueDay, (-it.balance).coerceAtLeast(0L)) },
+            categories = facts.categories.filter { it.id in spending.periods.flatMap { p -> p.byCategory.keys } }
+                .map { CutCandidate(it.id, it.name, it.flexibility) },
         )
+        return state.copy(needs = NeedChecks(rules).of(facts, state, request))
     }
 
     /** What the Debt schedules take in the period after this one: a whole month of EMIs, not what is left of this one. */

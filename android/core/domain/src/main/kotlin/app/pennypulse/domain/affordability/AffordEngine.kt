@@ -14,10 +14,39 @@ class AffordEngine(private val rules: AffordRules = AffordRules()) {
     private val generator = OptionGenerator(rules, costing)
     private val guardrails = Guardrails(rules, costing)
     private val projector = CashProjector(rules)
+    private val optimiser = CutOptimiser(rules)
 
     fun evaluate(
         request: AffordRequest,
         state: FinancialState,
+        cuts: List<SpendingChange> = emptyList(),
+    ): Decision {
+        val withLoan = request.loan?.let {
+            request.copy(offers = request.offers.filter { o -> o.id != LoanTerms.ID } + it.toOffer(request.amount, state.today))
+        }
+        val req = withLoan ?: request
+        if (cuts.isEmpty()) return run(req, state, emptyList(), true)
+        val target = req.deadline?.let { maxOf(it, state.today) } ?: state.today
+        return run(req, optimiser.apply(state, cuts, target), cuts, optimiser.allowed(state, cuts))
+    }
+
+    /** Suggested cuts for a request (N27); the caller re-runs [evaluate] with them. */
+    fun suggestCuts(
+        request: AffordRequest,
+        state: FinancialState,
+    ): CutOutcome = optimiser.suggest(request, state)
+
+    fun cutOutcome(
+        request: AffordRequest,
+        state: FinancialState,
+        changes: List<SpendingChange>,
+    ): CutOutcome = optimiser.outcome(request, state, changes)
+
+    private fun run(
+        request: AffordRequest,
+        state: FinancialState,
+        cuts: List<SpendingChange>,
+        cutsAllowed: Boolean,
     ): Decision {
         val projection = projector.project(state, null)
         val solver = HeadroomSolver(projection, rules)
@@ -28,9 +57,44 @@ class AffordEngine(private val rules: AffordRules = AffordRules()) {
         val stress = StressTester(e)
         val tested = built.map { o ->
             val needsStress = o.safe && o.eligible && (tier == Tier.T2 || o.lowestPoint.headroom < state.cushion.amount / 10L)
-            if (needsStress) o.copy(stress = stress.test(o)) else o
+            val tested = if (needsStress) o.copy(stress = stress.test(o)) else o
+            if (tested.safe && tested.offerId == LoanTerms.ID) floatingStress(e, tested) else tested
         }
-        return assemble(e, tested)
+        return assemble(
+            e,
+            if (cuts.isEmpty()) {
+                tested
+            } else {
+                tested.filterNot {
+                    it.method == Method.WAIT_FULL && it.firstPaymentDate == e.today
+                }.map { labelCut(it, cuts, cutsAllowed) }
+            },
+        )
+    }
+
+    /** With cuts in place, paying in full is the CUTS option; every option carries the changes, and a change N19 does not allow fails them all. */
+    private fun labelCut(
+        o: PlanOption,
+        cuts: List<SpendingChange>,
+        allowed: Boolean,
+    ): PlanOption =
+        o.copy(
+            method = if (o.method == Method.FULL_NOW) Method.CUTS else o.method,
+            cuts = cuts,
+            failReasons = if (allowed) o.failReasons else o.failReasons + FailReason.CutNotAllowed,
+        )
+
+    /** AF-E89: a floating-rate loan is also run with the rate up; if that takes the plan under the cushion it is tight. */
+    internal fun floatingStress(
+        e: Evaluation,
+        option: PlanOption,
+    ): PlanOption {
+        val loan = e.request.loan?.takeIf { it.floating } ?: return option
+        val offer = loan.toOffer(e.request.amount, e.today, rules.loanFloatingStressBps)
+        val stressed = generator.build(e, Method.EMI_OFFER, costing.cost(offer, e.request.amount, e.today).payments(e.today), meetsDeadline = true)
+        if (stressed.safe) return option
+        val result = StressResult(false, stressed.lowestPoint.date, (-stressed.lowestPoint.headroom).coerceAtLeast(0L), StressScenario.RATE_UP)
+        return option.copy(stress = if (option.stress?.passed == false) option.stress else result)
     }
 
     /** A bundle is evaluated together (amounts added, the earliest deadline) and each item alone. */
