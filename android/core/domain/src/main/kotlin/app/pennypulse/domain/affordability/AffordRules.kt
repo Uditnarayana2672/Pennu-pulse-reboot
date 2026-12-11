@@ -33,13 +33,44 @@ data class AffordRules(
     val envelopeMonths: List<Int> = listOf(3, 6, 9, 12, 18, 24),
     /** N17: the envelope's monthly payment is rounded down to this many minor units (₹100). */
     val envelopeRoundMinor: Long = 10_000L,
-    /** N20 (part B): the stress test. Listed here so the signed block is complete. */
+    /** N19 guardrails G2..G5 (LLD 24 §6): debt load, extra cost, effective yearly rate, tenure. Shares are basis points. */
+    val debtLoadWantsBps: Int = 3_000,
+    val debtLoadNeedsBps: Int = 4_000,
+    val debtLoadEmergencyBps: Int = 5_000,
+    val emiCostWantsBps: Int = 500,
+    val emiCostNeedsBps: Int = 1_200,
+    val rateWarnBps: Int = 1_800,
+    val rateRejectBps: Int = 2_400,
+    val tenureMonths: Map<ItemKind, Int> = DEFAULT_TENURE,
+    /** N19 cost inputs: the default processing fee (minor units, before GST), GST, and the card rate assumed inside a no-cost EMI. */
+    val emiDefaultFeeMinor: Long = 69_900L,
+    val gstBps: Int = 1_800,
+    val assumedCardRateBps: Int = 1_600,
+    /** N17: the assumed yearly rates the EMI envelope's cost bands are shown at. */
+    val envelopeRatesBps: List<Int> = listOf(0, 1_300, 1_800),
+    /** N20: the stress test. */
     val stressSalaryDelayDays: Int = 3,
     val stressEssentialUpliftBps: Int = 1_000,
 ) {
     init {
         require(horizonMinDays in 1..horizonMaxDays) { "afford_horizon_range" }
         require(envelopeRoundMinor > 0) { "afford_envelope_round" }
+        require(rateWarnBps <= rateRejectBps) { "afford_rate_order" }
+    }
+
+    companion object {
+        /** LLD 24 §6 N19 G5: the longest sensible EMI by item kind. Education follows the loan's own schedule, so it has no cap here. */
+        val DEFAULT_TENURE: Map<ItemKind, Int> = mapOf(
+            ItemKind.PHONE to 12,
+            ItemKind.LAPTOP to 18,
+            ItemKind.APPLIANCE_FURNITURE to 24,
+            ItemKind.TWO_WHEELER to 36,
+            ItemKind.CAR to 60,
+            ItemKind.TRAVEL to 6,
+            ItemKind.CLOTHES_EVENTS_GIFTS to 3,
+            ItemKind.MEDICAL to 24,
+            ItemKind.UNKNOWN to 12,
+        )
     }
 }
 

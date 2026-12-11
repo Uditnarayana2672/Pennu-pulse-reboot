@@ -2919,4 +2919,21 @@ P19 part A domain done
 - The vault LLD 24 v1.2 text and the third worked case are still missing (see part A).
 
 P19 part A2 done
-P19 next part: B
+
+## P19 part B (2026-12-12): options, guardrails, stress test, ranker, decision
+
+Pure Kotlin in `:core:domain` `affordability/`: `EmiMath`, `EmiCosting` (guard view = stated facts only, shown view adds default fee and GST, per Q0 b), `OptionGenerator`, `Guardrails` (G2-G7; G1 is the schedule test), `StressTester` (S1 salary +3 days, S2 essentials +10%, run separately), `Ranker`, `AffordEngine.evaluate` / `evaluateBundle`, `ConfidenceGrader` via `Grade.from`. Config keys for guardrails and EMI are in `AffordConfig` and `docs/formats/config.md`. Tests: `EmiMathTest` (11), `AffordDecisionTest` (38), `AffordConfigTest` (+3).
+
+Checks run: ktlintCheck, detekt, `:core:domain:test`, `:core:config:test`, `:core:data:testDebugUnitTest`, `:app:compileDebugKotlin`, `:konsist:test`, `tools/check_tokens.sh`, `scripts/check-no-sample-data.sh`.
+
+Open items and simplifications:
+- Hackathon golden fixtures are NOT built: they need the dataset committed to the repo (Q5, waiting for Udit).
+- CUTS is a hook only; the cut optimiser (AF-E47) is part C.
+- A bundle is evaluated as the summed amount with the earliest deadline.
+- Payments beyond the 365-day horizon are not checked.
+- An emergency with nothing safe returns a least-harm option with status NOT_AFFORDABLE and no NOT_RECOMMENDED option.
+- DEFAULT_FEE and ASSUMED_CARD_RATE are listed as assumptions but do not lower the grade (keeps the section 12 example at grade B).
+- Q3, Q4, Q7 still unanswered.
+
+P19 part B done
+P19 next part: C

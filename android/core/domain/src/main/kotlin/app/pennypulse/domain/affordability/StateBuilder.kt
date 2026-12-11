@@ -61,7 +61,24 @@ class StateBuilder(private val clock: Clock, private val rules: AffordRules = Af
             assumptions = assumptions.distinct(),
             needs = emptyList(),
             payCycleDays = timeline.first().lengthInDays,
+            monthlyTakeHome = facts.income.profileMonthly ?: facts.periods.first().expectedIncome ?: 0L,
+            monthlyDebt = monthlyDebt(commitments, timeline),
+            cards = facts.accounts.filter { it.kind == AccountKind.CARD }.map { CardInfo(it.id, it.dueDay, (-it.balance).coerceAtLeast(0L)) },
         )
+    }
+
+    /** What the Debt schedules take in the period after this one: a whole month of EMIs, not what is left of this one. */
+    private fun monthlyDebt(
+        commitments: List<Commitment>,
+        timeline: List<app.pennypulse.domain.period.PeriodSpan>,
+    ): Long {
+        val span = timeline.getOrNull(1) ?: timeline.first()
+        return commitments.filter { it.source == CommitmentSource.DEBT_SCHEDULE }.filter {
+            when (it) {
+                is Commitment.Dated -> it.date in span
+                is Commitment.Undated -> it.periodStart in span
+            }
+        }.sumOf { it.amount }
     }
 
     private fun freshness(facts: AffordFacts): List<FactFreshness> {

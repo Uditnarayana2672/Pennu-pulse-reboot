@@ -2,8 +2,10 @@ package app.pennypulse.core.config
 
 import app.pennypulse.domain.affordability.AffordRules
 import app.pennypulse.domain.affordability.AffordRulesSource
+import app.pennypulse.domain.affordability.ItemKind
 import app.pennypulse.formats.ConfigPayload
 import java.math.BigDecimal
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -15,6 +17,8 @@ import kotlinx.serialization.json.JsonPrimitive
 object AffordConfig {
     private const val MAX_DAYS = 366
     private const val MAX_MULTIPLE = 100
+    private const val MAX_TENURE = 120
+    private const val MAX_RATES = 5
 
     fun from(payload: ConfigPayload): AffordRules {
         val section = payload.afford as? JsonObject ?: return AffordRules()
@@ -29,23 +33,84 @@ object AffordConfig {
         val max = horizon.int("maxDays", 1..MAX_DAYS) ?: d.horizonMaxDays
         // A pair that contradicts itself is a bad pair: both keep their defaults.
         val ordered = min <= max
-        return d.copy(
-            t2BalanceShareBps = tiers.share("t2BalanceShare") ?: d.t2BalanceShareBps,
-            t2IncomeShareBps = tiers.share("t2IncomeShare") ?: d.t2IncomeShareBps,
-            balanceDays = fresh.int("balanceDays", 1..MAX_DAYS) ?: d.balanceDays,
-            salaryDeltaBps = fresh.share("salaryDelta") ?: d.salaryDeltaBps,
-            salaryDays = fresh.int("salaryDays", 1..MAX_DAYS) ?: d.salaryDays,
-            commitmentsCheckIncomeShareBps = fresh.share("commitmentsCheckIncomeShare") ?: d.commitmentsCheckIncomeShareBps,
-            gapIncomeShareBps = fresh.share("gapIncomeShare") ?: d.gapIncomeShareBps,
-            horizonMinDays = if (ordered) min else d.horizonMinDays,
-            horizonMaxDays = if (ordered) max else d.horizonMaxDays,
-            spikeMultiple = spend.int("spikeMultiple", 1..MAX_MULTIPLE) ?: d.spikeMultiple,
-            captureRateFloorBps = spend.share("captureRateFloor") ?: d.captureRateFloorBps,
-            cushionDefaultMonthsTenths = cushion.tenths("defaultMonths") ?: d.cushionDefaultMonthsTenths,
-            stressSalaryDelayDays = stress.int("salaryDelayDays", 0..MAX_DAYS) ?: d.stressSalaryDelayDays,
-            stressEssentialUpliftBps = stress.share("essentialUplift") ?: d.stressEssentialUpliftBps,
+        return guardAndEmi(
+            section,
+            d.copy(
+                t2BalanceShareBps = tiers.share("t2BalanceShare") ?: d.t2BalanceShareBps,
+                t2IncomeShareBps = tiers.share("t2IncomeShare") ?: d.t2IncomeShareBps,
+                balanceDays = fresh.int("balanceDays", 1..MAX_DAYS) ?: d.balanceDays,
+                salaryDeltaBps = fresh.share("salaryDelta") ?: d.salaryDeltaBps,
+                salaryDays = fresh.int("salaryDays", 1..MAX_DAYS) ?: d.salaryDays,
+                commitmentsCheckIncomeShareBps = fresh.share("commitmentsCheckIncomeShare") ?: d.commitmentsCheckIncomeShareBps,
+                gapIncomeShareBps = fresh.share("gapIncomeShare") ?: d.gapIncomeShareBps,
+                horizonMinDays = if (ordered) min else d.horizonMinDays,
+                horizonMaxDays = if (ordered) max else d.horizonMaxDays,
+                spikeMultiple = spend.int("spikeMultiple", 1..MAX_MULTIPLE) ?: d.spikeMultiple,
+                captureRateFloorBps = spend.share("captureRateFloor") ?: d.captureRateFloorBps,
+                cushionDefaultMonthsTenths = cushion.tenths("defaultMonths") ?: d.cushionDefaultMonthsTenths,
+                stressSalaryDelayDays = stress.int("salaryDelayDays", 0..MAX_DAYS) ?: d.stressSalaryDelayDays,
+                stressEssentialUpliftBps = stress.share("essentialUplift") ?: d.stressEssentialUpliftBps,
+            ),
         )
     }
+
+    /** N19 guardrails and the EMI costing numbers. */
+    private fun guardAndEmi(
+        section: JsonObject,
+        d: AffordRules,
+    ): AffordRules {
+        val guard = section.obj("guard")
+        val load = guard.obj("debtLoad")
+        val cost = guard.obj("emiCost")
+        val rate = guard.obj("rate")
+        val emi = section.obj("emi")
+        val warn = rate.share("warn")
+        val reject = rate.share("reject")
+        // A warning line above the rejection line contradicts itself: both keep their defaults.
+        val ratesOrdered = (warn ?: d.rateWarnBps) <= (reject ?: d.rateRejectBps)
+        return d.copy(
+            debtLoadWantsBps = load.share("wants") ?: d.debtLoadWantsBps,
+            debtLoadNeedsBps = load.share("needs") ?: d.debtLoadNeedsBps,
+            debtLoadEmergencyBps = load.share("emergency") ?: d.debtLoadEmergencyBps,
+            emiCostWantsBps = cost.share("wants") ?: d.emiCostWantsBps,
+            emiCostNeedsBps = cost.share("needs") ?: d.emiCostNeedsBps,
+            rateWarnBps = if (ratesOrdered) warn ?: d.rateWarnBps else d.rateWarnBps,
+            rateRejectBps = if (ratesOrdered) reject ?: d.rateRejectBps else d.rateRejectBps,
+            tenureMonths = tenure(guard.obj("tenureByCategoryKind"), d.tenureMonths),
+            emiDefaultFeeMinor = emi.rupees("defaultFee") ?: d.emiDefaultFeeMinor,
+            gstBps = emi.share("gstRate") ?: d.gstBps,
+            assumedCardRateBps = emi.share("assumedCardRate") ?: d.assumedCardRateBps,
+            envelopeRatesBps = rates(emi?.get("envelopeRates")) ?: d.envelopeRatesBps,
+        )
+    }
+
+    /** Months by item kind, key by key (`phone`, `laptop`, `two_wheeler`, `car`, `travel` and the rest of the kinds in lower case). */
+    private fun tenure(
+        o: JsonObject?,
+        defaults: Map<ItemKind, Int>,
+    ): Map<ItemKind, Int> =
+        defaults.mapValues { (kind, months) -> o.int(kind.name.lowercase(), 1..MAX_TENURE) ?: months }
+
+    /** One to five yearly rates as shares (0, 0.13, 0.18); one bad element keeps the default list. */
+    private fun rates(element: kotlinx.serialization.json.JsonElement?): List<Int>? =
+        (element as? JsonArray)?.takeIf { it.size in 1..MAX_RATES }?.map { e ->
+            (e as? JsonPrimitive)?.takeIf {
+                !it.isString
+            }?.content?.toBigDecimalOrNull()?.let { runCatching { it.movePointRight(4).intValueExact() }.getOrNull() }?.takeIf {
+                it in
+                    0..10_000
+            }
+                ?: return null
+        }
+
+    private fun share(e: kotlinx.serialization.json.JsonElement): Int? =
+        (e as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toBigDecimalOrNull()
+            ?.let { runCatching { it.movePointRight(4).intValueExact() }.getOrNull() }
+            ?.takeIf { it in 0..10_000 }
+
+    /** Rupees as a decimal (699 or 699.50) in minor units, between 0 and ₹1,00,000. */
+    private fun JsonObject?.rupees(key: String): Long? =
+        number(key)?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() }?.takeIf { it in 0L..10_000_000L }
 
     private fun JsonObject?.obj(key: String): JsonObject? = this?.get(key) as? JsonObject
 

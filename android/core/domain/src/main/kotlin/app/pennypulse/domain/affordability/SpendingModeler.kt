@@ -36,7 +36,8 @@ class SpendingModeler(private val rules: AffordRules, private val behaviour: Beh
             PeriodSpending(span.startsOn, span.endsOn, if (index == 0) facts.today else span.startsOn, amounts)
         }
         val fallback = timeline.drop(1).filter { plan.usesFallback(it) }.map { it.startsOn }
-        return SpendingModel(periods, residualPerDay(facts), overPace, fallback)
+        val essential = variable.filter { it.bucket == Bucket.NEEDS && it.flexibility in 2..3 }.map { it.id }.toSet()
+        return SpendingModel(periods, residualPerDay(facts), overPace, fallback, essential)
     }
 
     private fun current(

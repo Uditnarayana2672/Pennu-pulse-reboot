@@ -72,4 +72,44 @@ class AffordConfigTest {
     @Test fun moreThanFourDecimalsIsRejectedRatherThanRounded() {
         assertEquals(AffordRules().t2BalanceShareBps, AffordConfig.from(payload("""{"tiers":{"t2BalanceShare":0.123456}}""")).t2BalanceShareBps)
     }
+
+    @Test fun theGuardrailsAreReadFromTheGuardAndEmiSections() {
+        val rules = AffordConfig.from(
+            payload(
+                """{"guard":{"debtLoad":{"wants":0.25,"needs":0.35,"emergency":0.45},"emiCost":{"wants":0.04,"needs":0.1},""" +
+                    """"rate":{"warn":0.15,"reject":0.2},"tenureByCategoryKind":{"phone":9,"laptop":15,"car":48}},""" +
+                    """"emi":{"defaultFee":499.50,"gstRate":0.12,"assumedCardRate":0.18,"envelopeRates":[0,0.1]}}""",
+            ),
+        )
+        assertEquals(2_500, rules.debtLoadWantsBps)
+        assertEquals(3_500, rules.debtLoadNeedsBps)
+        assertEquals(4_500, rules.debtLoadEmergencyBps)
+        assertEquals(400, rules.emiCostWantsBps)
+        assertEquals(1_000, rules.emiCostNeedsBps)
+        assertEquals(1_500, rules.rateWarnBps)
+        assertEquals(2_000, rules.rateRejectBps)
+        assertEquals(9, rules.tenureMonths.getValue(app.pennypulse.domain.affordability.ItemKind.PHONE))
+        assertEquals(15, rules.tenureMonths.getValue(app.pennypulse.domain.affordability.ItemKind.LAPTOP))
+        assertEquals(48, rules.tenureMonths.getValue(app.pennypulse.domain.affordability.ItemKind.CAR))
+        assertEquals(
+            AffordRules.DEFAULT_TENURE.getValue(app.pennypulse.domain.affordability.ItemKind.TRAVEL),
+            rules.tenureMonths.getValue(app.pennypulse.domain.affordability.ItemKind.TRAVEL),
+        )
+        assertEquals(49_950L, rules.emiDefaultFeeMinor)
+        assertEquals(1_200, rules.gstBps)
+        assertEquals(1_800, rules.assumedCardRateBps)
+        assertEquals(listOf(0, 1_000), rules.envelopeRatesBps)
+    }
+
+    @Test fun aWarningLineAboveTheRejectionLineKeepsBothDefaults() {
+        val rules = AffordConfig.from(payload("""{"guard":{"rate":{"warn":0.3,"reject":0.2}}}"""))
+        assertEquals(1_800, rules.rateWarnBps)
+        assertEquals(2_400, rules.rateRejectBps)
+    }
+
+    @Test fun aBadEnvelopeListOrFeeKeepsTheDefaults() {
+        val rules = AffordConfig.from(payload("""{"emi":{"defaultFee":"free","envelopeRates":[0,"x"]}}"""))
+        assertEquals(AffordRules().emiDefaultFeeMinor, rules.emiDefaultFeeMinor)
+        assertEquals(AffordRules().envelopeRatesBps, rules.envelopeRatesBps)
+    }
 }

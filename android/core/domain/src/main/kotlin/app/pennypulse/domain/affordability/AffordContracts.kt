@@ -11,12 +11,41 @@ enum class Cadence { WEEKLY, MONTHLY, YEARLY }
 /** A yes, a no, or "not said". */
 enum class Tri { YES, NO, UNKNOWN }
 
-enum class Method { FULL_NOW, WAIT_FULL, PARTIAL, EMI_OFFER, EMI_ENVELOPE, CARD_FLOAT, CUTS, USE_CUSHION }
+enum class Method { FULL_NOW, WAIT_FULL, PARTIAL, EMI_OFFER, EMI_ENVELOPE, CARD_FLOAT, CUTS, USE_CUSHION, NOT_RECOMMENDED }
+
+/** What the item is, for the tenure-versus-useful-life rule (G5). Mapped from the category by config in a later part; UNKNOWN until then. */
+enum class ItemKind { PHONE, LAPTOP, APPLIANCE_FURNITURE, TWO_WHEELER, CAR, TRAVEL, CLOTHES_EVENTS_GIFTS, MEDICAL, EDUCATION, UNKNOWN }
+
+enum class OfferType { NO_COST, WITH_INTEREST, UNKNOWN }
+
+enum class PaidBy { CREDIT_CARD, FINANCE_COMPANY, DEBIT_CARD, UNKNOWN }
 
 enum class Mode { INTERACTIVE, SILENT }
 
-/** An EMI offer the user quoted. Only what part A needs; part B adds the cost fields. */
-data class EmiOffer(val id: String, val months: Int, val monthlyMinor: Long?, val downPaymentMinor: Long = 0L, val firstEmiOn: LocalDate? = null)
+/**
+ * An EMI offer the user quoted (N25). [monthlyMinor] and [rateBps] are what the offer says; either may be missing. [feeMinor] is the
+ * processing fee only when the user or the offer stated it (an unstated fee is never charged to the guardrails, Q0).
+ */
+data class EmiOffer(
+    val id: String,
+    val months: Int,
+    val monthlyMinor: Long? = null,
+    val downPaymentMinor: Long = 0L,
+    val firstEmiOn: LocalDate? = null,
+    val rateBps: Int? = null,
+    val type: OfferType = OfferType.UNKNOWN,
+    val paidBy: PaidBy = PaidBy.UNKNOWN,
+    val feeMinor: Long? = null,
+    val cashbackMinor: Long = 0L,
+) {
+    init {
+        require(months in 1..MAX_MONTHS) { "afford_offer_months" }
+    }
+
+    companion object {
+        const val MAX_MONTHS = 120
+    }
+}
 
 /** A user-stated what-if ("bonus of ₹20,000 on 15 Mar"). It is never part of the base case (N9). */
 data class ScenarioEvent(val date: LocalDate, val amount: Long, val label: String)
@@ -26,6 +55,7 @@ data class AffordRequest(
     val itemWords: String? = null,
     val categoryId: String? = null,
     val bucket: Bucket = Bucket.WANTS,
+    val itemKind: ItemKind = ItemKind.UNKNOWN,
     val type: RequestType = RequestType.PURCHASE,
     val recurringEvery: Cadence? = null,
     val deadline: LocalDate? = null,
@@ -102,6 +132,9 @@ data class CashEvent(val date: LocalDate, val amount: Long, val kind: EventKind,
 /** Money set aside for a goal (N10). Goals are deferred in P19, so this list is empty until they exist. */
 data class Reservation(val id: String, val name: String, val amount: Long, val isEmergencyFund: Boolean = false, val linkedToPurchase: Boolean = false)
 
+/** A credit card account: what it owes and its payment day (card float, N18). Dormant until an account is a card (Q7). */
+data class CardInfo(val accountId: String, val dueDay: Int?, val owed: Long)
+
 enum class FactKind { BALANCE, SALARY }
 
 data class FactFreshness(val fact: FactKind, val ageDays: Int?, val stale: Boolean)
@@ -117,6 +150,11 @@ enum class AssumptionCode(val gradeDrop: Int) {
     SALARY_NOT_RECEIVED(1),
     DEBT_NO_DATE(0),
     CARD_NO_DUE_DAY(1),
+
+    /** About an offer, not the user's facts: listed in the answer, never lowers the grade. */
+    DEFAULT_FEE(0),
+    ASSUMED_CARD_RATE(0),
+    RANGE_UPPER_BOUND(0),
 }
 
 /** Something the engine assumed because it did not know; it lowers the confidence and the report lists it. */
@@ -132,11 +170,19 @@ enum class Grade {
     fun drop(steps: Int): Grade = entries[(ordinal + steps).coerceIn(0, D.ordinal)]
 
     companion object {
-        /** A, lowered by each assumption's drop. Thin history caps the grade at C (N6). */
+        /**
+         * AF13: A when nothing is estimated; B for one estimated fact (a default cushion, an undated commitment, an old balance); C for
+         * thin history, a low capture rate or two estimates; D when a required fact (income, fixed costs) is missing.
+         */
         fun from(assumptions: List<Assumption>): Grade {
-            val dropped = A.drop(assumptions.sumOf { it.code.gradeDrop })
-            val capped = if (assumptions.any { it.code == AssumptionCode.THIN_HISTORY } && dropped < C) C else dropped
-            return capped
+            val codes = assumptions.map { it.code }
+            val estimates = assumptions.count { it.code.gradeDrop > 0 }
+            return when {
+                AssumptionCode.NO_INCOME in codes || AssumptionCode.NO_BUDGET_OR_HISTORY in codes -> D
+                AssumptionCode.THIN_HISTORY in codes || AssumptionCode.CAPTURE_RESIDUAL in codes || estimates >= 2 -> C
+                estimates == 1 -> B
+                else -> A
+            }
         }
     }
 }
@@ -174,6 +220,8 @@ data class SpendingModel(
     val overPace: List<OverPace>,
     /** Periods that had no limits of their own and used the latest budget as the plan (AF26). */
     val planFallbackPeriods: List<LocalDate>,
+    /** NEEDS categories with flexibility 2..3: the stress test's "essentials +10%" (N20). */
+    val essentialIds: Set<String> = emptySet(),
 ) {
     /** Daily outflows for day 0 (= [today]) to day [days], inclusive. A period's amount is spread evenly; the remainder goes to its first days. */
     fun dailyOutflows(today: LocalDate, days: Int): LongArray {
@@ -215,6 +263,11 @@ data class FinancialState(
     val needs: List<NeedItem>,
     /** The length of one pay cycle in days (N15, N17). */
     val payCycleDays: Int,
+    /** Monthly take-home: the profile income, else this period's expected income (G2's denominator). */
+    val monthlyTakeHome: Long = 0L,
+    /** What the existing Debt schedules take in a month (G2's numerator, before this EMI). */
+    val monthlyDebt: Long = 0L,
+    val cards: List<CardInfo> = emptyList(),
 ) {
     val grade: Grade get() = Grade.from(assumptions)
 }

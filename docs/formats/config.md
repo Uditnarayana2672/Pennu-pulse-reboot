@@ -189,4 +189,22 @@ An optional top-level section with the affordability engine's numbers. Phones ol
 | `stress.salaryDelayDays` | days (0–366) | `3` | The stress test's salary delay (N20, part B). |
 | `stress.essentialUplift` | share | `0.1` | The stress test's rise in essential spending (N20, part B). |
 
-Part B adds the guardrail, EMI, loan, ask, answer and cut keys of LLD 24 §10 to this section. The source files don't carry the `afford` section: the defaults in code apply until Udit publishes a config that has it.
+`guard` (P19 part B, LLD 24 §6 N19). Shares as above; a rate warning line above the rejection line keeps both defaults.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `guard.debtLoad.wants`, `.needs`, `.emergency` | share | `0.3`, `0.4`, `0.5` | G2: all existing EMIs plus this one, over monthly take-home. |
+| `guard.emiCost.wants`, `.needs` | share | `0.05`, `0.12` | G3: the real extra cost over the price (an emergency has no cap). Only what the user or the offer states counts. |
+| `guard.rate.warn`, `.reject` | share | `0.18`, `0.24` | G4: the effective yearly rate. An emergency only warns. |
+| `guard.tenureByCategoryKind.<kind>` | months (1–120) | `phone` 12, `laptop` 18, `appliance_furniture` 24, `two_wheeler` 36, `car` 60, `travel` 6, `clothes_events_gifts` 3, `medical` 24, `unknown` 12 | G5: the longest sensible EMI. Education follows the loan's own schedule and has no cap. |
+
+`emi`:
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `emi.defaultFee` | rupees (0–1,00,000) | `699` | Shown on the answer when the processing fee is not known; never charged to G3 or G4. |
+| `emi.gstRate` | share | `0.18` | GST on interest and fees of credit-card EMIs. |
+| `emi.assumedCardRate` | share | `0.16` | The yearly rate assumed inside a "no-cost" card EMI to estimate its GST. |
+| `emi.envelopeRates` | 1–5 shares | `[0, 0.13, 0.18]` | The yearly rates the EMI envelope's cost bands are shown at. One bad element keeps the default list. |
+
+Part C adds the loan, ask, answer and cut keys of LLD 24 §10 to this section. The source files don't carry the `afford` section: the defaults in code apply until Udit publishes a config that has it.
