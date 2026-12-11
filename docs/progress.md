@@ -2735,3 +2735,173 @@ Cut from `Penny-Pulse-Phase-2-Step-11` with a clean tree. Room was at schema 8. 
 **Vault notes to update (not edited, per the prompt):** LLD 02 Data Model (new `debt_detail`; Debt flexibility always 1; no foreign key); LLD 04 Action Registry (`create_category` and `rename_category` take an optional debt; no new action); LLD 09 Privacy Floor and Placeholders (the `{Pn}` person placeholder is missing from the placeholder list; counterparty names use it; debt cues in `PeopleMasker`); LLD 16 Backup and Restore (schema 9 adds `debt_detail`; format unchanged); LLD 23 (§4.3 committed paid/due: Part paid and the due amount for Debt rows; Debt rows are not paced); THEME.md (section headings on the Budget page); Decision Log (Debt categories carry a schedule and their limits are derived; Future is no longer offered for new categories; English-only strings, which corrects DT-C14 of the P18 prompt); LLD 22 or the chat design (the setup tool's debt fields).
 
 P18 done
+
+## P19 Phase 0 (2026-12-11) — Affordability Agent, branch `Penny-Pulse-Affordability`
+
+Design source: vault `LLD 24 Affordability Agent.md` v1.1 (read in full). Gate: "P18 done" is present. Branch cut from `Penny-Pulse-Debt-Categories` (`cf035060`). Room schema: **9**. Read only: no app or server code changed, no tests run. Paths are under `android/` unless noted.
+
+### Node → code map
+| Node | Status | Where / what |
+|---|---|---|
+| N0 preflight | extend | `core/ai` `harness/Harness.kt` (`refusedWhenLocked`, `Stop.AppLocked`). **No distress template and no security-purchase refusal found**; both are new |
+| N1 understand | extend | cloud route tool `answer_question` already takes open `slots` with option ids (`server/.../model/route_tools.ts`); payment strength needs a new `SlotType` (`core/formats/Workflow.kt`) |
+| N2–N3 normalise | extend | `prepare/AmountNormaliser`, `DateNormaliser`, `DateRanges`; ranges, sums, strength table are new |
+| N4 tier / T0 | extend | `SafeToSpendAction` + `domain/budget/SafeToSpend.kt`; `harness/LaneSelector.kt` (`AFFORD` regex → `can_i_spend`) |
+| N5 gather | new `StateBuilder` | reads `port/LedgerReader`, accounts, `SettingsPorts.ProfileReader`, `debt/DebtStore`. No `dataVersion` exists: use a hash of the snapshot (no schema change) |
+| N6 freshness | new | balance anchors exist (`AccountBalanceCalculator`); no capture-rate code |
+| N7 commitments | new port + adapters | `debt/DebtSchedule.emiDueDates` / `periodLimit` reuse; `behaviour/Commitments.isFixed`, `RecurringBills.upcoming` reuse |
+| N8 spending | new `SpendingModeler` | reuse `behaviour/KindPace` kinds and `LedgerSlice` |
+| N9 income | new | `profile.monthly_income_minor`, `budget_period.expected_income_minor`, `PeriodPlanner.salaryDate`. "Last day of month" already exists (`LAST_DAY`), so LLD 24 §20 #15 is done |
+| N10 opening | new | derived balances; To review = `SpendEntry.needsReview` |
+| N11 cushion | new | no cushion setting, no emergency-fund goal |
+| N12–N14 asks, writes | extend | `ActionExecutor`; balance correction and profile writes exist; `AskCard` is chips only, `TurnAction.Ask` is kind/text/options: **no form, multi-select or typed inputs** |
+| N15–N21 engine | new | nothing to reuse beyond date maths |
+| N22–N26 dialogue | new | `harness/AskResolver` (`option`, `parse`) extend |
+| N27 cuts | **new** | `behaviour/CutPlan` skips habit occasions to close a period-end gap; it does not set lower category limits. Not a fit |
+| N28–N30 decision, report | new | templates go in `app/src/main/assets/content/bundled.json` |
+| N31 writer, N31b | new purpose `afford_write`; `loop/AgentLoop` reuse for Tell me more | |
+| N32 guards | extend | `privacy/NumberGuard`, `ClaimGuard`; verdict and wording guards new |
+| N33 proposals | extend | `set_budget`, `create_category` (with debt) exist; **`create_goal`, `add_wishlist` don't**; `PlaybookLibrary.PROPOSABLE` is `set_budget`, `copy_budgets_from_last_month` |
+| N34 case | new | `harness/ConversationState` |
+| N35 advice log | extend | `memory/AdviceBook`, `penny_advice` (budget advice only today) |
+| Chart | reuse | `core/ui` `ForecastChart` (primary + forecast + flat limit line + marks) can draw balance, cushion and payments. Its scale assumes values ≥ 0; a balance below zero needs handling |
+| Config | extend | `core/formats/Config.kt` + `core/config`, the same way as `behaviour` (optional top-level section, lenient reader, defaults in domain) |
+
+Salary day, dates and money: `PeriodPlanner` accepts 1..28 or last day. LLD 24 §20 #16 (Room): see below.
+
+### What the app does not have
+- **Goals and wishlist:** no table, no action, no screen. (Memory has a chat "goal" line only.)
+- **Cushion and accepted-methods settings:** none.
+- **Card accounts:** `account` has `is_liability`, `due_day`, `statement_day`, but `AccountRules.offeredTypes` is cash/bank/wallet and nothing sets `is_liability`. `CardDueSource`, `CARD_FLOAT` and ask A7 would never have data. P18's "Add as account" does not create a card.
+- **Item type for tenure limits:** category templates can't tell a phone from a laptop. G5 needs a word list in config (item words → kind).
+
+### Room
+Recommended: **no schema change for P19**.
+- Cushion and accepted methods in `profile.metadata` (already backed up), written through a new `Preference` subtype; no new port method.
+- Confirmed recurring items in the existing, unused-for-writes `recurring` table. Side effect: the behaviour engine then treats that category as committed.
+- Goals and wishlist deferred (reserved money = 0; the "goal from cuts" and "add to wishlist" proposals are not built).
+
+If Udit wants them now: schema 9 → 10 adds `goal` (id, name, target_minor, saved_minor, monthly_minor, due_on, category_id, is_emergency, timestamps, deleted_at) and `wishlist` (id, title, amount_minor, category_id, remind_on, state, timestamps, deleted_at), with `Migration9To10Test`, schema JSON, backup/export/delete-all lists, new action names (frozen-format change) and screens that are not in the comp.
+
+### Config `afford.*` (LLD 24 §10 defaults; money in paise, ratios in basis points, no floating point)
+```json
+{
+  "tiers": { "t2BalanceShareBps": 2500, "t2IncomeShareBps": 5000 },
+  "fresh": { "balanceDays": 7, "salaryDeltaBps": 1000, "salaryDays": 60, "commitmentsCheckIncomeShareBps": 1000, "gapIncomeShareBps": 1000 },
+  "horizon": { "minDays": 90, "maxDays": 365 },
+  "spend": { "spikeMultiple": 3, "captureRateFloorBps": 9000 },
+  "cushion": { "defaultMonths": 1 },
+  "guard": {
+    "debtLoadBps": { "wants": 3000, "needs": 4000, "emergency": 5000 },
+    "emiCostBps": { "wants": 500, "needs": 1200 },
+    "rateBps": { "warn": 1800, "reject": 2400 },
+    "tenureMonths": { "phone": 12, "laptop": 18, "appliance_furniture": 24, "two_wheeler": 36, "car": 60, "travel": 6, "clothes_events_gifts": 3, "medical": 24, "unknown": 12 }
+  },
+  "emi": { "defaultFeeMinor": 69900, "gstRateBps": 1800, "assumedCardRateBps": 1600, "envelopeRatesBps": [0, 1300, 1800] },
+  "loan": { "defaultFeeShareBps": 100, "floatingStressBps": 100 },
+  "ask": { "voiRanges": { "balanceDownBps": 2000, "incomeBps": 1000, "salaryDays": 3, "fixedCostsUpBps": 2000, "firstEmiDays": 30 } },
+  "answer": { "wordsT1": [80, 150], "wordsT2": [150, 300] },
+  "tellMore": { "maxTurns": 2 },
+  "stress": { "salaryDelayDays": 3, "essentialUpliftBps": 1000 },
+  "cut": { "maxShareBps": 5000, "maxChanges": 3 },
+  "maxAsks": 3
+}
+```
+Education tenure follows the loan's own schedule, so it has no number.
+
+### UI the comp does not show (sketches)
+```
+1 Facts card                              2 EMI offer form (only missing rows)
+Before I check, are these right?          Your EMI offer
+ Balance        ₹…            ✎            Months   [3][6][9][12][18][24] other
+ Salary         ₹… on 1st     ✎            Monthly  ₹____   or  Rate ___ %
+ Fixed costs    ₹…            ✎            Type     [No-cost][Interest][Not sure]
+ (Rent, Bike loan. Anything new?)          Paid by  [Credit card][Finance co.][Debit]
+ [All correct]                             Fee ₹___   Down ₹___   (optional)
+                                           First EMI [Next month][date]
+                                           [Check this offer]
+3 Cut picker                              4 Report card: option rows
+Cut a little to make it fit                EMI 6 × ₹…    ₹… total  ✓ fits
+ [x] Food      ₹6,000 → ₹4,500  ✎           Wait to 1 Jan ₹…        ✗ misses date
+ [x] Shopping  ₹4,000 → ₹3,000  ✎           Pay now       ₹…        ✗ ₹… short
+ [ ] Fun       ₹2,000                      then chart, risk line, confidence line, chips
+ Still ₹2,300 short  /  ✓ Safe by 12 Jan
+ [Use these]
+5 "Can I afford?" sheet
+ Amount ₹____   By [date, optional]   (+ EMI offer → sketch 2)   [Check]
+```
+Manual sheet entry point: **holding + is already the voice screen**, so the "long-press on +" option in LLD 24 §20 is taken. Proposed: a "Can I afford?" chip in Ask Penny's empty state (no permanent space on Home).
+
+### Server
+- `ai-converse/handler.ts` `PURPOSES` gains `afford_ask` and `afford_write`; `_shared/prompts/` gains `afford_ask.v1.ts`, `afford_write.v1.ts`, and `route.v2.ts` for payment strength; tests beside them.
+- `afford_ask` is not counted but keeps the per-user rate limit (not the `BACKGROUND` set, which has none). `afford_write` counts once per request id through `fn_count_use`. No SQL migration expected.
+- `fn_count_use` closes a request id after 10 minutes: a user who answers the asks slowly would get `RequestIdReused` on the writer. The phone must then fall back to the code-built report, or the server needs a longer window for these purposes (SQL migration).
+- Deploy (Udit, from `server/`): `supabase functions deploy ai-converse --yes --project-ref snrkfyncxakbkgjfbxxy`. **P18's route schema change is still recorded as not deployed**; this command ships it too.
+- Config publish: `docs/formats/config.md` § Publishing (raise `meta.configVersion`, sign `config/source/test.json`, copy to the site repo).
+
+### Golden data (hackathon)
+Found: `~/Downloads/hackerrank-orchestrate-september26/dataset/`. 25 sample rows: 5 depend on images (request_03, 16, 17, 19, 20) → 20 usable; 12 have request messages; 3 need spending changes (06, 11, 21); user_25 has FX. Nothing copied into the repo yet.
+- Plan: a script outside the app reduces each user's rows to a small JSON (`FinancialState` + `AffordRequest` → the 7 expected outputs) under `tests/fixtures/affordability/hackathon/`; message facts are transcribed into the state by hand.
+- The fixtures run with a **hackathon profile** of the config: no G2–G7 (the dataset only has `max_installment_months`), no stress test, no capture-rate residual, 90-day horizon, cushion = `minimum_balance_to_keep`, cut cap = `minimum_allowed_amount`.
+- **Exact match on all seven fields is not promised.** The dataset expects recurring income and spending to be derived from ~2 years of raw events under unstated rules; the engine takes limits and 3-period averages. Cuts are per event there, per category here. Propose: decision rules (status, method, plan shape) asserted exactly; each amount or date mismatch listed with its cause, never fitted.
+
+### LLD 24 against itself and against the code
+1. **§12 contradicts §6 N19.** The laptop offer (6 × ₹7,825 on ₹45,000) is costed at 4.3%, with no fee and no GST. §6 applies a default fee ₹699 + GST and 18% GST on card interest: **real cost 6.9% (> 5% for wants, G3) and effective rate 26.7% a year (> 24%, G4)**. By the rules the offer is rejected and the answer is "wait until 1 Jan, which misses Christmas". Both worked examples (and Part B's end-to-end tests) depend on this. Even without GST on interest the cost is 6.2%.
+2. N33 and the playbook propose goals and wishlist items that don't exist.
+3. N7 counts only flex-1 limits as committed; `behaviour/Commitments.isFixed` also treats rent, bills, insurance, subscriptions and `recurring` rows as committed. With N7 as written, a Rent at flex 2 is spread daily instead of front-loaded. Propose: use `isFixed` (never more optimistic).
+4. N0 calls the distress template "existing"; none was found.
+5. §13 lists `:feature:afford`; fine (a new module, no new dependency).
+
+### Risks
+Real data is thinner than the design assumes (no cards, goals or cushion), so many answers will be grade B/C on a default cushion. The hackathon set may not validate the maths as closely as §14 expects; the property tests and §12 examples then carry that weight. Part A's spending model depends on limits and logged history, so a user with neither gets grade D.
+
+### Questions for Udit (answer before Part A)
+- **Q0 (blocker for B):** §12 vs §6 N19. (a) keep the rules, and the laptop example becomes "wait" (**not recommended:** §6 decided values stay, but then the flagship example is a no); (b) default fee and GST apply only to the *warning* and the shown total, not to G3/G4 unless the user or offer states a fee; (c) raise the wants limits (about 7% cost, 28% rate). Recommendation: **(b)**.
+- **Q1 Room:** no schema change, goals and wishlist deferred (**recommended**), or schema 10 with both now?
+- **Q2 Reuse:** `DebtSchedule`, `Commitments.isFixed`, `RecurringBills`, `KindPace` reused; new projector and cut optimiser (not `Forecaster` / `CutPlan`). OK?
+- **Q3 UI:** sketches above OK? Manual sheet as a chip in Ask Penny's empty state, or a Home card?
+- **Q4 Understanding:** payment-strength as a new slot type filled by the cloud route prompt (`route.v2`) first, local model later (**recommended**)? Or phone-side cue words only (no deploy, works offline, misses unusual phrasing)?
+- **Q5 Hackathon:** OK to commit a trimmed copy of the 20 usable rows to the repo (competition data), with the partial-match plan above?
+- **Q6:** Confirm items 3 and 4 above (use `isFixed`; write a new distress template).
+- **Q7 Cards:** leave card dues and card float dormant in P19 (**recommended**), or add a card account type?
+
+P19 Phase 0 recorded
+P19 next part: A (after Udit's answers)
+
+### P19 Phase 0 answers (Udit, 2026-12-11)
+- Q0: option (b). The default fee and GST only feed the warning and the shown total. G3 and G4 apply them only when the user or the offer states a fee.
+- Q1: no schema change (stays at 9). Goals and wishlist are deferred. Cushion and accepted methods go in `profile.metadata`.
+- Q2 and Q6: reuse as proposed (`DebtSchedule`, `Commitments.isFixed`, `RecurringBills`, `KindPace`). New projector and cut optimiser. New distress template.
+- Open, blocks Part A (N8) and Part E: the vault's LLD 24 is v1.1. The prompt cites v1.2 (AF26-AF28, §21, the budget-per-category worked case, AF-C12) and that text is not in the vault copy.
+
+## P19 part A (2026-12-11): engine core, domain side
+
+Built in `android/core/domain/.../affordability/`, pure Kotlin, `Long` minor units, injected `Clock`. Tests are in the matching test folder (about 55, all green). `ktlintCheck`, `detekt`, `:core:domain:test`, `tools/check_tokens.sh` and `scripts/check-no-sample-data.sh` pass.
+
+| Node | File |
+|---|---|
+| §5 contracts (request, state, commitment, cash event, grade, assumption, need) | `AffordContracts.kt`, `AffordFacts.kt` (the raw input) |
+| Config values, AF-C7 | `AffordRules.kt` (LLD defaults in bps and minor units, behind `AffordRulesSource`) |
+| N7 commitments and dedup | `CommitmentSources.kt`: `DebtScheduleSource`, `BudgetCommittedSource` (via `Commitments.isFixed`), `CardDueSource`, `UserConfirmedSource` |
+| N8 spending (AF-C12) | `SpendingModeler.kt`, `BudgetPlan` in `CommitmentSources.kt` |
+| N9 income | `IncomeModeler.kt` |
+| N10, N11 | `OpeningAndCushion.kt` |
+| N5 | `StateBuilder.kt` (`dataVersion` = hash of the facts, no schema change) |
+| N15, N16 | `CashProjector.kt` (`Horizon`, `Projection`) |
+| N17 | `HeadroomSolver.kt` (safe today, earliest full date, schedule test, lowest point, EMI envelope) |
+
+Tests: §12 example 1 (M(0) 4,800; t* 1 Jan; lowest 19,800 on 31 Dec; grade B) and example 2 (M(0) 86,800) match exactly. The schedule test equals a brute-force day-by-day check on 200 random schedules (seed 20261211). The properties hold, the AF-C12 rules are each named, and AF-E21, E22, E26-E28, E32-E35, E38, E39 are covered. State plus projection runs in under 30 ms for 2,000 entries.
+
+### Not done in part A (open)
+1. **Vault LLD 24 is v1.1.** The prompt cites v1.2 (AF26-AF28, §21, the budget-per-category worked case). The v1.2 text was not on this machine after a Drive re-check, so N8 follows the AF-C12 wording in the prompt. **The third worked case (still to spend ₹19,210; M(0) = 35,790; full now → zero on 27 Dec; 31 Jan low ₹57,290; earliest full date 1 Feb) has no test**: its inputs are not in the prompt.
+2. **Adapters in `:core:data` are not written**: nothing yet fills `AffordFacts` from Room (accounts and anchors, budget limits and rollover, entries, debt schedules, settings). The domain is complete without them.
+3. **Signed config `afford.*` is not wired** into `core/formats/Config.kt`. `AffordRules` holds the defaults and takes overrides, but no config reader sets them.
+4. `NeedItem` production (N6 checks) is part C. `StateBuilder` returns an empty need list and the freshness facts.
+
+### Deviations to confirm
+- N8, a category with no limit: the LLD table says `3-period average × remaining share − spent so far`. I used `max(average − spent, 0)`, which is never more optimistic.
+- N9: if the period's first day has passed and no salary is logged, no salary is counted (the LLD implies an event). It is never optimistic; it adds the `SALARY_NOT_RECEIVED` assumption.
+- AF-E33 is followed: a debt with no due date is not deducted; it adds the `DEBT_NO_DATE` assumption.
+
+P19 part A domain done
+P19 next part: A2 (adapters and `afford.*` config), then B
