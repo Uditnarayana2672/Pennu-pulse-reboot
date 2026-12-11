@@ -22,6 +22,7 @@ import app.pennypulse.core.ai.loop.TurnValidator
 import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.core.ai.privacy.AgentPrivacy
 import app.pennypulse.core.ai.privacy.Held
+import app.pennypulse.core.ai.response.Shape
 import app.pennypulse.core.ai.tools.AffordLocal
 import app.pennypulse.core.ai.tools.BehaviourAnswer
 import app.pennypulse.core.ai.tools.BehaviourRequest
@@ -147,6 +148,8 @@ class PlaybookRunner(
             maxCalls = file.agent.maxExtraSteps,
             topicChanged = request.topicChanged,
             local = local,
+            playbookId = file.id,
+            shape = file.answer.shape,
         )
         val target = slots["target_period"]?.takeIf { it == NEXT }?.let { periods.nextPeriodId(periods.prepareCurrent()) }
         return finish(loop.run(agent, trace, askReply), file, request, target, trace)
@@ -271,7 +274,9 @@ class PlaybookRunner(
         put("returns", file.returns)
         put("mode", file.agent.mode)
         if (file.agent.guidance.isNotBlank()) put("guidance", file.agent.guidance)
-        put("max_words", file.answer.maxWords)
+        val shape = file.answer.shape?.let(Shape::of)
+        if (shape != null) put("shape", shape.key)
+        put("max_words", shape?.max ?: file.answer.maxWords)
         put("slots", JsonObject(slots.filterValues { it.isNotBlank() && !it.all(Char::isDigit) }.mapValues { JsonPrimitive(it.value) }))
     }
 

@@ -1,0 +1,14 @@
+{
+  "language": "en",
+  "scorer": "deterministic rubric; reviewer-model run pending",
+  "shapes": {
+    "quick_fact": {"answers": 10, "average": 4.71, "lowest": 3, "answers_first": 5.00, "specific": 5.00, "personal": 3.00, "meaningful_numbers": 5.00, "readable": 5.00, "right_length": 5.00, "voice": 5.00},
+    "verdict": {"answers": 10, "average": 5.00, "lowest": 5, "answers_first": 5.00, "specific": 5.00, "personal": 5.00, "meaningful_numbers": 5.00, "readable": 5.00, "right_length": 5.00, "voice": 5.00},
+    "diagnosis": {"answers": 10, "average": 5.00, "lowest": 5, "answers_first": 5.00, "specific": 5.00, "personal": 5.00, "meaningful_numbers": 5.00, "readable": 5.00, "right_length": 5.00, "voice": 5.00},
+    "plan": {"answers": 10, "average": 4.86, "lowest": 4, "answers_first": 5.00, "specific": 5.00, "personal": 5.00, "meaningful_numbers": 4.00, "readable": 5.00, "right_length": 5.00, "voice": 5.00},
+    "comparison": {"answers": 10, "average": 4.71, "lowest": 3, "answers_first": 5.00, "specific": 5.00, "personal": 3.00, "meaningful_numbers": 5.00, "readable": 5.00, "right_length": 5.00, "voice": 5.00},
+    "heads_up": {"answers": 10, "average": 4.71, "lowest": 3, "answers_first": 5.00, "specific": 5.00, "personal": 5.00, "meaningful_numbers": 3.00, "readable": 5.00, "right_length": 5.00, "voice": 5.00},
+    "progress": {"answers": 10, "average": 4.71, "lowest": 3, "answers_first": 5.00, "specific": 5.00, "personal": 5.00, "meaningful_numbers": 3.00, "readable": 5.00, "right_length": 5.00, "voice": 5.00},
+    "tough_moment": {"answers": 10, "average": 4.86, "lowest": 4, "answers_first": 5.00, "specific": 4.00, "personal": 5.00, "meaningful_numbers": 5.00, "readable": 5.00, "right_length": 5.00, "voice": 5.00}
+  }
+}

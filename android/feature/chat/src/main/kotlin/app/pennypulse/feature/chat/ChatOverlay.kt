@@ -401,7 +401,7 @@ private fun steps(
 @Composable
 private fun Draft(item: ChatItem.Draft) {
     Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10)) {
-        BasicText(item.text, style = PennyTheme.type.s135.leading(1.55f))
+        BasicText(answerAnnotated(item.text), style = PennyTheme.type.s135.leading(1.55f))
         item.visuals.forEach { VisualCard(it) }
         if (item.polishing) BasicText(stringResource(R.string.chat_polishing), style = PennyTheme.type.s105.colored(PennyTheme.colors.muted))
     }
@@ -425,13 +425,13 @@ private fun Answer(
         val sections = item.trace?.sections.orEmpty()
         sections.forEach { section ->
             BasicText(section.title, style = PennyTheme.type.s14.medium())
-            BasicText(section.text, style = PennyTheme.type.s135.leading(1.55f))
+            BasicText(answerAnnotated(section.text), style = PennyTheme.type.s135.leading(1.55f))
             section.visual?.let(VisualCodec::decode)?.let { VisualCard(it) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
                 section.followups.forEach { label -> ActionChip(label, onClick = { actions.onSend(label) }) }
             }
         }
-        if (sections.isEmpty() && item.text.isNotBlank()) BasicText(item.text, style = PennyTheme.type.s135.leading(1.55f))
+        if (sections.isEmpty() && item.text.isNotBlank()) BasicText(answerAnnotated(item.text), style = PennyTheme.type.s135.leading(1.55f))
         if (sections.isEmpty()) item.visuals.forEach { VisualCard(it) }
         if (item.chips.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {

@@ -18,6 +18,8 @@ import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.core.ai.prepare.PrepareRequest
 import app.pennypulse.core.ai.prepare.Preparer
 import app.pennypulse.core.ai.privacy.AgentPrivacy
+import app.pennypulse.core.ai.response.ResponseVoice
+import app.pennypulse.core.ai.response.VoiceDraft
 import app.pennypulse.core.ai.tools.ToolCard
 import app.pennypulse.core.ai.tools.ToolCatalog
 import app.pennypulse.core.ai.tools.ToolDescriptor
@@ -67,6 +69,9 @@ data class AgentRequest(
     val local: LocalAnswer? = null,
     /** Charts by goal id for a reply in sections. Kept beside the goals because goals go to the model and charts hold real names. */
     val goalVisuals: Map<String, String> = emptyMap(),
+    /** The playbook this answer belongs to and its declared `answer.shape`, so the voice can pick the shape (LLD 24 §21.7). */
+    val playbookId: String? = null,
+    val shape: String? = null,
 )
 
 /** An answer complete without the model: its text (amounts as references), charts and chips (LLD 23 §8.5). */
@@ -95,6 +100,7 @@ class AgentLoop(
     private val limits: (String) -> LoopLimits,
     private val isWrite: (String) -> Boolean,
     private val profileIncome: suspend () -> Money?,
+    private val voice: ResponseVoice = ResponseVoice.OFF,
 ) {
     private val locks = Array(32) { Mutex() }
 
@@ -488,7 +494,14 @@ class AgentLoop(
                 // SB3: a goal whose read succeeded keeps that read's facts; the bare line is only for a goal nothing answered.
                 val line = goal.localResult ?: part?.text ?: sole?.text ?: factsFor(goal) ?: COULD_NOT_FINISH
                 val visual = req.goalVisuals[goal.id] ?: (part?.visual ?: sole?.visual)?.toString()?.takeIf { VisualCodec.decode(it) != null }
-                AnswerSection(title, privacy.fill(line).text, visual, (part?.followups ?: sole?.followups).orEmpty().map { privacy.fill(it).text })
+                AnswerSection(
+                    title,
+                    styled(privacy.fill(line).text, modelWritten = true),
+                    visual,
+                    (part?.followups ?: sole?.followups).orEmpty().map {
+                        privacy.fill(it).text
+                    },
+                )
             }
         }
 
@@ -533,13 +546,29 @@ class AgentLoop(
             val chips = nextSteps(value) + deferred.distinctBy { it.segment }.map { Chip("Ask now · ${it.text}", ChipAction.Say(it.text)) } +
                 missing().map { Chip("Ask this next · ${it.text}", ChipAction.Say(it.text)) } +
                 answer?.followups.orEmpty().map { Chip(privacy.fill(it).text, ChipAction.Say(privacy.fill(it).text)) }
-            val filled = privacy.fill(text).text
+            val filled = styled(privacy.fill(text).text, modelWritten = answer != null)
             val visuals = answer?.visual?.toString()?.takeIf { VisualCodec.decode(it) != null }
             val sections = sections(answer)
             val display = if (sections.isEmpty()) filled else sections.joinToString("\n\n") { "${it.title}\n${it.text}" }
             trace.emit(HarnessEvent.Replied(display, chips, listOfNotNull(visuals), sections = sections))
             return LoopOutcome.Reply(filled, chips, answer?.visual, degraded = value.takeIf { answer == null && it != "local" })
         }
+
+        /** LLD 24 §21 (AF-C13): the one place every loop answer passes before it is shown. */
+        private fun styled(
+            text: String,
+            modelWritten: Boolean,
+        ): String = voice.finish(
+            VoiceDraft(
+                text,
+                modelWritten,
+                req.playbookId,
+                req.shape,
+                simpleRead =
+                req.playbookId == null && req.local == null && ledger.goals.all { it.simple != null },
+                language = context.question.language.stored,
+            ),
+        )
 
         private fun nextSteps(value: String): List<Chip> = when (value) {
             "needs_user_data" -> listOf(Chip("Open budgets", ChipAction.Open("budget")))
@@ -553,7 +582,7 @@ class AgentLoop(
          */
         private suspend fun localReply(local: LocalAnswer, answer: TurnAction.Answer?, value: String): LoopOutcome {
             if (answer == null) AgentMetrics.record("answer.local_only")
-            val text = privacy.fill(answer?.text ?: local.text).text
+            val text = styled(privacy.fill(answer?.text ?: local.text).text, modelWritten = answer != null)
             val chips = local.chips + deferred.distinctBy { it.segment }.map { Chip("Ask now · ${it.text}", ChipAction.Say(it.text)) }
             trace.emit(HarnessEvent.Replied(text, chips, local.visuals))
             return LoopOutcome.Reply(text, chips, degraded = value.takeIf { answer == null && it != "local" })

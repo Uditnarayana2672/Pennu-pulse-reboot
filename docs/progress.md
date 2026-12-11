@@ -2982,3 +2982,26 @@ Open items: `salaryDayDrifted` still not filled by the Room reader; hackathon go
 
 P19 part D done
 P19 next part: E
+
+## P19 part E (2026-12-12): Penny voice and response pipeline (LLD 24 §21, built as the P19 prompt wrote it)
+
+Note: LLD 24 v1.3 says LLD 25 (P20) supersedes the pipeline mechanics (answer brief, `compose`, guards v2) and that P20 is built first. Udit chose to build part E as written; P20 will replace or reuse these pieces. The voice, mood signals, session thread, shapes, readability rules, tone, exemplars and quality measures stay in force there.
+
+`:core:ai` `response/`: `Shape` and `Mood` (§21.5, §21.7), `ShapeSelector` (playbook to shape table, mood overrides, one choice per question), `AnswerBrief` (frozen format v1, [answer-brief.md](formats/answer-brief.md)), `BriefBuilder` and `FindingMeanings` (plain meanings from LLD 23 findings, no new maths), `SessionThread` (C12, masked, sensitive statements never kept, folds to 400 tokens), `StyleLint` (§21.8, with `fix`), `SentenceRepair` and `Guards` (number, claim, advice, verdict; regenerate once under the same request id, else drop; verdict failure or over 30% dropped gives the template), `ShapeRenderer` (template of every shape in en, hinglish, hi), `ExemplarLibrary`, `VoiceSettings` (config `voice`), `ResponsePipeline`, `ResponseVoice` and `PipelineVoice`. `:core:aicloud`: `CloudComposer` (purpose `compose`) and `ComposingExplainer` (replaces `CloudExplainer` in DI; the old class stays for older servers). `AgentLoop` runs every answer through `ResponseVoice` (per-answer and per-section). Playbook format: `answer.shape` (replaces `maxWords`, which still loads). `ConfigPayload.voice` added. Server: `compose.v1` prompt, relay and handler (see [P19-part-E-server-note.md](prompts/P19-part-E-server-note.md); NOT deployed). Chat: `AnswerMarkdown.kt` renders bold lead and labels, italic basis line, bullets and headings with weight and slant only.
+
+Tests: `ResponsePipelineTest`, `VoiceRulesTest`, `VoiceWiringTest`, `StyleRubricTest` (80 golden English answers, results in `tests/style/rubric-en.json`), `ComposingExplainerTest` (privacy canaries on the compose body), `AnswerMarkdownTest`, `ChatAnswerShapeScreenshotTest` (five themes), Deno `relay_test.ts` (+2, 117 pass). Checks run: ktlintCheck, detekt, `test`, `:app:compileDebugKotlin`, `:konsist:test`, `:feature:chat:verifyRoborazziDebug`, `tools/check_tokens.sh`, `scripts/check-no-sample-data.sh`, `deno task check` and the Deno tests. `ChatSessionsTest` and `ChatMemoryTest` fail now and then in a full parallel run and pass alone (timing, not part E).
+
+Decisions and honest limits (please confirm):
+- **Compose is wired for workflow explanations and the loop's final answer.** Workflow explanations call `compose`. The loop's model-written answer still comes from its own `agent_turn` call; `PipelineVoice` then mends it (bold lead, filler, banned phrases) and renders a template answer as its shape. No model call is added there. So `explain` is gone from the phone, but the full brief-to-compose path for loop answers (and affordability's N29 brief) is part G.
+- **The style rubric scorer is deterministic code on code-written golden answers**, so it proves the template and lint bar, not model tone. The offline reviewer-model run is still to do; it reads the same recorded briefs.
+- **Pixel review:** the VERDICT answer was looked at in midnight and parchment (all five themes are recorded). One difference is left: wrapped bullet lines are not indented under the bullet, because a hanging indent needs a literal text unit (token rule). Colours and sizes are the theme's.
+- `base.ts` in `config-publish` had been stale since part D (the config test failed on it); regenerated here. It needs the deploy as well.
+- Server must be deployed before the app version with part E ships.
+
+Still to write (the team, never invented): Hinglish and Hindi exemplars for all 8 shapes (16), English exemplars for `plan` and `comparison`. Listed by `ExemplarLibrary.missing()`.
+
+Open items carried over: `salaryDayDrifted` not filled by the Room reader; hackathon golden fixtures wait on Q5; Q3, Q4 unanswered.
+
+P19 part E done
+P19 next part: F
+

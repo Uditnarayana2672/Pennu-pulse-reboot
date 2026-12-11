@@ -3,6 +3,8 @@
 //                       {"calls":[{"name","arguments"}]} with each call's arguments as the raw text the model wrote.
 //                       The phone parses and validates them (S7-C7); a malformed call is passed on for it to reject.
 //   workflow_explain    one streamed model call; the text goes back as it is written, placeholders untouched.
+//   compose             one streamed model call that writes the answer inside the shape of the app's answer brief (LLD 24 §21); replaces
+//                       workflow_explain for newer apps, which stays for older ones.
 //   agent_turn          one whole forced turn call; legacy open_loop clients receive a final text answer.
 //   summarise, reflect  one forced call for a long chat's older messages, or at the end of a chat; its arguments go back as
 //                       written. Never counted, never logged.
@@ -55,6 +57,8 @@ export interface ModelRelayOptions {
 
 const ROUTE_MAX_TOKENS = 800;
 const EXPLAIN_MAX_TOKENS = 400;
+/** A composed answer is at most about 450 words of output tokens (LLD 24 §21.12). */
+const COMPOSE_MAX_TOKENS = 700;
 
 export function modelRelay(o: ModelRelayOptions): Relay {
   return (req) => {
@@ -70,6 +74,8 @@ export function modelRelay(o: ModelRelayOptions): Relay {
         return agentTurn(o, req.body);
       case "workflow_explain":
         return explain(o, PROMPTS.workflow_explain, req.body);
+      case "compose":
+        return explain(o, PROMPTS.compose, req.body, COMPOSE_MAX_TOKENS);
       case "summarise":
         return background(o, PROMPTS.summarise, summariseTool, SUMMARISE_MAX_TOKENS, req.body);
       case "reflect":
@@ -105,13 +111,18 @@ function understand(o: ModelRelayOptions, prompt: Prompt, tools: ModelTool[], bo
   };
 }
 
-function explain(o: ModelRelayOptions, prompt: Prompt, body: Record<string, unknown>): RelayResult {
+function explain(
+  o: ModelRelayOptions,
+  prompt: Prompt,
+  body: Record<string, unknown>,
+  maxTokens: number = EXPLAIN_MAX_TOKENS,
+): RelayResult {
   const provider = o.provider();
   let tokens = 0;
   return {
     chunks: (async function* () {
       for await (
-        const e of provider.call({ system: prompt.text, messages: [userMessage(body)], stream: true, maxTokens: EXPLAIN_MAX_TOKENS })
+        const e of provider.call({ system: prompt.text, messages: [userMessage(body)], stream: true, maxTokens })
       ) {
         tokens += tokensOf(e);
         if (e.type === "text") yield e.text;

@@ -16,17 +16,18 @@ import { BASE } from "../config-publish/base.ts";
 import { PROMPTS } from "../_shared/prompts/prompts.ts";
 import { bearer, verifySession } from "../_shared/session.ts";
 
-export const PURPOSES = ["log", "route", "workflow_explain", "open_loop", "agent_turn", "summarise", "reflect"] as const;
+export const PURPOSES = ["log", "route", "workflow_explain", "compose", "open_loop", "agent_turn", "summarise", "reflect"] as const;
 type Purpose = typeof PURPOSES[number];
 
 /** Extra feature a purpose needs on top of the shared allowance. */
 const PURPOSE_FEATURE: Partial<Record<Purpose, string>> = {
   workflow_explain: "workflows",
+  compose: "workflows",
   open_loop: "open_loop",
   agent_turn: "open_loop",
 };
 /** Purposes that are questions, so the question log applies (typed logging is not a question). */
-const LOGGED: Purpose[] = ["route", "workflow_explain", "open_loop", "agent_turn"];
+const LOGGED: Purpose[] = ["route", "workflow_explain", "compose", "open_loop", "agent_turn"];
 const ALLOWANCE = "cloud_allowance";
 /**
  * Penny's own background calls (P16b parts H and I). They are never counted, never logged, and have no per-user cap (P16b Phase 0 Q3), so

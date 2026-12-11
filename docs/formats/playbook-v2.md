@@ -52,3 +52,8 @@ and `budget_tight` on phones that can run it; their v1 files stay for older phon
 ## Shipped: `afford_purchase` (P19 part D)
 
 `afford_purchase` ships in `config/source/test.json`: mode `explain`, opens on `afford_check` (args `amount`, `deadline`, `emi`), `extraTools` empty, `maxExtraSteps` 0, `mayAsk` false, `mayPropose` empty, `answer.template` `tmpl.afford`. `mayPropose` stays empty until part G: the validator only allows `set_budget` and `copy_budgets_from_last_month`, and only in `mode: investigate`. The answer is built on the phone from the layered report and the `tmpl.afford.*` content keys, so a template-only answer needs no model call.
+
+## `answer.shape` (P19 part E)
+
+`answer.shape` names the response shape of the playbook's answer (`quick_fact`, `verdict`, `diagnosis`, `plan`, `comparison`, `heads_up`, `progress` or `tough_moment`, LLD 24 §21.7). It replaces `answer.maxWords`: with a shape the model is told the shape and its word range, and `maxWords` is ignored. `maxWords` is still read so v1 and v2 files keep loading. An unknown shape is `unknown_shape`. A playbook with no shape gets one from the table in `ShapeSelector` (or config `voice.shapes`). Per-shape template keys are the answer brief's fact `text_key`s; a playbook's `answer.template` stays the offline fallback line.
+

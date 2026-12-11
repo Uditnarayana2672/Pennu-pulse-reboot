@@ -60,7 +60,10 @@ data class PlaybookAnswer(
     /** Content-library key used when the agent cannot run (offline, no uses left, cloud down). */
     val template: String? = null,
     val visual: VisualTemplate? = null,
+    /** Kept so v1 and v2 files keep loading. When [shape] is set the shape's own word range applies instead. */
     val maxWords: Int = 120,
+    /** The response shape of the answer (LLD 24 §21.7): one of [Playbooks.SHAPES]. Replaces [maxWords]. */
+    val shape: String? = null,
     val followups: List<String> = emptyList(),
 )
 
@@ -71,6 +74,9 @@ object Playbooks {
     const val MODE_INVESTIGATE = "investigate"
 
     val MODES = setOf(MODE_NONE, MODE_EXPLAIN, MODE_INVESTIGATE)
+
+    /** The response shapes an `answer.shape` may name (LLD 24 §21.7). The phone's `Shape` enum has the same keys (a test keeps them equal). */
+    val SHAPES = setOf("quick_fact", "verdict", "diagnosis", "plan", "comparison", "heads_up", "progress", "tough_moment")
 
     /** The code resolvers a slot may name (LLD 22 §7.4). The phone implements them; an unknown name makes the file unusable. */
     val RESOLVERS = setOf("over_pace_categories", "top_categories", "default_period", "default_account", "last_entries", "profile_income")
@@ -124,6 +130,7 @@ object PlaybookValidator {
         if (file.agent.maxExtraSteps !in 0..MAX_EXTRA_STEPS) add(Problem("agent.maxExtraSteps", "out_of_range"))
         if (file.agent.mayPropose.isNotEmpty() && file.agent.mode != Playbooks.MODE_INVESTIGATE) add(Problem("agent.mode", "propose_needs_investigate"))
         if (file.answer.template.isNullOrBlank()) add(Problem("answer.template", "template_required"))
+        file.answer.shape?.let { if (it !in Playbooks.SHAPES) add(Problem("answer.shape", "unknown_shape")) }
     }
 
     /** Parse then validate. Malformed JSON is a problem in the list, not an exception. */

@@ -8,6 +8,9 @@ enum class ModelTask(val key: String, val defaults: List<String>) {
     LOOP("loop_turn", listOf("cloud.small")),
     EXPLAIN("explain", listOf("cloud.small")),
 
+    /** The Penny voice: one call writes the answer inside a code-chosen shape (LLD 24 §21), replacing `explain` on this app version. */
+    COMPOSE("compose", listOf("cloud.small")),
+
     /** Reflection at the end of a chat (LLD 22 §11.3): never counted as a use. */
     BACKGROUND("reflect", listOf("cloud.small")),
 }

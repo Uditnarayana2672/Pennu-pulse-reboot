@@ -222,3 +222,17 @@ An optional top-level section with the affordability engine's numbers. Phones ol
 | `loan.floatingStress` | share | `0.01` | The extra yearly rate a floating-rate loan is stressed with. |
 
 Part D adds the answer and tell-me-more keys of LLD 24 §10 to this section. The source files don't carry the `afford` section: the defaults in code apply until Udit publishes a config that has it.
+
+## voice (P19 part E, LLD 24 §21.15)
+
+An optional top-level section for Penny's voice. Phones older than P19 part E ignore it. It is read leniently, key by key: a missing or invalid value keeps the shipped default.
+
+| Key | Meaning |
+| --- | --- |
+| `banned.<lang>` | Extra banned phrases for `en`, `hinglish` or `hi` (at most 100 each). They are added to the built-in list; config can't remove a built-in phrase. |
+| `exemplars.<shape>.<lang>` | Up to 3 `{question, brief, answer}` per shape (`quick_fact`, `verdict`, `diagnosis`, `plan`, `comparison`, `heads_up`, `progress`, `tough_moment`) and language. Replaces the shipped ones for that pair. Money in an exemplar is a reference. |
+| `lengths.<shape>` | `{min, max}` words, `1 <= min <= max <= 1000`. |
+| `shapes.<playbook id>` | The shape for a playbook with no `answer.shape`. |
+
+The source files don't carry the `voice` section: the defaults in code apply until Udit publishes a config that has it. The shipped English exemplars are the six target answers of LLD 24 §21.14 with references in place of amounts. Hinglish and Hindi exemplars, and English `plan` and `comparison`, are still to be written by the team (listed in `docs/progress.md`).
+

@@ -46,6 +46,10 @@ import app.pennypulse.core.ai.playbook.PlaybookLibrary
 import app.pennypulse.core.ai.playbook.PlaybookRunner
 import app.pennypulse.core.ai.playbook.SlotResolver
 import app.pennypulse.core.ai.playbook.SnapshotSlotResolver
+import app.pennypulse.core.ai.response.PipelineVoice
+import app.pennypulse.core.ai.response.ResponsePipeline
+import app.pennypulse.core.ai.response.SessionThread
+import app.pennypulse.core.ai.response.VoiceSettings
 import app.pennypulse.core.ai.tools.ToolCatalog
 import app.pennypulse.core.ai.tools.ToolsetSelector
 import app.pennypulse.core.ai.workflow.WorkflowLibrary
@@ -221,7 +225,23 @@ object AiCloudModule {
         converse: AiConverse,
         version: AppVersion,
         snapshot: MoneySnapshot,
-    ): WorkflowRunner = WorkflowRunner(workflows, executor, catalog, periods, gate, texts, CloudExplainer(converse, version, texts), snapshot)
+        config: ConfigRepository,
+        thread: SessionThread,
+    ): WorkflowRunner = WorkflowRunner(
+        workflows,
+        executor,
+        catalog,
+        periods,
+        gate,
+        texts,
+        // Every explanation goes through the response pipeline (LLD 24 §21); the old CloudExplainer stays for servers without `compose`.
+        ComposingExplainer(converse, version, { composer -> ResponsePipeline(composer) { VoiceSettings.from(config.now().payload.voice) } }, thread),
+        snapshot,
+    )
+
+    /** The running record of the current chat (LLD 24 §21.6, AF28): one per app run, folded and masked by code. */
+    @Provides @Singleton
+    fun sessionThread(): SessionThread = SessionThread()
 
     @Provides @Singleton
     @Suppress("LongParameterList")
@@ -247,6 +267,7 @@ object AiCloudModule {
         LedgerStore(application.noBackupFilesDir.resolve(app.pennypulse.domain.chat.ChatRules.AGENT_CHECKPOINT_DIRECTORY)), lock, clock,
         { tier -> LoopLimits.from(tier, config.now().payload) }, { actions.find(ActionName(it))?.spec?.kind == ActionKind.WRITE },
         { profiles.profile.first()?.monthlyIncomeMinor?.let(::Money) },
+        PipelineVoice { VoiceSettings.from(config.now().payload.voice) },
     )
 
     @Provides

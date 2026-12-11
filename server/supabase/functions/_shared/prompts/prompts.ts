@@ -2,6 +2,7 @@
 // (S7-C3). Each has a version id that is written to the question log with the replies it produced.
 
 import { AGENT_TURN_V2 } from "./agent_turn.v2.ts";
+import { COMPOSE_V1 } from "./compose.v1.ts";
 import { LOG_V1 } from "./log.v1.ts";
 import { REFLECT_V1 } from "./reflect.v1.ts";
 import { ROUTE_V1 } from "./route.v1.ts";
@@ -20,4 +21,5 @@ export const PROMPTS = {
   route: ROUTE_V1,
   log: LOG_V1,
   workflow_explain: WORKFLOW_EXPLAIN_V3,
+  compose: COMPOSE_V1,
 } satisfies Record<string, Prompt>;
