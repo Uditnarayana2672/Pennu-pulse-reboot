@@ -170,3 +170,23 @@ Part E (LLD 23 §6, §6.5) adds `forecast`:
 | `protectedTemplates` | `family_support`, `health` | Never offered in a what-would-change scenario, besides fixed categories and flexibility 1. |
 
 The source files don't carry the `behaviour` section: the defaults in code apply until Udit publishes a config that has it.
+
+## afford (P19, LLD 24 §10)
+
+An optional top-level section with the affordability engine's numbers. Phones older than P19 ignore it, because unknown sections are skipped. It is read the same way as `behaviour`: each key is checked on its own, and a missing or invalid value keeps the LLD 24 default. Shares are decimals between 0 and 1 with at most four decimal places (held as basis points on the phone), months are decimals with one place (held as tenths), and nothing is a floating point on the phone.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `tiers.t2BalanceShare`, `tiers.t2IncomeShare` | share | `0.25`, `0.5` | A purchase above this share of the balance, or of the monthly income, is tier T2 (N4). |
+| `fresh.balanceDays` | days (1–366) | `7` | A balance anchor older than this is stale (N6). |
+| `fresh.salaryDelta` | share | `0.1` | A logged salary that differs from the profile by more than this needs confirming. |
+| `fresh.salaryDays` | days (1–366) | `60` | A salary not confirmed for this long needs confirming. |
+| `fresh.commitmentsCheckIncomeShare`, `fresh.gapIncomeShare` | share | `0.1`, `0.1` | A purchase above this share of income asks to confirm fixed costs; an unlogged gap above it asks about untracked outflows. |
+| `horizon.minDays`, `horizon.maxDays` | days (1–366) | `90`, `365` | The projection horizon (N15). If `minDays` is above `maxDays`, both keep their defaults. |
+| `spend.spikeMultiple` | whole number (1–100) | `3` | An entry above this multiple of its category's median is a one-off and is left out of averages (N8). |
+| `spend.captureRateFloor` | share | `0.9` | Below this share of spending logged between the last balance anchors, an unlogged-spending residual is added (N8). |
+| `cushion.defaultMonths` | months (0–12, one decimal) | `1.0` | The default cushion is this many months of committed plus essential spending (N11). |
+| `stress.salaryDelayDays` | days (0–366) | `3` | The stress test's salary delay (N20, part B). |
+| `stress.essentialUplift` | share | `0.1` | The stress test's rise in essential spending (N20, part B). |
+
+Part B adds the guardrail, EMI, loan, ask, answer and cut keys of LLD 24 §10 to this section. The source files don't carry the `afford` section: the defaults in code apply until Udit publishes a config that has it.

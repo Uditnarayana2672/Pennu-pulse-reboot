@@ -59,6 +59,8 @@ data class ConfigPayload(
     val modelPolicy: Map<String, Map<String, List<String>>> = emptyMap(),
     /** The spending behaviour engine's thresholds (LLD 23, P17). Read leniently by the phone: a bad value keeps its default. */
     val behaviour: JsonElement? = null,
+    /** The affordability engine's numbers (LLD 24 §10, P19). Optional and read leniently, like [behaviour]. */
+    val afford: JsonElement? = null,
 )
 
 /** A config whose signature checked out and whose sections were validated. [payloadBytes] are the exact signed bytes. */
@@ -103,6 +105,7 @@ object ConfigPayloadParser {
                 cfoPacks = root["cfoPacks"],
                 models = root["models"],
                 behaviour = root["behaviour"],
+                afford = root["afford"],
                 modelPolicy = section<Map<String, Map<String, List<String>>>>(root, "modelPolicy").orEmpty(),
                 // A plans section whose current version is missing would show nothing true, so it is skipped (P9-C6).
                 plans = section<PlansSection>(root, "plans")?.takeIf { p -> p.versions.any { it.version == p.currentVersion } },

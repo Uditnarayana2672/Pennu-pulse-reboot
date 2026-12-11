@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import app.pennypulse.core.data.accounts.AccountRepository
+import app.pennypulse.core.data.affordability.RoomAffordFactsReader
 import app.pennypulse.core.data.analysis.AnalysisRepository
 import app.pennypulse.core.data.budget.BudgetRepository
 import app.pennypulse.core.data.budget.HomeRepository
@@ -33,6 +34,7 @@ import app.pennypulse.core.data.rules.PostLogRepository
 import app.pennypulse.core.data.rules.RuleStatsRepository
 import app.pennypulse.core.data.settings.SalaryDateService
 import app.pennypulse.core.data.settings.SettingsRepository
+import app.pennypulse.domain.affordability.AffordFactsReader
 import app.pennypulse.domain.ai.CloudConsent
 import app.pennypulse.domain.behaviour.SpendChoiceStore
 import app.pennypulse.domain.behaviour.TxnLinkStore
@@ -177,6 +179,8 @@ abstract class DataBindings {
 
     // P18: the schedules of Debt categories (DT-C2).
     @Binds abstract fun debtStore(impl: RoomDebtStore): DebtStore
+
+    @Binds abstract fun affordFacts(impl: RoomAffordFactsReader): AffordFactsReader
 
     @Binds abstract fun atomicWrites(impl: RoomAtomicWrites): AtomicWrites
 

@@ -2904,4 +2904,19 @@ Tests: §12 example 1 (M(0) 4,800; t* 1 Jan; lowest 19,800 on 31 Dec; grade B) a
 - AF-E33 is followed: a debt with no due date is not deducted; it adds the `DEBT_NO_DATE` assumption.
 
 P19 part A domain done
-P19 next part: A2 (adapters and `afford.*` config), then B
+
+## P19 part A2 (2026-12-11): Room reader and `afford` config
+
+- **Config:** `ConfigPayload.afford` (optional, lenient, like `behaviour`), `AffordConfig.from(payload)` and `ConfigAffordRules` in `:core:config`, provided as `AffordRulesSource`. Shares are read as basis points, months as tenths; a bad key keeps its own default; a `minDays` above `maxDays` keeps both defaults. Documented in `docs/formats/config.md` ("afford"). `AffordConfigTest` covers it. **No version bump needed** (an unknown section is skipped by older phones), but the section is not in the source files, so the defaults apply until you publish a config that has it.
+- **Reader:** new port `AffordFactsReader` (domain) and `RoomAffordFactsReader` (`:core:data/affordability`), bound in `DataModule`. One read-only transaction fills `AffordFacts` from accounts and derived balances, the board's limits and spend (`boardLimits`), later periods' limits, the last three completed periods' spending, Debt schedules (`DebtStore`), the profile, and the saved cushion in `profile.metadata` under `afford.cushionMinor` (the write side comes with part F or H). `RoomAffordFactsReaderTest` (7 tests, Robolectric) covers it, including the engine running end to end on the read facts.
+- Checks: `ktlintCheck`, `detekt`, `:core:domain:test`, `:core:config:test`, `:core:data:testDebugUnitTest`, `:app:compileDebugKotlin` (the Hilt graph), `:konsist:test`, `check_tokens.sh` and `check-no-sample-data.sh` pass.
+
+### Still open after A2
+- `pending` (To-review) is empty: To-review rows are ledger rows already in the balances, and open proposals are not parsed yet.
+- `CategoryFact.kind` is set to LUMPY only from the lumpy template list. The behaviour engine's per-period kinds are not read.
+- Cards (`AccountKind.CARD`) come from `is_liability`; nothing sets it today, so `CardDueSource` stays dormant (Q7).
+- Capture samples use each account's last two anchor gaps; this is untested against real data, so check it in the phone test.
+- The vault LLD 24 v1.2 text and the third worked case are still missing (see part A).
+
+P19 part A2 done
+P19 next part: B
