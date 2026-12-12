@@ -3065,3 +3065,5 @@ Open items carried over: `salaryDayDrifted` not filled by the Room reader; hacka
 
 P19 part G done
 P19 next part: H
+
+Decisions (Udit, 12 Dec 2026, after part G): Q4 OK (payment hints stay phone-side for now; the cloud understand prompt can carry them later). Q7 OK (the playbook-to-shape mapping and the `compose` rollout as built; old app versions keep `explain`). Udit acknowledged the open list: deploy `ai-converse` and `config-publish`, write the exemplars, team review of the Hindi/Hinglish ask templates. Those stay Udit's to do; nothing was deployed by Claude.
