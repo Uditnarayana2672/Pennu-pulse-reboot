@@ -188,6 +188,12 @@ data class QuestionTask(
     val spend: BehaviourRequest? = null,
     /** No model turn for this question: it can't be reached (offline, no uses left, not signed in), so the phone's answer stands. */
     val localOnly: Boolean = false,
+    /** An affordability follow-up the phone already read: the case with its one change (LLD 24 N34). */
+    val afford: app.pennypulse.domain.affordability.AffordCase? = null,
+    /** "Tell me more" on an affordability answer: read-only model turns over the same case (N31b). */
+    val tellMore: Boolean = false,
+    /** The data version the case was built on, so a follow-up can say the numbers moved. */
+    val affordSince: Long? = null,
 )
 
 /** One step a port opened in the trace; ends once, finished or failed (S7-C11). */

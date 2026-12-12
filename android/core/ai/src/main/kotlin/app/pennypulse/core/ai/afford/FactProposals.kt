@@ -62,6 +62,30 @@ object FactProposals {
         return saves + cuts
     }
 
+    /**
+     * "I took the EMI" (N33): the Debt form pre-filled from the offer the answer chose (P18): the monthly payment, the number of EMIs left
+     * and the day of the month it falls on. Like every proposal it waits in the review form for the person to check and save.
+     */
+    fun tookEmi(
+        session: AffordSession,
+        language: Language,
+        ids: IdGenerator,
+    ): Proposal? {
+        val offer = session.emi ?: return null
+        val monthly = offer.monthlyMinor?.takeIf { it > 0 } ?: return null
+        return Proposal.CreateCategory(
+            ids.newId(),
+            DEBT_NAME.of(language),
+            income = false,
+            debt = DebtDraft(
+                type = DebtType.EMI,
+                amount = (monthly / PAISE).toString(),
+                emisLeft = offer.months.toString(),
+                dueDay = offer.firstEmiOn?.dayOfMonth?.toString().orEmpty(),
+            ),
+        )
+    }
+
     /** "Update my balances": opens Accounts, where a new balance is an anchor (ADR-01). Null when no balance was changed. */
     fun balanceChip(
         case: AffordCase,

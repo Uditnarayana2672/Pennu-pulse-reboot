@@ -9,6 +9,7 @@ import app.pennypulse.core.actions.review.ProposalIntake
 import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.actions.settings.ChatSettings
 import app.pennypulse.core.ai.afford.AffordDialogue
+import app.pennypulse.core.ai.afford.AffordWriter
 import app.pennypulse.core.ai.context.ContextBudget
 import app.pennypulse.core.ai.context.ContextBuilder
 import app.pennypulse.core.ai.context.MoneySnapshot
@@ -195,7 +196,17 @@ object AiCloudModule {
         texts: Texts,
         lock: AppLockState,
         dialogue: AffordDialogue,
-    ): PlaybookRunner = PlaybookRunner(tools, selector, loop, desk, ids, resolver, periods, texts, lock, dialogue)
+        writer: AffordWriter,
+    ): PlaybookRunner = PlaybookRunner(tools, selector, loop, desk, ids, resolver, periods, texts, lock, dialogue, writer)
+
+    /** The affordability composer (LLD 24 N31): the answer brief of the layered report, worded by `compose` inside the guards. */
+    @Provides @Singleton
+    fun affordWriter(
+        converse: AiConverse,
+        version: AppVersion,
+        config: ConfigRepository,
+        thread: SessionThread,
+    ): AffordWriter = AffordWriter(CloudComposer(converse, version), { VoiceSettings.from(config.now().payload.voice) }, thread)
 
     /** The affordability dialogue (LLD 24 stage E): the planner's asks, worded by the cloud when it can, by fixed templates when it cannot. */
     @Provides @Singleton

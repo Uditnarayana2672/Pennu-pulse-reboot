@@ -11,6 +11,7 @@ import app.pennypulse.core.actions.Sensitivity
 import app.pennypulse.core.actions.behaviour.BehaviourLoader
 import app.pennypulse.domain.affordability.AffordCase
 import app.pennypulse.domain.affordability.AffordEngine
+import app.pennypulse.domain.affordability.AffordFacts
 import app.pennypulse.domain.affordability.AffordFactsReader
 import app.pennypulse.domain.affordability.AffordRequest
 import app.pennypulse.domain.affordability.AffordRulesSource
@@ -23,6 +24,7 @@ import app.pennypulse.domain.affordability.InsightPack
 import app.pennypulse.domain.affordability.LayeredReport
 import app.pennypulse.domain.affordability.ReportBuilder
 import app.pennypulse.domain.affordability.ScenarioEvent
+import app.pennypulse.domain.affordability.SpendingChange
 import app.pennypulse.domain.affordability.StateBuilder
 import app.pennypulse.domain.affordability.Tier
 import app.pennypulse.domain.affordability.Tiers
@@ -102,24 +104,39 @@ class AffordRunner(
         val request = apply(query)
         val case = query.case
         val facts = case?.overrides?.applyTo(data) ?: data
+        val habitList = habits.habits()
+        // AF-E70: the same question over the same data is not worked out again; the key is everything the answer is built from.
+        val key = CacheKey(facts, request, case?.session?.cuts, withCuts, habitList)
+        last?.takeIf { it.first == key }?.let { return PennyResult.Ok(it.second) }
         val state = StateBuilder(clock, current, behaviour.rules()).build(facts, request)
         val engine = AffordEngine(current)
         val cut = if (withCuts) engine.suggestCuts(request, state) else null
         val decision = engine.evaluate(request, state, cut?.changes ?: case?.session?.cuts.orEmpty())
-        val pack = InsightBuilder(current).build(request, state, decision, habits.habits())
-        return PennyResult.Ok(
-            AffordAnswer(
-                request,
-                state,
-                decision,
-                pack,
-                ReportBuilder(current).build(request, state, decision, pack),
-                Tiers.of(request, state, current),
-                cut,
-                facts.periods.first().lines.associate { it.categoryId to it.effective },
-            ),
+        val pack = InsightBuilder(current).build(request, state, decision, habitList)
+        val answer = AffordAnswer(
+            request,
+            state,
+            decision,
+            pack,
+            ReportBuilder(current).build(request, state, decision, pack),
+            Tiers.of(request, state, current),
+            cut,
+            facts.periods.first().lines.associate { it.categoryId to it.effective },
         )
+        last = key to answer
+        return PennyResult.Ok(answer)
     }
+
+    @Volatile
+    private var last: Pair<CacheKey, AffordAnswer>? = null
+
+    private data class CacheKey(
+        val facts: AffordFacts,
+        val request: AffordRequest,
+        val cuts: List<SpendingChange>?,
+        val withCuts: Boolean,
+        val habits: List<HabitInput>,
+    )
 
     private fun apply(query: AffordQuery): AffordRequest {
         val base = query.case?.request ?: query.request

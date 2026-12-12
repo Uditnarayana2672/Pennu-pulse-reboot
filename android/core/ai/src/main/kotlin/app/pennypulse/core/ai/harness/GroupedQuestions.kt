@@ -1,5 +1,7 @@
 package app.pennypulse.core.ai.harness
 
+import app.pennypulse.core.ai.afford.AffordFollowUps
+import app.pennypulse.core.ai.afford.AffordSession
 import app.pennypulse.core.ai.afford.Resolved
 import app.pennypulse.core.ai.context.AgentLane
 import app.pennypulse.core.ai.context.AgentUserCard
@@ -352,6 +354,7 @@ class GroupedQuestions(
         trace: RunTrace,
         keepSlots: (Map<String, String>) -> Unit,
         keepSpend: (SpendSession?) -> Unit = {},
+        keepAfford: (AffordSession) -> Unit = {},
     ) {
         if (lock.isLocked()) return trace.emit(HarnessEvent.Stopped(Stop.AppLocked))
         val privacy = PrivacyFloor.agentRequest(task.identity, task.accounts)
@@ -419,7 +422,19 @@ class GroupedQuestions(
         if (spend != null) return spending(task, spend, context, privacy, allGoals, trace, keepSpend)
         if (!single || file == null || lane == AgentLane.L3) return deliver(request, trace)
         val slots = slots(task, file)
-        val playRequest = PlaybookRequest(task.requestId, context, privacy, allGoals, slots, request.owner)
+        val playRequest = PlaybookRequest(
+            task.requestId,
+            context,
+            privacy,
+            allGoals,
+            slots,
+            request.owner,
+            afford = task.afford,
+            tellMore = task.tellMore,
+            tellMoreOffered = gate.canUse(AffordFollowUps.TELL_MORE_FEATURE) == GateDecision.Allowed,
+            sinceVersion = task.affordSince,
+            affordDone = keepAfford,
+        )
         val wrapped = object : RunTrace by trace {
             override suspend fun emit(e: HarnessEvent) {
                 if (e !is HarnessEvent.Replied) return trace.emit(e)

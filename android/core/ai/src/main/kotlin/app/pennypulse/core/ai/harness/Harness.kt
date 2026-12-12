@@ -1,5 +1,7 @@
 package app.pennypulse.core.ai.harness
 
+import app.pennypulse.core.ai.afford.AffordFollow
+import app.pennypulse.core.ai.afford.AffordFollowUps
 import app.pennypulse.core.ai.harness.ConversationState.RowAsk
 import app.pennypulse.core.ai.harness.ConversationState.WaitingQuestion
 import app.pennypulse.core.ai.memory.MemoryBook
@@ -192,8 +194,8 @@ class Harness(
             grouped?.lapseSpendQuestion()
             val agentId = grouped?.activeId
             state.ageSpend()
-            if (choiceCommand(m.text, ctx)) return
-            if (followUp(m.text, ctx)) return
+            state.ageAfford()
+            if (followUpCommand(m.text, ctx)) return
             if (!local.ready() && heldAtGate(m.text, ctx, agentId)) return
             val open = state.openAsk
             val prepare = begin(StepName.PREPARE, Where.PHONE, "Preparer.prepare")
@@ -413,6 +415,43 @@ class Harness(
                 keepSlots = {},
                 keepSpend = { state.spend = it },
             )
+            return true
+        }
+
+        /** What the last answer can be followed up with: a command about what it showed, an affordability follow-up, or a spending one. */
+        private suspend fun followUpCommand(text: String, ctx: ContextSnapshot): Boolean =
+            choiceCommand(text, ctx) || affordFollowUp(text, ctx) || followUp(text, ctx)
+
+        /**
+         * "What if ₹40k?", "I took the EMI", "tell me more" (LLD 24 N31b, N33, N34): read on the phone against the open case, so there is no
+         * understanding call, and the case keeps the request id it was counted under, so the answer is not counted again (AF-E68).
+         */
+        private suspend fun affordFollowUp(text: String, ctx: ContextSnapshot): Boolean {
+            val grouped = grouped?.takeIf { it.activeAsk == null && state.openAsk == null && it.answersAffordability() } ?: return false
+            val session = state.afford ?: return false
+            val input = prepared(text, ctx)
+            val follow = AffordFollowUps.parse(text, input, session) ?: return false
+            begin(StepName.CHECK, Where.PHONE, "AffordFollowUps.parse").finish("A follow-up to your affordability answer")
+            if (follow is AffordFollow.TookEmi) {
+                val desk = choices ?: return false
+                AgentMetrics.record("lane.L1")
+                state.openBatchId = desk.proposeEmi(session, ctx.language, text, state.openBatchId, this) ?: state.openBatchId
+                return true
+            }
+            val task = QuestionTask(
+                SegmentFields.Question(AffordRouting.PLAYBOOK),
+                input,
+                session.requestId,
+                0,
+                state.lastWorkflow,
+                ctx.identity,
+                ctx.accountNames,
+                ctx.profile,
+                afford = (follow as? AffordFollow.Change)?.case ?: session.case,
+                tellMore = follow is AffordFollow.TellMore,
+                affordSince = session.dataVersion,
+            )
+            grouped.answer(task, this, keepSlots = {}, keepSpend = {}, keepAfford = { state.afford = it })
             return true
         }
 
@@ -798,6 +837,7 @@ class Harness(
                     this,
                     keepSlots = { slots -> q.question.workflowId?.let { state.lastWorkflow = ConversationState.LastWorkflow(it, slots) } },
                     keepSpend = { state.spend = it },
+                    keepAfford = { state.afford = it },
                 )
             }
             val slots = questions.answer(q, this)

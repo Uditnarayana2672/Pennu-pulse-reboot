@@ -11,6 +11,18 @@ import app.pennypulse.domain.affordability.ReportValue
 import app.pennypulse.domain.affordability.SectionKind
 import app.pennypulse.domain.ai.Language
 
+/** The sentences of the layered report, one block per section; amounts are references until the text is filled. */
+data class AffordParts(
+    val verdict: String,
+    val why: String?,
+    val whenInFull: String?,
+    val options: String?,
+    val risks: String?,
+    val changes: String?,
+    val confidence: String?,
+    val chips: List<Chip>,
+)
+
 /**
  * The phone's own complete answer for an affordability question (LLD 24 N30, AF-C5): the layered report filled into the `tmpl.afford.*`
  * content lines, in the user's language, with no model call. Amounts are already references, so the text goes through the same fill
@@ -21,21 +33,31 @@ class AffordReply(private val texts: Texts) {
         local: AffordLocal,
         language: Language,
     ): LocalAnswer? {
+        val parts = parts(local, language) ?: return null
+        val blocks = listOfNotNull(parts.verdict, parts.why, parts.whenInFull, parts.options, parts.risks, parts.changes, parts.confidence)
+        return LocalAnswer(blocks.joinToString("\n\n"), chips = parts.chips)
+    }
+
+    /** The report's sections as sentences, in the order they are shown; the writer's brief is built from the same pieces (LLD 24 N31). */
+    fun parts(
+        local: AffordLocal,
+        language: Language,
+    ): AffordParts? {
         val report = local.report
         val verdict = report.of(SectionKind.VERDICT).firstNotNullOfOrNull { line(it, language) } ?: return null
-        val blocks = buildList {
-            add(verdict)
-            joined(report.of(SectionKind.WHY), language)?.let(::add)
-            joined(report.of(SectionKind.WHEN_IN_FULL), language)?.let(::add)
-            options(report.of(SectionKind.OPTIONS), language)?.let(::add)
-            joined(report.of(SectionKind.RISKS), language)?.let(::add)
-            joined(report.of(SectionKind.WHAT_CHANGES), language)?.let(::add)
-            confidence(report.of(SectionKind.CONFIDENCE), language)?.let(::add)
-        }
         val chips = report.of(SectionKind.NEXT_STEPS).flatMap { it.rows }.mapNotNull { row ->
             line(row, language)?.let { Chip(it, ChipAction.Say(it)) }
         }
-        return LocalAnswer(blocks.joinToString("\n\n"), chips = chips)
+        return AffordParts(
+            verdict = verdict,
+            why = joined(report.of(SectionKind.WHY), language),
+            whenInFull = joined(report.of(SectionKind.WHEN_IN_FULL), language),
+            options = options(report.of(SectionKind.OPTIONS), language),
+            risks = joined(report.of(SectionKind.RISKS), language),
+            changes = joined(report.of(SectionKind.WHAT_CHANGES), language),
+            confidence = confidence(report.of(SectionKind.CONFIDENCE), language),
+            chips = chips,
+        )
     }
 
     private fun joined(

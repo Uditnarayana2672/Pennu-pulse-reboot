@@ -1,6 +1,11 @@
 package app.pennypulse.core.ai.playbook
 
+import app.pennypulse.core.ai.afford.AffordChart
 import app.pennypulse.core.ai.afford.AffordDialogue
+import app.pennypulse.core.ai.afford.AffordSession
+import app.pennypulse.core.ai.afford.AffordSessions
+import app.pennypulse.core.ai.afford.AffordWords
+import app.pennypulse.core.ai.afford.AffordWriter
 import app.pennypulse.core.ai.afford.DialogueNext
 import app.pennypulse.core.ai.afford.FactProposals
 import app.pennypulse.core.ai.context.AgentLane
@@ -8,6 +13,8 @@ import app.pennypulse.core.ai.context.ContextInput
 import app.pennypulse.core.ai.context.TurnAction
 import app.pennypulse.core.ai.context.TurnToolCall
 import app.pennypulse.core.ai.harness.AffordRouting
+import app.pennypulse.core.ai.harness.Chip
+import app.pennypulse.core.ai.harness.ChipAction
 import app.pennypulse.core.ai.harness.HarnessEvent
 import app.pennypulse.core.ai.harness.ProposalDesk
 import app.pennypulse.core.ai.harness.RunTrace
@@ -44,6 +51,7 @@ import app.pennypulse.domain.review.Proposal
 import app.pennypulse.formats.PlaybookFile
 import app.pennypulse.formats.PlaybookSlot
 import app.pennypulse.formats.Playbooks
+import app.pennypulse.formats.VisualCodec
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -68,6 +76,14 @@ data class PlaybookRequest(
     val answered: (SpendSession) -> Unit = {},
     /** The affordability case so far: what was answered, asked and chosen (LLD 24 N34). Null on the first run. */
     val afford: AffordCase? = null,
+    /** "Tell me more" on an affordability answer (N31b): read-only model turns over the same case, no new report. */
+    val tellMore: Boolean = false,
+    /** Whether the "Tell me more" chip may be offered now (the feature gate, AF21). */
+    val tellMoreOffered: Boolean = false,
+    /** The data version the case was last answered on; a different one now means "Numbers updated" (N34). */
+    val sinceVersion: Long? = null,
+    /** Called with the case once the engine has answered, so the chat can keep it for follow-ups (N34). */
+    val affordDone: (AffordSession) -> Unit = {},
 )
 
 sealed interface PlaybookOutcome {
@@ -109,8 +125,10 @@ class PlaybookRunner(
     private val texts: Texts,
     private val lock: AppLockState,
     val dialogue: AffordDialogue? = null,
+    private val affordWriter: AffordWriter? = null,
 ) {
-    suspend fun run(file: PlaybookFile, request: PlaybookRequest, trace: RunTrace, askReply: String? = null, restored: Boolean = false): PlaybookOutcome {
+    suspend fun run(playbook: PlaybookFile, request: PlaybookRequest, trace: RunTrace, askReply: String? = null, restored: Boolean = false): PlaybookOutcome {
+        val file = if (request.tellMore) deepened(playbook) else playbook
         if (lock.isLocked() || request.context.question.locked) {
             trace.emit(HarnessEvent.Stopped(Stop.AppLocked))
             return PlaybookOutcome.Locked
@@ -120,18 +138,14 @@ class PlaybookRunner(
         val language = request.context.question.language
         val template = file.answer.template?.let { texts.line(it, language) } ?: BUILT_IN_TEMPLATES[file.id]
         val opening = if (askReply == null && !restored) openingSteps(file, slots, request) else Opening(emptyList(), null)
-        val dialogueNext = opening.afford?.let { dialogueFor(file, it, request, language, trace) }
-        if (dialogueNext is DialogueNext.Ask) {
-            AgentMetrics.record("ask.${dialogueNext.plan.id.name.lowercase()}")
-            return PlaybookOutcome.AffordAsk(dialogueNext.plan, dialogueNext.ask, request.afford ?: AffordCase(opening.afford.answer.request))
-        }
-        val case = (dialogueNext as? DialogueNext.Report)?.case
-        val shown = opening.afford?.let { affordLocal(it, request, trace) }
-        val local = opening.behaviour?.let { local(it, request) } ?: shown?.let { withBalanceChip(it, case, language) }
+        val afford = opening.afford?.let { affordStep(file, it, request, language, trace) }
+        afford?.outcome?.let { return it }
+        val case = afford?.case
+        val local = opening.behaviour?.let { local(it, request) } ?: afford?.local
         // The model is asked to reword only what it can reword; otherwise the phone's answer is the answer.
         val phoneOnly = file.agent.mode == Playbooks.MODE_NONE || local != null && !request.privacy.canBeReworded(local.text)
         if (local != null) show(local, phoneOnly, request, trace)
-        if (case != null) offerSaves(case, opening.afford, request, trace)
+        if (case != null && opening.afford != null) offerSaves(case, opening.afford, request, trace)
         if (local != null && phoneOnly) {
             AgentMetrics.record("answer.local_only")
             return PlaybookOutcome.Done
@@ -227,8 +241,98 @@ class PlaybookRunner(
         trace: RunTrace,
     ): LocalAnswer? {
         AffordTrace.lines(afford).forEach { trace.begin(StepName.RUN, Where.PHONE, it.tool).finish(it.text) }
-        return AffordReply(texts).answer(afford, request.context.question.language)
+        val question = request.context.question
+        val chart = AffordChart.spec(afford.answer, question.language, question.today.year)?.let(VisualCodec::encode)
+        val extra = listOfNotNull(
+            AffordWords.tookEmi(question.language).takeIf { AffordSessions.emiOf(afford.answer) != null },
+            AffordWords.tellMore(question.language).takeIf { request.tellMoreOffered },
+        ).map { Chip(it, ChipAction.Say(it)) }
+        return AffordReply(texts).answer(afford, question.language)?.let {
+            it.copy(visuals = listOfNotNull(chart), chips = it.chips + extra)
+        }
     }
+
+    /**
+     * The affordability answer (LLD 24 N31, N32): the phone's own report is on screen first; when the writer can word it inside the guards,
+     * the written answer replaces it, otherwise the report stands as the answer (AF-C5, AF-E63, AF-E66). One request id, so one use.
+     */
+    private suspend fun writeAffordAnswer(
+        afford: AffordLocal,
+        local: LocalAnswer,
+        reword: Boolean,
+        request: PlaybookRequest,
+        language: Language,
+        trace: RunTrace,
+    ) {
+        val writer = affordWriter
+        val parts = AffordReply(texts).parts(afford, language)
+        if (!reword || writer == null || parts == null) return show(local, true, request, trace)
+        show(local, false, request, trace)
+        val written = writer.write(afford.answer, parts, language, local.visuals.isNotEmpty(), request.id, trace, request.privacy::maskNames)
+        if (written == null) {
+            AgentMetrics.record("afford.template")
+            return show(local, true, request, trace)
+        }
+        AgentMetrics.record("afford.${written.source.name.lowercase()}")
+        show(local.copy(text = written.text), true, request, trace)
+    }
+
+    private class AffordStep(val outcome: PlaybookOutcome?, val case: AffordCase?, val local: LocalAnswer?)
+
+    /**
+     * The affordability part of a run (LLD 24 N22, N31, N34): the dialogue's next ask ends the run; otherwise the report is built, the case is
+     * kept, and when a writer is wired the written answer is the whole answer. Else the phone's report goes on to the usual steps.
+     */
+    private suspend fun affordStep(
+        file: PlaybookFile,
+        afford: AffordLocal,
+        request: PlaybookRequest,
+        language: Language,
+        trace: RunTrace,
+    ): AffordStep {
+        val next = dialogueFor(file, afford, request, language, trace)
+        if (next is DialogueNext.Ask) {
+            AgentMetrics.record("ask.${next.plan.id.name.lowercase()}")
+            return AffordStep(PlaybookOutcome.AffordAsk(next.plan, next.ask, request.afford ?: AffordCase(afford.answer.request)), null, null)
+        }
+        val case = (next as? DialogueNext.Report)?.case
+        keepCase(afford, case, request, trace)
+        val shown = if (request.tellMore) null else affordLocal(afford, request, trace)?.let { withBalanceChip(it, case, language) }
+        if (shown != null && affordWriter != null && file.id == AffordRouting.PLAYBOOK) {
+            writeAffordAnswer(afford, shown, file.agent.mode != Playbooks.MODE_NONE, request, language, trace)
+            if (case != null) offerSaves(case, afford, request, trace)
+            return AffordStep(PlaybookOutcome.Done, case, shown)
+        }
+        return AffordStep(null, case, shown)
+    }
+
+    /** Keeps the case for the next messages and says so when the data moved since it was last answered (N34). */
+    private suspend fun keepCase(
+        afford: AffordLocal,
+        case: AffordCase?,
+        request: PlaybookRequest,
+        trace: RunTrace,
+    ) {
+        if (request.tellMore) return
+        val version = afford.answer.state.dataVersion
+        request.sinceVersion?.takeIf { it != version }?.let { trace.begin(StepName.RUN, Where.PHONE, "afford.numbers").finish("Numbers updated") }
+        val kept = case ?: request.afford ?: AffordCase(afford.answer.request)
+        request.affordDone(AffordSession(kept, request.id, version, AffordSessions.emiOf(afford.answer)))
+    }
+
+    /** "Tell me more" (N31b): the same playbook with two read-only turns, the context tools and no asks or proposals; the verdict is the case's. */
+    private fun deepened(file: PlaybookFile) = file.copy(
+        agent = file.agent.copy(
+            mode = Playbooks.MODE_EXPLAIN,
+            extraTools = TELL_MORE_TOOLS,
+            maxExtraSteps = TELL_MORE_TURNS,
+            mayAsk = false,
+            mayPropose = emptyList(),
+            mayRevisePlan = false,
+            guidance = TELL_MORE_GUIDANCE,
+        ),
+        answer = file.answer.copy(shape = Shape.DIAGNOSIS.key, template = null),
+    )
 
     /** Fills [slots] from the request, the resolvers and the defaults; returns the first required slot still missing. */
     private suspend fun fillSlots(file: PlaybookFile, request: PlaybookRequest, slots: HashMap<String, String>): PlaybookOutcome.NeedsSlot? {
@@ -253,7 +357,7 @@ class PlaybookRunner(
         language: Language,
         trace: RunTrace,
     ): DialogueNext? {
-        if (dialogue == null || file.id != AffordRouting.PLAYBOOK) return null
+        if (dialogue == null || file.id != AffordRouting.PLAYBOOK || request.tellMore) return null
         return dialogue.next(afford, request.afford ?: AffordCase(afford.answer.request), language, request.id, trace)
     }
 
@@ -386,6 +490,12 @@ class PlaybookRunner(
         const val SET_BUDGET = "set_budget"
         const val COPY_LAST = "copy_budgets_from_last_month"
         const val NEXT = "next"
+        const val TELL_MORE_TURNS = 2
+        val TELL_MORE_TOOLS = listOf("query_ledger", "category_trend", "diagnose_spending", "budget_pace")
+        const val TELL_MORE_GUIDANCE =
+            "The verdict, the way to pay, the dates and every amount are already decided and shown: do not restate, change or recompute them. " +
+                "Use the tools only to add depth about this person's own spending habits and how this kind of month usually goes. " +
+                "Every amount is a private reference: never compute with it, never round it, never invent one."
         const val EDIT_ROWS = "Edit any row before saving."
 
         /** English lines for playbooks whose content-library template is not in the signed config yet. */

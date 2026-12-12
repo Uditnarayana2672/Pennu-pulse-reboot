@@ -1,5 +1,6 @@
 package app.pennypulse.core.ai.harness
 
+import app.pennypulse.core.ai.afford.AffordSession
 import app.pennypulse.core.ai.playbook.SpendSession
 import app.pennypulse.domain.ai.AskTemplate
 import app.pennypulse.domain.ai.Language
@@ -49,11 +50,19 @@ class ConversationState(private val clock: Clock) {
     var spend: SpendSession? = null
     var waiting: WaitingQuestion? = null
 
+    /** The affordability case of the last answer (LLD 24 N34), for follow-ups. */
+    var afford: AffordSession? = null
+
     fun now(): Instant = clock.instant()
 
     /** A spending frame lasts [SpendSession.TURNS] messages unless a new answer replaces it (LLD 23 §8.1). */
     fun ageSpend() {
         spend = spend?.takeIf { it.turns < SpendSession.TURNS }?.let { it.copy(turns = it.turns + 1) }
+    }
+
+    /** The affordability case lasts [AffordSession.TURNS] messages unless a new answer replaces it. */
+    fun ageAfford() {
+        afford = afford?.takeIf { it.turns < AffordSession.TURNS }?.let { it.copy(turns = it.turns + 1) }
     }
 
     fun addTurn(masked: String) {

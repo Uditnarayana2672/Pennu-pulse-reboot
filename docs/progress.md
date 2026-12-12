@@ -3036,3 +3036,32 @@ Awaiting Udit: deploy `ai-converse` (and `config-publish` from part E) before sh
 
 P19 part F done
 P19 next part: G
+
+## P19 part G (2026-12-12): writer, Tell me more, report card, proposals, follow-ups (LLD 24 N28–N35)
+
+No server change in this part: the writer uses purpose `compose` (part E) and "Tell me more" uses `agent_turn`; nothing new to deploy. The deploys still waiting for Udit are `ai-converse` (parts E and F) and `config-publish` (part E).
+
+Built. `:core:ai` `afford/`: `AffordBrief` (the layered report's own sentences, with their references, become the VERDICT brief: lead, why, every option, risk, what changes it, basis line only when the grade is not A; HEADS_UP prefix when the stress test fails or the balance is already under the cushion; TOUGH_MOMENT for an emergency), `AffordWriter` (the part E pipeline with the guards: number, claim, advice, StyleLint, sentence repair, plus the new `AffordWordingGuard` ("you should buy" and the like) and `AffordVerdictGuard` (no other way to pay named as the pick; no "affordable" on a no); the model call reuses the question's request id), `AffordChart` (the LLD 23 forecast line: month-end balance of the chosen way to pay, the cushion as the limit line, a marker at each payment; made and drawn on the phone), `AffordSession` and `AffordFollowUps` (the open case, kept six messages in `ConversationState`; follow-ups read on the phone). `AffordReply.parts` exposes the report's sections so the brief and the phone's own answer come from the same sentences. `PlaybookRunner`: after the report the written answer replaces the draft; offline, locked, out of allowance, a failed verdict sentence or too much dropped leaves the phone's own layered report as the answer (AF-C5); `affordStep` holds the dialogue, the case and the writer; "Tell me more" is the same playbook with two read-only turns (`query_ledger`, `category_trend`, `diagnose_spending`, `budget_pace`), no asks, no proposals, and the verdict locked from the case. `Harness`: `affordFollowUp` ("what if ₹40k?", "show without cuts", "I took the EMI", "tell me more") with the case's own request id, so there is no new use. `FactProposals.tookEmi`: the Debt form pre-filled (monthly payment, EMIs left, due day). `AgentPrivacy.maskNames`: names only, so the engine's own sentence "if your salary comes 3 days late" is not mistaken for an amount by the income cue masker. `:core:actions` `AffordRunner`: one-entry cache (AF-E70) keyed on the facts, request, cuts and habits.
+
+Tests: `AffordWriterTest` (18): AF-E63 offline report after a draft, brief is VERDICT with no money, composed answer replaces the draft and keeps chart and chips, AF-E66 opposite lead falls back, "should buy" and an invented number are dropped while the rest of the composed answer stays, one request id, AF-E70 cache, "Numbers updated", Tell me more read-only, chip hidden by the gate, §12 examples 1 and 3 (waterfall, full date, every option, risk line, over-pace category in the why), AF-E68 follow-ups, I took the EMI. `ChatAffordReportScreenshotTest` (5 themes). Checks run: ktlintCheck, detekt, `test`, `:app:compileDebugKotlin`, `:konsist:test`, `:feature:chat:verifyRoborazziDebug`, `tools/check_tokens.sh`, `scripts/check-no-sample-data.sh`.
+
+Pixel review (report card: written verdict, forecast chart with cushion line and payment markers, three chips):
+| Shot | Looked at | Differences |
+|---|---|---|
+| midnight, parchment, lilac | yes | none; the chart's future line is dashed by the forecast variant's design, markers show as dots with their labels under the axis |
+| daylight, royal | recorded only | not yet looked at |
+
+Honest limits (please confirm):
+- **No new UI component.** The report card is the existing chat answer with the existing forecast chart and chips. The "option table" is the bulleted option lines, not a table.
+- **Tell me more uses the `workflows` feature key** (free for all now), not a Pro/Max key. A dedicated key needs a config change and a re-sign: `AffordFollowUps.TELL_MORE_FEATURE` is the one place to change. Goal progress is not among its tools (there is no read tool for it); the others in the prompt are.
+- **Follow-ups read on the phone:** an amount ("what if ₹40k?", the old offers are dropped), "show without cuts", "I took the EMI" (only when the chosen way to pay is an EMI offer), "tell me more". "What if I wait till …", "show with my bonus", "show with cushion off" and "Add rent's date" are chips that go through the normal path as new questions (a new use), because they need case fields that do not exist yet.
+- **Proposals:** limit changes from cuts and the Debt row for "I took the EMI" exist. The wishlist reminder and the goal from cuts are not built (no tables, Q1). "Wait" shows the report only.
+- **Harness-level follow-up path is covered by unit tests of its parts** (`AffordFollowUps.parse`, the runner with the case, `tookEmi`, the cache) but there is no full `Harness` test through `GroupedQuestions.answer`; the follow-up has been read against the code, not run on a phone.
+- **Style rubric:** the §21.13 scorer is deterministic code on code-written text. No separate affordability golden set was added; the ≥ 4/5 bar for model-written affordability answers needs the offline reviewer-model run on recorded briefs.
+- **Category and habit names** reach the brief as the user wrote them, after `maskNames` (the user's name, people met in the chat, account words, relations). A category named after a person that the chat has not met stays as written; the explain path (part E) works the same way.
+- The cache is per `AffordRunner` instance; the first run after a data change is worked out in full.
+
+Open items carried over: `salaryDayDrifted` not filled by the Room reader; hackathon golden fixtures wait on Q5; Q4 and Q7 unanswered; Hindi/Hinglish ask templates (part F) and exemplars (part E) still need the team.
+
+P19 part G done
+P19 next part: H

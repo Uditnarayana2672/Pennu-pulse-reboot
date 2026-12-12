@@ -5,6 +5,8 @@ import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.Confirmation
 import app.pennypulse.core.actions.behaviour.DismissFindingAction
 import app.pennypulse.core.actions.behaviour.SetSpendPreferenceAction
+import app.pennypulse.core.ai.afford.AffordSession
+import app.pennypulse.core.ai.afford.FactProposals
 import app.pennypulse.core.ai.models.AgentMetrics
 import app.pennypulse.core.ai.playbook.ShownPattern
 import app.pennypulse.core.ai.playbook.SpendSession
@@ -41,6 +43,10 @@ class SpendChoiceDesk(
         val context = ActionContext(Channel.CHAT, locked = false, confirmedBy = Confirmation.Proposal(questionId))
         return executor.execute(SetSpendPreferenceAction.NAME, preference, context) is PennyResult.Ok
     }
+
+    /** "I took the EMI" (LLD 24 N33): the Debt form, pre-filled from the offer the answer chose, as a row to check and save. */
+    suspend fun proposeEmi(session: AffordSession, language: Language, said: String, into: String?, trace: RunTrace): String? =
+        FactProposals.tookEmi(session, language) { newId() }?.let { propose(it, said, into, trace) }
 
     /** Remembers only that the name was asked, so it is asked once per habit. */
     suspend fun askedName(signature: String) = store.dismiss(SpendChoiceData.LABEL_ASKED + signature)

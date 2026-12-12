@@ -216,7 +216,11 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
             java.time.DayOfWeek.entries.any { word == it.name.lowercase() || word == it.name.take(3).lowercase() }
     }
 
-    fun mask(text: String): String {
+    /**
+     * Only the names: the person's own, the people met in this chat, the relations and the account words. Income and balance cues are left
+     * alone, so a sentence the engine wrote itself ("if your salary comes 3 days late") is not mistaken for an amount.
+     */
+    fun maskNames(text: String): String {
         val scrubbed = IdentityScrubber.scrub(text, identity.copy(names = emptyList()))
         val clean = if (scrubbed.kept.isEmpty()) text else scrubbed.text
         // A remembered person gets a placeholder the first time their name turns up, so an absent one protects nothing.
@@ -234,7 +238,11 @@ class AgentPrivacy internal constructor(private val identity: Identity, private 
             val matcher = Regex(FILL_TOKEN.pattern + "|" + namesPattern, RegexOption.IGNORE_CASE)
             matcher.replace(qualified) { hit -> names.entries.firstOrNull { it.key.equals(hit.value, ignoreCase = true) }?.value ?: hit.value }
         }
-        val withAccounts = AccountMasker.mask(projected, accounts, tokens, keepWords = true)
+        return AccountMasker.mask(projected, accounts, tokens, keepWords = true)
+    }
+
+    fun mask(text: String): String {
+        val withAccounts = maskNames(text)
         val withoutIncome = CoreMasker.maskIncome(withAccounts, CoreMasker.DEFAULT_INCOME_WORDS, tokens)
         val withoutBalances = CoreMasker.maskIncome(withoutIncome, BALANCE_CUES, tokens, PlaceholderType.BALANCE)
         val withoutHoldings = CoreMasker.maskIncome(withoutBalances, HOLDING_CUES, tokens, PlaceholderType.HOLDING)
