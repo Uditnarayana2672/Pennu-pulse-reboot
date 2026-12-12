@@ -379,7 +379,7 @@ class GroupedQuestions(
             trace.emit(LaneSelector.policyReply(input.text))
             return
         }
-        if (file != null && !allowed(file.featureKey, task.requestId)) return trace.emit(HarnessEvent.Stopped(Stop.Locked(file.featureKey)))
+        if (file != null && !open(task, file)) return trace.emit(HarnessEvent.Stopped(Stop.Locked(file.featureKey)))
         val goals = segmentGoals(task, trace, privacy, tools, sectionVisuals, keepSpend)
             ?: return trace.emit(HarnessEvent.Stopped(Stop.AppLocked))
         val tags = input.words.map { it.text.lowercase().trimEnd('?') }.toSet()
@@ -420,7 +420,7 @@ class GroupedQuestions(
         )
         escalation = null
         if (spend != null) return spending(task, spend, context, privacy, allGoals, trace, keepSpend)
-        if (!single || file == null || lane == AgentLane.L3) return deliver(request, trace)
+        if (!single || file == null || modelLane(lane, task)) return deliver(request, trace)
         val slots = slots(task, file)
         val playRequest = PlaybookRequest(
             task.requestId,
@@ -434,6 +434,7 @@ class GroupedQuestions(
             tellMoreOffered = gate.canUse(AffordFollowUps.TELL_MORE_FEATURE) == GateDecision.Allowed,
             sinceVersion = task.affordSince,
             affordDone = keepAfford,
+            manual = task.manual,
         )
         val wrapped = object : RunTrace by trace {
             override suspend fun emit(e: HarnessEvent) {
@@ -461,7 +462,7 @@ class GroupedQuestions(
             keepSlots(runner.answer(task.copy(alreadyCounted = alreadyCounted(task.requestId)), wrapped))
         } else {
             keepSlots(slots)
-            play(file, playRequest, wrapped)
+            play(phoneOnly(task, file), playRequest, wrapped)
         }
     }
 
@@ -569,6 +570,14 @@ class GroupedQuestions(
         }.toMap()
     }
 
+    /** The sheet's question is free: no model runs, so no use is counted (AF17). */
+    private fun open(task: QuestionTask, file: PlaybookFile) = task.manual || allowed(file.featureKey, task.requestId)
+
+    private fun modelLane(lane: AgentLane, task: QuestionTask) = lane == AgentLane.L3 && !task.manual
+
+    private fun phoneOnly(task: QuestionTask, file: PlaybookFile) =
+        if (task.manual) file.copy(agent = file.agent.copy(mode = Playbooks.MODE_NONE)) else file
+
     private fun allowed(key: String, requestId: String): Boolean = when (gate.canUse(key)) {
         GateDecision.Allowed -> true
         is GateDecision.LimitReached -> alreadyCounted(requestId)
@@ -576,7 +585,7 @@ class GroupedQuestions(
     }
 
     private suspend fun play(file: PlaybookFile, request: PlaybookRequest, trace: RunTrace, reply: String? = null, restored: Boolean = false) {
-        if (!allowed(file.featureKey, request.id)) return trace.emit(HarnessEvent.Stopped(Stop.Locked(file.featureKey)))
+        if (!request.manual && !allowed(file.featureKey, request.id)) return trace.emit(HarnessEvent.Stopped(Stop.Locked(file.featureKey)))
         val result = investigating { play.run(file, request.copy(topicChanged = it), trace, reply, restored) }
         val waiting = when (result) {
             is PlaybookOutcome.Ask -> Waiting(request.id, request.owner, result.ask, { answer, next -> play(file, request, next, answer) })

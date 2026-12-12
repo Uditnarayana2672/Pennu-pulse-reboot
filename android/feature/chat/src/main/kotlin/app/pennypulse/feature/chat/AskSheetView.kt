@@ -193,7 +193,7 @@ private fun Buttons(
 }
 
 @Composable
-private fun TextBox(
+internal fun TextBox(
     value: String,
     hint: String,
     input: InputKind,

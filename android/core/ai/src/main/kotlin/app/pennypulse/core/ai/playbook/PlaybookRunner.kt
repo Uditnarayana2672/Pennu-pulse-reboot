@@ -1,5 +1,7 @@
 package app.pennypulse.core.ai.playbook
 
+import app.pennypulse.core.actions.affordability.AffordAdviceLog
+import app.pennypulse.core.actions.affordability.AffordAnswer
 import app.pennypulse.core.ai.afford.AffordChart
 import app.pennypulse.core.ai.afford.AffordDialogue
 import app.pennypulse.core.ai.afford.AffordSession
@@ -42,6 +44,7 @@ import app.pennypulse.core.ai.tools.ToolResult
 import app.pennypulse.core.ai.tools.ToolsetSelector
 import app.pennypulse.domain.affordability.AffordCase
 import app.pennypulse.domain.affordability.AskPlan
+import app.pennypulse.domain.affordability.AssumptionCode
 import app.pennypulse.domain.ai.Language
 import app.pennypulse.domain.lock.AppLockState
 import app.pennypulse.domain.port.PeriodNavigator
@@ -84,6 +87,8 @@ data class PlaybookRequest(
     val sinceVersion: Long? = null,
     /** Called with the case once the engine has answered, so the chat can keep it for follow-ups (N34). */
     val affordDone: (AffordSession) -> Unit = {},
+    /** The manual "Can I afford?" sheet (AF17): fixed ask wording, no cloud, the same engine and report card. */
+    val manual: Boolean = false,
 )
 
 sealed interface PlaybookOutcome {
@@ -126,6 +131,7 @@ class PlaybookRunner(
     private val lock: AppLockState,
     val dialogue: AffordDialogue? = null,
     private val affordWriter: AffordWriter? = null,
+    private val adviceLog: AffordAdviceLog? = null,
 ) {
     suspend fun run(playbook: PlaybookFile, request: PlaybookRequest, trace: RunTrace, askReply: String? = null, restored: Boolean = false): PlaybookOutcome {
         val file = if (request.tellMore) deepened(playbook) else playbook
@@ -274,6 +280,11 @@ class PlaybookRunner(
             return show(local, true, request, trace)
         }
         AgentMetrics.record("afford.${written.source.name.lowercase()}")
+        written.note?.let { note ->
+            Regex("""(\d+) dropped""").find(note)?.groupValues?.get(1)?.toIntOrNull()?.takeIf {
+                it > 0
+            }?.let { AgentMetrics.record("afford.writer_dropped", it) }
+        }
         show(local.copy(text = written.text), true, request, trace)
     }
 
@@ -318,6 +329,15 @@ class PlaybookRunner(
         request.sinceVersion?.takeIf { it != version }?.let { trace.begin(StepName.RUN, Where.PHONE, "afford.numbers").finish("Numbers updated") }
         val kept = case ?: request.afford ?: AffordCase(afford.answer.request)
         request.affordDone(AffordSession(kept, request.id, version, AffordSessions.emiOf(afford.answer)))
+        adviceLog?.logged(request.id, afford.answer)
+        recordShown(afford.answer)
+    }
+
+    /** Internal, anonymous counts (N35 metrics): the verdict mix, the grade and the asks the value-of-information rule skipped. */
+    private fun recordShown(answer: AffordAnswer) {
+        AgentMetrics.record("afford.verdict.${answer.decision.status.name.lowercase()}")
+        AgentMetrics.record("afford.grade.${answer.decision.confidence.name.lowercase()}")
+        if (answer.state.assumptions.any { it.code == AssumptionCode.VOI_SKIPPED }) AgentMetrics.record("afford.ask_skipped")
     }
 
     /** "Tell me more" (N31b): the same playbook with two read-only turns, the context tools and no asks or proposals; the verdict is the case's. */
@@ -358,7 +378,7 @@ class PlaybookRunner(
         trace: RunTrace,
     ): DialogueNext? {
         if (dialogue == null || file.id != AffordRouting.PLAYBOOK || request.tellMore) return null
-        return dialogue.next(afford, request.afford ?: AffordCase(afford.answer.request), language, request.id, trace)
+        return dialogue.next(afford, request.afford ?: AffordCase(afford.answer.request), language, request.id, trace, request.manual)
     }
 
     private fun withBalanceChip(

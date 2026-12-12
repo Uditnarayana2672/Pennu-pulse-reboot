@@ -93,6 +93,7 @@ import app.pennypulse.core.ui.theme.heading
 import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
+import app.pennypulse.domain.affordability.AffordForm
 import app.pennypulse.domain.chat.ChatBackground
 import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.model.CategoryKind
@@ -125,6 +126,7 @@ data class ChatActions(
     val onToggleStep: (String, Int) -> Unit = { _, _ -> },
     val onChip: (Chip) -> Unit = {},
     val onSuggest: (Suggestion) -> Unit = {},
+    val onAfford: (String, AffordForm) -> Unit = { _, _ -> },
     val onFeedback: (String, Boolean) -> Unit = { _, _ -> },
     val onNoticeLog: (Boolean) -> Unit = {},
     val onNoticeAccept: () -> Unit = {},
@@ -626,11 +628,20 @@ private fun ComposerBody(
                 Suggestion(stringResource(R.string.chat_suggest_week), ChatViewModel.SUGGEST_MONTH),
                 Suggestion(stringResource(R.string.chat_suggest_budget), ChatViewModel.SUGGEST_BUDGETS),
             )
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(bottom = PennyTheme.spacing.s8),
-                horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
-            ) {
-                chips.forEach { ChoiceChip(it.label, selected = false, onClick = { actions.onSuggest(it) }) }
+            var sheet by remember { mutableStateOf(false) }
+            if (sheet) {
+                AffordSheetView(state.today, { label, form ->
+                    sheet = false
+                    actions.onAfford(label, form)
+                }, { sheet = false })
+            } else {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(bottom = PennyTheme.spacing.s8),
+                    horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6),
+                ) {
+                    chips.forEach { ChoiceChip(it.label, selected = false, onClick = { actions.onSuggest(it) }) }
+                    ChoiceChip(stringResource(R.string.chat_suggest_afford), selected = false, onClick = { sheet = true })
+                }
             }
         }
         SpeechNotice(state.voice, actions.onVoiceTryAgain, actions.onVoiceSend, Modifier.padding(bottom = PennyTheme.spacing.s8))

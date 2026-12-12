@@ -2,6 +2,7 @@ package app.pennypulse.core.ai.harness
 
 import app.pennypulse.core.ai.context.TurnAction
 import app.pennypulse.core.ai.privacy.KeptItem
+import app.pennypulse.domain.affordability.AffordForm
 import app.pennypulse.domain.behaviour.LinkRequest
 import app.pennypulse.domain.chat.AnswerSection
 import app.pennypulse.domain.chat.DataRow
@@ -103,6 +104,9 @@ sealed interface ChipAction {
 
     /** Runs a workflow on the phone with no model (the composer's suggestion chips): free, works offline and with the allowance used. */
     data class RunWorkflow(val workflowId: String) : ChipAction
+
+    /** The "Can I afford?" sheet's Check (AF17): runs on the phone with no model, free and offline. */
+    data class CheckAfford(val form: AffordForm) : ChipAction
 }
 
 data class Chip(val label: String, val action: ChipAction)

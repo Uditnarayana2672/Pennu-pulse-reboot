@@ -127,6 +127,7 @@ fun ChatHost(
             onToggleStep = viewModel::toggleStep,
             onChip = viewModel::tapChip,
             onSuggest = viewModel::suggest,
+            onAfford = viewModel::checkAfford,
             onFeedback = viewModel::feedback,
             onNoticeLog = viewModel::setNoticeQuestionLog,
             onNoticeAccept = viewModel::acceptNotice,

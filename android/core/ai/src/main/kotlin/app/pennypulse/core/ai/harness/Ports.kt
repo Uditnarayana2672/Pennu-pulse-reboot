@@ -194,6 +194,8 @@ data class QuestionTask(
     val tellMore: Boolean = false,
     /** The data version the case was built on, so a follow-up can say the numbers moved. */
     val affordSince: Long? = null,
+    /** The "Can I afford?" sheet (AF17): same engine and report, fixed ask wording, no model and no use counted. */
+    val manual: Boolean = false,
 )
 
 /** One step a port opened in the trace; ends once, finished or failed (S7-C11). */

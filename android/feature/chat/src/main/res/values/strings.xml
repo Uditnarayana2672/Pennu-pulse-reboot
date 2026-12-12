@@ -33,6 +33,16 @@
     <string name="chat_not_yet">Penny can\'t answer yet. Answers arrive in a coming update. Your message stays on this phone.</string>
     <string name="chat_suggest_today">How much can I spend today?</string>
     <string name="chat_suggest_week">Where did my money go this month?</string>
+    <string name="chat_suggest_afford">Can I afford it?</string>
+    <string name="chat_afford_title">Can I afford it?</string>
+    <string name="chat_afford_amount">Amount</string>
+    <string name="chat_afford_by">By when (optional, like 12-1-2027)</string>
+    <string name="chat_afford_offer">I have an EMI offer</string>
+    <string name="chat_afford_months">Months</string>
+    <string name="chat_afford_monthly">Monthly EMI</string>
+    <string name="chat_afford_check">Check</string>
+    <string name="chat_afford_cancel">Cancel</string>
+    <string name="chat_afford_user">Can I afford %1$s?</string>
     <string name="chat_suggest_budget">Which budgets are tight?</string>
     <string name="chat_hint">Ask about your money</string>
     <string name="chat_send">Send</string>

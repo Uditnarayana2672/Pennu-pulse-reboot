@@ -5,6 +5,7 @@ import app.pennypulse.core.actions.ActionCatalog
 import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.ActionKind
 import app.pennypulse.core.actions.ActionName
+import app.pennypulse.core.actions.affordability.AffordAdviceLog
 import app.pennypulse.core.actions.review.ProposalIntake
 import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.actions.settings.ChatSettings
@@ -197,7 +198,8 @@ object AiCloudModule {
         lock: AppLockState,
         dialogue: AffordDialogue,
         writer: AffordWriter,
-    ): PlaybookRunner = PlaybookRunner(tools, selector, loop, desk, ids, resolver, periods, texts, lock, dialogue, writer)
+        affordLog: AffordAdviceLog,
+    ): PlaybookRunner = PlaybookRunner(tools, selector, loop, desk, ids, resolver, periods, texts, lock, dialogue, writer, affordLog)
 
     /** The affordability composer (LLD 24 N31): the answer brief of the layered report, worded by `compose` inside the guards. */
     @Provides @Singleton
@@ -380,6 +382,7 @@ object AiCloudModule {
         lock: AppLockState,
         clock: Clock,
         ids: IdGenerator,
+        affordLog: AffordAdviceLog,
     ): MemoryWork {
         suspend fun background(purpose: String, body: JsonObject): String? {
             val access = gate.canUse(FeatureKeys.CLOUD_ALLOWANCE)
@@ -389,7 +392,7 @@ object AiCloudModule {
         }
         val reflector = Reflector(sessions, store, context, { _, body -> background(REFLECT_PURPOSE, body) }, lock, clock, ids)
         val summariser = Summariser(sessions, context, { _, body -> background(SUMMARISE_PURPOSE, body) }, lock, ids)
-        return MemoryWork(advice, reflector, CoroutineScope(SupervisorJob() + Dispatchers.Default), summariser)
+        return MemoryWork(advice, reflector, CoroutineScope(SupervisorJob() + Dispatchers.Default), summariser, affordLog)
     }
 
     /**

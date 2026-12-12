@@ -13,6 +13,7 @@ import app.pennypulse.core.actions.accounts.GetBalanceAction
 import app.pennypulse.core.actions.accounts.ListAccountsAction
 import app.pennypulse.core.actions.accounts.RestoreAccountAction
 import app.pennypulse.core.actions.accounts.UpdateAccountAction
+import app.pennypulse.core.actions.affordability.AffordAdviceLog
 import app.pennypulse.core.actions.affordability.AffordCheckAction
 import app.pennypulse.core.actions.affordability.AffordRunner
 import app.pennypulse.core.actions.affordability.AffordScenarioAction
@@ -85,6 +86,7 @@ import app.pennypulse.domain.behaviour.SpendChoiceStore
 import app.pennypulse.domain.behaviour.TxnLinkStore
 import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.gate.FeatureGate
+import app.pennypulse.domain.memory.MemoryStore
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.AccountWriter
 import app.pennypulse.domain.port.AnalysisReader
@@ -303,7 +305,16 @@ abstract class ActionsModule {
             behaviour: BehaviourRulesSource,
             loader: BehaviourLoader,
             clock: Clock,
-        ): AffordRunner = AffordRunner(facts, rules, behaviour, BehaviourHabits(loader), clock)
+            log: AffordAdviceLog,
+        ): AffordRunner = AffordRunner(facts, rules, behaviour, BehaviourHabits(loader), clock, log)
+
+        @Provides
+        @Singleton
+        fun affordAdviceLog(
+            store: MemoryStore,
+            ledger: LedgerReader,
+            clock: Clock,
+        ): AffordAdviceLog = AffordAdviceLog(store, ledger, clock)
 
         @Provides @IntoSet
         fun affordCheck(runner: AffordRunner): Action<*, *> = AffordCheckAction(runner)

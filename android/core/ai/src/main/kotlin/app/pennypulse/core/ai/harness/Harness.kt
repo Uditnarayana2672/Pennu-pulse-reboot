@@ -15,12 +15,16 @@ import app.pennypulse.core.ai.privacy.KeptItem
 import app.pennypulse.core.ai.privacy.OutboundParts
 import app.pennypulse.core.ai.privacy.PrivacyFloor
 import app.pennypulse.core.ai.tools.BehaviourRequest
+import app.pennypulse.domain.affordability.AffordForm
+import app.pennypulse.domain.affordability.ManualAfford
+import app.pennypulse.domain.ai.AmountCandidate
 import app.pennypulse.domain.ai.AskTemplate
 import app.pennypulse.domain.ai.Intent
 import app.pennypulse.domain.ai.PendingAsk
 import app.pennypulse.domain.ai.PreparedInput
 import app.pennypulse.domain.ai.Segment
 import app.pennypulse.domain.ai.SegmentFields
+import app.pennypulse.domain.ai.SlotValue
 import app.pennypulse.domain.ai.Understanding
 import app.pennypulse.domain.behaviour.SpendAsk
 import app.pennypulse.domain.chat.ChatMessage
@@ -30,6 +34,7 @@ import app.pennypulse.domain.chat.ChatTitles
 import app.pennypulse.domain.gate.FeatureGate
 import app.pennypulse.domain.gate.FeatureKeys
 import app.pennypulse.domain.gate.GateDecision
+import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.review.BatchStatus
@@ -432,8 +437,10 @@ class Harness(
             val input = prepared(text, ctx)
             val follow = AffordFollowUps.parse(text, input, session) ?: return false
             begin(StepName.CHECK, Where.PHONE, "AffordFollowUps.parse").finish("A follow-up to your affordability answer")
+            AgentMetrics.record("afford.followup")
             if (follow is AffordFollow.TookEmi) {
                 val desk = choices ?: return false
+                AgentMetrics.record("afford.plan_accepted")
                 AgentMetrics.record("lane.L1")
                 state.openBatchId = desk.proposeEmi(session, ctx.language, text, state.openBatchId, this) ?: state.openBatchId
                 return true
@@ -781,6 +788,7 @@ class Harness(
                 is ChipAction.Paid -> state.openAsk?.let { settle(AskBack.Outcome.Filled(action.amount), it) }
                 ChipAction.NotPaid -> state.openAsk?.let { settle(AskBack.Outcome.NotPaid, it) }
                 is ChipAction.RunWorkflow -> runWorkflow(action.workflowId, label)
+                is ChipAction.CheckAfford -> affordManual(action.form, label)
                 is ChipAction.ConfirmLink -> choices?.let { desk ->
                     state.openBatchId = desk.proposeLink(action, label, state.openBatchId, this) ?: state.openBatchId
                 }
@@ -811,6 +819,33 @@ class Harness(
                     ctx.identity,
                     ctx.accountNames,
                     ctx.profile,
+                ),
+            )
+        }
+
+        /** The sheet (AF17): the form becomes the same request the chat builds, answered by the same engine, with no model anywhere. */
+        private suspend fun affordManual(
+            form: AffordForm,
+            label: String,
+        ) {
+            val ctx = context.snapshot()
+            val case = ManualAfford.case(form, ctx.today) ?: return // the sheet only enables Check on a form that makes a case
+            val route = begin(StepName.ROUTE, Where.PHONE, "sheet → ${AffordRouting.PLAYBOOK}")
+            val input = prepared(label, ctx).copy(amounts = listOf(AmountCandidate("a1", Money(form.amountMinor), 0..0)))
+            route.finish(AffordRouting.PLAYBOOK)
+            AgentMetrics.record("afford.manual")
+            answer(
+                QuestionTask(
+                    SegmentFields.Question(AffordRouting.PLAYBOOK, mapOf("amount" to SlotValue.Id("a1"))),
+                    input,
+                    newRequestId(),
+                    0,
+                    state.lastWorkflow,
+                    ctx.identity,
+                    ctx.accountNames,
+                    ctx.profile,
+                    afford = case,
+                    manual = true,
                 ),
             )
         }

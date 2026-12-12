@@ -1,5 +1,6 @@
 package app.pennypulse.core.ai.memory
 
+import app.pennypulse.core.actions.affordability.AffordAdviceLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -15,9 +16,11 @@ class MemoryWork(
     private val reflector: Reflector,
     private val scope: CoroutineScope,
     private val summariser: Summariser? = null,
+    private val affordLog: AffordAdviceLog? = null,
 ) {
     fun kick(): Job = scope.launch {
         quietly { advice.addOutcomes() }
+        quietly { affordLog?.link() }
         quietly { reflector.run() }
     }
 

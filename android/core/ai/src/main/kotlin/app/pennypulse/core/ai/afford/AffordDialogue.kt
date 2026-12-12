@@ -71,13 +71,14 @@ class AffordDialogue(private val rulesSource: AffordRulesSource, private val com
         language: Language,
         requestId: String,
         trace: RunTrace,
+        offline: Boolean = false,
     ): DialogueNext {
         val rules = rulesSource.rules()
         val answer = afford.answer
         return when (val step = DialoguePlanner(rules).next(case.request, answer.state, case.session)) {
             is DialogueStep.Ask -> {
                 val plan = AskPlans.of(step.spec, case.request, answer.state)
-                val wording = worded(plan, language, requestId, trace, topic(case))
+                val wording = worded(plan, language, requestId, trace, topic(case), offline)
                 DialogueNext.Ask(plan, turn(plan, wording, AskSheets.of(plan, wording, language)))
             }
             is DialogueStep.CutPicker -> {
@@ -168,8 +169,11 @@ class AffordDialogue(private val rulesSource: AffordRulesSource, private val com
         requestId: String,
         trace: RunTrace,
         topic: String,
+        offline: Boolean,
     ): ComposedAsk {
         val template = AskTemplates.of(plan, language)
+        // The manual sheet is zero cloud (AF17): the fixed template, no composer call.
+        if (offline) return template
         // Typed-only asks and cards of values carry nothing a model can improve beyond their question line; they still go through the same call.
         repeat(ATTEMPTS) {
             when (val result = composer.compose(listOf(plan), AskComposeContext(requestId, language, trace), topic)) {

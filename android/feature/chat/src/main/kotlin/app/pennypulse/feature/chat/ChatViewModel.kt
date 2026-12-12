@@ -23,6 +23,7 @@ import app.pennypulse.core.config.AllowanceSource
 import app.pennypulse.core.ui.components.ReviewRowUi
 import app.pennypulse.core.ui.components.ReviewRows
 import app.pennypulse.domain.accounts.AccountWithBalance
+import app.pennypulse.domain.affordability.AffordForm
 import app.pennypulse.domain.ai.CloudConsent
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.chat.ChatBackground
@@ -267,6 +268,8 @@ data class ChatUiState(
     val title: String? = null,
     val history: HistoryUi = HistoryUi(),
     val notices: MemoryNotices = MemoryNotices(),
+    /** The day the "Can I afford?" sheet reads a typed date against. */
+    val today: java.time.LocalDate = java.time.LocalDate.EPOCH,
 ) {
     val typing: Boolean get() = input.isNotBlank()
     val empty: Boolean get() = items.isEmpty()
@@ -410,6 +413,7 @@ class ChatViewModel @Inject constructor(
             micShown = x.micShown,
             voice = x.voice,
             voiceLocked = x.voiceLocked,
+            today = java.time.LocalDate.now(clock),
         )
     }
 
@@ -609,6 +613,12 @@ class ChatViewModel @Inject constructor(
     /** A composer suggestion: its workflow runs on the phone, no model and no cloud unless it explains (P13 part H). */
     fun suggest(suggestion: Suggestion) = runChip(suggestion.label, ChipAction.RunWorkflow(suggestion.workflowId))
 
+    /** The "Can I afford?" sheet's Check (LLD 24 AF17): the harness answers on the phone, with no model. */
+    fun checkAfford(
+        label: String,
+        form: AffordForm,
+    ) = runChip(label, ChipAction.CheckAfford(form))
+
     /** A chip under the latest answer. It acts once; the chips go away. */
     fun tapChip(chip: Chip) {
         val action = chip.action
@@ -623,6 +633,7 @@ class ChatViewModel @Inject constructor(
             is ChipAction.AnswerOption, is ChipAction.Escalate, is ChipAction.Resume -> runChip(chip.label, a)
             is ChipAction.Paid, ChipAction.NotPaid, is ChipAction.RunWorkflow -> runChip(chip.label, a)
             is ChipAction.ConfirmLink, is ChipAction.RejectLink -> runChip(chip.label, a)
+            is ChipAction.CheckAfford -> runChip(chip.label, a)
             // "Paid a different amount": the ask stays open and the person types the amount.
             ChipAction.PaidDifferent -> Unit
             is ChipAction.UndoSetting -> undoSetting(a.undoId)

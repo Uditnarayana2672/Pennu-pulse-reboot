@@ -3067,3 +3067,25 @@ P19 part G done
 P19 next part: H
 
 Decisions (Udit, 12 Dec 2026, after part G): Q4 OK (payment hints stay phone-side for now; the cloud understand prompt can carry them later). Q7 OK (the playbook-to-shape mapping and the `compose` rollout as built; old app versions keep `explain`). Udit acknowledged the open list: deploy `ai-converse` and `config-publish`, write the exemplars, team review of the Hindi/Hinglish ask templates. Those stay Udit's to do; nothing was deployed by Claude.
+
+## P19 part H: manual sheet, advice log, metrics, silent mode (12 Dec 2026)
+
+Built (LLD 24 AF16, AF17, N35, §15, §16):
+- **"Can I afford?" sheet (AF17).** A "Can I afford it?" chip in the composer's suggestion row (Q3 entry point: Ask Penny's empty state; long-press on + is voice). The sheet is amount, by when (optional) and an "I have an EMI offer" toggle (months, monthly), then Check. `ManualAfford` (domain) turns the form into the same `AffordCase` the chat builds; `ChipAction.CheckAfford` runs it through `Harness.affordManual` → `GroupedQuestions` with `QuestionTask.manual`: the playbook runs with mode none (no model, no writer), asks use the fixed templates (`AffordDialogue.next(offline = true)`), no gate check and no use counted. The report card is the same one as in chat.
+- **Advice log + outcome (N35).** `AffordAdviceLog` (core:actions) writes each answer into the existing `penny_advice` table (no schema change; id `afford:<requestId>`, one per question, `periodId` null so the period pass leaves it alone). `link()` runs after every chat end / app resume via `MemoryWork.kick`, and before each new answer: the first expense of the same category (when known), within ±5% of the amount, from the check day up to 45 days, gives "Bought on …, N days after the check, as advised / earlier than advised"; 45 days with none gives "Not bought within 45 days". The newest outcome feeds `InsightBuilder` as `PastOutcome`, so the report says "last time you waited, you bought it N days later". Code decides, never a model.
+- **Metrics (internal, anonymous counts via `AgentMetrics`).** `afford.verdict.<status>`, `afford.grade.<a-d>`, `afford.ask_skipped` (VOI), `ask.<id>` (asks shown), `afford.writer_dropped`, `afford.followup`, `afford.plan_accepted`, `afford.manual`, `afford.outcome.as_advised|earlier|never`, `afford.evaluate_ms` (injected clock).
+- **Silent mode (AF16).** `AffordSilent.check(request, language)` → `SilentVerdict(status, method, earliestFullDate, line)`; the request runs with `Mode.SILENT`, the planner returns the report (never an ask), no cloud. No UI, as the prompt says.
+
+Tests: `ManualAffordTest` (6), `AffordPartHTest` (16: sheet run with zero model calls and no composer, silent mode and planner, logged once, ±5% edge, 45-day edge, category, income/transfer/excluded ignored, purchase before the check, no re-link, runner evaluate time). `ChatAffordSheetScreenshotTest` (5 themes; looked at midnight, parchment, lilac, no differences). Checks run: ktlintCheck, detekt, `test`, `:app:compileDebugKotlin`, `:konsist:test`, `:feature:chat:verifyRoborazziDebug`, `tools/check_tokens.sh`, `scripts/check-no-sample-data.sh`. No server change, no deploy.
+
+Honest limits (please confirm):
+- **No `:feature:afford` module** (YAGNI): the sheet lives in `:feature:chat`.
+- **Typed date, no date picker** (a picker is a new component). The hint shows the format; "12-1" means this year, or next if that day has passed.
+- **No full Harness test of the sheet.** "Free with 0 uses / offline" is proven for the playbook run (zero model calls, fixed asks) and read in code for the gate bypass in `GroupedQuestions` (`open`, `modelLane`, `phoneOnly`); it has not been run on a phone.
+- **Outcome matching is by amount and category only.** An EMI purchase will not match (the instalment is not the price); a purchase with no category matches any category.
+- **The sheet cannot name an item or category**, so manual checks match on amount alone.
+- **Metrics have a sink but no screen**: they are read the way the other `AgentMetrics` counts are.
+- The silent API has no caller yet (checkout warning is later).
+
+P19 part H done
+P19 next part: I
