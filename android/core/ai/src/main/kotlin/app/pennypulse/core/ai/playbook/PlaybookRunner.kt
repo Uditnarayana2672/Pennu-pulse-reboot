@@ -1,9 +1,13 @@
 package app.pennypulse.core.ai.playbook
 
+import app.pennypulse.core.ai.afford.AffordDialogue
+import app.pennypulse.core.ai.afford.DialogueNext
+import app.pennypulse.core.ai.afford.FactProposals
 import app.pennypulse.core.ai.context.AgentLane
 import app.pennypulse.core.ai.context.ContextInput
 import app.pennypulse.core.ai.context.TurnAction
 import app.pennypulse.core.ai.context.TurnToolCall
+import app.pennypulse.core.ai.harness.AffordRouting
 import app.pennypulse.core.ai.harness.HarnessEvent
 import app.pennypulse.core.ai.harness.ProposalDesk
 import app.pennypulse.core.ai.harness.RunTrace
@@ -29,6 +33,9 @@ import app.pennypulse.core.ai.tools.BehaviourRequest
 import app.pennypulse.core.ai.tools.ToolCatalog
 import app.pennypulse.core.ai.tools.ToolResult
 import app.pennypulse.core.ai.tools.ToolsetSelector
+import app.pennypulse.domain.affordability.AffordCase
+import app.pennypulse.domain.affordability.AskPlan
+import app.pennypulse.domain.ai.Language
 import app.pennypulse.domain.lock.AppLockState
 import app.pennypulse.domain.port.PeriodNavigator
 import app.pennypulse.domain.repo.IdGenerator
@@ -59,6 +66,8 @@ data class PlaybookRequest(
     val behaviour: BehaviourRequest? = null,
     /** What the next follow-up may refer to, once the engine has answered. */
     val answered: (SpendSession) -> Unit = {},
+    /** The affordability case so far: what was answered, asked and chosen (LLD 24 N34). Null on the first run. */
+    val afford: AffordCase? = null,
 )
 
 sealed interface PlaybookOutcome {
@@ -75,6 +84,12 @@ sealed interface PlaybookOutcome {
     data class Proposed(val batchIds: List<String>, val rows: Int) : PlaybookOutcome
 
     data object Locked : PlaybookOutcome
+
+    /**
+     * The affordability dialogue needs one more thing from the user (LLD 24 N22). The caller shows [ask], reads the reply against [plan],
+     * and runs the playbook again with the case [AffordDialogue.resolve] returns.
+     */
+    data class AffordAsk(val plan: AskPlan, val ask: TurnAction.Ask, val case: AffordCase) : PlaybookOutcome
 }
 
 /**
@@ -93,6 +108,7 @@ class PlaybookRunner(
     private val periods: PeriodNavigator,
     private val texts: Texts,
     private val lock: AppLockState,
+    val dialogue: AffordDialogue? = null,
 ) {
     suspend fun run(file: PlaybookFile, request: PlaybookRequest, trace: RunTrace, askReply: String? = null, restored: Boolean = false): PlaybookOutcome {
         if (lock.isLocked() || request.context.question.locked) {
@@ -100,23 +116,22 @@ class PlaybookRunner(
             return PlaybookOutcome.Locked
         }
         val slots = HashMap<String, String>()
-        for (slot in file.slots) {
-            val value = request.slots[slot.name]?.takeIf { it.isNotBlank() }
-                ?: slot.resolve?.let { resolver.resolve(it, request.context.question) }?.takeIf { it.isNotBlank() }
-                ?: slot.default.orEmpty()
-            if (value.isBlank() && slot.required) {
-                AgentMetrics.record("ask")
-                return PlaybookOutcome.NeedsSlot(slot)
-            }
-            slots[slot.name] = value
-        }
+        fillSlots(file, request, slots)?.let { return it }
         val language = request.context.question.language
         val template = file.answer.template?.let { texts.line(it, language) } ?: BUILT_IN_TEMPLATES[file.id]
         val opening = if (askReply == null && !restored) openingSteps(file, slots, request) else Opening(emptyList(), null)
-        val local = opening.behaviour?.let { local(it, request) } ?: opening.afford?.let { affordLocal(it, request, trace) }
+        val dialogueNext = opening.afford?.let { dialogueFor(file, it, request, language, trace) }
+        if (dialogueNext is DialogueNext.Ask) {
+            AgentMetrics.record("ask.${dialogueNext.plan.id.name.lowercase()}")
+            return PlaybookOutcome.AffordAsk(dialogueNext.plan, dialogueNext.ask, request.afford ?: AffordCase(opening.afford.answer.request))
+        }
+        val case = (dialogueNext as? DialogueNext.Report)?.case
+        val shown = opening.afford?.let { affordLocal(it, request, trace) }
+        val local = opening.behaviour?.let { local(it, request) } ?: shown?.let { withBalanceChip(it, case, language) }
         // The model is asked to reword only what it can reword; otherwise the phone's answer is the answer.
         val phoneOnly = file.agent.mode == Playbooks.MODE_NONE || local != null && !request.privacy.canBeReworded(local.text)
         if (local != null) show(local, phoneOnly, request, trace)
+        if (case != null) offerSaves(case, opening.afford, request, trace)
         if (local != null && phoneOnly) {
             AgentMetrics.record("answer.local_only")
             return PlaybookOutcome.Done
@@ -215,6 +230,52 @@ class PlaybookRunner(
         return AffordReply(texts).answer(afford, request.context.question.language)
     }
 
+    /** Fills [slots] from the request, the resolvers and the defaults; returns the first required slot still missing. */
+    private suspend fun fillSlots(file: PlaybookFile, request: PlaybookRequest, slots: HashMap<String, String>): PlaybookOutcome.NeedsSlot? {
+        for (slot in file.slots) {
+            val value = request.slots[slot.name]?.takeIf { it.isNotBlank() }
+                ?: slot.resolve?.let { resolver.resolve(it, request.context.question) }?.takeIf { it.isNotBlank() }
+                ?: slot.default.orEmpty()
+            if (value.isBlank() && slot.required) {
+                AgentMetrics.record("ask")
+                return PlaybookOutcome.NeedsSlot(slot)
+            }
+            slots[slot.name] = value
+        }
+        return null
+    }
+
+    /** What the affordability dialogue wants after this run (N22); null for any other playbook or when the dialogue is not wired. */
+    private suspend fun dialogueFor(
+        file: PlaybookFile,
+        afford: AffordLocal,
+        request: PlaybookRequest,
+        language: Language,
+        trace: RunTrace,
+    ): DialogueNext? {
+        if (dialogue == null || file.id != AffordRouting.PLAYBOOK) return null
+        return dialogue.next(afford, request.afford ?: AffordCase(afford.answer.request), language, request.id, trace)
+    }
+
+    private fun withBalanceChip(
+        local: LocalAnswer,
+        case: AffordCase?,
+        language: Language,
+    ): LocalAnswer = case?.let { FactProposals.balanceChip(it, language) }?.let { local.copy(chips = local.chips + it) } ?: local
+
+    /** The Save cards after the answer (N13, N14) and the limit changes the chosen cuts make (N27): rows in the review form, nothing written. */
+    private suspend fun offerSaves(
+        case: AffordCase,
+        afford: AffordLocal,
+        request: PlaybookRequest,
+        trace: RunTrace,
+    ) {
+        val rows = FactProposals.rows(case, afford.answer.limits, afford.answer.state.categories, request.context.question.language, ids)
+        if (rows.isEmpty()) return
+        val batches = desk.propose(request.context.question.text, rows, null)
+        if (batches.isNotEmpty()) trace.emit(HarnessEvent.Proposed(batches, rows.size, joined = false))
+    }
+
     private class Opening(val steps: List<LedgerStep>, val last: ToolResult?, val behaviour: BehaviourAnswer? = null, val afford: AffordLocal? = null)
 
     private suspend fun openingSteps(file: PlaybookFile, slots: Map<String, String>, request: PlaybookRequest): Opening {
@@ -226,7 +287,7 @@ class PlaybookRunner(
                     val framed = request.behaviour?.takeIf { step.action == SpendReply.PLAYBOOK }
                     val args = framed?.let { SpendReply.wireArgs(it.frame) }
                         ?: args(step.action, step.args.mapValues { (_, v) -> if (v.startsWith("$")) slots[v.drop(1)].orEmpty() else v })
-                    args to tools.run(step.action, step.id, args, input.copy(behaviour = framed), lock.isLocked())
+                    args to tools.run(step.action, step.id, args, input.copy(behaviour = framed, afford = request.afford), lock.isLocked())
                 }
             }.awaitAll()
         }

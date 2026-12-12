@@ -103,6 +103,7 @@ class AiConverse(
             TurnCodec.PURPOSE, "open_loop" -> ModelTask.LOOP
             "workflow_explain" -> ModelTask.EXPLAIN
             "compose" -> ModelTask.COMPOSE
+            "afford_ask" -> ModelTask.AFFORD_ASK
             in BACKGROUND_PURPOSES -> ModelTask.BACKGROUND
             else -> if (body["pending_ask"] is JsonObject) ModelTask.ASK_REPLY else ModelTask.UNDERSTAND
         }

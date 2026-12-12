@@ -45,7 +45,7 @@ internal suspend fun Arguments.affordQuery(
         loan = loan(),
     )
     val ready = RequestNormaliser.normalise(draft, today, periodEnd) as? Normalised.Ready ?: throw BadArg("amount")
-    return AffordQuery(ready.request, if (scenario) change() else null)
+    return AffordQuery(ready.request, if (scenario) change() else null, input.afford)
 }
 
 private fun Arguments.optInt(key: String): Int = text(key)?.toIntOrNull() ?: 0

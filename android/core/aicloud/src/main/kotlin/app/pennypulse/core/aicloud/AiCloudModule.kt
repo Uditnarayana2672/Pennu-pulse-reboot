@@ -8,6 +8,7 @@ import app.pennypulse.core.actions.ActionName
 import app.pennypulse.core.actions.review.ProposalIntake
 import app.pennypulse.core.actions.review.ProposalService
 import app.pennypulse.core.actions.settings.ChatSettings
+import app.pennypulse.core.ai.afford.AffordDialogue
 import app.pennypulse.core.ai.context.ContextBudget
 import app.pennypulse.core.ai.context.ContextBuilder
 import app.pennypulse.core.ai.context.MoneySnapshot
@@ -61,6 +62,7 @@ import app.pennypulse.core.auth.ServerClient
 import app.pennypulse.core.config.ConfigFeatureGate
 import app.pennypulse.core.config.ConfigRepository
 import app.pennypulse.core.entitlements.UsageTracker
+import app.pennypulse.domain.affordability.AffordRulesSource
 import app.pennypulse.domain.ai.CloudConsent
 import app.pennypulse.domain.behaviour.SpendChoiceStore
 import app.pennypulse.domain.chat.ChatSessions
@@ -192,7 +194,16 @@ object AiCloudModule {
         periods: PeriodNavigator,
         texts: Texts,
         lock: AppLockState,
-    ): PlaybookRunner = PlaybookRunner(tools, selector, loop, desk, ids, resolver, periods, texts, lock)
+        dialogue: AffordDialogue,
+    ): PlaybookRunner = PlaybookRunner(tools, selector, loop, desk, ids, resolver, periods, texts, lock, dialogue)
+
+    /** The affordability dialogue (LLD 24 stage E): the planner's asks, worded by the cloud when it can, by fixed templates when it cannot. */
+    @Provides @Singleton
+    fun affordDialogue(
+        rules: AffordRulesSource,
+        converse: AiConverse,
+        version: AppVersion,
+    ): AffordDialogue = AffordDialogue(rules, CloudAskComposer(converse, version))
 
     /** Penny's fixed lines from the content library, with the built-in lines as the last fallback. */
     @Provides @Singleton

@@ -1,5 +1,6 @@
 package app.pennypulse.core.ai.harness
 
+import app.pennypulse.core.ai.afford.Resolved
 import app.pennypulse.core.ai.context.AgentLane
 import app.pennypulse.core.ai.context.AgentUserCard
 import app.pennypulse.core.ai.context.ContextInput
@@ -25,6 +26,8 @@ import app.pennypulse.core.ai.tools.ToolCatalog
 import app.pennypulse.core.ai.tools.ToolsetSelector
 import app.pennypulse.core.ai.workflow.WorkflowLibrary
 import app.pennypulse.core.ai.workflow.WorkflowRunner
+import app.pennypulse.domain.affordability.AffordCase
+import app.pennypulse.domain.affordability.AskPlan
 import app.pennypulse.domain.ai.Intent
 import app.pennypulse.domain.ai.PreparedInput
 import app.pennypulse.domain.ai.SegmentFields
@@ -577,10 +580,45 @@ class GroupedQuestions(
                     play(file, request.copy(slots = if (value == null) request.slots else request.slots + (slot.name to value)), next)
                 })
             }
+            is PlaybookOutcome.AffordAsk -> affordWaiting(result.plan, result.ask, result.case, file, request)
             else -> return
         }
         pending = waiting
         trace.emit(HarnessEvent.AgentAsked(waiting.ask))
+    }
+
+    /**
+     * An affordability ask (LLD 24 N22): the reply is read against the engine's plan, applied to the case, and the playbook runs again with
+     * it. Same request id, so no new use is counted. An answer that does not fit asks the same thing again with what did not fit named (§7.5).
+     */
+    private fun affordWaiting(
+        plan: AskPlan,
+        ask: TurnAction.Ask,
+        case: AffordCase,
+        file: PlaybookFile,
+        request: PlaybookRequest,
+    ): Waiting {
+        val dialogue = checkNotNull(play.dialogue)
+        val q = request.context.question
+        return Waiting(request.id, request.owner, ask, { reply, trace ->
+            when (val resolved = dialogue.resolve(case, plan, reply, q.today, q.language)) {
+                is Resolved.Next -> play(file, request.copy(afford = resolved.case), trace)
+                is Resolved.Reask -> again(dialogue.reask(plan, resolved.problems, q.language), plan, case, file, request, trace)
+                Resolved.NotAnAnswer -> again(ask, plan, case, file, request, trace)
+            }
+        })
+    }
+
+    private suspend fun again(
+        ask: TurnAction.Ask,
+        plan: AskPlan,
+        case: AffordCase,
+        file: PlaybookFile,
+        request: PlaybookRequest,
+        trace: RunTrace,
+    ) {
+        pending = affordWaiting(plan, ask, case, file, request)
+        trace.emit(HarnessEvent.AgentAsked(ask))
     }
 
     internal suspend fun deliver(request: AgentRequest, trace: RunTrace, reply: String? = null, reopen: Boolean = false) {

@@ -151,6 +151,8 @@ data class ToolInput(
     val identity: Identity = Identity(),
     /** The frame the phone built, used in place of `diagnose_spending`'s arguments when set. */
     val behaviour: BehaviourRequest? = null,
+    /** The affordability case so far (what the user answered), used in place of the arguments' request when set. Phone-side only. */
+    val afford: app.pennypulse.domain.affordability.AffordCase? = null,
 ) {
     internal val accounts: List<AccountName> = prepared.accounts.map { AccountName(it.id, it.name) }
 

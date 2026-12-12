@@ -3005,3 +3005,34 @@ Open items carried over: `salaryDayDrifted` not filled by the Room reader; hacka
 P19 part E done
 P19 next part: F
 
+
+## P19 part F (2026-12-12): asks in the chat (LLD 24 §7.4–§7.7, N12–N14, N22–N27)
+
+Udit approved the UI sketches (Q3) and the new server purpose `afford_ask`.
+
+Built. `:core:domain` `affordability/`: `AskCards` (plans per ask, typed answers), `AskValidator` (§7.4 rules), `AskTemplates` (en, hi-Latn, hi), `CaseUpdates` (`AffordCase`, `FactOverrides`, case re-run after every answer, EMI offer consistency checks). `:core:ai` `afford/`: `AskComposer` and `AskWire`, `AskSheet(s)` (facts card, offer form, cut picker with live re-run line, method and multi-select), `AffordReplies`, `AffordDialogue` (next, resolve, skip, reask), `FactProposals` (Save cards). `PlaybookRunner` stops at an ask and resumes under the same request id (no new use); `AskResolver` reads "both", "all" and typed amount, date, percent. `:core:aicloud`: `CloudAskComposer` (purpose `afford_ask`, blocks the send if any `₹` or 3+ digit run is present). `:core:actions`: `AffordQuery.case`. `:feature:chat`: `AskSheetView`. Server: purpose `afford_ask` (see [P19-part-F-server-note.md](prompts/P19-part-F-server-note.md); NOT deployed).
+
+Tests: `AffordAskTest` (18), `AffordDialogueTest`, `AffordFlowTest` (real runner and tools, bike question with fake model: 0 model calls for the answer), `CloudAskComposerTest` (3), Deno relay test (+1), `ChatAskSheetScreenshotTest` (4 sheets × 5 themes). Checks run: ktlintCheck, detekt, `test`, `:app:compileDebugKotlin`, `:konsist:test`, `:feature:chat:verifyRoborazziDebug`, `tools/check_tokens.sh`, `scripts/check-no-sample-data.sh`, `deno task check`, Deno tests.
+
+Pixel review (20 shots, five themes):
+| Shot | Looked at | Differences |
+|---|---|---|
+| facts card | midnight | none |
+| EMI offer form | parchment | none |
+| cut picker | royal | none |
+| method ask | daylight | none |
+| the other 16 | recorded only | not yet looked at (incl. the disabled "Done" style) |
+
+Honest limits (please confirm):
+- A1 (the amount) still uses the playbook's existing slot ask, not the composer.
+- A new balance is a chip "Update my balances" that opens Accounts, not a review row (no proposal type for an anchor).
+- The card due day is not saved (cards are dormant, Q7). Goal and wishlist proposals are not built (no tables). The "can wait" Wishlist step just shows the report.
+- Dates are typed (ISO or d-M-y); no date picker, since a new component needs approval.
+- The resume path through `GroupedQuestions` is covered at `PlaybookRunner` and `AffordDialogue.resolve` level, not by a full Harness test.
+- Hindi and Hinglish ask templates were written by me; the team should review them.
+- Ask templates are domain code, so `bundled.json` and the config are unchanged; configs were not re-signed.
+
+Awaiting Udit: deploy `ai-converse` (and `config-publish` from part E) before shipping; exemplars; Q4, Q5, Q7.
+
+P19 part F done
+P19 next part: G

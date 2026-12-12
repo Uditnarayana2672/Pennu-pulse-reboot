@@ -30,7 +30,15 @@ data class ModelTurn(val action: TurnAction, val note: String, val planUpdate: T
 sealed interface TurnAction {
     data class Tools(val calls: List<TurnToolCall>) : TurnAction
 
-    data class Ask(val kind: String, val text: String, val options: List<TurnAskOption>, val whyUserOnly: String, val lookedAt: List<String>) : TurnAction
+    data class Ask(
+        val kind: String,
+        val text: String,
+        val options: List<TurnAskOption>,
+        val whyUserOnly: String,
+        val lookedAt: List<String>,
+        /** An affordability ask's card, form or cut picker (LLD 24 §7.4). Phone-side only: never written to the loop's saved turns. */
+        val sheet: app.pennypulse.core.ai.afford.AskSheet? = null,
+    ) : TurnAction
 
     /** One proposed write, or several of the same action in [more] (a budget plan is one row per category; at most [MAX_ROWS] in all). */
     data class Propose(val action: String, val args: JsonObject, val why: String, val more: List<JsonObject> = emptyList()) : TurnAction {

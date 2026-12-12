@@ -576,7 +576,12 @@ private fun Composer(
     Column(Modifier.fillMaxWidth().background(c.bg)) {
         RowDivider(color = c.hairline)
         val focus = remember { FocusRequester() }
-        state.agentAsk?.let { ask ->
+        state.agentAsk?.takeIf { it.sheet?.needsCard == true }?.let { ask ->
+            AskSheetView(ask, checkNotNull(ask.sheet)) { label, value ->
+                state.agentId?.let { id -> actions.onChip(Chip(label, ChipAction.AnswerOption(id, ask.text, value))) }
+            }
+        }
+        state.agentAsk?.takeIf { it.sheet?.needsCard != true }?.let { ask ->
             var collapsed by remember(ask, scrolledUp) { mutableStateOf(scrolledUp) }
             Column(Modifier.fillMaxWidth().padding(PennyTheme.spacing.s12), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s6)) {
                 if (!state.optionsOnly || collapsed) {

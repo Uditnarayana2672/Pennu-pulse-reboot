@@ -11,6 +11,9 @@ enum class ModelTask(val key: String, val defaults: List<String>) {
     /** The Penny voice: one call writes the answer inside a code-chosen shape (LLD 24 §21), replacing `explain` on this app version. */
     COMPOSE("compose", listOf("cloud.small")),
 
+    /** The words of an affordability ask (LLD 24 §7.4): cloud.small, refs only, never counted on its own. */
+    AFFORD_ASK("afford_ask", listOf("cloud.small")),
+
     /** Reflection at the end of a chat (LLD 22 §11.3): never counted as a use. */
     BACKGROUND("reflect", listOf("cloud.small")),
 }

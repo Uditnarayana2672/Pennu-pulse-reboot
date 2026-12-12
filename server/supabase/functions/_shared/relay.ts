@@ -5,6 +5,7 @@
 //   workflow_explain    one streamed model call; the text goes back as it is written, placeholders untouched.
 //   compose             one streamed model call that writes the answer inside the shape of the app's answer brief (LLD 24 §21); replaces
 //                       workflow_explain for newer apps, which stays for older ones.
+//   afford_ask          one streamed call that words the engine's asks in the user's language (LLD 24 §7.4); never counted on its own.
 //   agent_turn          one whole forced turn call; legacy open_loop clients receive a final text answer.
 //   summarise, reflect  one forced call for a long chat's older messages, or at the end of a chat; its arguments go back as
 //                       written. Never counted, never logged.
@@ -59,6 +60,8 @@ const ROUTE_MAX_TOKENS = 800;
 const EXPLAIN_MAX_TOKENS = 400;
 /** A composed answer is at most about 450 words of output tokens (LLD 24 §21.12). */
 const COMPOSE_MAX_TOKENS = 700;
+/** Up to three asks of at most five short options each (LLD 24 §7.4). */
+const AFFORD_ASK_MAX_TOKENS = 600;
 
 export function modelRelay(o: ModelRelayOptions): Relay {
   return (req) => {
@@ -76,6 +79,8 @@ export function modelRelay(o: ModelRelayOptions): Relay {
         return explain(o, PROMPTS.workflow_explain, req.body);
       case "compose":
         return explain(o, PROMPTS.compose, req.body, COMPOSE_MAX_TOKENS);
+      case "afford_ask":
+        return explain(o, PROMPTS.afford_ask, req.body, AFFORD_ASK_MAX_TOKENS);
       case "summarise":
         return background(o, PROMPTS.summarise, summariseTool, SUMMARISE_MAX_TOKENS, req.body);
       case "reflect":

@@ -16,13 +16,24 @@ import { BASE } from "../config-publish/base.ts";
 import { PROMPTS } from "../_shared/prompts/prompts.ts";
 import { bearer, verifySession } from "../_shared/session.ts";
 
-export const PURPOSES = ["log", "route", "workflow_explain", "compose", "open_loop", "agent_turn", "summarise", "reflect"] as const;
+export const PURPOSES = [
+  "log",
+  "route",
+  "workflow_explain",
+  "compose",
+  "afford_ask",
+  "open_loop",
+  "agent_turn",
+  "summarise",
+  "reflect",
+] as const;
 type Purpose = typeof PURPOSES[number];
 
 /** Extra feature a purpose needs on top of the shared allowance. */
 const PURPOSE_FEATURE: Partial<Record<Purpose, string>> = {
   workflow_explain: "workflows",
   compose: "workflows",
+  afford_ask: "workflows",
   open_loop: "open_loop",
   agent_turn: "open_loop",
 };

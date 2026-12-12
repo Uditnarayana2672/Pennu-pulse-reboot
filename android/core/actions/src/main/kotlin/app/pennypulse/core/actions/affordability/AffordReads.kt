@@ -9,6 +9,7 @@ import app.pennypulse.core.actions.FeatureKey
 import app.pennypulse.core.actions.OutputField
 import app.pennypulse.core.actions.Sensitivity
 import app.pennypulse.core.actions.behaviour.BehaviourLoader
+import app.pennypulse.domain.affordability.AffordCase
 import app.pennypulse.domain.affordability.AffordEngine
 import app.pennypulse.domain.affordability.AffordFactsReader
 import app.pennypulse.domain.affordability.AffordRequest
@@ -50,7 +51,7 @@ data class ScenarioChange(
 )
 
 /** The input of the five skills: the request the normaliser built, and, for `afford_scenario`, the change to try. */
-data class AffordQuery(val request: AffordRequest, val change: ScenarioChange? = null)
+data class AffordQuery(val request: AffordRequest, val change: ScenarioChange? = null, val case: AffordCase? = null)
 
 /** What one run of the engine knows, kept together so the five skills show different views of the same answer. */
 data class AffordAnswer(
@@ -62,6 +63,8 @@ data class AffordAnswer(
     val tier: Tier,
     /** `cut_plan` only: the cuts the optimiser suggests and what they free. */
     val cut: CutOutcome? = null,
+    /** This period's effective limit by category id, so a cut can become a lower limit (N27, N33). */
+    val limits: Map<String, Long> = emptyMap(),
 )
 
 /** The habits the behaviour engine saw this period, for the insight pack's levers. Empty until the user has history. */
@@ -97,19 +100,31 @@ class AffordRunner(
         val data = (read as? PennyResult.Ok)?.value ?: return (read as PennyResult.Err)
         val current = rules.rules()
         val request = apply(query)
-        val state = StateBuilder(clock, current, behaviour.rules()).build(data, request)
+        val case = query.case
+        val facts = case?.overrides?.applyTo(data) ?: data
+        val state = StateBuilder(clock, current, behaviour.rules()).build(facts, request)
         val engine = AffordEngine(current)
         val cut = if (withCuts) engine.suggestCuts(request, state) else null
-        val decision = engine.evaluate(request, state, cut?.changes.orEmpty())
+        val decision = engine.evaluate(request, state, cut?.changes ?: case?.session?.cuts.orEmpty())
         val pack = InsightBuilder(current).build(request, state, decision, habits.habits())
         return PennyResult.Ok(
-            AffordAnswer(request, state, decision, pack, ReportBuilder(current).build(request, state, decision, pack), Tiers.of(request, state, current), cut),
+            AffordAnswer(
+                request,
+                state,
+                decision,
+                pack,
+                ReportBuilder(current).build(request, state, decision, pack),
+                Tiers.of(request, state, current),
+                cut,
+                facts.periods.first().lines.associate { it.categoryId to it.effective },
+            ),
         )
     }
 
     private fun apply(query: AffordQuery): AffordRequest {
-        val change = query.change ?: return query.request
-        var request = query.request
+        val base = query.case?.request ?: query.request
+        val change = query.change ?: return base
+        var request = base
         change.waitUntil?.let { request = request.copy(deadline = it) }
         val bonus = change.extraIncome
         val on = change.extraIncomeOn
