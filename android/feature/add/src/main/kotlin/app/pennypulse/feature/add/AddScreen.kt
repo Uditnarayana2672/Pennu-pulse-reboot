@@ -66,7 +66,6 @@ import androidx.compose.ui.unit.em
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pennypulse.core.ui.components.ButtonSize
-import app.pennypulse.core.ui.components.DashedRow
 import app.pennypulse.core.ui.components.DialogHeader
 import app.pennypulse.core.ui.components.EntryTimeLine
 import app.pennypulse.core.ui.components.EntryTimeSheet
@@ -79,6 +78,8 @@ import app.pennypulse.core.ui.components.PennyButton
 import app.pennypulse.core.ui.components.PennyDialog
 import app.pennypulse.core.ui.components.PennySheet
 import app.pennypulse.core.ui.components.PennySheetScope
+import app.pennypulse.core.ui.components.PickItem
+import app.pennypulse.core.ui.components.PickListDialog
 import app.pennypulse.core.ui.components.PickRow
 import app.pennypulse.core.ui.components.Segmented
 import app.pennypulse.core.ui.components.SheetStyle
@@ -839,27 +840,18 @@ private fun SaveButton(state: AddUiState, onSave: () -> Unit) {
 /** S-AD-4, `openCatPicker`: everything the grid left out in a dialog, the bucket on the right, ending in "New category". */
 @Composable
 private fun CategoryPicker(state: AddUiState, actions: AddActions) {
-    val close = { actions.onOpenSheet(null) }
-    val title = stringResource(if (state.mode == AddMode.INCOME) R.string.catpick_title_income else R.string.catpick_title_expense)
-    PennyDialog(title, close) {
-        DialogHeader(title, close, subtitle = stringResource(R.string.catpick_blurb))
-        Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7)) {
-            state.picker.forEach { cat ->
-                PickRow(
-                    cat.name,
-                    selected = cat.id == state.category?.id,
-                    onClick = { actions.onCategory(cat.id) },
-                    trailing = cat.bucket?.name ?: stringResource(R.string.catpick_meta_income),
-                    trailingStyle = PennyTheme.type.s95.copy(letterSpacing = CAPS_TRACKING.em).colored(PennyTheme.colors.mutedDim),
-                ) {
-                    IconTile(glyph = "", size = 28.dp, radius = PennyTheme.radii.r8, content = {
-                        TokenIcon(cat.icon, size = 16.dp, tint = PennyTheme.colors.muted)
-                    })
-                }
-            }
-        }
-        DashedRow(stringResource(R.string.catpick_add), { actions.onNewCategory(state.mode) }, Modifier.padding(top = PennyTheme.spacing.s9))
-    }
+    val income = stringResource(R.string.catpick_meta_income)
+    PickListDialog(
+        title = stringResource(if (state.mode == AddMode.INCOME) R.string.catpick_title_income else R.string.catpick_title_expense),
+        subtitle = stringResource(R.string.catpick_blurb),
+        items = state.picker.map { PickItem(it.id, it.name, it.icon, it.bucket?.name ?: income) },
+        selectedId = state.category?.id,
+        addLabel = stringResource(R.string.catpick_add),
+        onPick = actions.onCategory,
+        onAdd = { actions.onNewCategory(state.mode) },
+        onDismiss = { actions.onOpenSheet(null) },
+        capsTrailing = true,
+    )
 }
 
 /** `pickAcct`: the account list with balances and a dashed "Add an account". An account is required, so there is no "No account". */
@@ -877,21 +869,19 @@ private fun AccountPicker(state: AddUiState, side: AddSheet, actions: AddActions
             else -> if (state.mode == AddMode.INCOME) R.string.add_received_into else R.string.acct_paid_from
         },
     )
-    val close = { actions.onOpenSheet(null) }
-    PennyDialog(title, close) {
-        DialogHeader(title, close, subtitle = stringResource(R.string.acct_blurb))
-        Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7)) {
-            state.accounts.forEach { a ->
-                PickRow(
-                    a.account.name,
-                    selected = a.account.id == selected,
-                    onClick = { actions.onAccount(side, a.account.id) },
-                    trailing = if (LocalLockSafe.current) null else MoneyFormatter.formatRounded(Money(a.balanceMinor)),
-                ) { IconTile(glyph = "", size = 28.dp, radius = PennyTheme.radii.r8, content = { AccountGlyph(a.account.icon, 16.dp) }) }
-            }
-        }
-        DashedRow(stringResource(R.string.acct_add), { actions.onNewAccount(side) }, Modifier.padding(top = PennyTheme.spacing.s9))
-    }
+    val hideBalances = LocalLockSafe.current
+    PickListDialog(
+        title = title,
+        subtitle = stringResource(R.string.acct_blurb),
+        items = state.accounts.map { a ->
+            PickItem(a.account.id, a.account.name, a.account.icon, if (hideBalances) null else MoneyFormatter.formatRounded(Money(a.balanceMinor)))
+        },
+        selectedId = selected,
+        addLabel = stringResource(R.string.acct_add),
+        onPick = { actions.onAccount(side, it) },
+        onAdd = { actions.onNewAccount(side) },
+        onDismiss = { actions.onOpenSheet(null) },
+    )
 }
 
 /** `today · Category` or `Tue 11 Aug · Category`; only "today" is lowercase (P7 §0.2.3). */

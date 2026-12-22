@@ -8,17 +8,44 @@ import app.pennypulse.core.actions.ActionSpec
 import app.pennypulse.core.actions.FeatureKey
 import app.pennypulse.core.actions.OutputField
 import app.pennypulse.core.actions.Sensitivity
+import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.SaveSummary
 import app.pennypulse.domain.budget.TransactionDraft
 import app.pennypulse.domain.budget.TxnEdit
 import app.pennypulse.domain.port.TransactionWriter
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.review.AtomicWrites
+import app.pennypulse.domain.review.ReviewFacts
+import app.pennypulse.domain.review.ReviewMarks
+import app.pennypulse.domain.review.ReviewReason
+import java.time.Clock
+import java.time.LocalDate
+
+/**
+ * Marks an entry just saved that deserves another look: one like it is already there (same day, amount and category), or its category
+ * was guessed. It stays saved and shows under Records → To review, however it was logged (Udit, 22 Dec 2026). The same thing on other
+ * days ("chai 20" every morning) is normal.
+ */
+class SaveReview(private val facts: ReviewFacts, private val marks: ReviewMarks, private val writes: AtomicWrites, private val clock: Clock) {
+    /** [save] and the mark are one transaction, so a refused save never leaves a mark. */
+    suspend fun saving(
+        draft: TransactionDraft,
+        save: suspend () -> PennyResult<SaveSummary>,
+    ): PennyResult<SaveSummary> {
+        if (draft.mode == AddMode.TRANSFER) return save()
+        return writes.run {
+            val similar = facts.similarSince(draft.amount, draft.categoryId, draft.date ?: LocalDate.now(clock))
+            val reason = if (similar) ReviewReason.POSSIBLE_DUPLICATE else ReviewReason.CATEGORY_GUESSED.takeIf { draft.categoryGuessed }
+            save().also { if (reason != null && it is PennyResult.Ok && !it.value.duplicate) marks.mark(draft.id, reason) }
+        }
+    }
+}
 
 /**
  * `log_transaction` (LLD 04 §5): an expense, an income or, with mode TRANSFER, a transfer. Lock-safe, because quick-add works on the
  * lock screen. The draft's id makes it idempotent (C-30). Account names are CORE; everything else in the summary is PUBLIC.
  */
-class LogTransactionAction(private val writer: TransactionWriter) : Action<TransactionDraft, SaveSummary> {
+class LogTransactionAction(private val writer: TransactionWriter, private val review: SaveReview? = null) : Action<TransactionDraft, SaveSummary> {
     override val spec =
         ActionSpec(
             name = NAME,
@@ -41,7 +68,10 @@ class LogTransactionAction(private val writer: TransactionWriter) : Action<Trans
     override suspend fun run(
         input: TransactionDraft,
         ctx: ActionContext,
-    ): PennyResult<SaveSummary> = writer.saveTransaction(input.copy(channel = ctx.channel))
+    ): PennyResult<SaveSummary> {
+        val draft = input.copy(channel = ctx.channel)
+        return review?.saving(draft) { writer.saveTransaction(draft) } ?: writer.saveTransaction(draft)
+    }
 
     companion object {
         val NAME = ActionName("log_transaction")

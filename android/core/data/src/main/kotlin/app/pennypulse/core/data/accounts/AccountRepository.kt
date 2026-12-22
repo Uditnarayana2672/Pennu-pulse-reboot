@@ -47,7 +47,8 @@ class AccountRepository @Inject constructor(private val db: PennyDatabase, priva
         balanceAt(accountId, at)
     }
 
-    suspend fun save(id: String?, name: String, icon: String, type: String, balanceMinor: Long?): String = db.serializedTransaction {
+    @Suppress("LongParameterList")
+    suspend fun save(id: String?, name: String, icon: String, type: String, balanceMinor: Long?, primary: Boolean? = null): String = db.serializedTransaction {
         val existing = id?.let { liveAccount(it) }
         val normalized = AccountRules.normalizedName(name)
         AccountRules.validateType(type, existing?.type)
@@ -80,6 +81,7 @@ class AccountRepository @Inject constructor(private val db: PennyDatabase, priva
                 ),
             )
         }
+        if (primary != null) setPrimary(accountId, primary, stamp)
         if (balanceMinor != null) {
             db.balanceAnchorDao().insert(
                 BalanceAnchorEntity(
@@ -97,7 +99,10 @@ class AccountRepository @Inject constructor(private val db: PennyDatabase, priva
         val account = liveAccount(accountId)
         if (!account.isArchived) {
             val stamp = Instant.now(clock).toDbTime()
-            db.accountDao().update(account.copy(isArchived = true, archivedAt = stamp, updatedAt = stamp, version = Math.incrementExact(account.version)))
+            // An archived account can't be where entries go by default.
+            db.accountDao().update(
+                account.copy(isArchived = true, isDefault = false, archivedAt = stamp, updatedAt = stamp, version = Math.incrementExact(account.version)),
+            )
         }
     }
 
@@ -123,13 +128,27 @@ class AccountRepository @Inject constructor(private val db: PennyDatabase, priva
 
     // AccountWriter (P8 part E): the methods above keep their logic; these return results instead of throwing (S1-C5).
     override suspend fun saveAccount(draft: AccountDraft): PennyResult<String> =
-        adapterEdge { save(draft.id, draft.name, draft.icon, draft.type, draft.balanceMinor) }
+        adapterEdge { save(draft.id, draft.name, draft.icon, draft.type, draft.balanceMinor, draft.primary) }
 
     override suspend fun archive(id: String): PennyResult<Unit> = adapterEdge { archiveAccount(id) }
 
     override suspend fun restore(id: String): PennyResult<Unit> = adapterEdge { restoreAccount(id) }
 
     override suspend fun delete(id: String): PennyResult<Unit> = adapterEdge { deleteAccount(id) }
+
+    /** One primary account at most (index `account_one_default`): the old one is cleared first, in the same transaction. */
+    private suspend fun setPrimary(accountId: String, primary: Boolean, stamp: String) {
+        val all = db.accountDao().allLive()
+        if (primary) {
+            all.filter { it.id != accountId && it.isDefault }.forEach {
+                db.accountDao().update(it.copy(isDefault = false, updatedAt = stamp, version = Math.incrementExact(it.version)))
+            }
+        }
+        val self = all.first { it.id == accountId }
+        if (self.isDefault != primary && !(primary && self.isArchived)) {
+            db.accountDao().update(self.copy(isDefault = primary, updatedAt = stamp, version = Math.incrementExact(self.version)))
+        }
+    }
 
     private suspend fun liveAccount(id: String): AccountEntity =
         db.accountDao().get(id)?.takeIf { it.deletedAt == null }
@@ -157,4 +176,4 @@ class AccountRepository @Inject constructor(private val db: PennyDatabase, priva
 }
 
 /** The screen's view of a Room row (P8 part B). */
-private fun AccountEntity.toDomain() = Account(id, name, type, icon, isArchived)
+private fun AccountEntity.toDomain() = Account(id, name, type, icon, isArchived, isPrimary = isDefault && !isArchived)

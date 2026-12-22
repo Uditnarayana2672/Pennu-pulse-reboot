@@ -80,4 +80,10 @@ class AnalysisScreenshotTest {
         ThemeId.LILAC,
         AnalysisFixtures.ready(AnalysisPane.EXPENSE_OVERVIEW, AnalysisFixtures.data(emptyList(), emptyList())),
     )
+
+    @Test fun lilacRunning() = shoot("analysis-running-lilac", ThemeId.LILAC, AnalysisFixtures.running())
+
+    @Test fun midnightRunning() = shoot("analysis-running-midnight", ThemeId.MIDNIGHT, AnalysisFixtures.running())
+
+    @Test fun parchmentRunning() = shoot("analysis-running-parchment", ThemeId.PARCHMENT, AnalysisFixtures.running())
 }

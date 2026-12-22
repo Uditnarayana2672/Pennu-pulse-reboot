@@ -44,4 +44,36 @@
     <string name="analysis_budget_used_of">%1$s of %2$s</string>
     <string name="analysis_budget_used_over">%1$s over the limit</string>
     <string name="analysis_cd_budget_used">%1$s, %2$s of its limit used, %3$s</string>
+    <string name="forecast_title">Month-end forecast</string>
+    <string name="forecast_all">Everything</string>
+    <string name="forecast_by">by %1$s, at your usual rate</string>
+    <string name="forecast_so_far">spent so far</string>
+    <string name="forecast_over">%1$s over</string>
+    <string name="forecast_under">%1$s to spare</string>
+    <string name="forecast_no_limit">No limit set</string>
+    <string name="forecast_crosses">Passes the limit around %1$s</string>
+    <string name="forecast_passed">Already past the limit</string>
+    <string name="forecast_range">Likely between %1$s and %2$s</string>
+    <string name="forecast_thin">A few more days of entries and the rest of the line appears</string>
+    <plurals name="forecast_waiting">
+        <item quantity="one">%1$d entry under Records, To review isn\'t counted yet</item>
+        <item quantity="other">%1$d entries under Records, To review aren\'t counted yet</item>
+    </plurals>
+    <string name="forecast_key_spent">Spent</string>
+    <string name="forecast_key_ahead">Expected</string>
+    <string name="forecast_key_limit">Limit %1$s</string>
+    <string name="forecast_today">Today</string>
+    <string name="forecast_point">%1$s · %2$s</string>
+    <string name="forecast_cd">%1$s: %2$s spent so far, %3$s expected by %4$s. %5$s</string>
+    <string name="speed_title">Moving too fast</string>
+    <string name="speed_sub">The day your spending has already reached</string>
+    <plurals name="speed_ahead">
+        <item quantity="one">%1$d day ahead</item>
+        <item quantity="other">%1$d days ahead</item>
+    </plurals>
+    <string name="speed_over">%1$s over</string>
+    <string name="speed_runs_out">Gone by %1$s at this speed</string>
+    <string name="speed_used">%1$s of %2$s spent</string>
+    <string name="speed_per_day">%1$s a day lasts to %2$s</string>
+    <string name="speed_done">Nothing left until %1$s</string>
 </resources>

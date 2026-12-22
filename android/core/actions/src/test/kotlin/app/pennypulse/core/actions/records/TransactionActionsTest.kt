@@ -18,11 +18,21 @@ import app.pennypulse.domain.gate.GateDecision
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.port.TransactionWriter
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.domain.review.AtomicWrites
+import app.pennypulse.domain.review.ReviewAccount
+import app.pennypulse.domain.review.ReviewCategory
+import app.pennypulse.domain.review.ReviewFacts
+import app.pennypulse.domain.review.ReviewMarks
+import app.pennypulse.domain.review.ReviewReason
+import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 
 class TransactionActionsTest {
@@ -106,4 +116,58 @@ class TransactionActionsTest {
             assertEquals(listOf<Any?>(draft), proposed)
             assertTrue(saved.isEmpty())
         }
+
+    private class Marks : ReviewMarks {
+        val marked = mutableMapOf<String, ReviewReason>()
+
+        override fun observe() = flowOf(marked.toMap())
+
+        override suspend fun mark(txnId: String, reason: ReviewReason) {
+            marked[txnId] = reason
+        }
+
+        override suspend fun clear(txnId: String) = Unit
+    }
+
+    private fun review(marks: Marks): SaveReview {
+        val facts = object : ReviewFacts {
+            override suspend fun categories() = emptyList<ReviewCategory>()
+
+            override suspend fun accounts() = emptyList<ReviewAccount>()
+
+            override suspend fun similarSince(amount: Money, categoryId: String?, since: LocalDate) =
+                saved.any { it.amount == amount && it.categoryId == categoryId && (it.date ?: TODAY) >= since }
+
+            override suspend fun categoryUse(categoryId: String, on: LocalDate) = null
+        }
+        val writes = object : AtomicWrites {
+            override suspend fun <T> run(block: suspend () -> PennyResult<T>) = block()
+        }
+        return SaveReview(facts, marks, writes, Clock.fixed(Instant.parse("2026-12-22T06:00:00Z"), ZoneOffset.UTC))
+    }
+
+    @Test fun aSecondEntryLikeOneSavedTodayGoesToReview() = runTest {
+        val marks = Marks()
+        val log = LogTransactionAction(writer, review(marks))
+        log.run(draft, ActionContext.MANUAL)
+        assertTrue(marks.marked.isEmpty())
+        log.run(draft.copy(id = "d2", note = "again"), ActionContext.MANUAL)
+        log.run(draft.copy(id = "d3", categoryId = "rent"), ActionContext.MANUAL)
+        log.run(draft.copy(id = "d4", amount = Money(1_000)), ActionContext.MANUAL)
+        assertEquals(mapOf("d2" to ReviewReason.POSSIBLE_DUPLICATE), marks.marked)
+    }
+
+    @Test fun theSameThingYesterdayIsNormalAndAGuessedCategoryIsReviewed() = runTest {
+        val marks = Marks()
+        val log = LogTransactionAction(writer, review(marks))
+        log.run(draft.copy(date = TODAY.minusDays(1)), ActionContext.MANUAL)
+        log.run(draft.copy(id = "d2"), ActionContext.MANUAL)
+        assertTrue(marks.marked.isEmpty())
+        log.run(draft.copy(id = "d3", amount = Money(5_000), categoryGuessed = true), ActionContext.MANUAL)
+        assertEquals(mapOf("d3" to ReviewReason.CATEGORY_GUESSED), marks.marked)
+    }
+
+    private companion object {
+        val TODAY: LocalDate = LocalDate.of(2026, 12, 22)
+    }
 }

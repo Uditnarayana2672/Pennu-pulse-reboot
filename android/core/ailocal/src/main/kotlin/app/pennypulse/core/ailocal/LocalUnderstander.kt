@@ -1,5 +1,6 @@
 package app.pennypulse.core.ailocal
 
+import app.pennypulse.core.ai.prepare.LogLine
 import app.pennypulse.domain.ai.AccountChoice
 import app.pennypulse.domain.ai.AmountChoice
 import app.pennypulse.domain.ai.AskBack
@@ -59,13 +60,25 @@ class LocalUnderstander(private val model: LoadedModel, private val thresholds: 
             if ((c?.confidence?.permille ?: 0) < thresholds.intent) Intent.UNCLEAR else picked
         }
 
-        // Pass B: the fields each intent needs, every part in one batch.
-        val asked = parts.indices.flatMap { s -> passB(s, kinds[s], parts[s], input) }
-        val answers = if (asked.isEmpty()) emptyList() else model.answer(state, asked)
-        val byId = asked.mapIndexed { i, q -> q.id to (q to answers.getOrNull(i)) }.toMap()
+        // Pass B, step 1: the direction of each entry, so an expense is only ever offered expense categories.
+        val byId = linkedMapOf<String, Pair<Question, Choice?>>()
+        suspend fun ask(questions: List<Question>) {
+            if (questions.isEmpty()) return
+            val answers = model.answer(state, questions)
+            questions.forEachIndexed { i, q -> byId[q.id] = q to answers.getOrNull(i) }
+        }
+        ask(parts.indices.filter { kinds[it] == Intent.LOG }.map { Question("direction[$it]", text(input, parts[it]), DIRECTIONS) })
+
+        // Pass B, step 2: the other fields each intent needs, every part in one batch.
+        ask(
+            parts.indices.flatMap { s ->
+                val income = byId["direction[$s]"]?.let { (q, c) -> q.options.getOrNull(c?.index ?: -1)?.id == "income" } == true
+                passB(s, kinds[s], parts[s], input, income)
+            },
+        )
         byId.forEach { (id, qa) -> qa.second?.let { confidence[id] = it.confidence } }
 
-        val segments = parts.indices.map { s -> segment(s, kinds[s], parts[s], byId) }
+        val segments = parts.indices.map { s -> segment(s, kinds[s], parts[s], byId, input) }
         return Understanding(segments, modelId(), confidence)
     }
 
@@ -76,11 +89,11 @@ class LocalUnderstander(private val model: LoadedModel, private val thresholds: 
         intent: Intent,
         r: IntRange,
         input: PreparedInput,
+        income: Boolean,
     ): List<Question> {
         val ctx = text(input, r)
         return when (intent) {
-            Intent.LOG -> listOf(
-                Question("direction[$s]", ctx, DIRECTIONS),
+            Intent.LOG -> listOfNotNull(
                 Question(
                     "amount[$s]",
                     ctx,
@@ -89,10 +102,9 @@ class LocalUnderstander(private val model: LoadedModel, private val thresholds: 
                 ),
                 Question(
                     "category[$s]",
-                    ctx,
-                    input.categories.filter { !it.archived }.map { Option(it.id, it.name) } + Option(NONE, "none"),
-                ),
-                Question("account[$s]", ctx, input.accounts.map { Option(it.id, it.name) } + Option(NOT_SAID, "not said")),
+                    categoryWords(input, r, income).joinToString(" ") { input.words[it].text },
+                    input.categories.filter { !it.archived && it.income == income }.map { Option(it.id, it.name) } + Option(NONE, "none"),
+                ).takeIf { taught(input, r, income) == null },
                 Question(
                     "date[$s]",
                     ctx,
@@ -114,12 +126,13 @@ class LocalUnderstander(private val model: LoadedModel, private val thresholds: 
         intent: Intent,
         r: IntRange,
         answers: Map<String, Pair<Question, Choice?>>,
+        input: PreparedInput,
     ): Segment {
         val pick = { name: String ->
             answers["$name[$s]"]?.let { (q, c) -> q.options.getOrNull(c?.index ?: -1) to (c?.confidence?.permille ?: 0) } ?: (null to 0)
         }
         return when (intent) {
-            Intent.LOG -> log(r, pick)
+            Intent.LOG -> log(r, pick, input)
             Intent.QUESTION -> {
                 val (workflow, sure) = pick("workflow")
                 val id = workflow?.id?.takeIf { it != NONE && sure >= thresholds.workflow }
@@ -134,6 +147,7 @@ class LocalUnderstander(private val model: LoadedModel, private val thresholds: 
     private fun log(
         r: IntRange,
         pick: (String) -> Pair<Option?, Int>,
+        input: PreparedInput,
     ): Segment {
         val (dir, dirSure) = pick("direction")
         val (amount, amountSure) = pick("amount")
@@ -150,11 +164,54 @@ class LocalUnderstander(private val model: LoadedModel, private val thresholds: 
             amount == null || amount.id == NONE -> AskTemplate.ASK_MISSING_AMOUNT
             else -> AskTemplate.ASK_WHICH_AMOUNT
         }
-        val category = pick("category").first?.id?.takeIf { it != NONE }?.let { CategoryChoice.Existing(it) } ?: CategoryChoice.NoneFits
-        val account = pick("account").first?.id?.takeIf { it != NOT_SAID }?.let { AccountChoice.Existing(it) } ?: AccountChoice.NotSaid
-        val date = pick("date").first?.id?.takeIf { it != NOT_SAID }?.let { DateChoice.Candidate(it) } ?: DateChoice.NotSaid
         val direction = Direction.entries.firstOrNull { it.name.lowercase() == dir?.id } ?: Direction.EXPENSE
-        return Segment(r, Intent.LOG, SegmentFields.Log(direction, choice, category, account, date = date), template?.let { AskBack(it, r.first..r.first) })
+        val categoryId = taught(input, r, direction == Direction.INCOME) ?: pick("category").first?.id?.takeIf { it != NONE }
+        val category = categoryId?.let { CategoryChoice.Existing(it) } ?: CategoryChoice.NoneFits
+        // Names are matched by code, not guessed: an account is either said or it isn't.
+        val account = LogLine.account(input, r)
+        val date = pick("date").first?.id?.takeIf { it != NOT_SAID }?.let { DateChoice.Candidate(it) } ?: DateChoice.NotSaid
+        val fields = SegmentFields.Log(
+            direction,
+            choice,
+            category,
+            account?.let { AccountChoice.Existing(it.id) } ?: AccountChoice.NotSaid,
+            date = date,
+            noteWords = LogLine.noteWords(input, r, amount?.id, account?.id),
+        )
+        return Segment(r, Intent.LOG, fields, template?.let { AskBack(it, r.first..r.first) })
+    }
+
+    /** The category this person's own words already go in: what they taught Penny or how they filed the same word before. */
+    private fun taught(
+        input: PreparedInput,
+        r: IntRange,
+        income: Boolean,
+    ): String? {
+        val said = categoryWords(input, r, income).map { input.words[it].text.lowercase() }.toSet()
+        val usable = input.categories.filter { !it.archived && it.income == income }.map { it.id }.toSet()
+        return input.learned.firstOrNull { it.targetId in usable && it.word.lowercase() in said }?.targetId
+    }
+
+    /**
+     * The words that may say what it was for. The account's name is not one of them: "noodles 125 hdfc" is food, even with a category
+     * called "HDFC Bank EMI". It counts only when the rest of the line names that category too ("hdfc emi 8500").
+     */
+    private fun categoryWords(
+        input: PreparedInput,
+        r: IntRange,
+        income: Boolean,
+    ): List<Int> {
+        val account = LogLine.account(input, r)?.words.orEmpty().toSet()
+        val rest = r.filter { it !in account }
+        if (account.isEmpty()) return rest
+        val key = { i: Int -> RuleModel.stem(input.words[i].text.lowercase()) }
+        val byAccount = account.map(key).toSet()
+        val byRest = rest.map(key).toSet()
+        val both = input.categories.any { c ->
+            val name = RuleModel.labelWords(c.name)
+            !c.archived && c.income == income && name.any { it in byAccount } && name.any { it in byRest && it !in byAccount }
+        }
+        return if (both) r.toList() else rest
     }
 
     private fun text(

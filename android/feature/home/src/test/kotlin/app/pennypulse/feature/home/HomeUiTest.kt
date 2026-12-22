@@ -1,14 +1,29 @@
 package app.pennypulse.feature.home
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import app.pennypulse.core.ui.preview.PhoneFrame
+import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.HomeModel
 import app.pennypulse.domain.budget.HomeState
+import app.pennypulse.domain.localmodel.ModelAvailability
+import app.pennypulse.domain.localmodel.NoteCloudStop
+import app.pennypulse.domain.localmodel.NoteGap
+import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.review.ReviewReason
+import java.time.LocalTime
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.Rule
@@ -35,29 +50,141 @@ class HomeUiTest {
         rule.onNodeWithText("28 Jul – 27 Aug").assertExists()
     }
 
-    @Test fun readyShowsTheForecastAndTheMovingTooFastRows() {
+    /** Udit, 22 Dec 2026: both moved to Analysis. */
+    @Test fun theForecastAndMovingTooFastAreGoneFromHome() {
         show(HomeFixtures.model())
-        rule.onNodeWithText("₹17,823").assertExists()
-        rule.onNodeWithText("₹36,834").assertExists()
-        rule.onNodeWithText("+₹15,834").assertExists()
-        rule.onNodeWithText("OVER BUDGET").assertExists()
-        rule.onNodeWithText("₹333 over limit").assertExists()
-        rule.onNodeWithText("111.5% used · pace 45.2%").assertExists()
-        rule.onNodeWithText("₹55 over limit").assertExists()
-        rule.onNodeWithText("110.5% used · pace 45.2%").assertExists()
-        rule.onNodeWithText("All limits").assertExists()
+        rule.onAllNodesWithText("month-end", substring = true, ignoreCase = true).assertCountEquals(0)
+        rule.onAllNodesWithText("moving too fast", substring = true, ignoreCase = true).assertCountEquals(0)
     }
 
-    @Test fun theNudgeOffersTheStreakAndTheFreezeAfterOneMissedDay() {
-        show(HomeFixtures.model())
-        rule.onNodeWithText("Nothing logged today").assertExists()
-        rule.onNodeWithText("Keep the 14-day streak alive · never miss twice").assertExists()
+    private fun note(note: NoteUi, today: List<TodayRow> = emptyList(), actions: LogActions = LogActions()) = rule.setContent {
+        PhoneFrame { HomeContent(HomeUiState(HomeFixtures.data(HomeFixtures.model()), null, note = note, today = today), HomeActions(), actions) }
+    }
+
+    /** Typing never waits for a model: none offered, one to download, or one on its way. */
+    @Test fun theNoteCanAlwaysBeTypedAndTicked() {
+        var state by mutableStateOf(NoteUi())
+        var typed = ""
+        var ticked = 0
+        rule.setContent {
+            PhoneFrame {
+                HomeContent(
+                    HomeUiState(HomeFixtures.data(HomeFixtures.model()), null, note = state),
+                    HomeActions(),
+                    LogActions(onNote = {
+                        typed = it
+                        state = state.copy(text = it)
+                    }, onTick = { ticked++ }),
+                )
+            }
+        }
+        listOf(ModelAvailability.NotOffered, ModelAvailability.CanDownload(1), ModelAvailability.Downloading(0, 1), ModelAvailability.Ready).forEach { model ->
+            state = NoteUi(textModel = model)
+            rule.onNode(hasSetTextAction()).performScrollTo().performTextInput("chai 30")
+            assertEquals("chai 30", typed)
+            rule.onNodeWithContentDescription("Log entries").performScrollTo().performClick()
+        }
+        assertEquals(4, ticked)
+    }
+
+    /** The view model answers late; letters typed meanwhile stay where they were typed, and a cleared note still clears. */
+    @Test fun fastTypingIsNeverOverwrittenByALateEcho() {
+        var echo by mutableStateOf(NoteUi())
+        val sent = mutableListOf<String>()
+        rule.setContent {
+            PhoneFrame {
+                HomeContent(HomeUiState(HomeFixtures.data(HomeFixtures.model()), null, note = echo), HomeActions(), LogActions(onNote = { sent += it }))
+            }
+        }
+        val field = rule.onNode(hasSetTextAction())
+        field.performTextInput("chai ")
+        field.performTextInput("20")
+        echo = NoteUi(sent.first())
+        rule.waitForIdle()
+        field.performTextInput("\nauto 80")
+        assertEquals("chai 20\nauto 80", sent.last())
+        echo = NoteUi(sent.last())
+        rule.waitForIdle()
+        echo = NoteUi("")
+        rule.waitForIdle()
+        field.performTextInput("milk 30")
+        assertEquals("milk 30", sent.last())
+    }
+
+    @Test fun aLineOnlyTheCloudCouldReadOffersSignIn() {
+        var signIn = 0
+        note(NoteUi("zorblat 40", gaps = listOf(NoteGap.CATEGORY), cloud = NoteCloudStop.SIGN_IN), actions = LogActions(onSignIn = { signIn++ }))
+        rule.onNodeWithText("Your phone couldn't place this. Sign in and Penny can").assertExists()
+        rule.onNodeWithText("Sign in").performScrollTo().performClick()
+        assertEquals(1, signIn)
+    }
+
+    @Test fun moneyBetweenAccountsOffersTheForm() {
+        var form = 0
+        note(NoteUi("moved 500 to savings", gaps = listOf(NoteGap.TRANSFER)), actions = LogActions(onAdd = { form++ }))
+        rule.onNodeWithText("Open form").performScrollTo().performClick()
+        assertEquals(1, form)
+    }
+
+    @Test fun theCloudIsAskedForOnceInTheBox() {
+        var accepted = 0
+        note(
+            NoteUi("zorblat 40", gaps = listOf(NoteGap.CATEGORY), cloud = NoteCloudStop.NOTICE, notice = false),
+            actions = LogActions(onNoticeAccept = {
+                accepted++
+            }),
+        )
+        rule.onNodeWithText("Continue").performScrollTo().performClick()
+        assertEquals(1, accepted)
+    }
+
+    private fun row(note: String?, review: ReviewReason? = null) = TodayRow(
+        "t", AddMode.EXPENSE, note, Money(12_500), "food", "Food", "tabler:tag", "b", "Bank", null, HomeFixtures.today, LocalTime.of(9, 5), review,
+    )
+
+    @Test fun theDescriptionIsAFieldYouCanTapAndChange() {
+        var saved: Pair<String, String>? = null
+        note(NoteUi(), listOf(row("Noodles")), LogActions(onDescription = { id, text -> saved = id to text }))
+        rule.onNodeWithContentDescription("Description: Noodles").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Description").performTextReplacement("Noodles with egg")
+        rule.onNodeWithContentDescription("Description").performImeAction()
+        assertEquals("t" to "Noodles with egg", saved)
+    }
+
+    @Test fun anEntryWithNoWordsShowsItsCategoryButEditsFromEmpty() {
+        var saved: String? = null
+        note(NoteUi(), listOf(row(null)), LogActions(onDescription = { _, text -> saved = text }))
+        rule.onNodeWithContentDescription("Description: Food").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Description").performTextInput("Lunch")
+        rule.onNodeWithContentDescription("Description").performImeAction()
+        assertEquals("Lunch", saved)
+    }
+
+    @Test fun aRepeatedEntrySaysSoOnItsRow() {
+        note(NoteUi(), listOf(row("Noodles", ReviewReason.POSSIBLE_DUPLICATE)))
+        rule.onNodeWithText("Looks like a duplicate").assertExists()
+    }
+
+    @Test fun aTextModelWaitingForWifiCanUseMobileDataInstead() {
+        var chosen = 0
+        val waiting = ModelAvailability.Downloading(0, 546_660_344, paused = true)
+        rule.setContent {
+            PhoneFrame {
+                HomeContent(
+                    HomeUiState(HomeFixtures.data(HomeFixtures.model()), null, note = NoteUi(textModel = waiting)),
+                    HomeActions(),
+                    LogActions(onTextOnMobileData = { chosen++ }),
+                )
+            }
+        }
+        rule.onNodeWithText("Text model · paused at 0%, waiting for Wi-Fi").assertExists()
+        rule.onNodeWithText("Use mobile data").performScrollTo().performClick()
+        assertEquals(1, chosen)
     }
 
     @Test fun afterExactlyOneMissedDayItSaysFreezeAvailableAndOffersTheCatchUp() {
         var yesterday = false
         show(HomeFixtures.model(streak = HomeFixtures.streak(missedYesterday = true)), actions = HomeActions(onLogYesterday = { yesterday = true }))
-        rule.onNodeWithText("Keep the 14-day streak alive · freeze available").assertExists()
         rule.onNodeWithText("You missed yesterday").assertExists()
         rule.onNodeWithText("Log yesterday").performClick()
         assertEquals(true, yesterday)
@@ -80,16 +207,9 @@ class HomeUiTest {
 
     @Test fun noTransactionsKeepsThePlanButShowsNoForecastOrRiskRows() {
         show(HomeFixtures.model(withSpend = false))
-        rule.onNodeWithText("No expenses this period yet").assertExists()
-        rule.onNodeWithText("Your full plan is still intact — log the first one").assertExists()
+        rule.onNodeWithText("Logged today").assertExists()
         rule.onAllNodesWithText("MONTH-END FORECAST").assertCountEquals(0)
         rule.onAllNodesWithText("MOVING TOO FAST").assertCountEquals(0)
-    }
-
-    @Test fun beforeFiveDaysTheForecastIsReplacedByTheCountdown() {
-        show(HomeFixtures.model(asOf = "2026-07-30"))
-        rule.onNodeWithText("The forecast needs 5 days of data — 2 to go. Two days of spending would project a fiction.").assertExists()
-        rule.onAllNodesWithText("MONTH-END FORECAST").assertCountEquals(0)
     }
 
     @Test fun theCapNoteAppearsWhenTheCapBinds() {

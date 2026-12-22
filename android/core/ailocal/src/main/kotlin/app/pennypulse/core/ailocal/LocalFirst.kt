@@ -42,6 +42,9 @@ class LocalPath(
 
     override suspend fun ready(): Boolean = route() == LocalRoute.LOCAL
 
+    /** Home's note box: on the phone or not at all, so a slow model, a hot phone or battery saver doesn't rule it out as in [chain]. */
+    suspend fun readsNotes(): Boolean = store.read().settled().readsNotes && gate.canUse(FeatureKeys.SLM_LOGGING) == GateDecision.Allowed
+
     suspend fun understand(input: PreparedInput): PennyResult<Understanding> =
         host.use(store.read().settled().path?.let(::File)) { LocalUnderstander(it, thresholds).understand(input) }
 

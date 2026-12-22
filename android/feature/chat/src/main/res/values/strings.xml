@@ -68,15 +68,6 @@
     <string name="chat_feedback_ask">Did I get that right?</string>
     <string name="chat_feedback_yes">Yes</string>
     <string name="chat_feedback_no">No</string>
-    <string name="chat_notice_title">Before Penny cloud answers</string>
-    <string name="chat_notice_sent_label">Sent</string>
-    <string name="chat_notice_sent">Your message with private words replaced, and numbers this phone worked out. Each answer shows exactly what was sent.</string>
-    <string name="chat_notice_kept_label">Kept on this phone</string>
-    <string name="chat_notice_kept">Your name, salary and income, balances, account names and numbers, and your other entries.</string>
-    <string name="chat_notice_log">Help Penny learn new questions</string>
-    <string name="chat_notice_log_detail">Keeps the question, with private words replaced, in an anonymous log for 90 days. Change it any time in Settings.</string>
-    <string name="chat_notice_not_now">Not now</string>
-    <string name="chat_notice_continue">Continue</string>
     <string name="chat_signin_title">Sign in to use Penny cloud</string>
     <string name="chat_signin_body">We keep a scrambled id, never your name or money.</string>
     <string name="chat_signin_yes">Continue with Google</string>

@@ -79,7 +79,7 @@ fun AccountsRoute(onBack: () -> Unit, onCreated: ((String) -> Unit)? = null, sta
         state,
         AccountsActions(
             onBack, vm::openNew, vm::openEdit, vm::close, vm::name, vm::balance,
-            vm::type, vm::icon, vm::searchIcons, vm::save, vm::archiveOrRestore, vm::delete, vm::askDelete, vm::keep,
+            vm::type, vm::icon, vm::searchIcons, vm::save, vm::archiveOrRestore, vm::delete, vm::askDelete, vm::keep, vm::primary,
         ),
     )
 }
@@ -102,6 +102,7 @@ class AccountsActions(
     val askDelete: () -> Unit = {},
     /** "No" in the question. */
     val keep: () -> Unit = {},
+    val primary: (Boolean) -> Unit = {},
 )
 
 @Composable
@@ -190,6 +191,8 @@ private fun AccountRow(item: AccountWithBalance, click: () -> Unit) {
             BasicText(
                 if (item.account.isArchived) {
                     stringResource(R.string.archived)
+                } else if (item.account.isPrimary) {
+                    stringResource(R.string.primary_with_count, item.transactionCount)
                 } else if (item.transactionCount ==
                     0
                 ) {
@@ -256,6 +259,7 @@ private fun AccountDialog(form: AccountForm, state: AccountsUiState, actions: Ac
             { if (allowed) actions.icon(it) },
             placeholder = stringResource(R.string.account_icon_hint),
         )
+        if (!form.archived) PrimaryRow(form.primary) { if (allowed) actions.primary(it) }
         val error = form.errorResource?.let { stringResource(it, *form.errorArgs.toTypedArray()) } ?: form.error
         error?.let { ErrorLine(it) }
         PennyButton(
@@ -288,6 +292,24 @@ private fun AccountDialog(form: AccountForm, state: AccountsUiState, actions: Ac
                 )
             }
         }
+    }
+}
+
+/** "Primary account": entries that don't say an account go here (Charan's home item 12). Only one account is primary. */
+@Composable
+private fun PrimaryRow(checked: Boolean, onChange: (Boolean) -> Unit) {
+    val s = PennyTheme.spacing
+    val label = stringResource(R.string.primary_label)
+    Row(Modifier.fillMaxWidth().padding(top = s.s14), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            BasicText(label, style = PennyTheme.type.s125)
+            BasicText(
+                stringResource(R.string.primary_hint),
+                style = PennyTheme.type.s105.colored(PennyTheme.colors.muted),
+                modifier = Modifier.padding(top = s.s1),
+            )
+        }
+        PennySwitch(checked, onChange, contentDescription = label)
     }
 }
 

@@ -48,6 +48,8 @@ data class AccountForm(
     val errorArgs: List<String> = emptyList(),
     /** "Delete this account?" is showing; [AccountsViewModel.delete] only runs while it is. */
     val confirmDelete: Boolean = false,
+    /** Where entries go when they don't say an account (Charan's home item 12). */
+    val primary: Boolean = false,
 )
 
 data class AccountsUiState(
@@ -109,7 +111,7 @@ class AccountsViewModel @Inject constructor(
             saved["id"], saved["name"] ?: "", saved["icon"] ?: "tabler:building-bank",
             saved["type"] ?: "bank", saved["balance"] ?: "", saved["original"],
             saved["archived"] ?: false, saved["query"] ?: "", saved["error"], saved["errorResource"],
-            saved.get<ArrayList<String>>("errorArgs").orEmpty(), saved["confirmDelete"] ?: false,
+            saved.get<ArrayList<String>>("errorArgs").orEmpty(), saved["confirmDelete"] ?: false, saved["primary"] ?: false,
         )
     }
 
@@ -128,11 +130,13 @@ class AccountsViewModel @Inject constructor(
         saved["errorResource"] = f?.errorResource
         saved["errorArgs"] = f?.errorArgs?.let(::ArrayList)
         saved["confirmDelete"] = f?.confirmDelete
+        saved["primary"] = f?.primary
     }
 
     fun openNew() {
         if (!busy.value) {
-            put(AccountForm())
+            // The first account becomes primary unless the person says otherwise: entries always have somewhere to go.
+            put(AccountForm(primary = items.value.none { it.account.isPrimary }))
             searchIcons("")
         }
     }
@@ -140,7 +144,18 @@ class AccountsViewModel @Inject constructor(
     fun openEdit(item: AccountWithBalance) {
         if (busy.value) return
         val a = item.account
-        put(AccountForm(a.id, a.name, a.icon ?: "tabler:dots", a.type, MoneyInput.rupees(item.balanceMinor), item.balanceMinor, a.isArchived))
+        put(
+            AccountForm(
+                a.id,
+                a.name,
+                a.icon ?: "tabler:dots",
+                a.type,
+                MoneyInput.rupees(item.balanceMinor),
+                item.balanceMinor,
+                a.isArchived,
+                primary = a.isPrimary,
+            ),
+        )
         searchIcons("")
     }
 
@@ -156,6 +171,7 @@ class AccountsViewModel @Inject constructor(
     fun balance(v: String) = edit { it.copy(balance = v) }
     fun type(v: String) = edit { it.copy(type = v) }
     fun icon(v: String) = edit { it.copy(icon = v) }
+    fun primary(v: Boolean) = edit { it.copy(primary = v) }
 
     fun searchIcons(query: String) {
         edit { it.copy(query = query) }
@@ -189,7 +205,7 @@ class AccountsViewModel @Inject constructor(
             put(f.copy(errorResource = R.string.balance_invalid))
             return
         }
-        val draft = AccountDraft(f.id, f.name, f.icon, f.type, amount)
+        val draft = AccountDraft(f.id, f.name, f.icon, f.type, amount, primary = f.primary.takeUnless { f.archived })
         perform<String>(if (f.id == null) CreateAccountAction.NAME else UpdateAccountAction.NAME, draft) { id ->
             put(null)
             if (f.id == null) created.send(id)

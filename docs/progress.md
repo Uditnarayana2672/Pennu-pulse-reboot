@@ -3089,3 +3089,91 @@ Honest limits (please confirm):
 
 P19 part H done
 P19 next part: I
+
+## Charan's home redesign (19 Dec 2026, branch `Penny-Pulse-Home-Redesign`)
+
+Charan (PO) asked for 17 changes in `changes suggested by charan/`; Udit's answers on 19 Dec: Qwen2.5-0.5B-Instruct through MediaPipe
+LLM Inference (new dependency approved), hosted on R2; forecast and "moving too fast" stay below Charan's sections; mascot lilac on dark
+themes, peach on light; mascot body about 52 dp.
+
+Built:
+- **Bottom bar**: Budget, Records, Home, Categories, Analysis. The + is gone, Categories is a tab (no back arrow there). The hold-to-speak
+  screen from the + is removed with it.
+- **Home**: hero (or No budget), then the note box, then "Logged today", then catch-up, forecast / countdown, moving too fast. The streak
+  nudge and the "no expenses yet" card are gone (Logged today covers both).
+- **Note box** (`HomeLog.kt`): "Today, h:mm" and a Text / Voice switch on top (the switch only when both models are on the phone), the
+  note or the mic in the middle, the tick at the bottom. Shown only when a model is ready or can be downloaded; a model in the plan but not
+  on the phone shows a Download row with size, progress or "free up N MB". Text needs the text model; Voice needs the voice model. With
+  voice and no text model, the words go to the existing review form.
+- **Tick**: `NoteReader` reads each line on the phone (`LocalNoteReader`: prepare → local understand → check → route, nothing leaves the
+  phone). Complete lines are logged through `LogTransactionAction`; a line missing an amount, a category or an account stays in the note
+  with a hint. Toast "Logged N entries" with Undo (deletes them and puts the lines back).
+- **Logged today**: a table, type, description, cost filling the visible width (description ellipsised), then category, account, date &
+  time and remove, scrolling sideways. Description and cost edit in place; category and account open the shared `PickListDialog` (never a
+  dropdown) with "New category" / "Add an account" (the shell's dialogs; the new one lands on that row); date & time open
+  `DateTimeDialog` (month calendar, then an analog clock, hours then minutes in 5s). Remove asks first. Type can't change (TxnEdit can't).
+  With no text model, a + under the empty table opens the add form.
+- **Primary account** (item 12): a switch in the account dialog ("Entries that don't name an account go here"), "Primary · N logged here" in
+  the list. Uses the existing `is_default` column and `account_one_default` index: no schema change, no new port method (the flag rides on
+  `AccountDraft.primary`). Making another primary clears the old one in the same transaction; archiving clears it. The first account is
+  offered as primary. The note reader and the chat (`PhoneContext` now passes `isDefault`) use it when no account is said; the add form
+  starts new expenses and income on it (this changes P7's "no account preselected"; transfers still pick both sides).
+- **Mascot** (`PennyMascot.kt`): a Compose port of Charan's buddy (idle sway, happy, spend, sad, delulu, poke; coins, sparks, hearts,
+  tears, sign), 52 dp body, lilac / peach. `MascotViewModel` reacts to new entries today (income → happy; ≥ ₹2,000 or ₹1,500 past today's
+  amount → delulu; past today's amount → sad; else spend) and droops while today is over. Tap pokes, then opens the chat as before. Reduce
+  motion shows still poses.
+- **Text model** (items 4, 5, 8, 9): `models.text` manifest (`TextModelManifest`, https only, sha-256, size, device bar), its own download
+  job and notification (`TextDownloadWorker`, Wi-Fi only, resumable, hash checked) into `noBackupFilesDir/models/text`, then the existing
+  `LocalModelInstaller` (load, 20-sentence self-test, promote). `MediaPipeRuntime` loads it; `LlmModel` lets the rules answer first and asks
+  the model only what the rules are unsure of (category, intent, direction, account), one prompt per line; a reply that doesn't parse
+  keeps the rules' answer. Model host limit raised to 8 s for the LLM. Gate: `slm_logging` (free for now).
+- `AddScreen` pickers now use `PickListDialog` (same look).
+
+Tests: `LlmModelTest` (4), `LocalModelsTest` (3), `AccountRepositoryTest.primaryAccountMovesAndArchivingClearsIt`, Home UI tests updated
+for the new layout, `HomeScreenshotTest` `home-note` and `home-note-download` (looked at: midnight), `PennyMascotScreenshotTest`
+(midnight, daylight; looked at). Checks run: ktlintCheck, detekt, unit tests of every module touched, `tools/check_tokens.sh`,
+`scripts/check-no-sample-data.sh`, `:app:assembleInternal`. Full `test` once: `ChatMemoryTest` failed under load and passed twice alone.
+
+Not done / open:
+- **The model file is not on R2 yet** and `models.text` is not in the config, so no one is offered the text model until both are done.
+  The file: `litert-community/Qwen2.5-0.5B-Instruct`, `Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task`, 546,660,344 bytes,
+  sha-256 `e608953f169aeb1bd7b9155fec2559825e08453fc209b84eda3a781ed0452fd2` (Apache-2.0). Upload needs Udit's go-ahead and R2 access.
+- **Not run on a phone**: the MediaPipe load, speed and the self-test with Qwen are untested. The APK grew from 29.5 MB to 56 MB
+  (MediaPipe's native library, 26.6 MB).
+- No screenshots for other themes of the new Home sections, and no pixel review against a rendered target (Charan's HTML is a wireframe).
+- Transfers can't be written in the note (they need two accounts); such a line stays in the note.
+- Vault notes (LLD for Home, THEME, the + / hold rule in "Step 9 hold + records") need updating to match.
+
+- **Text model hosted (19 Dec 2026).** `pennypulse-models/text/1/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task` (546,660,344 B, sha256 `e608953f169aeb1bd7b9155fec2559825e08453fc209b84eda3a781ed0452fd2`), uploaded with a single S3 PUT (an R2 key scoped to the bucket, 24 h). Checked from the public `r2.dev` address: full download hashes identically, Range returns 206 with `Content-Range`. Local copy: `Penny Pulse/text-model-v1/` (outside the repo). `config/source/test.json` now carries `models.text` (minAppVersion 5, minSdk 26, minRamMb 3000, spaceFactor 2); `prod.json` has none. `base.ts` regenerated + `deno fmt`; `ConfigSourceFilesTest.theTextManifestInTestParsesAndProdHasNone` added. Green: `:core:formats` ktlintCheck + test (11), server `config_test.ts` (18). **Published 19 Dec 2026:** test config v12 (live v11 + `models.text` only, signed `dev-1`, verified OK) pushed to `penny-pulse-site` as commit `36371da`; `https://pennypulse.co.in/config/v1/test.json` serves v12. The `config_release` table has no row for v12 (signed locally, not through `config-publish`); the deployed `config-publish` still bundles the old `base.ts`, so redeploy it before the next server publish or `models.text` drops out. Still to do: move the bucket to a custom domain before launch.
+
+- **Text model: why it never showed, and fixes (21 Dec 2026).**
+  - Test config v12 was published indented (354,834 B), over the app's 256 KB limit, so phones rejected it (`config_too_large`). v13 (compact, 227,382 B, commit `741916e` in `penny-pulse-site`) replaced it; Udit's phone logged `config applied v=13` and Home offered the text model. **Always sign compact JSON and check the size before publishing.**
+  - Opening the app checks the config again after 60 minutes (`isStaleOnOpen`); the background check stays 6-hourly.
+  - A slow (MARGINAL) model with every amount right now reads notes (`InstalledModel.readsNotes`, `LocalPath.readsNotes`). Before, Home would have offered Download again after a full download. The chat still prefers the cloud for a slow model.
+  - "Use mobile data" on the row waiting for Wi-Fi (Udit's request): `TextModelController.download(mobileData)`. The download job stops early if the same file is already installed.
+  - Tests: `theNoteBoxTakesASlowModelButNeverOneThatGetsMoneyWrong`, `aTextModelWaitingForWifiCanUseMobileDataInstead`, screenshot `home-note-waiting`. Not yet proven on a phone: the full download, Qwen loading, its speed and self-test.
+
+- **Qwen runs on Udit's POCO X5 Pro (22 Dec 2026, build 4).** It could not load in any earlier build. Two causes, both invisible to unit tests:
+  - R8 renamed and removed MediaPipe's option classes (its AAR has no consumer rules). Keep rules added in `app/proguard-rules.pro`, plus `-dontwarn` for the unused image package.
+  - The installer stored the file as `.bin`; MediaPipe recognises a bundle only by the `.task` ending. `AndroidModelStorage` now uses `.task`.
+  - `MediaPipeRuntime` logs why a load failed (tag `PennyTextModel`, path removed) and catches `LinkageError`. Answers use topK 1 and temperature 0 (the default sampled at 0.8).
+  - Seen on the phone: load about 2 s, about 0.9 s a line, about 1 GB of memory while loaded; Text/Voice switch shown; a line with no amount is refused and nothing logged. The model was copied over adb and loaded from Settings, so the in-app download to 100% is still unproven, as is logging a real line.
+
+### 22 Dec 2026: note box for everyone, forecast and "Moving too fast" on Analysis
+
+- **Note box always types.** No model needed. Order: phone rules (names, own history, kinds of things) -> Penny cloud (purpose `log`, masked; needs
+  sign-in, the one-time notice and `cloud_allowance`) -> Qwen when installed, marked "Check the category". `PennyNoteReader`, `LogLine`.
+- **Fixed:** description is the person's own words (was the category name); an account name no longer picks a category ("noodles 125 hdfc" went to
+  "HDFC Bank EMI"), while "hdfc emi 8500" still does; the longest category name wins ("outside food" before "Food"); fast typing no longer
+  jumbles letters (the field shows text at once and ignores late echoes).
+- **Description and cost look like fields** (filled box, pencil) and save on Done or when leaving them.
+- **Similar entries are flagged** (`SaveReview` in `log_transaction`): same amount and category, same day or later, however logged. Shown on the row, in
+  the toast and under Records -> To review. The forecast leaves flagged rows out (DS-09) and its card says how many.
+- **Analysis, running period only:** month-end forecast graph for everything or one category (`spend_forecast`, the chat's own numbers; drag to read a
+  day), and "Moving too fast" as a race along the month (`SpendSpeed`). Both are gone from Home.
+- **Mascot everywhere** (`PennyMark`); the old orb, its shader and image are deleted.
+- **Qwen2.5-0.5B measured** on 30 everyday lines: 9 right with the best prompt. A last resort only.
+- **Server, NOT deployed:** `log.v2` prompt. v1 answered "none" for 4 of 10 ordinary lines (gym, laundry, passport photo, temple donation); v2 gave all 10 a
+  category. Needs a redeploy of `ai-converse`.
+- **Before launch:** `prod.json` features have no `cloud_allowance`; add it or the cloud stays off for everyone.
+- Phone build 5, checked on Udit's phone and the emulator. Nothing committed.

@@ -9,6 +9,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** PP-D76 and S4-C6: what each source file under config/source is allowed to contain. */
@@ -42,6 +43,13 @@ class ConfigSourceFilesTest {
         assertTrue(m.baseUrl.startsWith("https://"))
         assertEquals(1, m.selfTest.size)
         assertEquals(null, load("prod").voiceManifest(), "no model is offered in prod until a manifest is published there")
+    }
+
+    @Test fun theTextManifestInTestParsesAndProdHasNone() {
+        val m = assertNotNull(load("test").textManifest(), "models.text in test.json must parse")
+        assertTrue(m.baseUrl.startsWith("https://"))
+        assertEquals(m.baseUrl.substringAfterLast("/text/"), m.version, "the folder on the host is the version")
+        assertEquals(null, load("prod").textManifest(), "no text model is offered in prod until a manifest is published there")
     }
 
     @Test fun exampleIsNeverOnTheProdChannelAndCarriesPlaceholders() {

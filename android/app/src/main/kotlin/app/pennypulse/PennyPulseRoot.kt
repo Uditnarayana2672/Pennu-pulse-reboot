@@ -3,7 +3,6 @@ package app.pennypulse
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,17 +14,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -35,18 +31,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
@@ -60,7 +51,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.pennypulse.core.ui.components.LocalToast
 import app.pennypulse.core.ui.components.LocalTour
-import app.pennypulse.core.ui.components.PennyOrbButton
+import app.pennypulse.core.ui.components.MascotState
+import app.pennypulse.core.ui.components.PennyMascotButton
 import app.pennypulse.core.ui.components.ProvideIcons
 import app.pennypulse.core.ui.components.ToastHost
 import app.pennypulse.core.ui.components.TourOverlay
@@ -103,13 +95,9 @@ import app.pennypulse.feature.settings.RestoreRoute
 import app.pennypulse.feature.settings.SettingsDevTools
 import app.pennypulse.feature.settings.SettingsRoute
 import app.pennypulse.feature.settings.VoiceModelRoute
-import app.pennypulse.feature.speak.PlusActions
 import app.pennypulse.feature.speak.ReviewHost
 import app.pennypulse.feature.speak.ReviewViewModel
-import app.pennypulse.feature.speak.SpeakHold
 import app.pennypulse.feature.speak.SpeakHost
-import app.pennypulse.feature.speak.VoiceChatHost
-import app.pennypulse.feature.speak.plusGesture
 import app.pennypulse.testdata.settingsTestData
 import kotlinx.coroutines.delay
 
@@ -118,16 +106,22 @@ private const val DIALOG_LOGGER_EXPENSE = "category:logger:expense"
 private const val DIALOG_LOGGER_INCOME = "category:logger:income"
 private const val DIALOG_BUDGET_CATEGORY = "category:budget"
 private const val DIALOG_ACCOUNT = "account:logger"
+private const val DIALOG_HOME_EXPENSE = "category:home:expense"
+private const val DIALOG_HOME_INCOME = "category:home:income"
+private const val DIALOG_HOME_ACCOUNT = "account:home"
+private const val NEW_ACCOUNT = "new_account_id"
 
 /** THEME.md §5: the page under the Speak layer and the voice result form is blurred 14dp (Android 12+; scrim only below, FC-115). */
 private val OVERLAY_BLUR = 14.dp
 
 private data class Tab(val route: String, @StringRes val label: Int, val glyph: String)
 
+/** Charan's order (Udit, 19 Dec 2026): Home in the middle where + was; Categories is a tab of its own. */
 private val tabs = listOf(
-    Tab(Routes.HOME, R.string.nav_home, "home"),
-    Tab(Routes.RECORDS, R.string.nav_records, "receipt-2"),
     Tab(Routes.BUDGET, R.string.nav_budget, "target-arrow"),
+    Tab(Routes.RECORDS, R.string.nav_records, "receipt-2"),
+    Tab(Routes.HOME, R.string.nav_home, "home"),
+    Tab(Routes.CATEGORIES, R.string.nav_categories, "category"),
     Tab(Routes.ANALYSIS, R.string.nav_analysis, "chart-histogram"),
 )
 private val shellRoutes = tabs.map { it.route }.toSet()
@@ -135,7 +129,7 @@ private val shellRoutes = tabs.map { it.route }.toSet()
 /**
  * The navigation host (architecture D3). Locked => the lock screen replaces everything. Otherwise: Welcome and Onboarding
  * for a new install, the shell with its bottom bar for everyone else. Feature screens arrive in later prompts; Home, Records,
- * Budget, Analysis and + are still placeholders.
+ * Budget, Analysis and Categories are tabs.
  */
 @Composable
 fun PennyPulseRoot(appViewModel: AppViewModel) {
@@ -169,7 +163,6 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
     // The logger is a sheet owned by the activity, drawn over whichever tab is showing (P7 §0.2.2), not a destination.
     val logger: AddViewModel = hiltViewModel()
     var chatOpen by rememberSaveable { mutableStateOf(false) }
-    val opened = rememberAppOpens()
     val open by appViewModel.openRequest.collectAsStateWithLifecycle()
     LaunchedEffect(open, route) {
         // A reminder tap opens the logger, and the Ask Penny shortcut the chat, but never in the middle of Welcome/onboarding.
@@ -188,7 +181,6 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
     // Ask Penny opens over the page you were on too (step 5); see-through blurs that page, solid hides it.
     val chat: ChatViewModel = hiltViewModel()
     val voice = rememberVoiceScreens()
-    val plus = plusActions(logger, voice.hold) { voice.screenOpen = true }
     val askSpoken = { question: SpokenQuestion ->
         chat.askAloud(question.text, question)
         chatOpen = true
@@ -201,10 +193,9 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
     CompositionLocalProvider(LocalTour provides tour) {
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().then(if (reviewOpen || voice.speakOpen || (chatOpen && chatSeeThrough)) Modifier.blur(OVERLAY_BLUR) else Modifier)) {
-                val corner = cornerMark(opened, listOf(chatOpen, voice.covering, reviewOpen)) { chatOpen = true }
-                AppNavContent(nav, start, route, appViewModel, logger, toast, context, onSpeak = { voice.speakOpen = true }, plus = plus, corner = corner) {
-                    dialog =
-                        DIALOG_BUDGET_CATEGORY
+                val corner = cornerMark(listOf(chatOpen, voice.covering, reviewOpen)) { chatOpen = true }
+                AppNavContent(nav, start, route, appViewModel, logger, toast, context, onSpeak = { voice.speakOpen = true }, corner = corner) {
+                    dialog = it
                 }
             }
             if (route in shellRoutes) {
@@ -238,43 +229,61 @@ private fun AppNav(nav: NavHostController, start: String, appViewModel: AppViewM
                 voice,
                 route,
                 onVoiceModel = { nav.navigate(Routes.VOICE_MODEL) },
-                onWords = { words ->
-                    chat.askAloud(words)
-                    chatOpen = true
-                },
                 onQuestion = { question, afterForm -> if (afterForm) appViewModel.spoken.put(question) else askSpoken(question) },
             )
             if (route !in setOf(Routes.WELCOME, Routes.ONBOARDING)) {
                 ReviewHost(review) { e -> logger.openFilled(e.mode, e.amount, e.categoryId, e.accountId, e.date, e.note) }
             }
-            when (dialog) {
-                DIALOG_LOGGER_EXPENSE, DIALOG_LOGGER_INCOME -> NewCategoryDialog(
-                    if (dialog == DIALOG_LOGGER_INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE,
-                    onCreated = {
-                        logger.categoryCreated(it) // selected on save (S-AD-4)
-                        dialog = null
-                    },
-                    onDismiss = { dialog = null },
-                )
-                DIALOG_BUDGET_CATEGORY -> NewCategoryDialog(
-                    CategoryKind.EXPENSE,
-                    onCreated = {
-                        // S-BU-14: straight on to Set limit for the new category.
-                        nav.currentBackStackEntry?.savedStateHandle?.set(NEW_CATEGORY, it)
-                        dialog = null
-                    },
-                    onDismiss = { dialog = null },
-                )
-                DIALOG_ACCOUNT -> NewAccountDialog(
-                    onCreated = {
-                        logger.accountCreated(it) // selected on save (S-AC-7)
-                        dialog = null
-                    },
-                    onDismiss = { dialog = null },
-                )
-            }
+            ShellDialogs(dialog, nav, logger) { dialog = null }
             TourOverlay(tour, { director.copy(it) }, director::next, director::skip)
         }
+    }
+}
+
+/** The shell's in-place dialogs (P7 §0.4): new category or account for the logger, Budget and Home's table. */
+@Composable
+private fun ShellDialogs(dialog: String?, nav: NavHostController, logger: AddViewModel, close: () -> Unit) {
+    when (dialog) {
+        DIALOG_LOGGER_EXPENSE, DIALOG_LOGGER_INCOME -> NewCategoryDialog(
+            if (dialog == DIALOG_LOGGER_INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE,
+            onCreated = {
+                logger.categoryCreated(it) // selected on save (S-AD-4)
+                close()
+            },
+            onDismiss = { close() },
+        )
+        DIALOG_HOME_EXPENSE, DIALOG_HOME_INCOME -> NewCategoryDialog(
+            if (dialog == DIALOG_HOME_INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE,
+            onCreated = {
+                // Home's table: the new category goes on the row whose picker asked for it.
+                nav.currentBackStackEntry?.savedStateHandle?.set(NEW_CATEGORY, it)
+                close()
+            },
+            onDismiss = { close() },
+        )
+        DIALOG_HOME_ACCOUNT -> NewAccountDialog(
+            onCreated = {
+                nav.currentBackStackEntry?.savedStateHandle?.set(NEW_ACCOUNT, it)
+                close()
+            },
+            onDismiss = { close() },
+        )
+        DIALOG_BUDGET_CATEGORY -> NewCategoryDialog(
+            CategoryKind.EXPENSE,
+            onCreated = {
+                // S-BU-14: straight on to Set limit for the new category.
+                nav.currentBackStackEntry?.savedStateHandle?.set(NEW_CATEGORY, it)
+                close()
+            },
+            onDismiss = { close() },
+        )
+        DIALOG_ACCOUNT -> NewAccountDialog(
+            onCreated = {
+                logger.accountCreated(it) // selected on save (S-AC-7)
+                close()
+            },
+            onDismiss = { close() },
+        )
     }
 }
 
@@ -288,9 +297,9 @@ private fun AppNavContent(
     toast: app.pennypulse.core.ui.components.ToastController,
     context: android.content.Context,
     onSpeak: () -> Unit,
-    plus: PlusActions,
     corner: CornerMark,
-    onBudgetNewCategory: () -> Unit,
+    /** Opens one of the shell's in-place dialogs (P7 §0.4) by its key. */
+    onDialog: (String) -> Unit,
 ) {
     val onAskPenny = corner.onAskPenny
     Column(Modifier.fillMaxSize()) {
@@ -314,7 +323,7 @@ private fun AppNavContent(
                         onExit = { nav.popBackStack() },
                     )
                 }
-                composable(Routes.HOME) { HomeEntry(nav, logger, onAskPenny) }
+                composable(Routes.HOME) { entry -> HomeEntry(entry, nav, logger, onAskPenny, onDialog) }
                 composable(Routes.RECORDS) { entry ->
                     // The period (blank for the current one), then the entry ids.
                     val evidence by entry.savedStateHandle.getStateFlow<Array<String>?>(EVIDENCE, null).collectAsStateWithLifecycle()
@@ -326,7 +335,7 @@ private fun AppNavContent(
                     )
                 }
                 composable(Routes.ANALYSIS) { AnalysisRoute(onAddTransaction = { logger.openAdd() }) }
-                composable(Routes.BUDGET) { entry -> BudgetEntry(entry, onBudgetNewCategory) }
+                composable(Routes.BUDGET) { entry -> BudgetEntry(entry) { onDialog(DIALOG_BUDGET_CATEGORY) } }
                 composable(Routes.SETTINGS) {
                     val devTools = settingsDevTools(appViewModel, onAskPenny, onSpeak)
                     SettingsRoute(
@@ -388,21 +397,15 @@ private fun AppNavContent(
                         }, onCancel = { nav.popBackStack() })
                     }
                 }
-                composable(Routes.CATEGORIES) { CategoriesRoute(onBack = { nav.popBackStack() }, onAddAccount = { nav.navigate(Routes.ACCOUNTS_NEW) }) }
+                composable(Routes.CATEGORIES) { CategoriesRoute(onBack = null, onAddAccount = { nav.navigate(Routes.ACCOUNTS_NEW) }) }
                 lockRoutes(nav, toast, context)
             }
             if (route in shellRoutes) {
-                PennyOrbButton(
-                    stringResource(R.string.corner_ask_penny),
-                    onAskPenny,
-                    formKey = corner.opened,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = CornerInset, bottom = CornerInset),
-                    still = corner.covered,
-                )
+                CornerBuddy(onAskPenny, corner.covered, Modifier.align(Alignment.BottomEnd).padding(bottom = BuddyInset))
             }
         }
         if (route in shellRoutes) {
-            BottomBar(route, plus) { target ->
+            BottomBar(route) { target ->
                 nav.navigate(target) {
                     launchSingleTop = true
                     popUpTo(Routes.HOME)
@@ -412,35 +415,21 @@ private fun AppNavContent(
     }
 }
 
-/** Penny's corner mark: how many times the app has come to the front, whether something is drawn over the page, and its tap. */
-private class CornerMark(val opened: Int, val covered: Boolean, val onAskPenny: () -> Unit)
+/** Penny's corner buddy: whether something is drawn over the page, and its tap. */
+private class CornerMark(val covered: Boolean, val onAskPenny: () -> Unit)
 
-private fun cornerMark(opened: Int, overlaysOpen: List<Boolean>, onAskPenny: () -> Unit) = CornerMark(opened, overlaysOpen.any { it }, onAskPenny)
+private fun cornerMark(overlaysOpen: List<Boolean>, onAskPenny: () -> Unit) = CornerMark(overlaysOpen.any { it }, onAskPenny)
 
-/** Each time the app comes to the front, Penny's corner mark forms from fog again (Udit, 30 Nov 2026). */
-@Composable
-private fun rememberAppOpens(): Int {
-    var opened by remember { mutableIntStateOf(0) }
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { opened++ }
-    return opened
-}
-
-/**
- * The two voice surfaces: the screen holding + opens, whose tick starts a new chat (Udit, 30 Nov 2026), and the Speak overlay
- * (P14 E4), opened here only from Settings → Internal testing; the Speak shortcut has its own window.
- */
-private class VoiceScreens(screenState: MutableState<Boolean>, speakState: MutableState<Boolean>) {
-    var screenOpen by screenState
+/** The Speak overlay (P14 E4), opened here only from Settings → Internal testing; the Speak shortcut has its own window. */
+private class VoiceScreens(speakState: MutableState<Boolean>) {
     var speakOpen by speakState
-    val hold = SpeakHold()
-    val covering: Boolean get() = screenOpen || speakOpen
+    val covering: Boolean get() = speakOpen
 }
 
 @Composable
 private fun rememberVoiceScreens(): VoiceScreens {
-    val screenState = rememberSaveable { mutableStateOf(false) }
     val speakState = rememberSaveable { mutableStateOf(false) }
-    return remember { VoiceScreens(screenState, speakState) }
+    return remember { VoiceScreens(speakState) }
 }
 
 @Composable
@@ -448,25 +437,23 @@ private fun VoiceLayers(
     voice: VoiceScreens,
     route: String,
     onVoiceModel: () -> Unit,
-    onWords: (String) -> Unit,
     onQuestion: (SpokenQuestion, afterForm: Boolean) -> Unit,
 ) {
     if (route in setOf(Routes.WELCOME, Routes.ONBOARDING)) return
-    if (voice.screenOpen) {
-        VoiceChatHost(
-            holding = voice.hold.fingerDown,
-            onSend = { words ->
-                voice.screenOpen = false
-                onWords(words)
-            },
-            onClose = { voice.screenOpen = false },
-            onVoiceModel = onVoiceModel,
-        )
-    }
     if (voice.speakOpen) SpeakHost(onClose = { voice.speakOpen = false }, onVoiceModel = onVoiceModel, onQuestion = onQuestion)
 }
 
-private val CornerInset = 12.dp
+private val BuddyInset = 4.dp
+
+/** Penny's buddy (Charan's mascot, Udit 19 Dec 2026) in place of the orb: it reacts to what is logged, and a tap opens Ask Penny. */
+@Composable
+private fun CornerBuddy(onAskPenny: () -> Unit, covered: Boolean, modifier: Modifier, mood: MascotViewModel = hiltViewModel()) {
+    val buddy = remember { MascotState() }
+    val low by mood.low.collectAsStateWithLifecycle()
+    LaunchedEffect(low) { buddy.low = low }
+    LaunchedEffect(mood) { mood.reactions.collect { buddy.react(it) } }
+    PennyMascotButton(stringResource(R.string.corner_ask_penny), buddy, onAskPenny, modifier, still = covered)
+}
 
 /**
  * A spoken question that is waiting (LLD 22 §13, PP-D42) is asked once the app can show chat and nothing it was said with is still
@@ -484,30 +471,6 @@ private fun SpokenQuestions(inbox: SpokenInbox, route: String, entriesOpen: Bool
 }
 
 private const val FORM_OPENS_MS = 800L
-
-/** What the + button does (step 9): tap logs, hold records through the Speak overlay, TalkBack gets the four kinds as actions. */
-private fun plusActions(logger: AddViewModel, hold: SpeakHold, openSpeak: () -> Unit) =
-    PlusActions(
-        onTap = logger::openAdd,
-        onHoldStart = {
-            hold.held()
-            openSpeak()
-        },
-        onRelease = hold::release,
-        onExpense = { openLogger(logger, AddMode.EXPENSE) },
-        onIncome = { openLogger(logger, AddMode.INCOME) },
-        onTransfer = { openLogger(logger, AddMode.TRANSFER) },
-        onSpeak = {
-            hold.release()
-            openSpeak()
-        },
-    )
-
-/** TalkBack's Add expense / income / transfer on +: the logger opens already on that kind. */
-private fun openLogger(logger: AddViewModel, mode: AddMode) {
-    logger.openAdd()
-    logger.setMode(mode)
-}
 
 /** App-lock settings and the set/change-PIN screen. */
 private fun NavGraphBuilder.lockRoutes(
@@ -546,7 +509,11 @@ private fun NavGraphBuilder.lockRoutes(
 }
 
 @Composable
-private fun HomeEntry(nav: NavHostController, logger: AddViewModel, onAskPenny: () -> Unit) {
+@Suppress("LongParameterList")
+private fun HomeEntry(entry: NavBackStackEntry, nav: NavHostController, logger: AddViewModel, onAskPenny: () -> Unit, onDialog: (String) -> Unit) {
+    val handle = entry.savedStateHandle
+    val category by handle.getStateFlow<String?>(NEW_CATEGORY, null).collectAsStateWithLifecycle()
+    val account by handle.getStateFlow<String?>(NEW_ACCOUNT, null).collectAsStateWithLifecycle()
     HomeRoute(
         HomeActions(
             onSetBudget = {
@@ -567,7 +534,15 @@ private fun HomeEntry(nav: NavHostController, logger: AddViewModel, onAskPenny: 
             onCategories = { nav.navigate(Routes.CATEGORIES) },
             onAccounts = { nav.navigate(Routes.ACCOUNTS) },
             onAskPenny = onAskPenny,
+            onNewCategory = { kind -> onDialog(if (kind == CategoryKind.INCOME) DIALOG_HOME_INCOME else DIALOG_HOME_EXPENSE) },
+            onNewAccount = { onDialog(DIALOG_HOME_ACCOUNT) },
         ),
+        createdCategory = category,
+        createdAccount = account,
+        onCreatedHandled = {
+            handle[NEW_CATEGORY] = null
+            handle[NEW_ACCOUNT] = null
+        },
     )
 }
 
@@ -584,7 +559,7 @@ private fun BudgetEntry(entry: NavBackStackEntry, onNewCategory: () -> Unit) {
 }
 
 @Composable
-private fun BottomBar(current: String, plus: PlusActions, onNavigate: (String) -> Unit) {
+private fun BottomBar(current: String, onNavigate: (String) -> Unit) {
     val c = PennyTheme.colors
     Row(
         Modifier.fillMaxWidth().background(c.surface)
@@ -592,33 +567,15 @@ private fun BottomBar(current: String, plus: PlusActions, onNavigate: (String) -
             .navigationBarsPadding().padding(top = 8.dp, bottom = 12.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        NavItem(tabs[0], current == tabs[0].route, Modifier.weight(1f), onNavigate)
-        NavItem(tabs[1], current == tabs[1].route, Modifier.weight(1f).tourTarget(TourStep.RECORDS), onNavigate)
-        // The comp's raised 50dp circle: 18dp above the bar's content line, accent fill, soft shadow.
-        Box(Modifier.weight(1f), contentAlignment = Alignment.BottomCenter) {
-            Box(
-                Modifier
-                    .offset(y = (-18).dp)
-                    .tourTarget(TourStep.ADD)
-                    .shadow(10.dp, CircleShape, ambientColor = c.shadow, spotColor = c.shadow)
-                    .size(50.dp)
-                    .background(c.accent, CircleShape)
-                    .plusGesture(plus),
-                contentAlignment = Alignment.Center,
-            ) {
-                val addLabel = stringResource(R.string.nav_add)
-                // The comp's plus path (M12 5v14M5 12h14, stroke 2.2 in a 24 box) drawn exactly, so it sits dead centre in the circle;
-                // the icon font's plus glyph is not centred in its advance box.
-                Canvas(Modifier.size(24.dp).semantics { contentDescription = addLabel }) {
-                    val u = size.width / 24f
-                    val w = 2.2f * u
-                    drawLine(c.onAccent, Offset(12f * u, 5f * u), Offset(12f * u, 19f * u), w, StrokeCap.Round)
-                    drawLine(c.onAccent, Offset(5f * u, 12f * u), Offset(19f * u, 12f * u), w, StrokeCap.Round)
-                }
+        tabs.forEach { tab ->
+            val anchor = when (tab.route) {
+                Routes.RECORDS -> Modifier.tourTarget(TourStep.RECORDS)
+                Routes.BUDGET -> Modifier.tourTarget(TourStep.BUDGET)
+                Routes.ANALYSIS -> Modifier.tourTarget(TourStep.ANALYSIS)
+                else -> Modifier
             }
+            NavItem(tab, current == tab.route, Modifier.weight(1f).then(anchor), onNavigate)
         }
-        NavItem(tabs[2], current == tabs[2].route, Modifier.weight(1f).tourTarget(TourStep.BUDGET), onNavigate)
-        NavItem(tabs[3], current == tabs[3].route, Modifier.weight(1f).tourTarget(TourStep.ANALYSIS), onNavigate)
     }
 }
 

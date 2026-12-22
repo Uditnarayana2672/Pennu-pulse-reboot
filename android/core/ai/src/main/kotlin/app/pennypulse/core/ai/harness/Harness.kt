@@ -445,16 +445,17 @@ class Harness(
                 state.openBatchId = desk.proposeEmi(session, ctx.language, text, state.openBatchId, this) ?: state.openBatchId
                 return true
             }
+            val case = (follow as? AffordFollow.Change)?.case ?: session.case
             val task = QuestionTask(
-                SegmentFields.Question(AffordRouting.PLAYBOOK),
-                input,
+                SegmentFields.Question(AffordRouting.PLAYBOOK, amountSlot),
+                input.withAmount(case.request.amount),
                 session.requestId,
                 0,
                 state.lastWorkflow,
                 ctx.identity,
                 ctx.accountNames,
                 ctx.profile,
-                afford = (follow as? AffordFollow.Change)?.case ?: session.case,
+                afford = case,
                 tellMore = follow is AffordFollow.TellMore,
                 affordSince = session.dataVersion,
             )
@@ -823,6 +824,11 @@ class Harness(
             )
         }
 
+        /** The playbook needs an amount slot; a case already holds the amount, so it is passed on as the one candidate. */
+        private val amountSlot = mapOf<String, SlotValue>("amount" to SlotValue.Id(CASE_AMOUNT))
+
+        private fun PreparedInput.withAmount(minor: Long) = copy(amounts = listOf(AmountCandidate(CASE_AMOUNT, Money(minor), 0..0)))
+
         /** The sheet (AF17): the form becomes the same request the chat builds, answered by the same engine, with no model anywhere. */
         private suspend fun affordManual(
             form: AffordForm,
@@ -831,12 +837,12 @@ class Harness(
             val ctx = context.snapshot()
             val case = ManualAfford.case(form, ctx.today) ?: return // the sheet only enables Check on a form that makes a case
             val route = begin(StepName.ROUTE, Where.PHONE, "sheet → ${AffordRouting.PLAYBOOK}")
-            val input = prepared(label, ctx).copy(amounts = listOf(AmountCandidate("a1", Money(form.amountMinor), 0..0)))
+            val input = prepared(label, ctx).withAmount(form.amountMinor)
             route.finish(AffordRouting.PLAYBOOK)
             AgentMetrics.record("afford.manual")
             answer(
                 QuestionTask(
-                    SegmentFields.Question(AffordRouting.PLAYBOOK, mapOf("amount" to SlotValue.Id("a1"))),
+                    SegmentFields.Question(AffordRouting.PLAYBOOK, amountSlot),
                     input,
                     newRequestId(),
                     0,
@@ -899,6 +905,8 @@ class Harness(
     companion object {
         /** The "Things Penny knows about you" screen, as chat opens it. */
         const val MEMORY_SCREEN = "memory"
+
+        private const val CASE_AMOUNT = "a1"
     }
 
     private fun Task.label(): String =

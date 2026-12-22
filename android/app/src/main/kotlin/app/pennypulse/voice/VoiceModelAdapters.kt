@@ -46,50 +46,54 @@ class ConfigVoiceManifest(private val config: ConfigRepository) {
  */
 class HttpModelDelivery : ModelDelivery {
     override suspend fun fetch(manifest: VoiceModelManifest, file: VoiceModelFile, target: File, onBytes: (Long) -> Unit): PennyResult<Unit> =
-        withContext(Dispatchers.IO) {
-            val url = URL(manifest.baseUrl.trimEnd('/') + "/" + file.name)
-            if (url.protocol != "https") return@withContext PennyResult.Err(PennyError.Unexpected("not_https"))
-            val have = if (target.exists()) target.length() else 0L
-            val connection = url.openConnection() as HttpURLConnection
-            try {
-                connection.connectTimeout = TIMEOUT_MS
-                connection.readTimeout = TIMEOUT_MS
-                connection.useCaches = false
-                if (have > 0) connection.setRequestProperty("Range", "bytes=$have-")
-                val resumed = when (connection.responseCode) {
-                    HttpURLConnection.HTTP_PARTIAL -> true
-                    HttpURLConnection.HTTP_OK -> false
-                    HTTP_RANGE_NOT_SATISFIABLE -> {
-                        target.delete()
-                        return@withContext PennyResult.Err(PennyError.Unavailable(retryable = true))
-                    }
-                    else -> return@withContext PennyResult.Err(PennyError.Unavailable(retryable = true))
-                }
-                var written = if (resumed) have else 0L
-                connection.inputStream.use { input ->
-                    java.io.FileOutputStream(target, resumed).use { out ->
-                        val buffer = ByteArray(BUFFER)
-                        while (true) {
-                            coroutineContext.ensureActive()
-                            val n = input.read(buffer)
-                            if (n < 0) break
-                            out.write(buffer, 0, n)
-                            written += n
-                            onBytes(written)
-                        }
-                    }
-                }
-                PennyResult.Ok(Unit)
-            } catch (ignored: IOException) {
-                PennyResult.Err(PennyError.Unavailable(retryable = true))
-            } finally {
-                connection.disconnect()
-            }
-        }
-
-    private companion object {
-        const val TIMEOUT_MS = 30_000
-        const val BUFFER = 64 * 1024
-        const val HTTP_RANGE_NOT_SATISFIABLE = 416
-    }
+        fetchResumable(URL(manifest.baseUrl.trimEnd('/') + "/" + file.name), target, onBytes)
 }
+
+/**
+ * One model file over https into [target], carrying on from the bytes already there with a Range request; a host that ignores Range
+ * restarts the file. Used by the voice model and the text model (each from its own folder on the host).
+ */
+suspend fun fetchResumable(url: URL, target: File, onBytes: (Long) -> Unit): PennyResult<Unit> =
+    withContext(Dispatchers.IO) {
+        if (url.protocol != "https") return@withContext PennyResult.Err(PennyError.Unexpected("not_https"))
+        val have = if (target.exists()) target.length() else 0L
+        val connection = url.openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = TIMEOUT_MS
+            connection.readTimeout = TIMEOUT_MS
+            connection.useCaches = false
+            if (have > 0) connection.setRequestProperty("Range", "bytes=$have-")
+            val resumed = when (connection.responseCode) {
+                HttpURLConnection.HTTP_PARTIAL -> true
+                HttpURLConnection.HTTP_OK -> false
+                HTTP_RANGE_NOT_SATISFIABLE -> {
+                    target.delete()
+                    return@withContext PennyResult.Err(PennyError.Unavailable(retryable = true))
+                }
+                else -> return@withContext PennyResult.Err(PennyError.Unavailable(retryable = true))
+            }
+            var written = if (resumed) have else 0L
+            connection.inputStream.use { input ->
+                java.io.FileOutputStream(target, resumed).use { out ->
+                    val buffer = ByteArray(BUFFER)
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                        written += n
+                        onBytes(written)
+                    }
+                }
+            }
+            PennyResult.Ok(Unit)
+        } catch (ignored: IOException) {
+            PennyResult.Err(PennyError.Unavailable(retryable = true))
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+private const val TIMEOUT_MS = 30_000
+private const val BUFFER = 64 * 1024
+private const val HTTP_RANGE_NOT_SATISFIABLE = 416

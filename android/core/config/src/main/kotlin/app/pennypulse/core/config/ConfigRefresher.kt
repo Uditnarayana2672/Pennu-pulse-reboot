@@ -106,8 +106,15 @@ class ConfigRefresher(
     companion object {
         const val REFRESH_HOURS = 6L
 
+        /** Opening the app checks again once this long has passed, so a newly published config arrives the same day. */
+        const val ON_OPEN_MINUTES = 60L
+
         /** True when no check has happened yet or the last one is older than six hours. */
         fun isStale(lastCheckedAt: Long?, nowMillis: Long): Boolean =
             lastCheckedAt == null || nowMillis - lastCheckedAt >= REFRESH_HOURS * 60 * 60 * 1000
+
+        /** True when the app has just opened and the last check is older than [ON_OPEN_MINUTES]. */
+        fun isStaleOnOpen(lastCheckedAt: Long?, nowMillis: Long): Boolean =
+            lastCheckedAt == null || nowMillis - lastCheckedAt >= ON_OPEN_MINUTES * 60 * 1000
     }
 }

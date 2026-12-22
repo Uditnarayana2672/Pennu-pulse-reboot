@@ -56,7 +56,7 @@ class AndroidModelStorage(private val context: Context) : ModelStorage {
 
     override suspend fun promote(staged: StoredFile): StoredFile =
         withContext(Dispatchers.IO) {
-            val target = File(modelDir(context), "model-${staged.sha256.take(HASH_NAME)}.bin")
+            val target = File(modelDir(context), "model-${staged.sha256.take(HASH_NAME)}$SUFFIX")
             check(File(staged.path).renameTo(target)) { "could not move the model into place" }
             staged.copy(path = target.path)
         }
@@ -66,7 +66,9 @@ class AndroidModelStorage(private val context: Context) : ModelStorage {
     }
 
     private companion object {
-        const val STAGING = "staging.bin"
+        /** MediaPipe tells a model bundle from a bare model by the file's ending: under any other name the text model doesn't load. */
+        const val SUFFIX = ".task"
+        const val STAGING = "staging$SUFFIX"
         const val BUFFER = 64 * 1024
         const val HASH_NAME = 12
     }

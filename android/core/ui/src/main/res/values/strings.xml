@@ -176,4 +176,24 @@
     <string name="debt_err_day">The payment day is 1 to 31.</string>
     <string name="debt_err_owed">Enter the amount owed.</string>
     <string name="debt_err_due">Pick the due date.</string>
+    <string name="when_title">Date and time</string>
+    <string name="when_date">Date</string>
+    <string name="when_time">Time</string>
+    <string name="when_cancel">Cancel</string>
+    <string name="when_save">Save</string>
+    <string name="when_prev_month">Previous month</string>
+    <string name="when_next_month">Next month</string>
+    <string name="when_am">am</string>
+    <string name="when_pm">pm</string>
+    <string name="when_dial_hours">Clock dial, hours. Tap or drag to set the hour.</string>
+    <string name="when_dial_minutes">Clock dial, minutes. Tap or drag to set the minutes.</string>
+    <string name="ui_cloud_notice_title">Before Penny cloud answers</string>
+    <string name="ui_cloud_notice_sent_label">Sent</string>
+    <string name="ui_cloud_notice_sent">Your message with private words replaced, and numbers this phone worked out. Each answer shows exactly what was sent.</string>
+    <string name="ui_cloud_notice_kept_label">Kept on this phone</string>
+    <string name="ui_cloud_notice_kept">Your name, salary and income, balances, account names and numbers, and your other entries.</string>
+    <string name="ui_cloud_notice_log">Help Penny learn new questions</string>
+    <string name="ui_cloud_notice_log_detail">Keeps the question, with private words replaced, in an anonymous log for 90 days. Change it any time in Settings.</string>
+    <string name="ui_cloud_notice_not_now">Not now</string>
+    <string name="ui_cloud_notice_continue">Continue</string>
 </resources>

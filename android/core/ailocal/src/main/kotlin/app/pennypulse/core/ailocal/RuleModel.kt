@@ -54,7 +54,7 @@ class RuleModel(override val id: String, private val delayMs: Long = 0) : Loaded
         return when (name) {
             "cut_before" -> cut(s, q.id.index())
             "intent" -> intent(s, q, words)
-            "direction" -> byLabel(q, if (words.any { it in INCOME }) "income" else "expense", SURE)
+            "direction" -> byLabel(q, if (isIncome(words)) "income" else "expense", SURE)
             "amount" -> amount(q, words)
             "category" -> category(q, words)
             "account" -> q.options.indexOfFirst { it.label.lowercase() in words }.takeIf { it >= 0 }?.let { Choice(it, Confidence(SURE)) }
@@ -66,11 +66,20 @@ class RuleModel(override val id: String, private val delayMs: Long = 0) : Loaded
         }
     }
 
-    /** A new part starts after an amount when another amount still follows ("auto 250 dinner 300"). */
+    /** "got 500 from mum" is money in; "got noodles 125" is not. */
+    private fun isIncome(words: List<String>): Boolean =
+        words.any { it in INCOME } || words.withIndex().any { (i, w) -> w == "got" && words.getOrNull(i + 1)?.any(Char::isDigit) == true }
+
+    /**
+     * A new part starts after an amount when another amount still follows ("auto 250 dinner 300"); when the amounts come first
+     * ("250 auto 300 dinner") it starts at each amount instead.
+     */
     private fun cut(
         s: ModelState,
         gap: Int,
     ): Choice {
+        val amountFirst = s.amounts.any { it.first == 0 } && s.amounts.none { it.last == s.words.lastIndex }
+        if (amountFirst) return Choice(if (s.amounts.any { it.first == gap }) 1 else 0, Confidence(SURE))
         val endsAmount = s.amounts.any { it.last == gap - 1 }
         val moreLater = s.amounts.any { it.first >= gap }
         return Choice(if (endsAmount && moreLater) 1 else 0, Confidence(SURE))
@@ -104,15 +113,32 @@ class RuleModel(override val id: String, private val delayMs: Long = 0) : Loaded
         return paid?.let { Choice(it.index, Confidence(SURE)) } ?: Choice(candidates[0].index, Confidence(UNSURE))
     }
 
+    /**
+     * The category the words name ("snacks" for "Lunch + Snacks"), else the one their kind of thing usually goes in ("noodles" is
+     * food). Two that fit equally well are not sure: a wrong category is worse than being asked.
+     */
     private fun category(
         q: Question,
         words: List<String>,
     ): Choice {
-        val byName = q.options.indexOfFirst { o -> o.label.lowercase() in words }
-        if (byName >= 0) return Choice(byName, Confidence(SURE))
-        val group = words.firstNotNullOfOrNull { KEYWORDS[it] }
-        val byGroup = group?.let { g -> q.options.indexOfFirst { it.label.lowercase() == g } } ?: -1
-        return if (byGroup >= 0) Choice(byGroup, Confidence(LIKELY)) else byId(q, NONE, UNSURE)
+        val said = words.map(::stem).toSet()
+        val text = q.context.lowercase()
+        // The longest name said: "outside food" before "food".
+        val full = q.options.withIndex().filter { (_, o) ->
+            val label = o.label.lowercase()
+            o.id != NONE && (label in words || (' ' in label && label in text))
+        }.maxByOrNull { it.value.label.length }
+        if (full != null) return Choice(full.index, Confidence(SURE))
+        val hits = q.options.map { o -> if (o.id == NONE) 0 else labelWords(o.label).count { it in said } }
+        val most = hits.max()
+        if (most > 0) return if (hits.count { it == most } == 1) Choice(hits.indexOf(most), Confidence(SURE)) else byId(q, NONE, UNSURE)
+        val group = GROUPS.firstOrNull { g -> g.things.any { it in said } } ?: return byId(q, NONE, UNSURE)
+        for (name in group.names) {
+            val fits = q.options.indices.filter { i -> q.options[i].id != NONE && name in labelWords(q.options[i].label) }
+            // "Food" itself before "Food for the dog".
+            fits.minByOrNull { labelWords(q.options[it].label).size }?.let { return Choice(it, Confidence(LIKELY)) }
+        }
+        return byId(q, NONE, UNSURE)
     }
 
     private fun byId(
@@ -133,20 +159,71 @@ class RuleModel(override val id: String, private val delayMs: Long = 0) : Loaded
     private fun String.range(): IntRange? =
         substringAfter(':', "").substringBefore(']').split('-').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 2 }?.let { it[0]..it[1] }
 
-    private companion object {
+    internal companion object {
         const val SURE = 900
         const val LIKELY = 700
         const val UNSURE = 400
         const val NONE = "none"
         const val NOT_SAID = "not_said"
         const val NOT_PAID = "not_paid"
-        val INCOME = setOf("salary", "received", "got", "mila", "mile", "aaya", "aaye", "मिला", "मिले", "सैलरी")
+        val INCOME = setOf(
+            "salary", "received", "credited", "refund", "refunded", "cashback", "bonus", "stipend", "mila", "mile", "aaya", "aaye", "मिला", "मिले", "सैलरी",
+        )
         val PAID = setOf("diye", "diya", "paid", "दिए", "दिया")
         val QUESTION_WORDS = setOf("how", "what", "where", "which", "kitna", "kitne", "kya", "kahan", "kaha", "कितना", "कितने", "क्या", "कहाँ")
-        val KEYWORDS = mapOf(
-            "auto" to "transport", "uber" to "transport", "ola" to "transport", "petrol" to "transport", "metro" to "transport", "bus" to "transport",
-            "lunch" to "food", "dinner" to "food", "breakfast" to "food", "khana" to "food", "chai" to "food", "coffee" to "food", "nashta" to "food",
-            "खाना" to "food", "चाय" to "food", "ऑटो" to "transport",
+        const val MIN_PLURAL = 3
+        val WORD = Regex("""[\p{L}\p{M}\p{N}]+""")
+
+        /** What a category's name says goes in it. */
+        fun labelWords(label: String): Set<String> =
+            WORD.findAll(label.lowercase()).map { it.value }.filter { it !in VAGUE }.map(::stem).toSet()
+
+        /** "eggs" and "egg" are one word here. */
+        fun stem(word: String): String =
+            word.trim('.', ',').let { if (it.length > MIN_PLURAL && it.endsWith('s') && !it.endsWith("ss")) it.dropLast(1) else it }
+
+        /** Words of a category's name that say nothing about what goes in it. */
+        val VAGUE =
+            setOf("and", "the", "my", "for", "of", "other", "others", "misc", "expense", "expenses", "money", "view", "unexpected", "general", "personal")
+
+        /** Things that nearly always go in one kind of category, and the names that category may have, best first. */
+        class Group(val names: List<String>, things: String) {
+            val things = things.split(' ').map(::stem).toSet()
+        }
+
+        val GROUPS = listOf(
+            Group(
+                listOf("transport", "travel", "commute", "fuel", "vehicle"),
+                "auto uber ola rapido petrol diesel fuel metro bu bus taxi cab train rickshaw parking toll fastag flight ऑटो",
+            ),
+            Group(
+                listOf("food", "dining", "eating", "restaurant", "meal", "snack", "lunch"),
+                "lunch dinner breakfast brunch khana chai tea coffee nashta noodle maggi pizza burger biryani biriyani roll momo sandwich pasta dosa idli " +
+                    "vada samosa pakoda puri panipuri pani-puri chaat paratha roti thali meal snack cake juice shake lassi icecream chips biscuit " +
+                    "chocolate swiggy zomato restaurant cafe canteen mess tiffin hotel shawarma chowmein manchurian paneer chicken fish mutton खाना चाय",
+            ),
+            Group(
+                listOf("grocery", "groceries", "grocerie", "kirana", "ration", "food"),
+                "milk doodh vegetable veggie sabzi sabji fruit egg rice dal atta oil sugar bread curd dahi onion potato tomato banana apple grocery " +
+                    "grocerie kirana ration blinkit zepto bigbasket instamart dmart",
+            ),
+            Group(
+                listOf("bill", "utilitie", "utility", "recharge", "phone", "internet"),
+                "electricity recharge wifi broadband internet gas cylinder water jio airtel postpaid prepaid dth bijli",
+            ),
+            Group(
+                listOf("health", "medical", "medicine"),
+                "medicine medicines doctor hospital pharmacy chemist tablet dawai dawa clinic dentist apollo pharmeasy",
+            ),
+            Group(listOf("entertainment", "fun", "leisure", "subscription"), "movie cinema netflix hotstar spotify prime bookmyshow concert game"),
+            Group(
+                listOf("clothing", "clothe", "shopping", "apparel"),
+                "shirt tshirt t-shirt jean kurta saree dres dress shoe slipper chappal sock jacket kapda kapde myntra",
+            ),
+            Group(listOf("shopping"), "amazon flipkart meesho ajio"),
+            Group(listOf("care", "grooming", "beauty", "salon"), "haircut salon parlour parlor barber shampoo soap facewash trimming"),
+            Group(listOf("rent", "housing", "accomodation", "accommodation", "home"), "rent hostel pg kiraya"),
+            Group(listOf("education", "study", "school", "college"), "book course tuition exam college school fee stationery pen notebook"),
         )
     }
 }

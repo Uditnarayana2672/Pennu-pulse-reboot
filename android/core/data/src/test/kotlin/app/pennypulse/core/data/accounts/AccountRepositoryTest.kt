@@ -285,4 +285,19 @@ class AccountRepositoryTest {
             assertEquals(PennyResult.Ok(Unit), repo().archive(id))
             assertTrue(db.accountDao().get(id)!!.isArchived)
         }
+
+    /** Charan's home item 12: one primary account; making another primary moves it, and archiving clears it. */
+    @Test fun primaryAccountMovesAndArchivingClearsIt() = runBlocking {
+        val a = create("Cash")
+        val b = create("Bank")
+        repo().save(a, "Cash", "tabler:wallet", "bank", null, primary = true)
+        suspend fun primaries() = db.accountDao().allLive().filter { it.isDefault }.map { it.id }
+        assertEquals(listOf(a), primaries())
+        repo().save(b, "Bank", "tabler:wallet", "bank", null, primary = true)
+        assertEquals(listOf(b), primaries())
+        repo().save(b, "Bank", "tabler:wallet", "bank", null, primary = null)
+        assertEquals(listOf(b), primaries(), "null leaves it as it was")
+        repo().archiveAccount(b)
+        assertEquals(emptyList(), primaries())
+    }
 }

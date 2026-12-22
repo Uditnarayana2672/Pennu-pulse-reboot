@@ -112,7 +112,7 @@ fun AnalysisContent(
                 AnalysisLoad.Loading -> Skeleton()
                 AnalysisLoad.Failed -> Failed(actions.onRetry)
                 is AnalysisLoad.Ready ->
-                    if (load.data.snapshot.isEmpty) Empty(actions.onAdd) else Pane(state.pane, load.data, today, state.budgetUse)
+                    if (load.data.snapshot.isEmpty) Empty(actions.onAdd) else Pane(state, load.data, today)
             }
         }
     }
@@ -207,15 +207,18 @@ private const val PICKER_TRACKING = 0.08f
 
 @Composable
 private fun Pane(
-    pane: AnalysisPane,
+    state: AnalysisUiState,
     data: AnalysisView,
     today: LocalDate,
-    budgetUse: List<BudgetUse>,
 ) {
     val snap = data.snapshot
-    when (pane) {
+    when (state.pane) {
         AnalysisPane.ACCOUNT -> AccountPane(snap)
-        AnalysisPane.EXPENSE_OVERVIEW -> OverviewPane(snap.expenseRollup, isIncome = false, budgetUse)
+        AnalysisPane.EXPENSE_OVERVIEW -> {
+            state.forecast?.let { ForecastCard(it, state.waiting) }
+            state.speed?.let { SpeedCard(it) }
+            OverviewPane(snap.expenseRollup, isIncome = false, state.budgetUse)
+        }
         AnalysisPane.INCOME_OVERVIEW -> OverviewPane(snap.incomeRollup, isIncome = true)
         AnalysisPane.EXPENSE_FLOW -> FlowPane(snap, snap.expenseDaily, isIncome = false, today)
         AnalysisPane.INCOME_FLOW -> FlowPane(snap, snap.incomeDaily, isIncome = true, today)

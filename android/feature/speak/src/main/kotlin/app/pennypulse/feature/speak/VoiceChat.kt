@@ -44,8 +44,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.pennypulse.core.ui.R as UiR
 import app.pennypulse.core.ui.components.EngineChip
-import app.pennypulse.core.ui.components.OrbState
-import app.pennypulse.core.ui.components.PennyOrb
+import app.pennypulse.core.ui.components.PennyMark
+import app.pennypulse.core.ui.components.PennyMood
 import app.pennypulse.core.ui.components.SpeechNotice
 import app.pennypulse.core.ui.components.rememberMicPermission
 import app.pennypulse.core.ui.theme.PennyTheme
@@ -214,9 +214,9 @@ fun VoiceChatScreen(speech: SpeechUi, holding: Boolean, actions: VoiceChatAction
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            PennyOrb(
+            PennyMark(
                 MARK,
-                state = if (listening) OrbState.LISTENING else OrbState.REST,
+                mood = if (listening) PennyMood.LISTENING else PennyMood.REST,
                 level = (speech as? SpeechUi.Listening)?.level ?: 0f,
             )
             Box(Modifier.heightIn(min = 96.dp, max = 220.dp).padding(top = WORDS_GAP).verticalScroll(rememberScrollState())) {

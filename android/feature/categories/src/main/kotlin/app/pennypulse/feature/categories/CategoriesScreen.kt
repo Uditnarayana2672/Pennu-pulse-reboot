@@ -72,7 +72,8 @@ import app.pennypulse.domain.model.CategoryWithStats
 import app.pennypulse.domain.money.MoneyFormatter
 
 class CategoriesActions(
-    val onBack: () -> Unit = {},
+    /** Null when Categories is a bottom-bar tab: no back arrow. */
+    val onBack: (() -> Unit)? = null,
     val onSelectKind: (CategoryKind) -> Unit = {},
     val onNew: () -> Unit = {},
     val onOpen: (CategoryWithStats) -> Unit = {},
@@ -106,7 +107,7 @@ class CategoriesActions(
 /** Stateful entry. [onCreated] hands a newly created category back to a caller such as the + page (S-CA-4). */
 @Composable
 fun CategoriesRoute(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onCreated: (String) -> Unit = {},
     startNew: CategoryKind? = null,
     onAddAccount: () -> Unit = {},
@@ -137,7 +138,7 @@ fun CategoriesRoute(
 
 private fun actionsFor(
     viewModel: CategoriesViewModel,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onClose: () -> Unit = viewModel::closeForm,
     onAddAccount: () -> Unit = {},
 ) = CategoriesActions(

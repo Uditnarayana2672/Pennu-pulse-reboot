@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -36,15 +34,16 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.pennypulse.core.ui.components.BarFill
 import app.pennypulse.core.ui.components.IconTile
+import app.pennypulse.core.ui.components.LocalToast
 import app.pennypulse.core.ui.components.PaceProgressBar
 import app.pennypulse.core.ui.components.PennyButton
 import app.pennypulse.core.ui.components.PennyCard
 import app.pennypulse.core.ui.components.PennyHeaderBar
+import app.pennypulse.core.ui.components.PennyMark
 import app.pennypulse.core.ui.components.PennySheet
 import app.pennypulse.core.ui.components.RowDivider
-import app.pennypulse.core.ui.components.TokenIcon
+import app.pennypulse.core.ui.components.ToastAction
 import app.pennypulse.core.ui.components.TourStep
 import app.pennypulse.core.ui.components.tourTarget
 import app.pennypulse.core.ui.theme.CapFontScale
@@ -56,13 +55,11 @@ import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.core.ui.theme.tightLine
-import app.pennypulse.domain.budget.AtRiskRow
-import app.pennypulse.domain.budget.ForecastResult
-import app.pennypulse.domain.budget.ForecastStatus
 import app.pennypulse.domain.budget.HomeModel
 import app.pennypulse.domain.budget.HomeState
 import app.pennypulse.domain.budget.HomeView
 import app.pennypulse.domain.format.DateLabels
+import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.MoneyFormatter
 import java.util.Locale
 
@@ -78,26 +75,81 @@ class HomeActions(
     val onCloseSheet: () -> Unit = {},
     /** Ask Penny (step 5): the chat, from the menu until the CFO dock arrives. */
     val onAskPenny: () -> Unit = {},
+    /** A picker's "New category" / "Add an account": the shell's dialogs; what they create comes back through [HomeRoute]. */
+    val onNewCategory: (CategoryKind) -> Unit = {},
+    val onNewAccount: () -> Unit = {},
 )
 
 @Composable
-fun HomeRoute(actions: HomeActions, viewModel: HomeViewModel = hiltViewModel()) {
+fun HomeRoute(
+    actions: HomeActions,
+    createdCategory: String? = null,
+    createdAccount: String? = null,
+    onCreatedHandled: () -> Unit = {},
+    viewModel: HomeViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
     // S-NF-1: "cold start to interactive Home" is measured from this signal (logcat "Fully drawn ... +Nms").
     val activity = LocalContext.current.findActivity()
     LaunchedEffect(state.data != null) { if (state.data != null) activity?.reportFullyDrawn() }
+    LaunchedEffect(createdCategory, createdAccount) {
+        createdCategory?.let(viewModel::categoryCreated)
+        createdAccount?.let(viewModel::accountCreated)
+        if (createdCategory != null || createdAccount != null) onCreatedHandled()
+    }
+    HomeEffects(viewModel)
     HomeContent(
         state,
         HomeActions(
             actions.onSetBudget, actions.onLog, actions.onLogYesterday, actions.onBudget, actions.onSettings, actions.onCategories, actions.onAccounts,
             viewModel::open, viewModel::close, actions.onAskPenny,
         ),
+        LogActions(
+            onNote = viewModel::setNote, onMode = viewModel::setMode, onTick = viewModel::submit, onMic = viewModel::onMic,
+            onMicPermission = viewModel::micPermission, onDownloadText = viewModel::downloadText, onDownloadVoice = viewModel::downloadVoice,
+            onTextOnMobileData = viewModel::downloadTextOnMobileData,
+            onAdd = actions.onLog, onSignIn = actions.onSettings, onNoticeLog = viewModel::setNoticeLog, onNoticeAccept = viewModel::acceptNotice,
+            onNoticeDecline = viewModel::declineNotice, onPicker = viewModel::openPicker, onDescription = viewModel::setDescription,
+            onAmount = viewModel::setAmount, onCategory = viewModel::pickCategory,
+            onAccount = viewModel::pickAccount, onWhen = viewModel::pickWhen, onDelete = viewModel::delete,
+            onNewCategory = { p ->
+                viewModel.newFrom(p)
+                actions.onNewCategory(p.kind)
+            },
+            onNewAccount = { p ->
+                viewModel.newFrom(p)
+                actions.onNewAccount()
+            },
+        ),
     )
 }
 
+/** The tick's toast with Undo, and an edit's failure. */
 @Composable
-fun HomeContent(state: HomeUiState, actions: HomeActions) {
+private fun HomeEffects(viewModel: HomeViewModel) {
+    val toast = LocalToast.current
+    val res = LocalContext.current.resources
+    LaunchedEffect(viewModel) {
+        viewModel.effectFlow.collect { e ->
+            when (e) {
+                is HomeEffect.Logged -> toast.show(
+                    res.getQuantityString(R.plurals.note_logged, e.count, e.count),
+                    listOfNotNull(
+                        if (e.similar > 0) res.getQuantityString(R.plurals.note_similar, e.similar, e.similar) else null,
+                        if (e.leftover > 0) res.getQuantityString(R.plurals.note_left, e.leftover, e.leftover) else null,
+                    ).joinToString(" · ").ifEmpty { null },
+                    action = ToastAction(res.getString(R.string.note_undo)) { viewModel.undo(e.ids, e.lines) },
+                )
+                HomeEffect.Undone -> toast.show(res.getString(R.string.note_undone))
+                is HomeEffect.Failed -> toast.show(res.getString(R.string.note_failed))
+            }
+        }
+    }
+}
+
+@Composable
+fun HomeContent(state: HomeUiState, actions: HomeActions, log: LogActions = LogActions(onAdd = actions.onLog)) {
     val c = PennyTheme.colors
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize()) {
@@ -110,11 +162,17 @@ fun HomeContent(state: HomeUiState, actions: HomeActions) {
             ) {
                 when {
                     data == null -> Unit
-                    model == null || model.state == HomeState.NoBudget -> NoBudget(actions.onSetBudget)
-                    else -> Body(model, actions)
+                    model == null || model.state == HomeState.NoBudget -> {
+                        NoBudget(actions.onSetBudget)
+                        Log(state, log)
+                    }
+                    else -> Body(model, state, actions, log)
                 }
+                // Room under the last card for Penny's buddy in the corner.
+                Box(Modifier.height(BUDDY_ROOM))
             }
         }
+        HomePickers(state, log)
         when (state.sheet) {
             HomeSheet.Bell -> state.data?.let { BellSheet(it, actions) }
             HomeSheet.Menu -> MenuSheet(actions)
@@ -122,6 +180,15 @@ fun HomeContent(state: HomeUiState, actions: HomeActions) {
         }
     }
 }
+
+/** Charan's home: the note box (when a model is in reach) and what was logged today. */
+@Composable
+private fun Log(state: HomeUiState, log: LogActions) {
+    NoteBox(state.note, state.time, log)
+    LoggedToday(state, log)
+}
+
+private val BUDDY_ROOM = 72.dp
 
 @Composable
 private fun Header(data: HomeView?, actions: HomeActions) {
@@ -206,19 +273,13 @@ private fun NoBudget(onSet: () -> Unit) {
 }
 
 @Composable
-private fun Body(model: HomeModel, actions: HomeActions) {
+private fun Body(model: HomeModel, state: HomeUiState, actions: HomeActions, log: LogActions) {
     Hero(model)
-    when (model.state) {
-        HomeState.NoTransactions -> NoTransactions()
-        else -> {
-            model.nudge?.let { nudge ->
-                Nudge(nudge.streakDays, nudge.freezeAvailable, actions.onLog)
-                if (nudge.freezeAvailable) CatchUp(actions.onLogYesterday)
-            }
-            if (model.state == HomeState.Ready) model.forecast?.let { Forecast(it) }
-            if (model.state == HomeState.InsufficientData) model.forecast?.let { Insufficient(it.daysUntilReady) }
-            if (model.atRisk.isNotEmpty()) AtRisk(model, actions.onBudget)
-        }
+    Log(state, log)
+    if (model.state != HomeState.NoTransactions) {
+        // The streak nudge is "Logged today" now; the one-day catch-up stays (S-HO-12).
+        model.nudge?.takeIf { it.freezeAvailable }?.let { CatchUp(actions.onLogYesterday) }
+        // The month-end forecast and "Moving too fast" live on Analysis (Udit, 22 Dec 2026).
     }
 }
 
@@ -309,35 +370,6 @@ private const val LABEL_TRACKING = 0.08f
 private const val HERO_TRACKING = -0.025f
 
 @Composable
-private fun Nudge(streakDays: Int, freeze: Boolean, onLog: () -> Unit) {
-    val c = PennyTheme.colors
-    PennyCard(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onLog).heightIn(min = 48.dp)
-                .padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s12),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s11),
-        ) {
-            TablerIcon("flame", size = 17.dp, tint = c.c2)
-            Column(Modifier.weight(1f)) {
-                BasicText(stringResource(R.string.home_nudge_title), style = PennyTheme.type.s125.medium())
-                BasicText(
-                    when {
-                        streakDays == 0 -> stringResource(R.string.home_nudge_no_streak)
-                        freeze -> stringResource(R.string.home_nudge_freeze, streakDays)
-                        else -> stringResource(R.string.home_nudge_streak, streakDays)
-                    },
-                    style = PennyTheme.type.s105.colored(c.muted),
-                    modifier = Modifier.padding(top = PennyTheme.spacing.s2),
-                )
-            }
-            TablerIcon("chevron-right", size = 15.dp, tint = c.mutedDim)
-        }
-    }
-}
-
-/** S-HO-12: after exactly one missed day, offer the catch-up (a freeze already protected the streak). */
-@Composable
 private fun CatchUp(onLogYesterday: () -> Unit) {
     val c = PennyTheme.colors
     PennyCard(Modifier.fillMaxWidth()) {
@@ -348,184 +380,6 @@ private fun CatchUp(onLogYesterday: () -> Unit) {
         }
     }
 }
-
-@Composable
-private fun NoTransactions() {
-    val c = PennyTheme.colors
-    PennyCard(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = PennyTheme.spacing.s13, vertical = PennyTheme.spacing.s12),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s11),
-        ) {
-            TablerIcon("pencil-plus", size = 17.dp, tint = c.c2)
-            Column(Modifier.weight(1f)) {
-                BasicText(stringResource(R.string.home_no_txn_title), style = PennyTheme.type.s125.medium())
-                BasicText(
-                    stringResource(R.string.home_no_txn_body),
-                    style = PennyTheme.type.s105.colored(c.muted),
-                    modifier = Modifier.padding(top = PennyTheme.spacing.s2),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun Forecast(f: ForecastResult) {
-    val c = PennyTheme.colors
-    PennyCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(PennyTheme.spacing.s14)) {
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = PennyTheme.spacing.s11),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CardTitle(stringResource(R.string.home_forecast))
-                val over = f.status == ForecastStatus.OverBudget
-                SolidPill(
-                    stringResource(
-                        when (f.status) {
-                            ForecastStatus.OnTrack -> R.string.forecast_on_track
-                            ForecastStatus.OverBudget -> R.string.forecast_over_budget
-                            ForecastStatus.UnderBudget -> R.string.forecast_under_budget
-                        },
-                    ),
-                    if (over) c.neg else c.pos,
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7)) {
-                ForecastRow(stringResource(R.string.home_forecast_spent), MoneyFormatter.formatRounded(f.spent))
-                ForecastRow(stringResource(R.string.home_forecast_projected), MoneyFormatter.formatRounded(f.projected))
-                ForecastRow(stringResource(R.string.home_forecast_budgeted), MoneyFormatter.formatRounded(f.budgeted))
-                RowDivider()
-                val v = f.variance
-                ForecastRow(
-                    stringResource(R.string.home_forecast_variance),
-                    (if (v.minor > 0) "+" else "") + MoneyFormatter.formatRounded(v),
-                    valueColor = if (v.minor > 0) c.neg else c.ink,
-                    bold = true,
-                )
-            }
-        }
-    }
-}
-
-/** The comp's `h2`: 13.5px medium in the theme's heading face. */
-@Composable
-private fun CardTitle(text: String) {
-    BasicText(text, style = PennyTheme.type.s135.medium().heading(PennyTheme.type.headingFamily))
-}
-
-/** The comp's solid `.tag`: [color] as the fill and `onAccent` text, 9.5px uppercase. */
-@Composable
-private fun SolidPill(text: String, color: androidx.compose.ui.graphics.Color) {
-    val shape = RoundedCornerShape(PennyTheme.radii.r6)
-    BasicText(
-        text.uppercase(Locale.ROOT),
-        style = PennyTheme.type.pill.colored(PennyTheme.colors.onAccent),
-        modifier = Modifier.background(color, shape).padding(horizontal = 7.dp, vertical = 3.5.dp),
-        softWrap = false,
-    )
-}
-
-@Composable
-private fun ForecastRow(label: String, value: String, valueColor: androidx.compose.ui.graphics.Color = PennyTheme.colors.ink, bold: Boolean = false) {
-    val c = PennyTheme.colors
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        BasicText(label, style = PennyTheme.type.s115.colored(c.muted))
-        BasicText(value, style = (if (bold) PennyTheme.type.s115.medium() else PennyTheme.type.s115).colored(valueColor))
-    }
-}
-
-@Composable
-private fun Insufficient(daysLeft: Int) {
-    val c = PennyTheme.colors
-    PennyCard(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(PennyTheme.spacing.s14),
-            horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10),
-        ) {
-            TablerIcon("hourglass-low", size = 17.dp, tint = c.muted)
-            BasicText(
-                stringResource(R.string.home_insufficient, daysLeft),
-                style = PennyTheme.type.s115.colored(c.muted).leading(1.45f),
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun AtRisk(model: HomeModel, onBudget: () -> Unit) {
-    val c = PennyTheme.colors
-    PennyCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(PennyTheme.spacing.s14)) {
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = PennyTheme.spacing.s12),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CardTitle(stringResource(R.string.home_risk_title))
-                // The 48dp touch target overflows the 16dp title row instead of stretching it.
-                Box(Modifier.height(16.dp), contentAlignment = Alignment.CenterEnd) {
-                    Box(
-                        Modifier.requiredHeight(48.dp).widthIn(min = 48.dp).clickable(role = Role.Button, onClick = onBudget),
-                        contentAlignment = Alignment.CenterEnd,
-                    ) {
-                        BasicText(stringResource(R.string.home_risk_all), style = PennyTheme.type.s105.colored(c.muted))
-                    }
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s13)) {
-                model.atRisk.forEach { RiskRow(it, model.clock.pace.tenths, onBudget) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RiskRow(row: AtRiskRow, paceTenths: Int, onClick: () -> Unit) {
-    val c = PennyTheme.colors
-    val r = row.risk
-    val over = r.overBy != null
-    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)) {
-        Row(
-            Modifier.padding(bottom = PennyTheme.spacing.s6),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s9),
-        ) {
-            IconTile(glyph = "", size = 28.dp, radius = PennyTheme.radii.r8, content = { TokenIcon(row.limit.icon, size = 14.dp) })
-            BasicText(row.limit.name, style = PennyTheme.type.s125, modifier = Modifier.weight(1f))
-            BasicText(
-                stringResource(R.string.home_risk_of, MoneyFormatter.formatRounded(r.spent), MoneyFormatter.formatRounded(r.effective)),
-                style = PennyTheme.type.s11.colored(c.muted),
-            )
-        }
-        PaceProgressBar(
-            r.spentPct.tenths,
-            paceTenths = paceTenths,
-            fill = if (over) BarFill.Hatch else BarFill.Plain,
-            height = 6.dp,
-            markerColor = c.muted,
-            description = stringResource(R.string.home_risk_desc, row.limit.name, r.spentPct.label),
-        )
-        Row(Modifier.fillMaxWidth().padding(top = PennyTheme.spacing.s5), horizontalArrangement = Arrangement.SpaceBetween) {
-            BasicText(
-                when {
-                    r.overBy != null -> stringResource(R.string.home_risk_over, MoneyFormatter.formatRounded(r.overBy!!))
-                    r.daysToBreach == null -> stringResource(R.string.home_risk_none)
-                    r.daysToBreach == 1 -> stringResource(R.string.home_risk_day)
-                    else -> stringResource(R.string.home_risk_days, r.daysToBreach!!)
-                },
-                style = PennyTheme.type.s10.colored(if (over) c.neg else c.muted),
-            )
-            BasicText(stringResource(R.string.home_risk_used, r.spentPct.label, paceLabel(paceTenths)), style = PennyTheme.type.s10.colored(c.muted))
-        }
-    }
-}
-
-private fun paceLabel(paceTenths: Int): String = "${paceTenths / 10}.${paceTenths % 10}"
 
 /** S-HO-14: a read-only preview of the one daily nudge (Phase 2 owns the real thing). */
 @Composable
@@ -591,7 +445,7 @@ fun MenuSheet(actions: HomeActions) {
     val c = PennyTheme.colors
     PennySheet(onDismiss = actions.onCloseSheet) {
         Column(Modifier.padding(bottom = PennyTheme.spacing.s26)) {
-            MenuRow("sparkles", stringResource(R.string.menu_ask_penny)) {
+            MenuRow(null, stringResource(R.string.menu_ask_penny)) {
                 // The chat opens over Home; close the menu so it is not waiting underneath when the chat closes.
                 actions.onCloseSheet()
                 actions.onAskPenny()
@@ -612,8 +466,9 @@ fun MenuSheet(actions: HomeActions) {
     }
 }
 
+/** [glyph] null is Penny. */
 @Composable
-private fun MenuRow(glyph: String, label: String, onClick: () -> Unit) {
+private fun MenuRow(glyph: String?, label: String, onClick: () -> Unit) {
     val c = PennyTheme.colors
     RowDivider(color = c.dividerSoft)
     Row(
@@ -623,7 +478,7 @@ private fun MenuRow(glyph: String, label: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s12),
     ) {
-        TablerIcon(glyph, size = 18.dp)
+        if (glyph == null) PennyMark(18.dp, still = true) else TablerIcon(glyph, size = 18.dp)
         BasicText(label, style = PennyTheme.type.s14, modifier = Modifier.weight(1f))
         TablerIcon("chevron-right", size = 15.dp, tint = c.mutedDim)
     }

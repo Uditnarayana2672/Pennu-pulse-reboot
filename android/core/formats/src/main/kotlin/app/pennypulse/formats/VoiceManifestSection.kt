@@ -18,7 +18,7 @@ fun ConfigPayload.voiceManifest(): VoiceModelManifest.Parsed? {
     return VoiceModelManifest.parse(section.toPlain())
 }
 
-private fun JsonElement.toPlain(): Any? =
+internal fun JsonElement.toPlain(): Any? =
     when (this) {
         is JsonNull -> null
         is JsonObject -> mapValues { it.value.toPlain() }

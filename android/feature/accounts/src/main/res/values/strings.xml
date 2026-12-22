@@ -44,4 +44,7 @@
     <string name="account_confirm_delete_title">Delete this account?</string>
     <string name="account_confirm_delete_no">No</string>
     <string name="account_confirm_delete_yes">Yes</string>
+    <string name="primary_label">Primary account</string>
+    <string name="primary_hint">Entries that don\'t name an account go here</string>
+    <string name="primary_with_count">Primary · %1$d logged here</string>
 </resources>

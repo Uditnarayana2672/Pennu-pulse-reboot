@@ -224,10 +224,11 @@ class AddViewModel @Inject constructor(
         val today = LocalDate.now(clock)
         val date = f.date?.let(LocalDate::parse) ?: today
         val byId = allAccounts.associateBy { it.account.id }
-        // P7: no account is preselected, on any tab; the user picks.
+        // P7 had no account preselected; since Charan's home item 12 (19 Dec 2026) a new expense or income starts on the primary
+        // account, if there is one. Transfers still pick both sides.
         val from = byId[f.from]
         val to = byId[f.to]
-        val account = byId[f.acct]
+        val account = byId[f.acct] ?: accounts.firstOrNull { it.account.isPrimary }.takeIf { x.editId == null && f.mode != AddMode.TRANSFER }
         val missing = AddRules.missing(f.mode, amount, category?.id, account?.account?.id, from?.account?.id, to?.account?.id)
         return AddUiState(
             open = x.open, editing = x.editId != null, mode = f.mode, expression = f.expr, amount = amount, capHit = flags.capHit, grid = grid,

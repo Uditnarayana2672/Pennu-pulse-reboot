@@ -63,19 +63,14 @@ import app.pennypulse.core.ai.harness.ChipAction
 import app.pennypulse.core.config.AllowanceInfo
 import app.pennypulse.core.ui.components.ActionChip
 import app.pennypulse.core.ui.components.AllowanceLine
-import app.pennypulse.core.ui.components.ButtonSize
-import app.pennypulse.core.ui.components.ButtonStyle
 import app.pennypulse.core.ui.components.ChoiceChip
 import app.pennypulse.core.ui.components.ChoicePicker
+import app.pennypulse.core.ui.components.CloudNoticeCard
 import app.pennypulse.core.ui.components.ExpiredCard
 import app.pennypulse.core.ui.components.HistoryGlyph
 import app.pennypulse.core.ui.components.LockBadge
-import app.pennypulse.core.ui.components.ORB_CORNER
-import app.pennypulse.core.ui.components.OrbState
-import app.pennypulse.core.ui.components.PennyButton
-import app.pennypulse.core.ui.components.PennyCard
-import app.pennypulse.core.ui.components.PennyOrb
-import app.pennypulse.core.ui.components.PennySwitch
+import app.pennypulse.core.ui.components.PennyMark
+import app.pennypulse.core.ui.components.PennyMood
 import app.pennypulse.core.ui.components.PickChoice
 import app.pennypulse.core.ui.components.PickRow
 import app.pennypulse.core.ui.components.ReviewForm
@@ -279,7 +274,7 @@ private fun Thread(
                     onToggleStep = { actions.onToggleStep(ChatItem.LIVE, it) },
                 )
                 is ChatItem.Thinking -> ThinkingLine(item.lines)
-                is ChatItem.Notice -> CloudNotice(item.questionLog, actions)
+                is ChatItem.Notice -> CloudNoticeCard(item.questionLog, actions.onNoticeLog, actions.onNoticeDecline, actions.onNoticeAccept)
             }
         }
         // Penny's small mark under the newest answer or the running trace: it moves while she works and rests under what she said.
@@ -342,18 +337,19 @@ private fun Presence(working: Boolean) {
             .then(if (working) Modifier.semantics { contentDescription = label } else Modifier),
         contentAlignment = Alignment.CenterEnd,
     ) {
-        PennyOrb(PRESENCE_SIZE, state = if (working) OrbState.THINKING else OrbState.REST, still = !working)
+        PennyMark(PRESENCE_SIZE, mood = if (working) PennyMood.THINKING else PennyMood.REST, still = !working)
     }
 }
 
 @Composable
 private fun ListeningMark(level: Float) {
     Box(Modifier.fillMaxWidth().padding(vertical = PennyTheme.spacing.s6), contentAlignment = Alignment.Center) {
-        PennyOrb(ORB_CORNER, state = OrbState.LISTENING, level = level)
+        PennyMark(LISTENING_SIZE, mood = PennyMood.LISTENING, level = level)
     }
 }
 
-private val PRESENCE_SIZE = 26.dp
+private val PRESENCE_SIZE = 30.dp
+private val LISTENING_SIZE = 46.dp
 
 @Composable
 private fun Welcome(modifier: Modifier) {
@@ -363,7 +359,7 @@ private fun Welcome(modifier: Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        PennyOrb(96.dp)
+        PennyMark(96.dp)
         BasicText(
             stringResource(R.string.chat_welcome_title),
             style = PennyTheme.type.s16.medium().heading(PennyTheme.type.headingFamily),
@@ -478,57 +474,6 @@ private const val SLOT_MARK = 0.78f
 private const val THINK_ROTATE_MS = 4_000L
 private const val FADE_MS = 250
 private const val FADE_REDUCED_MS = 150
-
-/**
- * Gate 6 (LLD 21 §7.3, PP-D60): the one-time card before the first message leaves this phone. What is sent, what stays, and the
- * question-log switch (on by default). Continue asks the waiting message; Not now sends nothing.
- */
-@Composable
-private fun CloudNotice(
-    questionLog: Boolean,
-    actions: ChatActions,
-) {
-    val c = PennyTheme.colors
-    PennyCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(PennyTheme.spacing.s14), verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10)) {
-            BasicText(stringResource(R.string.chat_notice_title), style = PennyTheme.type.s16.medium().heading(PennyTheme.type.headingFamily))
-            NoticeLine(stringResource(R.string.chat_notice_sent_label), stringResource(R.string.chat_notice_sent))
-            NoticeLine(stringResource(R.string.chat_notice_kept_label), stringResource(R.string.chat_notice_kept))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    BasicText(stringResource(R.string.chat_notice_log), style = PennyTheme.type.s125.colored(c.ink))
-                    BasicText(
-                        stringResource(R.string.chat_notice_log_detail),
-                        style = PennyTheme.type.s11.colored(c.muted).leading(1.45f),
-                        modifier = Modifier.padding(top = PennyTheme.spacing.s2),
-                    )
-                }
-                PennySwitch(questionLog, actions.onNoticeLog, contentDescription = stringResource(R.string.chat_notice_log))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s8)) {
-                PennyButton(
-                    stringResource(R.string.chat_notice_not_now),
-                    actions.onNoticeDecline,
-                    Modifier.weight(1f),
-                    style = ButtonStyle.Quiet,
-                    size = ButtonSize.Compact,
-                )
-                PennyButton(stringResource(R.string.chat_notice_continue), actions.onNoticeAccept, Modifier.weight(1f), size = ButtonSize.Compact)
-            }
-        }
-    }
-}
-
-@Composable
-private fun NoticeLine(
-    label: String,
-    text: String,
-) {
-    Column {
-        BasicText(label, style = PennyTheme.type.s105.medium().colored(PennyTheme.colors.muted))
-        BasicText(text, style = PennyTheme.type.s125.colored(PennyTheme.colors.ink).leading(1.45f), modifier = Modifier.padding(top = PennyTheme.spacing.s2))
-    }
-}
 
 @Composable
 private fun SystemNote(text: String) {
@@ -653,7 +598,7 @@ private fun ComposerBody(
             val recording = state.voice is SpeechUi.Listening
             // While listening, Penny is the larger mark above, so this one steps aside and the wave gets the room.
             if (!recording) {
-                Box(Modifier.size(slot, 48.dp), contentAlignment = Alignment.Center) { PennyOrb(slot * SLOT_MARK, still = true) }
+                Box(Modifier.size(slot, 48.dp), contentAlignment = Alignment.Center) { PennyMark(slot * SLOT_MARK, still = true) }
             }
             if (recording) {
                 RecordingBar(state, actions, Modifier.weight(1f))

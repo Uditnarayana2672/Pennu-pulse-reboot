@@ -67,6 +67,7 @@ import app.pennypulse.core.actions.records.LastEntriesAction
 import app.pennypulse.core.actions.records.LogTransactionAction
 import app.pennypulse.core.actions.records.LoggingGapsAction
 import app.pennypulse.core.actions.records.QueryLedgerAction
+import app.pennypulse.core.actions.records.SaveReview
 import app.pennypulse.core.actions.records.SearchTransactionsAction
 import app.pennypulse.core.actions.records.UnusualEntriesAction
 import app.pennypulse.core.actions.review.ListLearnedAction
@@ -107,8 +108,11 @@ import app.pennypulse.domain.port.TransactionWriter
 import app.pennypulse.domain.reminder.ReminderScheduler
 import app.pennypulse.domain.repo.CategoryReader
 import app.pennypulse.domain.repo.CategoryWriter
+import app.pennypulse.domain.review.AtomicWrites
 import app.pennypulse.domain.review.LearnedPreferences
 import app.pennypulse.domain.review.ProposalStore
+import app.pennypulse.domain.review.ReviewFacts
+import app.pennypulse.domain.review.ReviewMarks
 import app.pennypulse.domain.rules.AfterLogPreferences
 import app.pennypulse.domain.rules.PostLogHistory
 import app.pennypulse.domain.rules.RuleLimits
@@ -141,7 +145,8 @@ abstract class ActionsModule {
         fun deleteTransaction(deleter: TransactionDeleter): Action<*, *> = DeleteTransactionAction(deleter)
 
         @Provides @IntoSet
-        fun logTransaction(writer: TransactionWriter): Action<*, *> = LogTransactionAction(writer)
+        fun logTransaction(writer: TransactionWriter, facts: ReviewFacts, marks: ReviewMarks, writes: AtomicWrites, clock: Clock): Action<*, *> =
+            LogTransactionAction(writer, SaveReview(facts, marks, writes, clock))
 
         @Provides @IntoSet
         fun editTransaction(writer: TransactionWriter): Action<*, *> = EditTransactionAction(writer)

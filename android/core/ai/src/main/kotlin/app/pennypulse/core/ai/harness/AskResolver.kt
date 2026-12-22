@@ -6,6 +6,8 @@ import app.pennypulse.domain.ai.Intent
 import app.pennypulse.domain.ai.PreparedInput
 
 object AskResolver {
+    private val CARD_REPLIES = listOf("cuts:", "skip:", "form:", "facts:", "choice:")
+
     private const val ANY_PERIOD = "period"
     private const val MAX_DAY = 31
 
@@ -37,6 +39,8 @@ object AskResolver {
     }
 
     fun option(ask: TurnAction.Ask, text: String): String? {
+        // A card's own reply ("cuts:…", "form:…", "skip:") is read by the dialogue, not matched against options: cards list none.
+        if (ask.sheet?.needsCard == true && CARD_REPLIES.any { text.startsWith(it) }) return text
         val value = text.trim().lowercase()
         if (ask.kind == AFFORD_MULTI) return several(ask, value)
         ask.options.firstOrNull { it.label.equals(value, true) || it.value.equals(value, true) }?.let { return it.value }

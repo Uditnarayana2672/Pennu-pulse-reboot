@@ -33,6 +33,8 @@ data class TransactionDraft(
     val time: StatedTime? = null,
     /** A part-of-day word the user said ("lunch", "raat ko"). */
     val daypart: Daypart? = null,
+    /** The category is a model's guess nobody confirmed: the entry shows under Records → To review. */
+    val categoryGuessed: Boolean = false,
 )
 
 /** What the toast after saving needs (S-AD-14). [remaining] is null when the category has no limit in that period. */

@@ -442,6 +442,20 @@ class LocalModelTest {
         assertEquals(1, cloudCalls)
     }
 
+    @Test fun theNoteBoxTakesASlowModelButNeverOneThatGetsMoneyWrong() = runTest {
+        val slow = ready.copy(state = InstallState.MARGINAL, report = SelfTestReport(20, 20, 20, 2_500, 4_000))
+        val store = MemoryStore().apply { model = slow }
+        var slm: GateDecision = GateDecision.Allowed
+        val path = LocalPath(store, host(CountingRuntime()), FeatureGate { if (it == FeatureKeys.SLM_LOGGING) slm else GateDecision.Allowed })
+        assertTrue(path.readsNotes(), "slow is fine: the note box has no cloud to prefer")
+        assertEquals(false, path.ready(), "the chat still prefers the cloud")
+        store.model = slow.copy(report = SelfTestReport(20, 19, 20, 500, 900))
+        assertEquals(false, path.readsNotes(), "a wrong amount rules it out")
+        store.model = ready
+        slm = GateDecision.Locked
+        assertEquals(false, path.readsNotes(), "not in the plan")
+    }
+
     @Test fun movingSlmLoggingInTheGateSwitchesThePathWithNoCodeChange() = runTest {
         val store = MemoryStore().apply { model = ready }
         var slm: GateDecision = GateDecision.Locked

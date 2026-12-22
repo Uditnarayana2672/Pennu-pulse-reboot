@@ -75,6 +75,8 @@ kotlin {
 
 dependencies {
     implementation(project(":core:domain"))
+    // The text model runtime (Udit, 19 Dec 2026): MediaPipe LLM Inference for Qwen2.5-0.5B-Instruct on the phone.
+    implementation(libs.mediapipe.genai)
     implementation(project(":core:actions"))
     implementation(project(":core:rules"))
     implementation(project(":core:ui"))

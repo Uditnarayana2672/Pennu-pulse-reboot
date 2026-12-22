@@ -77,6 +77,9 @@ class ConfigRefresherTest {
         assertTrue(ConfigRefresher.isStale(null, 1_000_000))
         assertTrue(ConfigRefresher.isStale(0, 6 * hour))
         assertFalse(ConfigRefresher.isStale(0, 6 * hour - 1))
+        assertTrue(ConfigRefresher.isStaleOnOpen(null, 1_000_000))
+        assertTrue(ConfigRefresher.isStaleOnOpen(0, hour))
+        assertFalse(ConfigRefresher.isStaleOnOpen(0, hour - 1))
     }
 
     @Test fun plainHttpIsNeverFetched() {

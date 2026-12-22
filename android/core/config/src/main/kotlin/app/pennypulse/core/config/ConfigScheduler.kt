@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Every 6 hours on a network, plus one run at app start when the last check is older than that. */
+/** Every 6 hours on a network, plus one run at app start when the last check is older than an hour. */
 @Singleton
 class ConfigScheduler @Inject constructor(@ApplicationContext private val context: Context, private val state: ConfigState, private val clock: Clock) {
     private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
@@ -28,7 +28,7 @@ class ConfigScheduler @Inject constructor(@ApplicationContext private val contex
             PeriodicWorkRequestBuilder<ConfigRefreshWorker>(ConfigRefresher.REFRESH_HOURS, TimeUnit.HOURS)
                 .setConstraints(network).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_MINUTES, TimeUnit.MINUTES).build(),
         )
-        if (ConfigRefresher.isStale(state.lastCheckedAt(), clock.millis())) {
+        if (ConfigRefresher.isStaleOnOpen(state.lastCheckedAt(), clock.millis())) {
             manager.enqueueUniqueWork(
                 ConfigRefreshWorker.START_NAME,
                 ExistingWorkPolicy.KEEP,

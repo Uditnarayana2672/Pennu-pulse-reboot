@@ -1,5 +1,8 @@
 package app.pennypulse.feature.analysis
 
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -80,5 +83,45 @@ class AnalysisUiTest {
         show(AnalysisUiState(AnalysisLoad.Failed), AnalysisActions(onRetry = { retried = true }))
         rule.onNodeWithText("Try again").performClick()
         assertEquals(true, retried)
+    }
+
+    /** Udit, 22 Dec 2026: the forecast lives here, for the whole month or one category at a time. */
+    @Test fun theForecastFollowsTheCategoryPicked() {
+        show(AnalysisFixtures.running())
+        rule.onNodeWithText("Month-end forecast").assertExists()
+        rule.onNodeWithText("₹34,100").assertExists()
+        rule.onNodeWithText("₹5,100 over", ignoreCase = true).assertExists()
+        rule.onNode(hasText("Bravo") and isSelectable()).performClick()
+        rule.onNodeWithText("₹7,000").assertExists()
+        rule.onNodeWithText("₹2,000 to spare", ignoreCase = true).assertExists()
+        rule.onNode(hasText("Charlie") and isSelectable()).performClick()
+        rule.onNodeWithText("No limit set").assertExists()
+        rule.onAllNodesWithText("Zulu").assertCountEquals(0) // nothing spent and no limit: no line to draw
+    }
+
+    @Test fun tooFewDaysShowsWhatIsSpentAndSaysWhy() {
+        show(AnalysisFixtures.running(projected = false))
+        rule.onNodeWithText("₹16,500").assertExists()
+        rule.onNodeWithText("spent so far").assertExists()
+        rule.onNodeWithText("A few more days of entries and the rest of the line appears", substring = true).assertExists()
+    }
+
+    @Test fun movingTooFastPlacesEachLimitOnTheDayItShouldHaveLastedTo() {
+        show(AnalysisFixtures.running())
+        rule.onNodeWithText("Moving too fast").assertExists()
+        rule.onNodeWithText("8 days ahead").assertExists()
+        rule.onNodeWithText("₹100 over").assertExists()
+        rule.onNodeWithText("Nothing left until 27 Aug").assertExists()
+    }
+
+    @Test fun entriesWaitingForReviewAreSaidToBeLeftOut() {
+        show(AnalysisFixtures.running().copy(waiting = 1))
+        rule.onNodeWithText("1 entry under Records, To review isn't counted yet").assertExists()
+    }
+
+    @Test fun aPastPeriodHasNeither() {
+        show(AnalysisFixtures.ready(AnalysisPane.EXPENSE_OVERVIEW))
+        rule.onAllNodesWithText("Month-end forecast").assertCountEquals(0)
+        rule.onAllNodesWithText("Moving too fast").assertCountEquals(0)
     }
 }

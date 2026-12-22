@@ -1,7 +1,7 @@
 {
   "meta": {
     "schemaVersion": 1,
-    "configVersion": 3,
+    "configVersion": 10,
     "channel": "test",
     "issuedAt": "2026-11-17T00:00:00Z"
   },
@@ -5950,6 +5950,22 @@
           "expectedText": "auto 250 and a dinner 300"
         }
       ]
+    },
+    "text": {
+      "modelId": "qwen2.5-0.5b-instruct",
+      "version": "1",
+      "baseUrl": "https://pub-8ec4ba34c57b44f49a3d8c31456ef747.r2.dev/text/1",
+      "minAppVersion": 5,
+      "file": {
+        "name": "Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
+        "sizeBytes": 546660344,
+        "sha256": "e608953f169aeb1bd7b9155fec2559825e08453fc209b84eda3a781ed0452fd2"
+      },
+      "deviceBar": {
+        "minSdk": 26,
+        "minRamMb": 3000,
+        "spaceFactor": 2
+      }
     }
   },
   "playbooks": [

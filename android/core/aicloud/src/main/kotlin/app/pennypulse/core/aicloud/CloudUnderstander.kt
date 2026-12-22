@@ -78,6 +78,14 @@ class CloudUnderstander(
 }
 
 /** One [CloudUnderstander] per question, so the request id and the token table never outlive it (LLD 09). */
-class CloudUnderstanderFactory(private val converse: AiConverse, private val clock: Clock, private val appVersion: AppVersion) : UnderstanderFactory {
-    override fun forQuestion(call: CloudCall): Understander = CloudUnderstander(converse, call, clock, appVersion)
+class CloudUnderstanderFactory(
+    private val converse: AiConverse,
+    private val clock: Clock,
+    private val appVersion: AppVersion,
+    private val purpose: String = CloudUnderstander.ROUTE,
+) : UnderstanderFactory {
+    override fun forQuestion(call: CloudCall): Understander = CloudUnderstander(converse, call, clock, appVersion, purpose)
+
+    /** For typed entries (Home's note box): the server's logging prompt, which only ever records. */
+    fun forLogging(): UnderstanderFactory = CloudUnderstanderFactory(converse, clock, appVersion, CloudUnderstander.LOG)
 }

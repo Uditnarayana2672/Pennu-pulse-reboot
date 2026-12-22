@@ -62,4 +62,53 @@ class HomeScreenshotTest {
     @Test fun homeRoyal() = PreviewTheme.with(ThemeId.ROYAL) { shoot("home-royal", state(HomeFixtures.forced(HomeState.Ready))) }
 
     @Test fun homeLilac() = PreviewTheme.with(ThemeId.LILAC) { shoot("home-lilac", state(HomeFixtures.forced(HomeState.Ready))) }
+
+    private fun row(id: String, mode: app.pennypulse.domain.budget.AddMode, text: String, rupees: Long, category: String?, account: String?, hour: Int) =
+        TodayRow(
+            id, mode, text, app.pennypulse.domain.money.Money(rupees * 100), category, category, "tabler:tag", account, account, null,
+            java.time.LocalDate.parse("2026-08-11"), java.time.LocalTime.of(hour, 5),
+        )
+
+    /** Charan's home with both models on the phone: the note box, then today's table. */
+    @Test fun homeNote() = shoot(
+        "home-note",
+        state(HomeFixtures.forced(HomeState.Ready)).copy(
+            note = NoteUi(
+                text = "chai 30\nauto to office 120",
+                textModel = app.pennypulse.domain.localmodel.ModelAvailability.Ready,
+                voiceModel = app.pennypulse.domain.localmodel.ModelAvailability.Ready,
+            ),
+            today = listOf(
+                row("1", app.pennypulse.domain.budget.AddMode.EXPENSE, "Breakfast with the team at the corner place", 240, "Food", "Cash", 9),
+                row("2", app.pennypulse.domain.budget.AddMode.INCOME, "Refund", 500, "Refunds", "Bank", 11),
+                row("3", app.pennypulse.domain.budget.AddMode.EXPENSE, "Chai", 20, "Food", "Cash", 11)
+                    .copy(review = app.pennypulse.domain.review.ReviewReason.POSSIBLE_DUPLICATE),
+            ),
+            now = java.time.LocalDate.parse("2026-08-11"),
+            time = java.time.LocalTime.of(16, 13),
+        ),
+    )
+
+    /** In the plan, not on the phone: typing works, with a download for each model under it. */
+    @Test fun homeNoteDownload() = shoot(
+        "home-note-download",
+        state(HomeFixtures.forced(HomeState.Ready)).copy(
+            note = NoteUi(
+                textModel = app.pennypulse.domain.localmodel.ModelAvailability.CanDownload(560_000_000),
+                voiceModel = app.pennypulse.domain.localmodel.ModelAvailability.Downloading(40_000_000, 104_000_000),
+            ),
+            time = java.time.LocalTime.of(16, 13),
+        ),
+    )
+
+    @Test fun homeNoteWaiting() = shoot(
+        "home-note-waiting",
+        state(HomeFixtures.forced(HomeState.Ready)).copy(
+            note = NoteUi(
+                textModel = app.pennypulse.domain.localmodel.ModelAvailability.Downloading(0, 546_660_344, paused = true),
+                voiceModel = app.pennypulse.domain.localmodel.ModelAvailability.Ready,
+            ),
+            time = java.time.LocalTime.of(16, 13),
+        ),
+    )
 }

@@ -46,6 +46,12 @@ data class InstalledModel(
     val usable: Boolean get() = path != null && (state == InstallState.READY || state == InstallState.MARGINAL)
 
     /**
+     * Good enough for Home's note box: a slow model still reads notes, but one that got an amount wrong in
+     * its self-test does not (money is never guessed).
+     */
+    val readsNotes: Boolean get() = usable && (state == InstallState.READY || report?.let { it.amountsRight == it.total } == true)
+
+    /**
      * A record left mid-install (the app was closed while copying or testing) settles: the model that was in place before keeps its
      * last result, and with none the record is FAILED. Nothing is ever left half-installed.
      */

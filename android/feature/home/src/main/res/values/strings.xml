@@ -31,21 +31,7 @@
     <string name="home_no_txn_title">No expenses this period yet</string>
     <string name="home_no_txn_body">Your full plan is still intact — log the first one</string>
 
-    <string name="home_forecast">Month-end forecast</string>
-    <string name="home_forecast_spent">Spent so far</string>
-    <string name="home_forecast_projected">Projected total</string>
-    <string name="home_forecast_budgeted">Budgeted</string>
-    <string name="home_forecast_variance">Variance</string>
-    <string name="home_insufficient">The forecast needs 5 days of data — %1$d to go. Two days of spending would project a fiction.</string>
 
-    <string name="home_risk_title">Moving too fast</string>
-    <string name="home_risk_all">All limits</string>
-    <string name="home_risk_of">%1$s of %2$s</string>
-    <string name="home_risk_over">%1$s over limit</string>
-    <string name="home_risk_days">%1$d days to breach</string>
-    <string name="home_risk_day">1 day to breach</string>
-    <string name="home_risk_none">Nothing spent yet</string>
-    <string name="home_risk_used">%1$s%% used · pace %2$s%%</string>
 
     <string name="notif_title">Notifications</string>
     <string name="notif_one_a_day">One a day</string>
@@ -66,10 +52,90 @@
     <string name="menu_accounts">Accounts</string>
     <string name="menu_recurring">Recurring</string>
     <string name="menu_phase_two">Phase 2</string>
-    <string name="forecast_on_track">On track</string>
-    <string name="forecast_over_budget">Over budget</string>
-    <string name="forecast_under_budget">Under budget</string>
     <string name="home_safe_desc">Safe to spend today %1$s</string>
-    <string name="home_risk_desc">%1$s, %2$s percent used</string>
     <string name="menu_ask_penny">Ask Penny</string>
+    <!-- Charan's home (Udit, 19 Dec 2026): the note box -->
+    <string name="note_today">Today, %1$s</string>
+    <string name="note_text">Text</string>
+    <string name="note_voice">Voice</string>
+    <string name="note_placeholder">Jot it like a note\nnoodles 450\nsalary 52000 to sbi</string>
+    <string name="note_hint">One entry per line</string>
+    <string name="note_one_line">1 line ready</string>
+    <string name="note_lines">%1$d lines ready</string>
+    <string name="note_reading">Reading your note…</string>
+    <string name="note_check_heard">Check it, then tap the tick</string>
+    <string name="note_gap_amount">Add an amount, like noodles 450</string>
+    <string name="note_gap_account">Pick a primary account in Accounts, or say which account</string>
+    <string name="note_gap_category">Couldn\'t tell the category. Add a word, like lunch or petrol</string>
+    <string name="note_gap_transfer">Moving money between accounts needs the full form</string>
+    <string name="note_gap_sign_in">Your phone couldn\'t place this. Sign in and Penny can</string>
+    <string name="note_gap_offline">You\'re offline. Tap the tick again later, or add a word like lunch</string>
+    <string name="note_open_form">Open form</string>
+    <string name="note_sign_in">Sign in</string>
+    <string name="note_gap_any">These lines need a fix before they can be logged</string>
+    <string name="note_tick">Log entries</string>
+    <string name="note_mic_start">Start speaking</string>
+    <string name="note_mic_stop">Stop and use what you said</string>
+    <string name="note_say_it">Tap and say it, like “chai 30 and auto 80”</string>
+    <string name="note_listening">Listening… tap to stop</string>
+    <string name="note_nothing_heard">Didn\'t catch that. Tap and try again</string>
+    <string name="note_mic_denied">The microphone is off for Penny Pulse. Turn it on in the phone\'s settings</string>
+    <string name="note_mic_failed">The voice model couldn\'t listen. Try again</string>
+    <string name="note_text_model">Text model</string>
+    <string name="note_voice_model">Voice model</string>
+    <string name="note_model_size">%1$s MB · runs on your phone</string>
+    <string name="note_model_space">Free up %1$s MB to download it</string>
+    <string name="note_model_failed">The last download didn\'t finish. Try again</string>
+    <string name="note_model_downloading">%1$s · downloading %2$d%%</string>
+    <string name="note_model_paused">%1$s · paused at %2$d%%, waiting for Wi-Fi</string>
+    <string name="note_download">Download</string>
+    <string name="note_mobile_data">Use mobile data</string>
+    <string name="note_undo">Undo</string>
+    <string name="note_undone">Entries removed, note restored</string>
+    <string name="note_failed">Couldn\'t save that. Try again</string>
+    <!-- Logged today -->
+    <string name="today_title">Logged today</string>
+    <string name="today_one">1 entry</string>
+    <string name="today_count">%1$d entries</string>
+    <string name="today_empty_note">Nothing logged today. Write it the way you\'d jot a note, one line per entry, then tap the tick.</string>
+    <string name="col_type">Type</string>
+    <string name="col_description">Description</string>
+    <string name="col_cost">Cost</string>
+    <string name="col_category">Category</string>
+    <string name="col_account">Account</string>
+    <string name="col_when">Date &amp; time</string>
+    <string name="type_expense">Expense</string>
+    <string name="type_income">Income</string>
+    <string name="type_transfer">Transfer</string>
+    <string name="cell_pick_category">Pick one</string>
+    <string name="cell_pick_account">Pick one</string>
+    <string name="cell_edit">Edit</string>
+    <string name="today_similar">Looks like a duplicate</string>
+    <string name="today_guessed">Check the category</string>
+    <string name="cell_remove">Remove entry</string>
+    <string name="pick_category">All categories</string>
+    <string name="pick_income_category">All income categories</string>
+    <string name="pick_income_meta">Income</string>
+    <string name="pick_new_category">New category</string>
+    <string name="pick_account_paid">Paid from</string>
+    <string name="pick_account_into">Received into</string>
+    <string name="pick_account_from">Move money out of</string>
+    <string name="pick_account_to">Move money into</string>
+    <string name="pick_new_account">Add an account</string>
+    <string name="delete_title">Delete this entry?</string>
+    <string name="delete_body">%1$s · %2$s. It leaves today\'s log and your budget.</string>
+    <string name="today_delete_no">Keep</string>
+    <string name="today_delete_yes">Delete</string>
+    <plurals name="note_logged">
+        <item quantity="one">Logged %1$d entry</item>
+        <item quantity="other">Logged %1$d entries</item>
+    </plurals>
+    <plurals name="note_similar">
+        <item quantity="one">%1$d looks like a duplicate</item>
+        <item quantity="other">%1$d look like duplicates</item>
+    </plurals>
+    <plurals name="note_left">
+        <item quantity="one">%1$d line stayed in the note</item>
+        <item quantity="other">%1$d lines stayed in the note</item>
+    </plurals>
 </resources>

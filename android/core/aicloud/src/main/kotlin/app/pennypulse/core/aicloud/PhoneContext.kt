@@ -68,7 +68,7 @@ class PhoneContext(
             language = Language.EN,
             today = LocalDate.now(clock),
             categories = cats.map { CategoryOption(it.id, it.name, it.kind == CategoryKind.INCOME, it.archived) },
-            accounts = accs.map { AccountOption(it.id, it.name, isDefault = false) },
+            accounts = accs.map { AccountOption(it.id, it.name, isDefault = it.isPrimary) },
             accountAliases = prefs.filter { it.kind == PreferenceKind.WORD_TO_ACCOUNT }.groupBy({ it.valueId }, { it.word }),
             learned = prefs.map { LearnedHint(it.word, it.valueId) },
             recentEntries = recent(),
