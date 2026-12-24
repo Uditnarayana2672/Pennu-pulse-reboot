@@ -52,6 +52,7 @@ import androidx.navigation.navArgument
 import app.pennypulse.core.ui.components.LocalToast
 import app.pennypulse.core.ui.components.LocalTour
 import app.pennypulse.core.ui.components.MascotState
+import app.pennypulse.core.ui.components.PennyAddButton
 import app.pennypulse.core.ui.components.PennyMascotButton
 import app.pennypulse.core.ui.components.ProvideIcons
 import app.pennypulse.core.ui.components.ToastHost
@@ -327,11 +328,14 @@ private fun AppNavContent(
                 composable(Routes.RECORDS) { entry ->
                     // The period (blank for the current one), then the entry ids.
                     val evidence by entry.savedStateHandle.getStateFlow<Array<String>?>(EVIDENCE, null).collectAsStateWithLifecycle()
+                    val review by entry.savedStateHandle.getStateFlow(SHOW_REVIEW, false).collectAsStateWithLifecycle()
                     RecordsRoute(
                         onLogExpense = { logger.openAdd() },
                         onEditTransaction = logger::openEdit,
                         evidence = evidence?.toList(),
                         onEvidenceShown = { entry.savedStateHandle[EVIDENCE] = null },
+                        showReview = review,
+                        onReviewShown = { entry.savedStateHandle[SHOW_REVIEW] = false },
                     )
                 }
                 composable(Routes.ANALYSIS) { AnalysisRoute(onAddTransaction = { logger.openAdd() }) }
@@ -401,7 +405,7 @@ private fun AppNavContent(
                 lockRoutes(nav, toast, context)
             }
             if (route in shellRoutes) {
-                CornerBuddy(onAskPenny, corner.covered, Modifier.align(Alignment.BottomEnd).padding(bottom = BuddyInset))
+                CornerBuddy(route, onAskPenny, { logger.openAdd() }, corner.covered, Modifier.align(Alignment.BottomEnd).padding(bottom = BuddyInset))
             }
         }
         if (route in shellRoutes) {
@@ -445,9 +449,26 @@ private fun VoiceLayers(
 
 private val BuddyInset = 4.dp
 
+/** Set on Records' entry by Home's "To review" card. */
+private const val SHOW_REVIEW = "showReview"
+
 /** Penny's buddy (Charan's mascot, Udit 19 Dec 2026) in place of the orb: it reacts to what is logged, and a tap opens Ask Penny. */
 @Composable
-private fun CornerBuddy(onAskPenny: () -> Unit, covered: Boolean, modifier: Modifier, mood: MascotViewModel = hiltViewModel()) {
+private fun CornerBuddy(
+    route: String,
+    onAskPenny: () -> Unit,
+    onAdd: () -> Unit,
+    covered: Boolean,
+    modifier: Modifier,
+    mood: MascotViewModel = hiltViewModel(),
+) {
+    val locked by mood.locked.collectAsStateWithLifecycle()
+    LaunchedEffect(route) { mood.checkAccess() }
+    if (locked) {
+        // An open form or sheet covers the page; the "+" has nothing to add to it.
+        if (!covered) PennyAddButton(stringResource(R.string.corner_add), onAdd, modifier)
+        return
+    }
     val buddy = remember { MascotState() }
     val low by mood.low.collectAsStateWithLifecycle()
     LaunchedEffect(low) { buddy.low = low }
@@ -536,6 +557,13 @@ private fun HomeEntry(entry: NavBackStackEntry, nav: NavHostController, logger: 
             onAskPenny = onAskPenny,
             onNewCategory = { kind -> onDialog(if (kind == CategoryKind.INCOME) DIALOG_HOME_INCOME else DIALOG_HOME_EXPENSE) },
             onNewAccount = { onDialog(DIALOG_HOME_ACCOUNT) },
+            onReview = {
+                nav.navigate(Routes.RECORDS) {
+                    launchSingleTop = true
+                    popUpTo(Routes.HOME)
+                }
+                nav.getBackStackEntry(Routes.RECORDS).savedStateHandle[SHOW_REVIEW] = true
+            },
         ),
         createdCategory = category,
         createdAccount = account,

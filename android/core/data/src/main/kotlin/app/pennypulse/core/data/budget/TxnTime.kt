@@ -6,6 +6,7 @@ import app.pennypulse.domain.behaviour.Daypart
 import app.pennypulse.domain.behaviour.StoredTime
 import app.pennypulse.domain.behaviour.TimeBasis
 import app.pennypulse.domain.behaviour.TimeEvidence
+import app.pennypulse.domain.budget.EntryOrigin
 import app.pennypulse.domain.gate.Channel
 import java.time.DateTimeException
 import java.time.Instant
@@ -35,6 +36,19 @@ internal fun withZone(metadata: String, zone: ZoneId): String {
     }
     return json.put(TZ, zone.id).toString()
 }
+
+/** How the entry got here, kept beside the zone; absent for one typed into a form. */
+internal fun withOrigin(metadata: String, origin: EntryOrigin?): String =
+    if (origin == null) metadata else JSONObject(metadata).put(ORIGIN, origin.stored).toString()
+
+internal fun originIn(metadata: String): EntryOrigin? =
+    try {
+        EntryOrigin.parse(JSONObject(metadata).optString(ORIGIN))
+    } catch (_: JSONException) {
+        null
+    }
+
+private const val ORIGIN = "origin"
 
 internal fun TxnEntity.timeEvidence(): TimeEvidence = TimeEvidence(
     occurredOn = LocalDate.parse(occurredOnLocal),

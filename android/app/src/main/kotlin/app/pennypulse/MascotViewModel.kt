@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pennypulse.core.ui.components.MascotReaction
 import app.pennypulse.domain.budget.RecordTxn
+import app.pennypulse.domain.localmodel.ModelAvailability
+import app.pennypulse.domain.localmodel.NoteCloudAccess
+import app.pennypulse.domain.localmodel.TextModelController
 import app.pennypulse.domain.money.Money
 import app.pennypulse.domain.port.HomeReader
 import app.pennypulse.domain.port.PeriodNavigator
@@ -11,7 +14,9 @@ import app.pennypulse.domain.port.RecordsReader
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -29,7 +34,18 @@ import kotlinx.coroutines.launch
  */
 @HiltViewModel
 @OptIn(ExperimentalCoroutinesApi::class)
-class MascotViewModel @Inject constructor(home: HomeReader, periods: PeriodNavigator, records: RecordsReader) : ViewModel() {
+class MascotViewModel @Inject constructor(
+    home: HomeReader,
+    periods: PeriodNavigator,
+    records: RecordsReader,
+    private val textModel: TextModelController,
+    private val access: NoteCloudAccess,
+) : ViewModel() {
+    private val _locked = MutableStateFlow(false)
+
+    /** No way to read a note: the corner shows "+" in place of the buddy (Udit, 25 Dec 2026). */
+    val locked: StateFlow<Boolean> = _locked
+
     private val left = home.observe().map { it.model?.safe?.leftToday }
 
     /** True while today's allowance is overspent. */
@@ -37,6 +53,17 @@ class MascotViewModel @Inject constructor(home: HomeReader, periods: PeriodNavig
 
     private val _reactions = MutableSharedFlow<MascotReaction>(extraBufferCapacity = 1)
     val reactions: SharedFlow<MascotReaction> = _reactions
+
+    private var watching: Job? = null
+
+    /** Called on every page: signing in or downloading the model brings the buddy back. */
+    fun checkAccess() {
+        watching?.cancel()
+        watching = viewModelScope.launch {
+            val cloud = runCatching { access.available() }.getOrDefault(false)
+            textModel.availability.collect { _locked.value = !cloud && it != ModelAvailability.Ready }
+        }
+    }
 
     init {
         val today = flow { emit(periods.prepareCurrent()) }

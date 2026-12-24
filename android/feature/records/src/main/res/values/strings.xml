@@ -58,4 +58,6 @@
     <string name="records_review_possible_duplicate">Might be a duplicate · tap to check</string>
     <string name="records_review_sms_auto">Saved from a bank SMS · tap to check</string>
     <string name="records_review_locked">Added while locked · tap to check</string>
+    <string name="records_from_note">From your note</string>
+    <string name="records_from_sms">SMS</string>
 </resources>

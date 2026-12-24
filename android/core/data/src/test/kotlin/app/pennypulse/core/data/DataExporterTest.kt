@@ -19,7 +19,8 @@ class DataExporterTest {
     private lateinit var db: PennyDatabase
     private lateinit var exporter: DataExporter
     private val exported =
-        PortedSchema.tableNames + PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES + PennyDatabase.LINK_TABLES + PennyDatabase.DEBT_TABLES + PennyDatabase.NOTE_TABLES
+        PortedSchema.tableNames + PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES + PennyDatabase.LINK_TABLES + PennyDatabase.DEBT_TABLES +
+            PennyDatabase.NOTE_TABLES
     private val text = "नमस्ते ₹, \"quoted\"\r\nsecond line"
 
     @Before fun open() {

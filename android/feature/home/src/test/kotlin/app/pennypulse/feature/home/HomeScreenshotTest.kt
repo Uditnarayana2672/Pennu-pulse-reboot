@@ -69,7 +69,7 @@ class HomeScreenshotTest {
             java.time.LocalDate.parse("2026-08-11"), java.time.LocalTime.of(hour, 5),
         )
 
-    /** Charan's home with both models on the phone: the note box, then today's table. */
+    /** Charan's home with both models on the phone: what waits, the note box and "+". */
     @Test fun homeNote() = shoot(
         "home-note",
         state(HomeFixtures.forced(HomeState.Ready)).copy(
@@ -86,6 +86,33 @@ class HomeScreenshotTest {
             ),
             now = java.time.LocalDate.parse("2026-08-11"),
             time = java.time.LocalTime.of(16, 13),
+            toReview = 1,
+        ),
+    )
+
+    /** The day's entries to look through and confirm. */
+    @Test fun homeReview() = shoot(
+        "home-review",
+        state(HomeFixtures.forced(HomeState.Ready)).copy(
+            review = DayReview(
+                java.time.LocalDate.parse("2026-08-11"),
+                listOf(
+                    row("1", app.pennypulse.domain.budget.AddMode.EXPENSE, "Breakfast with the team at the corner place", 240, "Food", "Cash", 9)
+                        .copy(origin = app.pennypulse.domain.budget.EntryOrigin.NOTE),
+                    row("2", app.pennypulse.domain.budget.AddMode.INCOME, "Refund", 500, "Refunds", "Bank", 11),
+                    row("3", app.pennypulse.domain.budget.AddMode.EXPENSE, "Chai", 20, "Food", "Cash", 11)
+                        .copy(review = app.pennypulse.domain.review.ReviewReason.POSSIBLE_DUPLICATE, origin = app.pennypulse.domain.budget.EntryOrigin.SMS),
+                ),
+            ),
+            now = java.time.LocalDate.parse("2026-08-11"),
+        ),
+    )
+
+    /** Neither cloud nor a model on the phone. */
+    @Test fun homeNoteLocked() = shoot(
+        "home-note-locked",
+        state(HomeFixtures.forced(HomeState.Ready)).copy(
+            note = NoteUi(textModel = app.pennypulse.domain.localmodel.ModelAvailability.CanDownload(560_000_000), cloudReady = false),
         ),
     )
 

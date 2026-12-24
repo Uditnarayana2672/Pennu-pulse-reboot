@@ -115,6 +115,11 @@ data class NoteRead(
     val open: List<NoteOpen> = emptyList(),
 )
 
+/** Whether Penny cloud can read this person's notes: it is in their plan and they are signed in. */
+fun interface NoteCloudAccess {
+    suspend fun available(): Boolean
+}
+
 /**
  * Port: reads lines of a note, one or more entries per line (Udit, 22 Dec 2026: the text box works for everyone). The phone reads what it can by itself,
  * with the text model when it is installed; a line it can't finish goes to Penny cloud, masked like a chat message, when the plan, the

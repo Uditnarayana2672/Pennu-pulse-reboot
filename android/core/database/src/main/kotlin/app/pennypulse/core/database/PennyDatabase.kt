@@ -18,6 +18,7 @@ import app.pennypulse.core.database.dao.IconDao
 import app.pennypulse.core.database.dao.LinkDao
 import app.pennypulse.core.database.dao.MaintenanceDao
 import app.pennypulse.core.database.dao.MemoryDao
+import app.pennypulse.core.database.dao.NoteDao
 import app.pennypulse.core.database.dao.Phase2Daos
 import app.pennypulse.core.database.dao.ProfileDao
 import app.pennypulse.core.database.dao.ReviewDao
@@ -39,7 +40,6 @@ import app.pennypulse.core.database.entity.CategoryTemplateEntity
 import app.pennypulse.core.database.entity.ColourSwatchEntity
 import app.pennypulse.core.database.entity.ContentShownEntity
 import app.pennypulse.core.database.entity.CurrencyEntity
-import app.pennypulse.core.database.dao.NoteDao
 import app.pennypulse.core.database.entity.DayNoteEntity
 import app.pennypulse.core.database.entity.DebtDetailEntity
 import app.pennypulse.core.database.entity.HabitLogEntity

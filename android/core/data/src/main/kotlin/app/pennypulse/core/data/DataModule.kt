@@ -20,9 +20,9 @@ import app.pennypulse.core.data.chat.RoomChatStore
 import app.pennypulse.core.data.choices.RoomSpendChoiceStore
 import app.pennypulse.core.data.choices.RoomTxnLinkStore
 import app.pennypulse.core.data.debt.RoomDebtStore
-import app.pennypulse.core.data.note.RoomDayNotes
 import app.pennypulse.core.data.export.DataExporter
 import app.pennypulse.core.data.memory.RoomMemoryStore
+import app.pennypulse.core.data.note.RoomDayNotes
 import app.pennypulse.core.data.review.RoomAtomicWrites
 import app.pennypulse.core.data.review.RoomLearnedPreferences
 import app.pennypulse.core.data.review.RoomProposalStore
@@ -44,8 +44,8 @@ import app.pennypulse.domain.chat.ChatSessions
 import app.pennypulse.domain.chat.ChatStore
 import app.pennypulse.domain.content.ContentHistory
 import app.pennypulse.domain.debt.DebtStore
-import app.pennypulse.domain.note.DayNotes
 import app.pennypulse.domain.memory.MemoryStore
+import app.pennypulse.domain.note.DayNotes
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.AccountWriter
 import app.pennypulse.domain.port.AnalysisReader

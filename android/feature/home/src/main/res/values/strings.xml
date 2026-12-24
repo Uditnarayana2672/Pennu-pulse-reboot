@@ -59,21 +59,14 @@
     <string name="note_text">Text</string>
     <string name="note_voice">Voice</string>
     <string name="note_placeholder">Jot it like a note\nnoodles 450\nsalary 52000 to sbi</string>
-    <string name="note_hint">One entry per line</string>
-    <string name="note_one_line">1 line ready</string>
-    <string name="note_lines">%1$d lines ready</string>
+    <string name="note_hint">Saved as you type, logged when you pause</string>
     <string name="note_reading">Reading your note…</string>
-    <string name="note_check_heard">Check it, then tap the tick</string>
-    <string name="note_gap_amount">Add an amount, like noodles 450</string>
-    <string name="note_gap_account">Pick a primary account in Accounts, or say which account</string>
-    <string name="note_gap_category">Couldn\'t tell the category. Add a word, like lunch or petrol</string>
+    <string name="note_check_heard">Check what was heard</string>
     <string name="note_gap_transfer">Moving money between accounts needs the full form</string>
-    <string name="note_gap_sign_in">Your phone couldn\'t place this. Sign in and Penny can</string>
-    <string name="note_gap_offline">You\'re offline. Tap the tick again later, or add a word like lunch</string>
+    <string name="note_gap_sign_in">Sign in so Penny can read the rest</string>
+    <string name="note_gap_offline">You\'re offline. Penny reads the rest when you\'re back</string>
     <string name="note_open_form">Open form</string>
     <string name="note_sign_in">Sign in</string>
-    <string name="note_gap_any">These lines need a fix before they can be logged</string>
-    <string name="note_tick">Log entries</string>
     <string name="note_mic_start">Start speaking</string>
     <string name="note_mic_stop">Stop and use what you said</string>
     <string name="note_say_it">Tap and say it, like “chai 30 and auto 80”</string>
@@ -91,13 +84,10 @@
     <string name="note_download">Download</string>
     <string name="note_mobile_data">Use mobile data</string>
     <string name="note_undo">Undo</string>
-    <string name="note_undone">Entries removed, note restored</string>
     <string name="note_failed">Couldn\'t save that. Try again</string>
-    <!-- Logged today -->
-    <string name="today_title">Logged today</string>
+    <!-- The end-of-day window -->
     <string name="today_one">1 entry</string>
     <string name="today_count">%1$d entries</string>
-    <string name="today_empty_note">Nothing logged today. Write it the way you\'d jot a note, one line per entry, then tap the tick.</string>
     <string name="col_type">Type</string>
     <string name="col_description">Description</string>
     <string name="col_cost">Cost</string>
@@ -130,12 +120,35 @@
         <item quantity="one">Logged %1$d entry</item>
         <item quantity="other">Logged %1$d entries</item>
     </plurals>
-    <plurals name="note_similar">
-        <item quantity="one">%1$d looks like a duplicate</item>
-        <item quantity="other">%1$d look like duplicates</item>
+    <!-- Daily notes (Udit, 25 Dec 2026) -->
+    <string name="note_field">Note</string>
+    <string name="note_yesterday">Yesterday</string>
+    <string name="today_word">Today</string>
+    <string name="note_choose_day">Pick a day</string>
+    <string name="note_answer">Answer</string>
+    <string name="note_locked_model">Download the local model to use notes</string>
+    <string name="note_locked_sign_in">Sign in to use notes</string>
+    <plurals name="note_questions">
+        <item quantity="one">%1$d question about your note</item>
+        <item quantity="other">%1$d questions about your note</item>
     </plurals>
-    <plurals name="note_left">
-        <item quantity="one">%1$d line stayed in the note</item>
-        <item quantity="other">%1$d lines stayed in the note</item>
+    <plurals name="note_removed">
+        <item quantity="one">Removed %1$d entry</item>
+        <item quantity="other">Removed %1$d entries</item>
     </plurals>
+    <string name="add_entry">Add an entry</string>
+    <string name="to_review">To review</string>
+    <string name="review_day">Review today</string>
+    <string name="review_title">%1$s\'s entries</string>
+    <string name="review_confirm">Confirm</string>
+    <string name="from_note">From your note</string>
+    <string name="from_sms">SMS</string>
+    <string name="ask_category">What was “%1$s”?</string>
+    <string name="ask_category_amount">What was “%1$s” %2$s?</string>
+    <string name="ask_amount">How much was “%1$s”?</string>
+    <string name="ask_doubt">Was “%1$s” really %2$s?</string>
+    <string name="ask_doubt_right">Yes, it was</string>
+    <string name="ask_unread">Write this line again</string>
+    <string name="ask_later">Not now</string>
+    <string name="ask_save">Save</string>
 </resources>

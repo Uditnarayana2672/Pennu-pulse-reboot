@@ -2,6 +2,7 @@ package app.pennypulse.core.actions.note
 
 import app.pennypulse.core.actions.ActionContext
 import app.pennypulse.core.actions.ActionExecutor
+import app.pennypulse.core.actions.ActionName
 import app.pennypulse.core.actions.Confirmation
 import app.pennypulse.core.actions.records.DeleteTransactionAction
 import app.pennypulse.core.actions.records.EditTransactionAction
@@ -29,15 +30,17 @@ import app.pennypulse.domain.note.NoteQuestionKind
 import app.pennypulse.domain.note.NoteRecord
 import app.pennypulse.domain.note.question
 import app.pennypulse.domain.port.TransactionLookup
+import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
 import app.pennypulse.domain.review.AtomicWrites
 import app.pennypulse.domain.review.SuspiciousAmount
+import java.math.BigDecimal
 import java.time.Clock
 import java.time.LocalDate
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** What one reading of the note did. [erased] lines took [removed] entries with them, for the toast's Undo. */
+/** What one reading of the note did. [erased] is the removed entries written out as note lines, for the toast's Undo. */
 data class NoteSync(
     val logged: Int = 0,
     val changed: Int = 0,
@@ -89,11 +92,28 @@ class SyncDayNote(
             (reader.read(changed.joinToString("\n"), day) as? PennyResult.Ok)?.value ?: return NoteSync(failed = true)
         }
         var result = NoteSync(cloud = read.cloud)
-        writes.run {
+        val written = writes.run {
+            broken = null
             result = apply(day, diff, read, result)
-            PennyResult.Ok(Unit)
+            broken ?: PennyResult.Ok(Unit)
         }
-        result
+        if (written is PennyResult.Ok) result else NoteSync(failed = true)
+    }
+
+    /**
+     * A write that broke part way (not one refused up front) has already spoiled the surrounding transaction, so nothing of this
+     * reading is kept: the lines are read again next time.
+     */
+    private var broken: PennyResult.Err? = null
+
+    private suspend fun <T> run(
+        name: ActionName,
+        input: Any,
+        context: ActionContext = ActionContext.MANUAL,
+    ): PennyResult<T> {
+        val result = actions.run<T>(name, input, context)
+        if (result is PennyResult.Err && result.error is PennyError.Unexpected) broken = result
+        return result
     }
 
     private suspend fun apply(
@@ -116,7 +136,15 @@ class SyncDayNote(
             open[text]?.removeFirstOrNull().orEmpty().forEach { fresh += Fresh(i, null, it) }
         }
         val old = diff.gone.flatMap { it.records }
-        val matches = NoteMatcher.match(old, fresh.map { NoteItem(it.entry?.note.orEmpty().ifEmpty { it.open?.item.orEmpty() }, it.entry?.amount ?: it.open?.amount) })
+        val matches = NoteMatcher.match(
+            old,
+            fresh.map {
+                NoteItem(
+                    it.entry?.note.orEmpty().ifEmpty { it.open?.item.orEmpty() },
+                    it.entry?.amount ?: it.open?.amount,
+                )
+            },
+        )
 
         val records = mutableMapOf<Int, MutableList<NoteRecord>>()
         val questions = mutableMapOf<Int, MutableList<NoteQuestion>>()
@@ -154,7 +182,7 @@ class SyncDayNote(
         }
         var removed = 0
         for (record in matches.removed) {
-            if (actions.run<Unit>(DeleteTransactionAction.NAME, record.txnId, CONFIRMED) is PennyResult.Ok) removed++
+            if (run<Unit>(DeleteTransactionAction.NAME, record.txnId, CONFIRMED) is PennyResult.Ok) removed++
         }
         val lines = diff.current.mapIndexed { i, (text, kept) ->
             kept ?: NoteLine(
@@ -165,7 +193,7 @@ class SyncDayNote(
             )
         }
         notes.saveLines(day, lines)
-        return result.copy(removed = removed, erased = if (removed > 0) diff.gone.map { it.text } else emptyList())
+        return result.copy(removed = removed, erased = matches.removed.map { asLine(it.item, it.amount) })
     }
 
     /** One question answered: [question] on [line]. Returns false when it is no longer there. */
@@ -211,7 +239,7 @@ class SyncDayNote(
             if (!change(record, amount, record.item, null)) return null
             return line.copy(records = line.records.map { if (it.txnId == id) it.copy(amount = amount) else it }, questions = rest)
         }
-        val words = "${question.item} ${amount.minor / MINOR_PER_UNIT}".trim()
+        val words = asLine(question.item, amount)
         val read = (reader.read(words, day) as? PennyResult.Ok)?.value
         val entry = read?.entries?.singleOrNull()?.copy(amount = amount)
         if (entry == null) {
@@ -234,9 +262,16 @@ class SyncDayNote(
         // The price is still unknown: keep the category and ask for the price next.
         if (amount == null) return line.copy(questions = rest + question.copy(kind = NoteQuestionKind.AMOUNT, categoryId = categoryId))
         val draft = TransactionDraft(
-            newId(), question.mode, amount, categoryId, accountId, date = day, note = question.item.ifEmpty { null }, origin = EntryOrigin.NOTE,
+            newId(),
+            question.mode,
+            amount,
+            categoryId,
+            accountId,
+            date = day,
+            note = question.item.ifEmpty { null },
+            origin = EntryOrigin.NOTE,
         )
-        if (actions.run<SaveSummary>(LogTransactionAction.NAME, draft) !is PennyResult.Ok) return null
+        if (run<SaveSummary>(LogTransactionAction.NAME, draft) !is PennyResult.Ok) return null
         return line.copy(records = line.records + NoteRecord(draft.id, question.item, amount), questions = rest)
     }
 
@@ -245,7 +280,7 @@ class SyncDayNote(
             newId(), entry.mode, entry.amount, entry.categoryId, entry.accountId, date = entry.date, note = entry.note, time = entry.time,
             daypart = entry.daypart, categoryGuessed = entry.guessed, origin = EntryOrigin.NOTE,
         )
-        return draft.id.takeIf { actions.run<SaveSummary>(LogTransactionAction.NAME, draft) is PennyResult.Ok }
+        return draft.id.takeIf { run<SaveSummary>(LogTransactionAction.NAME, draft) is PennyResult.Ok }
     }
 
     /** Only what the line changed is written: a category or account the person picked in Records stays. False when the entry is gone. */
@@ -259,7 +294,7 @@ class SyncDayNote(
         val note = if (item != record.item) item.ifEmpty { null } else now.note
         val account = entry?.takeIf { it.accountSaid }?.accountId ?: now.accountId
         val edit = now.edit().copy(amount = amount, note = note, accountId = account)
-        return actions.run<Unit>(EditTransactionAction.NAME, EditTransactionInput(record.txnId, edit)) is PennyResult.Ok
+        return run<Unit>(EditTransactionAction.NAME, EditTransactionInput(record.txnId, edit)) is PennyResult.Ok
     }
 
     private fun TxnPrefill.edit() = TxnEdit(amount, categoryId, date, note, accountId, fromAccountId, toAccountId)
@@ -274,12 +309,14 @@ class SyncDayNote(
         return NoteQuestion(NoteQuestionKind.DOUBTFUL_AMOUNT, item, amount, categoryId, AddMode.EXPENSE, txnId = id)
     }
 
+    private fun asLine(item: String, amount: Money) = "$item ${BigDecimal.valueOf(amount.minor, PAISE_DIGITS).stripTrailingZeros().toPlainString()}".trim()
+
     /** [all] dealt into [shares] equal parts, in order. */
     private fun <T> List<T>.shares(shares: Int): List<List<T>> =
         if (shares <= 1) listOf(this) else chunked((size + shares - 1) / shares)
 
     private companion object {
         val CONFIRMED = ActionContext.MANUAL.copy(confirmedBy = Confirmation.Dialog)
-        const val MINOR_PER_UNIT = 100
+        const val PAISE_DIGITS = 2
     }
 }

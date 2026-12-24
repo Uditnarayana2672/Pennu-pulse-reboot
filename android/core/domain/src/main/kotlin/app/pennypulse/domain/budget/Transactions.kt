@@ -43,10 +43,13 @@ data class TransactionDraft(
     val externalRef: String? = null,
 )
 
-/** Where an entry was read from. */
-enum class EntryOrigin(val stored: String) {
-    NOTE("note"),
-    SMS("sms"),
+/**
+ * Where an entry was read from. [stored] is kept in the entry's metadata; [entryMethod] is the column's value, which the database
+ * limits to its own list, so the two differ.
+ */
+enum class EntryOrigin(val stored: String, val entryMethod: String) {
+    NOTE("note", "nl_text"),
+    SMS("sms", "inbox_accept"),
     ;
 
     companion object {

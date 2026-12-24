@@ -30,7 +30,7 @@ object LogLine {
             val last = tokens.lastOrNull()
             when {
                 price != null -> {
-                    if (price.groupValues[1].replace(",", "").toDouble() < MIN_PRICE) return listOf(line)
+                    if (price.groupValues[1].replace(",", "").toBigDecimal() < MIN_PRICE) return listOf(line)
                     tokens += w to true
                 }
                 // "rs 25" and "25 rs" are one price.
@@ -164,7 +164,7 @@ object LogLine {
     private val SPACES = Regex("""\s+""")
     private val PRICE = Regex("""(?:₹|rs\.?)?(\d[\d,]*(?:\.\d{1,2})?)(?:rs|/-)?""")
     private val GLUED = Regex("""(\d{2,})(\p{L}{3,})""")
-    private const val MIN_PRICE = 5
+    private val MIN_PRICE = java.math.BigDecimal(5)
     private const val MIN_RUNS = 4
     private val MONTHS = setOf(
         "jan", "january", "feb", "february", "mar", "march", "apr", "april", "may", "jun", "june", "jul", "july", "aug", "august", "sep",

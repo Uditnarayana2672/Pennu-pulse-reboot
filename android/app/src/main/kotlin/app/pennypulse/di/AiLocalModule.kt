@@ -3,6 +3,7 @@ package app.pennypulse.di
 import android.content.Context
 import app.pennypulse.ailocal.AndroidModelStorage
 import app.pennypulse.ailocal.FileLocalModelStore
+import app.pennypulse.core.ai.harness.CloudReadiness
 import app.pennypulse.core.ai.harness.HarnessContext
 import app.pennypulse.core.ai.harness.LocalModelReady
 import app.pennypulse.core.ai.harness.Router
@@ -27,6 +28,7 @@ import app.pennypulse.core.config.ConfigRepository
 import app.pennypulse.core.voice.VoiceHost
 import app.pennypulse.domain.ai.LearnedHint
 import app.pennypulse.domain.gate.FeatureGate
+import app.pennypulse.domain.localmodel.NoteCloudAccess
 import app.pennypulse.domain.localmodel.NoteReader
 import app.pennypulse.domain.localmodel.TextModelController
 import app.pennypulse.domain.repo.IdGenerator
@@ -131,6 +133,10 @@ object AiLocalModule {
         { UUID.randomUUID().toString().replace("-", "") },
         history,
     )
+
+    @Provides @Singleton
+    fun noteCloudAccess(context: HarnessContext, path: LocalPath): NoteCloudAccess =
+        NoteCloudAccess { path.cloudAllowed() && context.snapshot().cloud != CloudReadiness.NEEDS_SIGN_IN }
 
     /** The mistake check's own statistics, read the other way round: the category most of this person's entries with a word went to. */
     @Provides @Singleton

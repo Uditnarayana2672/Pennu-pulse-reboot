@@ -34,6 +34,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.pennypulse.core.ui.components.ButtonSize
+import app.pennypulse.core.ui.components.ButtonStyle
+import app.pennypulse.core.ui.components.DashedRow
 import app.pennypulse.core.ui.components.IconTile
 import app.pennypulse.core.ui.components.LocalToast
 import app.pennypulse.core.ui.components.PaceProgressBar
@@ -55,12 +58,14 @@ import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.pennyBorder
 import app.pennypulse.core.ui.theme.tightLine
+import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.HomeModel
 import app.pennypulse.domain.budget.HomeState
 import app.pennypulse.domain.budget.HomeView
 import app.pennypulse.domain.format.DateLabels
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.MoneyFormatter
+import app.pennypulse.domain.note.NoteQuestionKind
 import java.util.Locale
 
 class HomeActions(
@@ -78,6 +83,8 @@ class HomeActions(
     /** A picker's "New category" / "Add an account": the shell's dialogs; what they create comes back through [HomeRoute]. */
     val onNewCategory: (CategoryKind) -> Unit = {},
     val onNewAccount: () -> Unit = {},
+    /** The "To review" card: Records, showing what waits. */
+    val onReview: () -> Unit = {},
 )
 
 @Composable
@@ -99,18 +106,32 @@ fun HomeRoute(
         if (createdCategory != null || createdAccount != null) onCreatedHandled()
     }
     HomeEffects(viewModel)
+    // The note is logged on the way out as well, without waiting for the typing pause.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.note.leave() }
+    val note = viewModel.note
     HomeContent(
         state,
         HomeActions(
             actions.onSetBudget, actions.onLog, actions.onLogYesterday, actions.onBudget, actions.onSettings, actions.onCategories, actions.onAccounts,
-            viewModel::open, viewModel::close, actions.onAskPenny,
+            viewModel::open, viewModel::close, actions.onAskPenny, onReview = actions.onReview,
         ),
         LogActions(
-            onNote = viewModel::setNote, onMode = viewModel::setMode, onTick = viewModel::submit, onMic = viewModel::onMic,
+            onNote = note::setText, onMode = viewModel::setMode, onMic = viewModel::onMic,
             onMicPermission = viewModel::micPermission, onDownloadText = viewModel::downloadText, onDownloadVoice = viewModel::downloadVoice,
             onTextOnMobileData = viewModel::downloadTextOnMobileData,
-            onAdd = actions.onLog, onSignIn = actions.onSettings, onNoticeLog = viewModel::setNoticeLog, onNoticeAccept = viewModel::acceptNotice,
-            onNoticeDecline = viewModel::declineNotice, onPicker = viewModel::openPicker, onDescription = viewModel::setDescription,
+            onAdd = actions.onLog, onSignIn = actions.onSettings, onNoticeLog = note::setNoticeLog, onNoticeAccept = note::acceptNotice,
+            onNoticeDecline = note::declineNotice, onChooseDay = note::chooseDay, onDay = note::show, onAsk = note::ask,
+            onAnswer = note::answer, onRewrite = note::rewrite,
+            onNewForQuestion = { q ->
+                viewModel.newForQuestion(q)
+                if (q.question.kind == NoteQuestionKind.ACCOUNT) {
+                    actions.onNewAccount()
+                } else {
+                    actions.onNewCategory(if (q.question.mode == AddMode.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE)
+                }
+            },
+            onReview = viewModel::openReview, onCloseReview = viewModel::closeReview, onConfirmReview = viewModel::confirmReview,
+            onPicker = viewModel::openPicker, onDescription = viewModel::setDescription,
             onAmount = viewModel::setAmount, onCategory = viewModel::pickCategory,
             onAccount = viewModel::pickAccount, onWhen = viewModel::pickWhen, onDelete = viewModel::delete,
             onNewCategory = { p ->
@@ -125,7 +146,7 @@ fun HomeRoute(
     )
 }
 
-/** The tick's toast with Undo, and an edit's failure. */
+/** What was erased, with Undo, and a save that failed. */
 @Composable
 private fun HomeEffects(viewModel: HomeViewModel) {
     val toast = LocalToast.current
@@ -133,16 +154,12 @@ private fun HomeEffects(viewModel: HomeViewModel) {
     LaunchedEffect(viewModel) {
         viewModel.effectFlow.collect { e ->
             when (e) {
-                is HomeEffect.Logged -> toast.show(
-                    res.getQuantityString(R.plurals.note_logged, e.count, e.count),
-                    listOfNotNull(
-                        if (e.similar > 0) res.getQuantityString(R.plurals.note_similar, e.similar, e.similar) else null,
-                        if (e.leftover > 0) res.getQuantityString(R.plurals.note_left, e.leftover, e.leftover) else null,
-                    ).joinToString(" · ").ifEmpty { null },
-                    action = ToastAction(res.getString(R.string.note_undo)) { viewModel.undo(e.ids, e.lines) },
+                is HomeEffect.Erased -> toast.show(
+                    res.getQuantityString(R.plurals.note_removed, e.count, e.count),
+                    e.lines.joinToString(", "),
+                    action = ToastAction(res.getString(R.string.note_undo)) { viewModel.note.restore(e.day, e.lines) },
                 )
-                HomeEffect.Undone -> toast.show(res.getString(R.string.note_undone))
-                is HomeEffect.Failed -> toast.show(res.getString(R.string.note_failed))
+                HomeEffect.NoteFailed, is HomeEffect.Failed -> toast.show(res.getString(R.string.note_failed))
             }
         }
     }
@@ -164,13 +181,20 @@ fun HomeContent(state: HomeUiState, actions: HomeActions, log: LogActions = LogA
                     data == null -> Unit
                     model == null || model.state == HomeState.NoBudget -> {
                         NoBudget(actions.onSetBudget)
-                        Log(state, log)
+                        Log(state, actions, log)
                     }
                     else -> Body(model, state, actions, log)
                 }
                 // Room under the last card for Penny's buddy in the corner.
                 Box(Modifier.height(BUDDY_ROOM))
             }
+        }
+        if (state.note.choosingDay) DayDialog(state.note, log)
+        val review = state.review
+        if (review != null) {
+            ReviewDialog(state, review, log)
+        } else {
+            state.note.open?.let { QuestionDialog(state, it, log) }
         }
         HomePickers(state, log)
         when (state.sheet) {
@@ -181,11 +205,33 @@ fun HomeContent(state: HomeUiState, actions: HomeActions, log: LogActions = LogA
     }
 }
 
-/** Charan's home: the note box (when a model is in reach) and what was logged today. */
+/** Charan's home: what waits to be reviewed, the day's note, and "+" for an entry by hand. */
 @Composable
-private fun Log(state: HomeUiState, log: LogActions) {
+private fun Log(state: HomeUiState, actions: HomeActions, log: LogActions) {
+    if (state.toReview > 0) ToReview(state.toReview, actions.onReview)
     NoteBox(state.note, state.time, log)
-    LoggedToday(state, log)
+    // Without a way to read notes, the "+" moves to the corner where the buddy was.
+    if (!state.note.locked) DashedRow(stringResource(R.string.add_entry), log.onAdd)
+    if (state.today.isNotEmpty()) {
+        PennyButton(stringResource(R.string.review_day), log.onReview, Modifier.fillMaxWidth(), style = ButtonStyle.Outline, size = ButtonSize.Compact)
+    }
+}
+
+@Composable
+private fun ToReview(count: Int, onOpen: () -> Unit) {
+    val c = PennyTheme.colors
+    PennyCard(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).padding(PennyTheme.spacing.s14),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s10),
+        ) {
+            TablerIcon("alert-triangle", size = 16.dp, tint = c.warn)
+            BasicText(stringResource(R.string.to_review), style = PennyTheme.type.s125.medium(), modifier = Modifier.weight(1f))
+            BasicText(count.toString(), style = PennyTheme.type.s125.colored(c.muted))
+            TablerIcon("chevron-right", size = 14.dp, tint = c.muted)
+        }
+    }
 }
 
 private val BUDDY_ROOM = 72.dp
@@ -275,9 +321,9 @@ private fun NoBudget(onSet: () -> Unit) {
 @Composable
 private fun Body(model: HomeModel, state: HomeUiState, actions: HomeActions, log: LogActions) {
     Hero(model)
-    Log(state, log)
+    Log(state, actions, log)
     if (model.state != HomeState.NoTransactions) {
-        // The streak nudge is "Logged today" now; the one-day catch-up stays (S-HO-12).
+        // The streak nudge is the note box now; the one-day catch-up stays (S-HO-12).
         model.nudge?.takeIf { it.freezeAvailable }?.let { CatchUp(actions.onLogYesterday) }
         // The month-end forecast and "Moving too fast" live on Analysis (Udit, 22 Dec 2026).
     }

@@ -6,30 +6,28 @@ import androidx.lifecycle.viewModelScope
 import app.pennypulse.core.actions.ActionContext
 import app.pennypulse.core.actions.ActionExecutor
 import app.pennypulse.core.actions.Confirmation
+import app.pennypulse.core.actions.note.NoteAnswer
+import app.pennypulse.core.actions.note.SyncDayNote
 import app.pennypulse.core.actions.records.DeleteTransactionAction
 import app.pennypulse.core.actions.records.EditTransactionAction
 import app.pennypulse.core.actions.records.EditTransactionInput
-import app.pennypulse.core.actions.records.LogTransactionAction
 import app.pennypulse.domain.accounts.AccountWithBalance
 import app.pennypulse.domain.ai.CloudConsent
 import app.pennypulse.domain.behaviour.TimeChange
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.AddRules
+import app.pennypulse.domain.budget.EntryOrigin
 import app.pennypulse.domain.budget.HomeView
 import app.pennypulse.domain.budget.RecordRow
-import app.pennypulse.domain.budget.SaveSummary
-import app.pennypulse.domain.budget.TransactionDraft
 import app.pennypulse.domain.budget.TxnEdit
 import app.pennypulse.domain.budget.TxnPrefill
 import app.pennypulse.domain.localmodel.ModelAvailability
-import app.pennypulse.domain.localmodel.NoteCloudStop
-import app.pennypulse.domain.localmodel.NoteGap
-import app.pennypulse.domain.localmodel.NoteRead
-import app.pennypulse.domain.localmodel.NoteReader
+import app.pennypulse.domain.localmodel.NoteCloudAccess
 import app.pennypulse.domain.localmodel.TextModelController
 import app.pennypulse.domain.model.Category
 import app.pennypulse.domain.model.CategoryKind
 import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.note.DayNotes
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.HomeReader
 import app.pennypulse.domain.port.PeriodNavigator
@@ -48,8 +46,8 @@ import app.pennypulse.domain.voice.VoiceModelController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
-import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -62,13 +60,9 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class HomeSheet { Bell, Menu }
-
-/** Text or Voice in the note box. */
-enum class NoteMode { TEXT, VOICE }
 
 /** A cell's picker over Home: the existing category and account lists, the date and time dial, the delete confirm. */
 sealed interface HomePicker {
@@ -84,7 +78,7 @@ sealed interface HomePicker {
 
 enum class TransferSide { FROM, TO }
 
-/** One row of "Logged today" (Charan's table): type, description and cost first, then category, account, date and time. */
+/** One entry as the end-of-day window shows it. */
 data class TodayRow(
     val id: String,
     val mode: AddMode,
@@ -101,30 +95,10 @@ data class TodayRow(
     val time: LocalTime,
     /** Why this row also shows under Records → To review. */
     val review: ReviewReason? = null,
+    /** How it got here, when not typed into the form. */
+    val origin: EntryOrigin? = null,
 ) {
     val description: String get() = note ?: categoryName.orEmpty()
-}
-
-data class NoteUi(
-    val text: String = "",
-    val mode: NoteMode = NoteMode.TEXT,
-    val textModel: ModelAvailability = ModelAvailability.NotOffered,
-    val voiceModel: ModelAvailability = ModelAvailability.NotOffered,
-    val speech: SpeechUi = SpeechUi.Idle,
-    val busy: Boolean = false,
-    /** Why lines stayed in the note after the last tick. */
-    val gaps: List<NoteGap> = emptyList(),
-    /** The words just heard were put in the note: check them, then tick. */
-    val heard: Boolean = false,
-    /** Why Penny cloud could not help with the lines that stayed. */
-    val cloud: NoteCloudStop = NoteCloudStop.NONE,
-    /** The one-time cloud notice, with its question-log switch, while it waits for an answer. */
-    val notice: Boolean? = null,
-) {
-    val voiceReady: Boolean get() = voiceModel == ModelAvailability.Ready
-
-    /** Typing always works (Udit, 22 Dec 2026); Voice needs its model on the phone. */
-    val shownMode: NoteMode get() = if (mode == NoteMode.VOICE && voiceReady) NoteMode.VOICE else NoteMode.TEXT
 }
 
 data class HomeUiState(
@@ -139,13 +113,21 @@ data class HomeUiState(
     val now: LocalDate = LocalDate.ofEpochDay(0),
     /** The note box's "Today, 4:13 pm", from the injected clock. */
     val time: LocalTime = LocalTime.MIDNIGHT,
+    /** Entries waiting for the person, for the "To review" card. */
+    val toReview: Int = 0,
+    /** The end-of-day window, while it is open. */
+    val review: DayReview? = null,
 )
 
-/** One-off things the screen shows: a toast after a tick, with Undo. */
-sealed interface HomeEffect {
-    data class Logged(val count: Int, val leftover: Int, val similar: Int, val ids: List<String>, val lines: String) : HomeEffect
+/** A day's entries, to be looked through and confirmed (Udit, 25 Dec 2026). */
+data class DayReview(val day: LocalDate, val rows: List<TodayRow>)
 
-    data object Undone : HomeEffect
+/** One-off things the screen shows. */
+sealed interface HomeEffect {
+    /** Lines erased from the note took their entries with them: [lines] puts them back. */
+    data class Erased(val day: LocalDate, val count: Int, val lines: List<String>) : HomeEffect
+
+    data object NoteFailed : HomeEffect
 
     data class Failed(val error: app.pennypulse.domain.result.PennyError) : HomeEffect
 }
@@ -164,25 +146,42 @@ class HomeViewModel @Inject constructor(
     private val actions: ActionExecutor,
     private val textModel: TextModelController,
     private val voiceModel: VoiceModelController,
-    private val notes: NoteReader,
+    private val notes: DayNotes,
+    noteSync: SyncDayNote,
+    noteAccess: NoteCloudAccess,
     speechInput: SpeechInput,
     speechRoute: SpeechRoute,
     private val marks: ReviewMarks,
-    private val consent: CloudConsent,
+    consent: CloudConsent,
     private val clock: Clock,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
     private val sheet = MutableStateFlow(saved.get<String>("sheet")?.let(HomeSheet::valueOf))
     private val picker = MutableStateFlow<HomePicker?>(null)
-    private val note = MutableStateFlow(NoteUi(text = saved["note"] ?: "", mode = saved.get<String>("noteMode")?.let(NoteMode::valueOf) ?: NoteMode.TEXT))
     private val speech = SpeechSession(speechInput, speechRoute, viewModelScope)
     private val period = MutableStateFlow<String?>(null)
 
     private val effects = Channel<HomeEffect>(Channel.BUFFERED)
     val effectFlow = effects.receiveAsFlow()
 
-    private val today = combine(period.filterNotNull().flatMapLatest { records.observe(it) }, marks.observe()) { v, review ->
-        v?.model?.days?.firstOrNull { it.isToday }?.rows?.map { row(it, review[it.txn.id]) }.orEmpty()
+    internal val note = DayNoteController(viewModelScope, notes, noteSync, consent, noteAccess, clock, saved) { effects.send(it) }
+
+    private val reviewDay = MutableStateFlow<LocalDate?>(null)
+
+    /** The window opens by itself once per run of the app; after that only when asked for. */
+    private var offeredReview = false
+
+    private data class Entries(val today: List<TodayRow>, val toReview: Int, val review: DayReview?)
+
+    private val entries = combine(period.filterNotNull().flatMapLatest { records.observe(it) }, marks.observe(), reviewDay) { v, marked, review ->
+        val days = v?.model?.days.orEmpty()
+        fun rows(on: LocalDate) = days.firstOrNull { it.date == on }?.rows?.map { row(it, marked[it.txn.id]) }.orEmpty()
+        val waiting = marked.keys + days.flatMap { d -> d.rows.filter { it.missingCategory }.map { it.txn.id } }
+        Entries(
+            today = days.firstOrNull { it.isToday }?.rows?.map { row(it, marked[it.txn.id]) }.orEmpty(),
+            toReview = waiting.size,
+            review = review?.let { DayReview(it, rows(it)) }?.takeIf { it.rows.isNotEmpty() },
+        )
     }
 
     private val lists =
@@ -190,12 +189,15 @@ class HomeViewModel @Inject constructor(
             Triple(AddRules.picker(e), AddRules.picker(i), a.filter { !it.account.isArchived })
         }
 
-    private val noteWithModels = combine(note, textModel.availability, voiceModel.view, speech.state) { n, t, v, s ->
+    private val noteWithModels = combine(note.ui, textModel.availability, voiceModel.view, speech.state) { n, t, v, s ->
         n.copy(textModel = t, voiceModel = ModelAvailability.of(v), speech = s)
     }
 
-    val state = combine(home.observe(), sheet, today, noteWithModels, combine(picker, lists) { p, l -> p to l }) { d, s, t, n, (p, l) ->
-        HomeUiState(d, s, t, n, p, l.first, l.second, l.third, LocalDate.now(clock), LocalTime.now(clock).withSecond(0).withNano(0))
+    val state = combine(home.observe(), sheet, entries, noteWithModels, combine(picker, lists) { p, l -> p to l }) { d, s, e, n, (p, l) ->
+        HomeUiState(
+            d, s, e.today, n, p, l.first, l.second, l.third, LocalDate.now(clock), LocalTime.now(clock).withSecond(0).withNano(0),
+            e.toReview, e.review,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     init {
@@ -212,6 +214,40 @@ class HomeViewModel @Inject constructor(
             runCatching { period.value = periods.prepareCurrent() }
             runCatching { streaks.rollover() }
         }
+        note.refresh()
+        viewModelScope.launch { runCatching { offerReview() } }
+    }
+
+    /**
+     * The first open after "Remind me at" shows the day's entries to confirm (Udit, 25 Dec 2026). A day that was never looked at is
+     * offered the next morning.
+     */
+    private suspend fun offerReview() {
+        if (offeredReview) return
+        val reminder = state.first { it.data != null }.data?.reminder
+        val at = reminder?.timeLocal?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: REVIEW_AT
+        val now = LocalDateTime.now(clock)
+        val due = if (now.toLocalTime() >= at) now.toLocalDate() else now.toLocalDate().minusDays(1)
+        if (notes.get(due).reviewed) return
+        offeredReview = true
+        reviewDay.value = due
+    }
+
+    fun openReview() {
+        reviewDay.value = LocalDate.now(clock)
+    }
+
+    fun closeReview() {
+        reviewDay.value = null
+    }
+
+    /** Confirm: the day is done and its "have a look" marks are cleared. */
+    fun confirmReview(review: DayReview) {
+        reviewDay.value = null
+        viewModelScope.launch {
+            review.rows.forEach { marks.clear(it.id) }
+            notes.setReviewed(review.day)
+        }
     }
 
     fun open(s: HomeSheet) {
@@ -224,18 +260,7 @@ class HomeViewModel @Inject constructor(
         saved["sheet"] = null
     }
 
-    // ---- the note box ----
-
-    fun setNote(text: String) {
-        note.update { it.copy(text = text, gaps = emptyList(), heard = false, cloud = NoteCloudStop.NONE, notice = null) }
-        saved["note"] = text
-    }
-
-    fun setMode(mode: NoteMode) {
-        if (mode == NoteMode.TEXT) speech.cancel()
-        note.update { it.copy(mode = mode) }
-        saved["noteMode"] = mode.name
-    }
+    // ---- the note box: see [DayNoteController] ----
 
     fun downloadText() = textModel.download()
 
@@ -251,80 +276,15 @@ class HomeViewModel @Inject constructor(
 
     fun micPermission(granted: Boolean, forever: Boolean) = speech.permissionResult(granted, forever)
 
-    /** Heard words go into the note to be checked (Charan's flow). */
+    /** Heard words go into the note, where they are read like typed ones. */
     private fun heard(words: String) {
         speech.reset()
-        if (words.isBlank()) return
-        val text = note.value.text.trimEnd().let { if (it.isEmpty()) words.trim() else "$it\n${words.trim()}" }
-        setNote(text)
-        setMode(NoteMode.TEXT)
-        note.update { it.copy(heard = true) }
+        if (words.isNotBlank()) note.heard(words)
     }
 
-    /** The tick: the complete lines are logged, the rest stay in the note with what they lack. */
-    fun submit() {
-        val text = note.value.text
-        if (text.isBlank() || note.value.busy) return
-        note.update { it.copy(busy = true, notice = null) }
-        viewModelScope.launch {
-            when (val read = notes.read(text)) {
-                is PennyResult.Err -> {
-                    note.update { it.copy(busy = false) }
-                    effects.send(HomeEffect.Failed(read.error))
-                }
-                is PennyResult.Ok -> log(read.value)
-            }
-        }
-    }
-
-    private suspend fun log(read: NoteRead) {
-        val logged = mutableListOf<String>()
-        val loggedLines = mutableListOf<String>()
-        val failedLines = mutableListOf<String>()
-        for (e in read.entries) {
-            val id = UUID.randomUUID().toString()
-            val draft = TransactionDraft(
-                id, e.mode, e.amount, e.categoryId, e.accountId, date = e.date, note = e.note, time = e.time, daypart = e.daypart,
-                categoryGuessed = e.guessed,
-            )
-            when (actions.run<SaveSummary>(LogTransactionAction.NAME, draft)) {
-                is PennyResult.Ok -> {
-                    logged += id
-                    loggedLines += e.line
-                }
-                is PennyResult.Err -> failedLines += e.line
-            }
-        }
-        val left = (read.leftover.map { it.line } + failedLines).distinct()
-        setNote(left.joinToString("\n"))
-        // The first line that needs the cloud asks once; Continue reads the waiting lines again.
-        val notice = if (read.cloud == NoteCloudStop.NOTICE) consent.questionLog.first() else null
-        note.update { it.copy(busy = false, gaps = read.leftover.map { l -> l.gap } + failedLines.map { NoteGap.UNREAD }, cloud = read.cloud, notice = notice) }
-        if (logged.isNotEmpty()) {
-            val similar = marks.observe().first().count { (id, reason) -> id in logged && reason == ReviewReason.POSSIBLE_DUPLICATE }
-            effects.send(HomeEffect.Logged(logged.size, left.size, similar, logged, loggedLines.distinct().joinToString("\n")))
-        }
-    }
-
-    fun setNoticeLog(on: Boolean) = note.update { it.copy(notice = it.notice?.let { on }) }
-
-    fun acceptNotice() {
-        val questionLog = note.value.notice ?: return
-        viewModelScope.launch {
-            consent.accept(questionLog)
-            submit()
-        }
-    }
-
-    fun declineNotice() = note.update { it.copy(notice = null) }
-
-    /** The toast's Undo: the entries just logged go again (soft delete), and their lines come back to the note. */
-    fun undo(ids: List<String>, lines: String) {
-        viewModelScope.launch {
-            ids.forEach { actions.run<Unit>(DeleteTransactionAction.NAME, it, CONFIRMED) }
-            setNote(listOf(lines, note.value.text).filter { it.isNotBlank() }.joinToString("\n"))
-            effects.send(HomeEffect.Undone)
-        }
+    fun setMode(mode: NoteMode) {
+        if (mode == NoteMode.TEXT) speech.cancel()
+        note.setMode(mode)
     }
 
     // ---- "Logged today" edits, all through the same edit action as the logger ----
@@ -369,12 +329,16 @@ class HomeViewModel @Inject constructor(
 
     /** A category or account made from a picker's "New" row goes straight onto the row it was opened for. */
     fun categoryCreated(categoryId: String) {
-        (pendingNew ?: return).let { if (it is HomePicker.Category) pickCategory(it.rowId, categoryId) }
+        pendingQuestion?.let { note.answer(it, NoteAnswer.Category(categoryId)) }
+        pendingQuestion = null
+        (pendingNew as? HomePicker.Category)?.let { pickCategory(it.rowId, categoryId) }
         pendingNew = null
     }
 
     fun accountCreated(accountId: String) {
-        (pendingNew ?: return).let { if (it is HomePicker.Account) pickAccount(it.rowId, it.side, accountId) }
+        pendingQuestion?.let { note.answer(it, NoteAnswer.Account(accountId)) }
+        pendingQuestion = null
+        (pendingNew as? HomePicker.Account)?.let { pickAccount(it.rowId, it.side, accountId) }
         pendingNew = null
     }
 
@@ -385,6 +349,14 @@ class HomeViewModel @Inject constructor(
     }
 
     private var pendingNew: HomePicker? = null
+
+    /** The note question whose "New category" was tapped. */
+    private var pendingQuestion: LineQuestion? = null
+
+    fun newForQuestion(q: LineQuestion) {
+        pendingQuestion = q
+        note.ask(null)
+    }
 
     private fun edit(id: String, change: (TxnEdit) -> TxnEdit) {
         viewModelScope.launch {
@@ -417,6 +389,7 @@ class HomeViewModel @Inject constructor(
             date = t.occurredOn,
             time = t.occurredAt.atZone(clock.zone).toLocalTime(),
             review = review,
+            origin = t.origin,
         )
     }
 
@@ -426,5 +399,8 @@ class HomeViewModel @Inject constructor(
 
     private companion object {
         val CONFIRMED = ActionContext.MANUAL.copy(confirmedBy = Confirmation.Dialog)
+
+        /** When no reminder time is set. */
+        val REVIEW_AT: LocalTime = LocalTime.of(21, 0)
     }
 }

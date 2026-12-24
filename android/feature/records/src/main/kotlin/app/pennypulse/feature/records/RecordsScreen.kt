@@ -47,16 +47,19 @@ import app.pennypulse.core.ui.components.PennyCard
 import app.pennypulse.core.ui.components.PennyConfirmDialog
 import app.pennypulse.core.ui.components.PennySheet
 import app.pennypulse.core.ui.components.PennyStatHeader
+import app.pennypulse.core.ui.components.PennyTag
 import app.pennypulse.core.ui.components.RowDivider
 import app.pennypulse.core.ui.components.SheetStyle
 import app.pennypulse.core.ui.components.TokenIcon
 import app.pennypulse.core.ui.theme.CapFontScale
 import app.pennypulse.core.ui.theme.PennyTheme
+import app.pennypulse.core.ui.theme.TablerIcon
 import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.core.ui.theme.leading
 import app.pennypulse.core.ui.theme.medium
 import app.pennypulse.core.ui.theme.tightLine
 import app.pennypulse.domain.budget.DayGroup
+import app.pennypulse.domain.budget.EntryOrigin
 import app.pennypulse.domain.budget.RecordFilter
 import app.pennypulse.domain.budget.RecordRow
 import app.pennypulse.domain.budget.RecordsModel
@@ -91,12 +94,21 @@ fun RecordsRoute(
     /** From a chat evidence chip: the period (blank for the current one) and then the entry ids to show. */
     evidence: List<String>? = null,
     onEvidenceShown: () -> Unit = {},
+    /** Home's "To review" card asked for what waits. */
+    showReview: Boolean = false,
+    onReviewShown: () -> Unit = {},
     viewModel: RecordsViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(evidence) {
         if (evidence != null && evidence.size > 1) {
             viewModel.showEvidence(evidence.first().ifBlank { null }, evidence.drop(1).toSet())
             onEvidenceShown()
+        }
+    }
+    LaunchedEffect(showReview) {
+        if (showReview) {
+            viewModel.setFilter(RecordFilter.TO_REVIEW)
+            onReviewShown()
         }
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -323,6 +335,7 @@ private fun TxnRow(row: RecordRow, review: ReviewReason?, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                SourceMark(t.origin)
                 if (review != null) ReviewTag()
             }
             (review?.let { reviewReason(it) } ?: rowSub(row))?.let {
@@ -359,6 +372,19 @@ private fun TxnRow(row: RecordRow, review: ReviewReason?, onClick: () -> Unit) {
             ),
             modifier = Modifier.semantics { contentDescription = description },
         )
+    }
+}
+
+/** Beside the category: how the entry got here, when not typed into the form (Udit, 25 Dec 2026). */
+@Composable
+private fun SourceMark(origin: EntryOrigin?) {
+    val gap = Modifier.padding(start = PennyTheme.spacing.s6)
+    when (origin) {
+        EntryOrigin.NOTE -> Box(gap) {
+            TablerIcon("note", size = 13.dp, tint = PennyTheme.colors.muted, contentDescription = stringResource(R.string.records_from_note))
+        }
+        EntryOrigin.SMS -> PennyTag(stringResource(R.string.records_from_sms), gap)
+        null -> Unit
     }
 }
 

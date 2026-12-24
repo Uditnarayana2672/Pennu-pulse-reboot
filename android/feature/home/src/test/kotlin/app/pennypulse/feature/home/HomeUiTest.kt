@@ -14,14 +14,16 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import app.pennypulse.core.actions.note.NoteAnswer
 import app.pennypulse.core.ui.preview.PhoneFrame
 import app.pennypulse.domain.budget.AddMode
 import app.pennypulse.domain.budget.HomeModel
 import app.pennypulse.domain.budget.HomeState
 import app.pennypulse.domain.localmodel.ModelAvailability
 import app.pennypulse.domain.localmodel.NoteCloudStop
-import app.pennypulse.domain.localmodel.NoteGap
 import app.pennypulse.domain.money.Money
+import app.pennypulse.domain.note.NoteQuestion
+import app.pennypulse.domain.note.NoteQuestionKind
 import app.pennypulse.domain.review.ReviewReason
 import java.time.LocalTime
 import kotlin.test.assertEquals
@@ -61,11 +63,10 @@ class HomeUiTest {
         PhoneFrame { HomeContent(HomeUiState(HomeFixtures.data(HomeFixtures.model()), null, note = note, today = today), HomeActions(), actions) }
     }
 
-    /** Typing never waits for a model: none offered, one to download, or one on its way. */
-    @Test fun theNoteCanAlwaysBeTypedAndTicked() {
+    /** With the cloud to read it, typing never waits for a model: none offered, one to download, or one on its way. */
+    @Test fun theNoteCanAlwaysBeTyped() {
         var state by mutableStateOf(NoteUi())
         var typed = ""
-        var ticked = 0
         rule.setContent {
             PhoneFrame {
                 HomeContent(
@@ -74,17 +75,34 @@ class HomeUiTest {
                     LogActions(onNote = {
                         typed = it
                         state = state.copy(text = it)
-                    }, onTick = { ticked++ }),
+                    }),
                 )
             }
         }
         listOf(ModelAvailability.NotOffered, ModelAvailability.CanDownload(1), ModelAvailability.Downloading(0, 1), ModelAvailability.Ready).forEach { model ->
             state = NoteUi(textModel = model)
+            rule.waitForIdle()
             rule.onNode(hasSetTextAction()).performScrollTo().performTextInput("chai 30")
             assertEquals("chai 30", typed)
-            rule.onNodeWithContentDescription("Log entries").performScrollTo().performClick()
+            rule.waitForIdle()
         }
-        assertEquals(4, ticked)
+    }
+
+    @Test fun withNeitherCloudNorModelTheNoteAsksForTheDownload() {
+        var downloads = 0
+        note(NoteUi(textModel = ModelAvailability.CanDownload(1), cloudReady = false), actions = LogActions(onDownloadText = { downloads++ }))
+        rule.onNodeWithText("Download the local model to use notes").assertExists()
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        rule.onAllNodesWithText("Add an entry").assertCountEquals(0)
+        rule.onNodeWithText("Download").performScrollTo().performClick()
+        assertEquals(1, downloads)
+    }
+
+    @Test fun thePlusUnderTheNoteOpensAnEmptyEntry() {
+        var form = 0
+        note(NoteUi(), actions = LogActions(onAdd = { form++ }))
+        rule.onNodeWithText("Add an entry").performScrollTo().performClick()
+        assertEquals(1, form)
     }
 
     /** The view model answers late; letters typed meanwhile stay where they were typed, and a cleared note still clears. */
@@ -111,25 +129,41 @@ class HomeUiTest {
         assertEquals("milk 30", sent.last())
     }
 
+    private fun asked(line: String, kind: NoteQuestionKind, item: String = line) = LineQuestion(line, NoteQuestion(kind, item))
+
     @Test fun aLineOnlyTheCloudCouldReadOffersSignIn() {
         var signIn = 0
-        note(NoteUi("zorblat 40", gaps = listOf(NoteGap.CATEGORY), cloud = NoteCloudStop.SIGN_IN), actions = LogActions(onSignIn = { signIn++ }))
-        rule.onNodeWithText("Your phone couldn't place this. Sign in and Penny can").assertExists()
+        note(
+            NoteUi("zorblat 40", questions = listOf(asked("zorblat 40", NoteQuestionKind.CATEGORY)), cloud = NoteCloudStop.SIGN_IN),
+            actions = LogActions(onSignIn = { signIn++ }),
+        )
+        rule.onNodeWithText("Sign in so Penny can read the rest").assertExists()
         rule.onNodeWithText("Sign in").performScrollTo().performClick()
         assertEquals(1, signIn)
     }
 
     @Test fun moneyBetweenAccountsOffersTheForm() {
         var form = 0
-        note(NoteUi("moved 500 to savings", gaps = listOf(NoteGap.TRANSFER)), actions = LogActions(onAdd = { form++ }))
-        rule.onNodeWithText("Open form").performScrollTo().performClick()
+        note(NoteUi("moved 500 to savings", open = asked("moved 500 to savings", NoteQuestionKind.TRANSFER)), actions = LogActions(onAdd = { form++ }))
+        rule.onNodeWithText("Open form").performClick()
         assertEquals(1, form)
+    }
+
+    @Test fun aMissingAmountIsTypedInTheWindow() {
+        var answer: NoteAnswer? = null
+        note(
+            NoteUi("maggie", open = asked("maggie", NoteQuestionKind.AMOUNT)),
+            actions = LogActions(onAnswer = { _, a -> answer = a }),
+        )
+        rule.onNodeWithContentDescription("How much was “maggie”?").performTextInput("30")
+        rule.onNodeWithText("Save").performClick()
+        assertEquals(NoteAnswer.Amount(Money(3_000)), answer)
     }
 
     @Test fun theCloudIsAskedForOnceInTheBox() {
         var accepted = 0
         note(
-            NoteUi("zorblat 40", gaps = listOf(NoteGap.CATEGORY), cloud = NoteCloudStop.NOTICE, notice = false),
+            NoteUi("zorblat 40", questions = listOf(asked("zorblat 40", NoteQuestionKind.CATEGORY)), cloud = NoteCloudStop.NOTICE, notice = false),
             actions = LogActions(onNoticeAccept = {
                 accepted++
             }),
@@ -138,14 +172,19 @@ class HomeUiTest {
         assertEquals(1, accepted)
     }
 
+    private fun review(rows: List<TodayRow>, actions: LogActions) = rule.setContent {
+        val state = HomeUiState(HomeFixtures.data(HomeFixtures.model()), null, review = DayReview(HomeFixtures.today, rows), now = HomeFixtures.today)
+        PhoneFrame { HomeContent(state, HomeActions(), actions) }
+    }
+
     private fun row(note: String?, review: ReviewReason? = null) = TodayRow(
         "t", AddMode.EXPENSE, note, Money(12_500), "food", "Food", "tabler:tag", "b", "Bank", null, HomeFixtures.today, LocalTime.of(9, 5), review,
     )
 
     @Test fun theDescriptionIsAFieldYouCanTapAndChange() {
         var saved: Pair<String, String>? = null
-        note(NoteUi(), listOf(row("Noodles")), LogActions(onDescription = { id, text -> saved = id to text }))
-        rule.onNodeWithContentDescription("Description: Noodles").performScrollTo().performClick()
+        review(listOf(row("Noodles")), LogActions(onDescription = { id, text -> saved = id to text }))
+        rule.onNodeWithContentDescription("Description: Noodles").performClick()
         rule.onNodeWithContentDescription("Description").performTextReplacement("Noodles with egg")
         rule.onNodeWithContentDescription("Description").performImeAction()
         assertEquals("t" to "Noodles with egg", saved)
@@ -153,15 +192,15 @@ class HomeUiTest {
 
     @Test fun anEntryWithNoWordsShowsItsCategoryButEditsFromEmpty() {
         var saved: String? = null
-        note(NoteUi(), listOf(row(null)), LogActions(onDescription = { _, text -> saved = text }))
-        rule.onNodeWithContentDescription("Description: Food").performScrollTo().performClick()
+        review(listOf(row(null)), LogActions(onDescription = { _, text -> saved = text }))
+        rule.onNodeWithContentDescription("Description: Food").performClick()
         rule.onNodeWithContentDescription("Description").performTextInput("Lunch")
         rule.onNodeWithContentDescription("Description").performImeAction()
         assertEquals("Lunch", saved)
     }
 
     @Test fun aRepeatedEntrySaysSoOnItsRow() {
-        note(NoteUi(), listOf(row("Noodles", ReviewReason.POSSIBLE_DUPLICATE)))
+        review(listOf(row("Noodles", ReviewReason.POSSIBLE_DUPLICATE)), LogActions())
         rule.onNodeWithText("Looks like a duplicate").assertExists()
     }
 
@@ -207,7 +246,7 @@ class HomeUiTest {
 
     @Test fun noTransactionsKeepsThePlanButShowsNoForecastOrRiskRows() {
         show(HomeFixtures.model(withSpend = false))
-        rule.onNodeWithText("Logged today").assertExists()
+        rule.onNodeWithText("Add an entry").assertExists()
         rule.onAllNodesWithText("MONTH-END FORECAST").assertCountEquals(0)
         rule.onAllNodesWithText("MOVING TOO FAST").assertCountEquals(0)
     }

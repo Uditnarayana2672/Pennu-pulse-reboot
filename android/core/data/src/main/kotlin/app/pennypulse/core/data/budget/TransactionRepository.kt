@@ -82,9 +82,9 @@ class TransactionRepository @Inject constructor(
             id = draft.id, userId = LocalUser.ID, budgetPeriodId = period.id, amountMinor = draft.amount.minor, direction = "out",
             occurredAt = stamp, occurredOnLocal = dates.occurredOnLocal.toString(), createdAt = stamp,
             createdOnLocal = dates.createdOnLocal.toString(), updatedAt = stamp, note = draft.note?.trim()?.ifEmpty { null },
-            entryMethod = draft.origin?.stored ?: entryMethodOf(draft.channel), merchant = draft.counterparty, externalRef = draft.externalRef,
+            entryMethod = draft.origin?.entryMethod ?: entryMethodOf(draft.channel), merchant = draft.counterparty, externalRef = draft.externalRef,
             merchantNormalized = draft.counterparty?.lowercase()?.trim(), entryDurationMs = draft.entryDurationMs?.coerceAtLeast(0),
-            editedBeforeSave = draft.editedBeforeSave, metadata = withZone("{}", zone),
+            editedBeforeSave = draft.editedBeforeSave, metadata = withOrigin(withZone("{}", zone), draft.origin),
             loggingSessionId = if (draft.channel.logsByHand()) loggingSession(draft.id, now) else null,
         ).withTime(time)
         val rows = when (draft.mode) {

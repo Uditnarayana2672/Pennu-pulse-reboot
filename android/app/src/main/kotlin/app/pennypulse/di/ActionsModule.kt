@@ -59,6 +59,7 @@ import app.pennypulse.core.actions.categories.ListCategoriesAction
 import app.pennypulse.core.actions.categories.MergeCategoriesAction
 import app.pennypulse.core.actions.categories.RenameCategoryAction
 import app.pennypulse.core.actions.categories.RestoreCategoryAction
+import app.pennypulse.core.actions.note.SyncDayNote
 import app.pennypulse.core.actions.records.BiggestEntriesAction
 import app.pennypulse.core.actions.records.DeleteTransactionAction
 import app.pennypulse.core.actions.records.EditTransactionAction
@@ -87,7 +88,9 @@ import app.pennypulse.domain.behaviour.SpendChoiceStore
 import app.pennypulse.domain.behaviour.TxnLinkStore
 import app.pennypulse.domain.chat.ChatPreferences
 import app.pennypulse.domain.gate.FeatureGate
+import app.pennypulse.domain.localmodel.NoteReader
 import app.pennypulse.domain.memory.MemoryStore
+import app.pennypulse.domain.note.DayNotes
 import app.pennypulse.domain.port.AccountReader
 import app.pennypulse.domain.port.AccountWriter
 import app.pennypulse.domain.port.AnalysisReader
@@ -104,6 +107,7 @@ import app.pennypulse.domain.port.RecordsReader
 import app.pennypulse.domain.port.SalaryDateChanger
 import app.pennypulse.domain.port.ThemePreference
 import app.pennypulse.domain.port.TransactionDeleter
+import app.pennypulse.domain.port.TransactionLookup
 import app.pennypulse.domain.port.TransactionWriter
 import app.pennypulse.domain.reminder.ReminderScheduler
 import app.pennypulse.domain.repo.CategoryReader
@@ -113,6 +117,7 @@ import app.pennypulse.domain.review.LearnedPreferences
 import app.pennypulse.domain.review.ProposalStore
 import app.pennypulse.domain.review.ReviewFacts
 import app.pennypulse.domain.review.ReviewMarks
+import app.pennypulse.domain.review.SuspiciousAmount
 import app.pennypulse.domain.rules.AfterLogPreferences
 import app.pennypulse.domain.rules.PostLogHistory
 import app.pennypulse.domain.rules.RuleLimits
@@ -124,6 +129,7 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import dagger.multibindings.Multibinds
 import java.time.Clock
+import java.util.UUID
 import javax.inject.Singleton
 
 /**
@@ -425,6 +431,18 @@ abstract class ActionsModule {
 
         @Provides @Singleton
         fun policy(gate: FeatureGate): PolicyEngine = PolicyEngine(gate)
+
+        /** One instance: its lock keeps two readings of a note from logging the same line twice. */
+        @Provides @Singleton
+        fun syncDayNote(
+            notes: DayNotes,
+            reader: NoteReader,
+            actions: ActionExecutor,
+            lookup: TransactionLookup,
+            suspicious: SuspiciousAmount,
+            writes: AtomicWrites,
+            clock: Clock,
+        ): SyncDayNote = SyncDayNote(notes, reader, actions, lookup, suspicious, writes, clock) { UUID.randomUUID().toString() }
 
         @Provides @Singleton
         fun executor(

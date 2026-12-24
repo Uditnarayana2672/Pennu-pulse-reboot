@@ -35,12 +35,7 @@ fun NoteGap.question(): NoteQuestionKind = when (this) {
  * A line of the note as last read, with the entries it made. [retry] means the reader could not do its best (offline, signed out),
  * so the line is read again next time even though its words have not changed.
  */
-data class NoteLine(
-    val text: String,
-    val records: List<NoteRecord> = emptyList(),
-    val questions: List<NoteQuestion> = emptyList(),
-    val retry: Boolean = false,
-)
+data class NoteLine(val text: String, val records: List<NoteRecord> = emptyList(), val questions: List<NoteQuestion> = emptyList(), val retry: Boolean = false)
 
 /** One day's note: [text] is what is on screen, [lines] what has been logged from it. They differ until the next read. */
 data class DayNote(val day: LocalDate, val text: String = "", val lines: List<NoteLine> = emptyList(), val reviewed: Boolean = false)

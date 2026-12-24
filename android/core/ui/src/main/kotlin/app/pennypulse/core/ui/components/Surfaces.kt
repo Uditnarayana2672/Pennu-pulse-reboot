@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -42,6 +43,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -437,3 +439,17 @@ fun SheetHeader(
     }
     RowDivider(color = PennyTheme.colors.dividerSoft)
 }
+
+/** The round "+" in the corner, where the buddy sits when there is nothing for it to read notes with. */
+@Composable
+fun PennyAddButton(description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = PennyTheme.colors
+    Box(
+        modifier.padding(PennyTheme.spacing.s14).size(ADD_BUTTON).shadow(PennyTheme.spacing.s6, CircleShape, ambientColor = c.shadow, spotColor = c.shadow)
+            .clip(CircleShape).background(c.accent).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) { TablerIcon("plus", size = ADD_GLYPH, tint = c.onAccent) }
+}
+
+private val ADD_BUTTON = 52.dp
+private val ADD_GLYPH = 24.dp
