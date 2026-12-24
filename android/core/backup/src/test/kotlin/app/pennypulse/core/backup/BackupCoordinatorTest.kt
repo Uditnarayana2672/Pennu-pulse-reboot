@@ -54,7 +54,7 @@ class BackupCoordinatorTest {
     }
 
     /** Every table a backup gained after the ported schema: memory (6), choices (7), links (8), debt (9). */
-    private val addedTables = PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES + PennyDatabase.LINK_TABLES + PennyDatabase.DEBT_TABLES
+    private val addedTables = PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES + PennyDatabase.LINK_TABLES + PennyDatabase.DEBT_TABLES + PennyDatabase.NOTE_TABLES
 
     @After fun close() {
         db.close()

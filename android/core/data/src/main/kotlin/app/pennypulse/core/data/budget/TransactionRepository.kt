@@ -77,12 +77,13 @@ class TransactionRepository @Inject constructor(
         val stamp = now.toDbTime()
         // LLD 23 §4.1: the user's time words beat the save time; a past date without a time stays unknown (no made-up 12:00).
         val time = TimeEvidenceRules.forCapture(dates.occurredOnLocal, draft.time, draft.daypart, now, zone)
-        // P7: merchant, why and instrument are no longer captured, so a new row leaves them null.
+        // P7: why and instrument are no longer captured; merchant is only what a bank message named.
         val base = TxnEntity(
             id = draft.id, userId = LocalUser.ID, budgetPeriodId = period.id, amountMinor = draft.amount.minor, direction = "out",
             occurredAt = stamp, occurredOnLocal = dates.occurredOnLocal.toString(), createdAt = stamp,
             createdOnLocal = dates.createdOnLocal.toString(), updatedAt = stamp, note = draft.note?.trim()?.ifEmpty { null },
-            entryMethod = entryMethodOf(draft.channel), entryDurationMs = draft.entryDurationMs?.coerceAtLeast(0),
+            entryMethod = draft.origin?.stored ?: entryMethodOf(draft.channel), merchant = draft.counterparty, externalRef = draft.externalRef,
+            merchantNormalized = draft.counterparty?.lowercase()?.trim(), entryDurationMs = draft.entryDurationMs?.coerceAtLeast(0),
             editedBeforeSave = draft.editedBeforeSave, metadata = withZone("{}", zone),
             loggingSessionId = if (draft.channel.logsByHand()) loggingSession(draft.id, now) else null,
         ).withTime(time)

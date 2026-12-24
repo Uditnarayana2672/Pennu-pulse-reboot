@@ -26,6 +26,7 @@ import app.pennypulse.domain.localmodel.NoteCloudStop
 import app.pennypulse.domain.localmodel.NoteEntry
 import app.pennypulse.domain.localmodel.NoteGap
 import app.pennypulse.domain.localmodel.NoteLeftover
+import app.pennypulse.domain.localmodel.NoteOpen
 import app.pennypulse.domain.localmodel.NoteRead
 import app.pennypulse.domain.localmodel.NoteReader
 import app.pennypulse.domain.result.PennyResult
@@ -50,8 +51,8 @@ fun interface WordHistory {
  * 2. Penny cloud, only for an entry the rules could not finish, and only when the plan, the sign-in and the notice allow it;
  * 3. the text model on the phone, when it is installed and the cloud could not help: its category is a guess and goes to review.
  *
- * A line is logged only when every entry in it is complete; an entry with no account said takes the primary account. A line with a gap
- * stays in the note with its first gap as the hint. The words that are not the amount, date or account always become the description.
+ * Every complete entry is returned; an entry with no account said takes the primary account. What is missing from the rest is
+ * reported so Penny can ask. The words that are not the amount, date or account always become the description.
  */
 class PennyNoteReader(
     private val context: HarnessContext,
@@ -62,10 +63,14 @@ class PennyNoteReader(
     private val newRequestId: () -> String,
     private val history: WordHistory = WordHistory { emptyList() },
 ) : NoteReader {
-    override suspend fun read(text: String): PennyResult<NoteRead> = coroutineScope {
-        val ctx = context.snapshot()
+    override suspend fun read(
+        text: String,
+        day: LocalDate?,
+    ): PennyResult<NoteRead> = coroutineScope {
+        // "yesterday" in an older day's note means the day before that note.
+        val ctx = context.snapshot().let { if (day == null) it else it.copy(today = day) }
         val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val pieces = lines.map { line -> LogLine.split(line).map { onPhone(it, ctx) } }
+        val pieces = lines.map { line -> LogLine.split(line).flatMap(LogLine::items).map { onPhone(it, ctx) } }
         val gate = CloudGate(ctx)
         val slots = Semaphore(CLOUD_AT_ONCE)
         val asked = pieces.map { line ->
@@ -77,22 +82,33 @@ class PennyNoteReader(
 
         val entries = mutableListOf<NoteEntry>()
         val leftover = mutableListOf<NoteLeftover>()
+        val open = mutableListOf<NoteOpen>()
         lines.zip(read).forEach { (line, results) ->
-            val gap = results.firstNotNullOfOrNull { (it as? Read.Gap)?.gap }
-            if (gap != null) leftover += NoteLeftover(line, gap) else results.forEach { r -> entries += (r as Read.Entries).list.map { it.copy(line = line) } }
+            results.forEach { r -> entries += r.entries.map { it.copy(line = line) } }
+            val missing = results.flatMap { it.open }.map { it.copy(line = line) }
+            open += missing
+            missing.firstOrNull()?.let { leftover += NoteLeftover(line, it.gap) }
         }
-        PennyResult.Ok(NoteRead(entries, leftover, if (leftover.isEmpty()) NoteCloudStop.NONE else gate.stop))
+        PennyResult.Ok(NoteRead(entries, leftover, if (leftover.isEmpty()) NoteCloudStop.NONE else gate.stop, open))
     }
 
     private class Piece(val input: PreparedInput, val result: Read) {
         /** A missing amount or account is for the person to say; a reader can only read what is written. */
-        val canBeHelped: Boolean get() = result is Read.Gap && (result.gap == NoteGap.CATEGORY || result.gap == NoteGap.UNREAD)
+        val canBeHelped: Boolean get() = result.open.any { it.gap == NoteGap.CATEGORY || it.gap == NoteGap.UNREAD }
     }
 
-    private sealed interface Read {
-        data class Entries(val list: List<NoteEntry>) : Read
+    /** What one piece of a line gave: the entries that are complete, and what is still missing from the rest. */
+    private data class Read(val entries: List<NoteEntry> = emptyList(), val open: List<NoteOpen> = emptyList()) {
+        /** A second reader's answer is taken only when it leaves less to ask. */
+        fun beats(other: Read) = open.size < other.open.size && entries.size >= other.entries.size
+    }
 
-        data class Gap(val gap: NoteGap) : Read
+    private fun gap(
+        input: PreparedInput,
+        gap: NoteGap,
+    ): Read {
+        val item = LogLine.noteWords(input, input.words.indices, input.amounts.firstOrNull()?.id, null).joinToString(" ") { input.words[it].text }
+        return Read(open = listOf(NoteOpen("", gap, item, amount = input.amounts.singleOrNull()?.value)))
     }
 
     private suspend fun onPhone(
@@ -113,8 +129,8 @@ class PennyNoteReader(
                 ),
             ),
         )
-        if (input.amounts.isEmpty()) return Piece(input, Read.Gap(NoteGap.AMOUNT))
-        if (isTransfer(input)) return Piece(input, Read.Gap(NoteGap.TRANSFER))
+        if (input.amounts.isEmpty()) return Piece(input, gap(input, NoteGap.AMOUNT))
+        if (isTransfer(input)) return Piece(input, gap(input, NoteGap.TRANSFER))
         return Piece(input, entries(LocalUnderstander(RuleModel(RULES)).understand(input), input, ctx))
     }
 
@@ -123,7 +139,7 @@ class PennyNoteReader(
         ctx: ContextSnapshot,
     ): Read {
         val understood = (path.understand(piece.input) as? PennyResult.Ok)?.value ?: return piece.result
-        return entries(understood, piece.input, ctx).takeIf { it is Read.Entries } ?: piece.result
+        return entries(understood, piece.input, ctx).takeIf { it.beats(piece.result) } ?: piece.result
     }
 
     private suspend fun inCloud(
@@ -136,7 +152,7 @@ class PennyNoteReader(
         val answer = withTimeoutOrNull(CLOUD_LIMIT_MS) { cloud.forQuestion(call).understand(piece.input) }
         if (answer == null) gate.failed()
         val understood = (answer as? PennyResult.Ok)?.value ?: return piece
-        return entries(understood, piece.input, ctx).takeIf { it is Read.Entries }?.let { Piece(piece.input, it) } ?: piece
+        return entries(understood, piece.input, ctx).takeIf { it.beats(piece.result) }?.let { Piece(piece.input, it) } ?: piece
     }
 
     /** Money moving between the person's own accounts: that needs both accounts, which the full form asks for. */
@@ -152,18 +168,15 @@ class PennyNoteReader(
         ctx: ContextSnapshot,
     ): Read {
         val checked = validator.check(inOwnWords(understood, input), input)
-        if (checked.segments.any { (it.fields as? SegmentFields.Log)?.direction == Direction.TRANSFER }) return Read.Gap(NoteGap.TRANSFER)
+        if (checked.segments.any { (it.fields as? SegmentFields.Log)?.direction == Direction.TRANSFER }) return gap(input, NoteGap.TRANSFER)
         val rows = router.route(checked, input).filterIsInstance<Task.Propose>().flatMap { it.rows }.map { it.proposal }
-        if (rows.isEmpty()) return Read.Gap(NoteGap.UNREAD)
+        if (rows.isEmpty()) return gap(input, NoteGap.UNREAD)
         val primary = ctx.accounts.firstOrNull { it.isDefault }?.id ?: ctx.accounts.singleOrNull()?.id
-        val list = rows.mapIndexed { i, row ->
+        val read = rows.mapIndexed { i, row ->
             val guessed = understood.confidence["category[$i]"]?.permille == LlmModel.MODEL
-            when (val e = entryOf(row, primary, ctx.today, guessed)) {
-                is Read.Gap -> return e
-                is Read.Entries -> e.list.single()
-            }
+            entryOf(row, primary, ctx.today, guessed)
         }
-        return Read.Entries(list)
+        return Read(read.flatMap { it.entries }, read.flatMap { it.open })
     }
 
     /** Whoever read the line, the account it names and the description come from the person's own words, by code. */
@@ -188,13 +201,17 @@ class PennyNoteReader(
         today: LocalDate,
         guessed: Boolean,
     ): Read {
-        val amount = p.amount ?: return Read.Gap(NoteGap.AMOUNT)
-        if (p.mode == AddMode.TRANSFER) return Read.Gap(NoteGap.TRANSFER)
-        val account = p.accountId ?: primary ?: return Read.Gap(NoteGap.ACCOUNT)
-        val category = p.categoryId ?: return Read.Gap(NoteGap.CATEGORY)
+        fun missing(gap: NoteGap) = Read(open = listOf(NoteOpen("", gap, p.note ?: p.words.orEmpty(), p.mode, p.amount, p.categoryId)))
+        val amount = p.amount ?: return missing(NoteGap.AMOUNT)
+        if (p.mode == AddMode.TRANSFER) return missing(NoteGap.TRANSFER)
+        val account = p.accountId ?: primary ?: return missing(NoteGap.ACCOUNT)
+        val category = p.categoryId ?: return missing(NoteGap.CATEGORY)
         // Money already spent: a day ahead ("friday" with a future verb) is taken as today, like the chat's form does.
         val date = p.date?.takeIf { !it.isAfter(today) } ?: today
-        return Read.Entries(listOf(NoteEntry(p.words.orEmpty(), p.mode, amount, category, account, date, p.note, p.time, p.daypart, guessed)))
+        val entry = NoteEntry(
+            p.words.orEmpty(), p.mode, amount, category, account, date, p.note, p.time, p.daypart, guessed, accountSaid = p.accountId != null,
+        )
+        return Read(listOf(entry))
     }
 
     /** Whether the cloud may be asked, and why it could not help; one for the whole note, so one refusal stops the other lines too. */

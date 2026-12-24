@@ -30,6 +30,10 @@ data class RecordTxn(
     /** For a transfer: the other leg's account. */
     val peerAccountName: String?,
     val version: Int,
+    /** Read from a daily note or a bank message; Records marks the row. */
+    val origin: EntryOrigin? = null,
+    /** Who a bank message says the money went to or came from. */
+    val counterparty: String? = null,
 )
 
 data class RecordRow(

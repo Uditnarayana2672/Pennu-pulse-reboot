@@ -17,6 +17,57 @@ object LogLine {
     }
 
     /**
+     * A line that runs several entries together without commas ("eggs 25rs maggie 150soup 2000"), split where name and price take
+     * turns: always name then price, or always price then name, at least twice. Anything else stays one piece, so a count, a date or
+     * "2 x 40" is never cut apart.
+     */
+    fun items(line: String): List<String> {
+        val words = line.split(SPACES).filter { it.isNotEmpty() }.flatMap(::unglue)
+        val tokens = mutableListOf<Pair<String, Boolean>>() // text to is-a-price
+        for (w in words) {
+            val bare = w.lowercase()
+            val price = PRICE.matchEntire(bare)
+            val last = tokens.lastOrNull()
+            when {
+                price != null -> {
+                    if (price.groupValues[1].replace(",", "").toDouble() < MIN_PRICE) return listOf(line)
+                    tokens += w to true
+                }
+                // "rs 25" and "25 rs" are one price.
+                bare in CURRENCY -> tokens += w to false
+                bare in SIGNS || bare in MONTHS || (last?.second == true && bare in UNITS) -> return listOf(line)
+                else -> tokens += w to false
+            }
+        }
+        val runs = mutableListOf<Pair<MutableList<String>, Boolean>>()
+        tokens.forEachIndexed { i, (text, isPrice) ->
+            val currency = text.lowercase() in CURRENCY
+            val joinsPrice = currency && (tokens.getOrNull(i + 1)?.second == true || runs.lastOrNull()?.second == true)
+            val last = runs.lastOrNull()
+            when {
+                joinsPrice && last?.second == true -> last.first += text
+                joinsPrice -> Unit // taken with the price that follows
+                !isPrice && last != null && !last.second -> last.first += text
+                isPrice && tokens.getOrNull(i - 1)?.first?.lowercase() in CURRENCY && last?.second != true ->
+                    runs += mutableListOf(tokens[i - 1].first, text) to true
+                else -> runs += mutableListOf(text) to isPrice
+            }
+        }
+        val first = runs.firstOrNull()?.second ?: return listOf(line)
+        val alternates = runs.size >= MIN_RUNS && runs.size % 2 == 0 && runs.indices.all { runs[it].second == (first == (it % 2 == 0)) }
+        if (!alternates) return listOf(line)
+        return runs.chunked(2).map { pair -> pair.flatMap { it.first }.joinToString(" ") }
+    }
+
+    /** "150soup" is a price and a name typed together; "25rs", "2kg" and "5star" are not. */
+    private fun unglue(word: String): List<String> {
+        val m = GLUED.matchEntire(word) ?: return listOf(word)
+        val (number, name) = m.destructured
+        val lower = name.lowercase()
+        return if (lower in UNITS || lower in CURRENCY || number.length < 2) listOf(word) else listOf(number, name)
+    }
+
+    /**
      * The candidates of one entry with the misleading ones gone: "15 Dec" is its date, not ₹15; the 2 of "2 coffee 80" and of
      * "milk 2 packets 60" is a count; "2 x 40" is worth its product. Nothing is invented: this only removes, or moves a day to the dates.
      */
@@ -110,6 +161,15 @@ object LogLine {
     ): String = input.words.getOrNull(i)?.text?.lowercase().orEmpty()
 
     private val SEPARATOR = Regex(""",(?!\d)|;|\s\+\s|\s&\s""")
+    private val SPACES = Regex("""\s+""")
+    private val PRICE = Regex("""(?:₹|rs\.?)?(\d[\d,]*(?:\.\d{1,2})?)(?:rs|/-)?""")
+    private val GLUED = Regex("""(\d{2,})(\p{L}{3,})""")
+    private const val MIN_PRICE = 5
+    private const val MIN_RUNS = 4
+    private val MONTHS = setOf(
+        "jan", "january", "feb", "february", "mar", "march", "apr", "april", "may", "jun", "june", "jul", "july", "aug", "august", "sep",
+        "sept", "september", "oct", "october", "nov", "november", "dec", "december",
+    )
     private val WORD = Regex("""[\p{L}\p{M}\p{N}]+""")
     private const val MAX_COUNT_MINOR = 5_000L
     private val REST = setOf("rest", "remaining", "baaki", "baki", "bacha", "baqi")

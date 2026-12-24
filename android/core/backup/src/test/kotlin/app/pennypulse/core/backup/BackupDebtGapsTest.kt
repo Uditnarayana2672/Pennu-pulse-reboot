@@ -89,14 +89,14 @@ class BackupDebtGapsTest {
         val decoded = SnapshotArchive.unpack(BackupCrypto.decrypt(drive.bytes.getValue(id), secret.toCharArray()), PennyDatabase.VERSION)
         val old = context.cacheDir.resolve("v8.db").apply { writeBytes(decoded.files.getValue("database.db")) }
         SQLiteDatabase.openDatabase(old.path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
-            PennyDatabase.DEBT_TABLES.forEach { raw.execSQL("DROP TABLE $it") }
+            (PennyDatabase.DEBT_TABLES + PennyDatabase.NOTE_TABLES).forEach { raw.execSQL("DROP TABLE $it") }
             raw.version = 8
             raw.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
         }
         val bytes = old.readBytes()
         val manifest = decoded.manifest.copy(
             schemaVersion = 8,
-            rowCounts = decoded.manifest.rowCounts - PennyDatabase.DEBT_TABLES.toSet(),
+            rowCounts = decoded.manifest.rowCounts - (PennyDatabase.DEBT_TABLES + PennyDatabase.NOTE_TABLES).toSet(),
             databaseHash = SnapshotArchive.hash(bytes),
         )
         drive.bytes[id] = BackupCrypto.encrypt(SnapshotArchive.pack(manifest, mapOf("database.db" to bytes)), secret.toCharArray())

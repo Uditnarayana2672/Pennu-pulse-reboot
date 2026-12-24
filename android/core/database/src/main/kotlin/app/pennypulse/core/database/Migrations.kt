@@ -207,6 +207,17 @@ internal val MIGRATION_8_9 =
         }
     }
 
+/** v9 -> v10: the daily notes. A new table only; nothing existing changes. */
+internal val MIGRATION_9_10 =
+    object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `day_note` (`day` TEXT NOT NULL, `body` TEXT NOT NULL, `lines` TEXT NOT NULL, " +
+                    "`reviewed` INTEGER NOT NULL, `updated_at` TEXT NOT NULL, PRIMARY KEY(`day`))",
+            )
+        }
+    }
+
 private val V9_TABLES = listOf(
     "CREATE TABLE IF NOT EXISTS `debt_detail` (`category_id` TEXT NOT NULL, `debt_type` TEXT NOT NULL, `emi_amount_minor` INTEGER, " +
         "`last_due_month` TEXT, `due_day` INTEGER, `total_owed_minor` INTEGER, `counterparty_name` TEXT, `due_on` TEXT, " +

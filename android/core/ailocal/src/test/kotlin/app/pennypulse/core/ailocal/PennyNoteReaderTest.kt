@@ -106,7 +106,7 @@ class PennyNoteReaderTest {
         )
     }
 
-    private suspend fun PennyNoteReader.ok(text: String): NoteRead = assertIs<PennyResult.Ok<NoteRead>>(read(text)).value
+    private suspend fun PennyNoteReader.ok(text: String): NoteRead = assertIs<PennyResult.Ok<NoteRead>>(read(text, null)).value
 
     private fun NoteEntry.shown() = "${note ?: "-"} | ${amount.minor / 100} | $categoryId | $accountId | ${today.toEpochDay() - date.toEpochDay()}d" +
         if (mode == AddMode.INCOME) " | in" else ""

@@ -86,6 +86,18 @@ data class NoteEntry(
     val daypart: Daypart? = null,
     /** The category is the small on-phone model's guess, not a word the rules or this person's history know: it goes to review. */
     val guessed: Boolean = false,
+    /** The line named the account; otherwise it is the primary one, which a later edit of the line leaves alone. */
+    val accountSaid: Boolean = false,
+)
+
+/** Something in a line that could not be logged, with what could be read of it, so Penny can ask for the rest. */
+data class NoteOpen(
+    val line: String,
+    val gap: NoteGap,
+    val item: String,
+    val mode: AddMode = AddMode.EXPENSE,
+    val amount: Money? = null,
+    val categoryId: String? = null,
 )
 
 /** Why a line could not be logged as written: it stays in the note so the person can fix it. */
@@ -96,16 +108,22 @@ enum class NoteCloudStop { NONE, SIGN_IN, NOTICE, OFFLINE, LIMIT, FAILED }
 
 data class NoteLeftover(val line: String, val gap: NoteGap)
 
-data class NoteRead(val entries: List<NoteEntry>, val leftover: List<NoteLeftover>, val cloud: NoteCloudStop = NoteCloudStop.NONE)
+data class NoteRead(
+    val entries: List<NoteEntry>,
+    val leftover: List<NoteLeftover>,
+    val cloud: NoteCloudStop = NoteCloudStop.NONE,
+    val open: List<NoteOpen> = emptyList(),
+)
 
 /**
- * Port: reads a note, one entry per line (Udit, 22 Dec 2026: the text box works for everyone). The phone reads what it can by itself,
+ * Port: reads lines of a note, one or more entries per line (Udit, 22 Dec 2026: the text box works for everyone). The phone reads what it can by itself,
  * with the text model when it is installed; a line it can't finish goes to Penny cloud, masked like a chat message, when the plan, the
- * sign-in and the one-time notice allow it. An entry without an account takes the primary account. Lines nobody could complete come
- * back as [NoteRead.leftover].
+ * sign-in and the one-time notice allow it. An entry without an account takes the primary account. What is complete is returned as
+ * entries; the rest comes back as [NoteRead.open] with what could be read, and its line in [NoteRead.leftover] (Udit, 25 Dec 2026).
  */
 fun interface NoteReader {
-    suspend fun read(text: String): PennyResult<NoteRead>
+    /** [day] is the day of the note: entries without a date of their own happened on it. Null means today. */
+    suspend fun read(text: String, day: LocalDate?): PennyResult<NoteRead>
 }
 
 /**

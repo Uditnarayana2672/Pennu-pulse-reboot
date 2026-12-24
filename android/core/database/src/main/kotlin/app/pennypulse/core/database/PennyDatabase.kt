@@ -39,6 +39,8 @@ import app.pennypulse.core.database.entity.CategoryTemplateEntity
 import app.pennypulse.core.database.entity.ColourSwatchEntity
 import app.pennypulse.core.database.entity.ContentShownEntity
 import app.pennypulse.core.database.entity.CurrencyEntity
+import app.pennypulse.core.database.dao.NoteDao
+import app.pennypulse.core.database.entity.DayNoteEntity
 import app.pennypulse.core.database.entity.DebtDetailEntity
 import app.pennypulse.core.database.entity.HabitLogEntity
 import app.pennypulse.core.database.entity.IconAssetEntity
@@ -86,7 +88,7 @@ import app.pennypulse.core.database.schema.PortedSchema
         ProposalBatchEntity::class, ProposalEntity::class, LearnedPreferenceEntity::class, TxnReviewEntity::class,
         PennyMemoryEntity::class, PennyAdviceEntity::class,
         SpendPreferenceEntity::class, BehaviourLabelEntity::class, BehaviourDismissalEntity::class,
-        TxnLinkEntity::class, DebtDetailEntity::class,
+        TxnLinkEntity::class, DebtDetailEntity::class, DayNoteEntity::class,
     ],
 )
 abstract class PennyDatabase : RoomDatabase() {
@@ -127,8 +129,10 @@ abstract class PennyDatabase : RoomDatabase() {
 
     abstract fun debtDao(): DebtDao
 
+    abstract fun noteDao(): NoteDao
+
     companion object {
-        const val VERSION = 9
+        const val VERSION = 10
         const val FILE_NAME = "penny_pulse.db"
         const val SEED_ASSET = "penny_seed.sql"
 
@@ -145,6 +149,7 @@ abstract class PennyDatabase : RoomDatabase() {
             MIGRATION_6_7,
             MIGRATION_7_8,
             MIGRATION_8_9,
+            MIGRATION_9_10,
         )
 
         /** The rule engines' tables (v3). Not in [PortedSchema], so backup, restore and export leave them out; restore empties them. */
@@ -171,6 +176,9 @@ abstract class PennyDatabase : RoomDatabase() {
 
         /** The schedules of Debt categories (v9, P18): backed up, exported, and emptied by delete-all. */
         val DEBT_TABLES: List<String> = listOf("debt_detail")
+
+        /** The daily notes (v10): backed up, exported, and emptied by delete-all. */
+        val NOTE_TABLES: List<String> = listOf("day_note")
 
         fun build(
             context: Context,

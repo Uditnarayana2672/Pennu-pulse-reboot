@@ -5,6 +5,7 @@ import app.pennypulse.core.database.PennyDatabase
 import app.pennypulse.core.database.entity.AccountEntity
 import app.pennypulse.core.database.entity.CategoryEntity
 import app.pennypulse.core.database.entity.TxnEntity
+import app.pennypulse.domain.budget.EntryOrigin
 import app.pennypulse.domain.budget.RecordTxn
 import app.pennypulse.domain.budget.RecordsBoard
 import app.pennypulse.domain.budget.RecordsView
@@ -56,5 +57,5 @@ internal fun TxnEntity.toRecordTxn(category: CategoryEntity?, account: AccountEn
         createdOn = LocalDate.parse(createdOnLocal), createdAt = Instant.parse(createdAt), source = source,
         isExcluded = isExcluded, categoryId = categoryId, categoryName = category?.name, categoryIcon = category?.icon,
         bucket = bucket, note = note, accountId = accountId, accountName = account?.name,
-        peerAccountName = peer?.name, version = version,
+        peerAccountName = peer?.name, version = version, origin = EntryOrigin.parse(entryMethod), counterparty = merchant,
     )

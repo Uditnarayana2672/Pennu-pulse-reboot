@@ -35,7 +35,24 @@ data class TransactionDraft(
     val daypart: Daypart? = null,
     /** The category is a model's guess nobody confirmed: the entry shows under Records → To review. */
     val categoryGuessed: Boolean = false,
+    /** Penny read this out of a daily note or a bank message; Records shows which. Null for everything typed or spoken into a form. */
+    val origin: EntryOrigin? = null,
+    /** Who a bank message says the money went to or came from, stored as the entry's merchant. */
+    val counterparty: String? = null,
+    /** The bank's reference (or a hash standing in for it), so one message is never logged twice. */
+    val externalRef: String? = null,
 )
+
+/** Where an entry was read from. */
+enum class EntryOrigin(val stored: String) {
+    NOTE("note"),
+    SMS("sms"),
+    ;
+
+    companion object {
+        fun parse(stored: String?): EntryOrigin? = entries.firstOrNull { it.stored == stored }
+    }
+}
 
 /** What the toast after saving needs (S-AD-14). [remaining] is null when the category has no limit in that period. */
 data class SaveSummary(

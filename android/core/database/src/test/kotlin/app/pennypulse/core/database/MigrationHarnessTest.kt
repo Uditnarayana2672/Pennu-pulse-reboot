@@ -32,7 +32,7 @@ class MigrationHarnessTest {
             json.getJSONObject("database").getJSONArray("entities").let { a ->
                 (0 until a.length()).map { a.getJSONObject(it).getString("tableName") }
             }
-        assertEquals(36, tables.size)
+        assertEquals(37, tables.size)
         assertTrue("txn" in tables && "balance_anchor" in tables && "notification_ledger" in tables && "icon_asset_keyword" in tables)
         assertTrue(PennyDatabase.RULE_TABLES.all { it in tables }, "the v3 rule tables are exported")
         assertTrue(PennyDatabase.REVIEW_TABLES.all { it in tables }, "the v4 review tables are exported")
@@ -40,5 +40,6 @@ class MigrationHarnessTest {
         assertTrue(PennyDatabase.CHOICE_TABLES.all { it in tables }, "the v7 choice tables are exported")
         assertTrue(PennyDatabase.LINK_TABLES.all { it in tables }, "the v8 link table is exported")
         assertTrue(PennyDatabase.DEBT_TABLES.all { it in tables }, "the v9 debt table is exported")
+        assertTrue(PennyDatabase.NOTE_TABLES.all { it in tables }, "the v10 note table is exported")
     }
 }

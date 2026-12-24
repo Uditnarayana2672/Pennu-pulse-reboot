@@ -81,7 +81,7 @@ class DataExporter @Inject constructor(private val db: PennyDatabase, @Applicati
     private companion object {
         /** The money tables, what Penny has learned about the user and their spending choices: all their data (P16b Phase 0 Q5-j). */
         val TABLES: List<String> =
-            PortedSchema.tableNames + PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES + PennyDatabase.LINK_TABLES + PennyDatabase.DEBT_TABLES
+            PortedSchema.tableNames + PennyDatabase.MEMORY_TABLES + PennyDatabase.CHOICE_TABLES + PennyDatabase.LINK_TABLES + PennyDatabase.DEBT_TABLES + PennyDatabase.NOTE_TABLES
         val FORMULA_TRIGGERS = setOf('=', '+', '-', '@', '\t', '\r')
     }
     private fun Cursor.value(index: Int): Any = when (getType(index)) {
