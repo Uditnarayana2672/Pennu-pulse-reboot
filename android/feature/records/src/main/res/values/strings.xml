@@ -60,4 +60,6 @@
     <string name="records_review_locked">Added while locked · tap to check</string>
     <string name="records_from_note">From your note</string>
     <string name="records_from_sms">SMS</string>
+    <string name="records_sms_sent">You sent %1$s to %2$s</string>
+    <string name="records_sms_received">You got %1$s from %2$s</string>
 </resources>

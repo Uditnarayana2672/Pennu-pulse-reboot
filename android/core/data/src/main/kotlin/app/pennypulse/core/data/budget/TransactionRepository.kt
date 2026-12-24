@@ -13,6 +13,7 @@ import app.pennypulse.core.database.serializedTransaction
 import app.pennypulse.domain.behaviour.TimeChange
 import app.pennypulse.domain.behaviour.TimeEvidenceRules
 import app.pennypulse.domain.budget.AddMode
+import app.pennypulse.domain.budget.EntryOrigin
 import app.pennypulse.domain.budget.SaveSummary
 import app.pennypulse.domain.budget.TransactionDraft
 import app.pennypulse.domain.budget.TransactionProblem
@@ -86,13 +87,15 @@ class TransactionRepository @Inject constructor(
             merchantNormalized = draft.counterparty?.lowercase()?.trim(), entryDurationMs = draft.entryDurationMs?.coerceAtLeast(0),
             editedBeforeSave = draft.editedBeforeSave, metadata = withOrigin(withZone("{}", zone), draft.origin),
             loggingSessionId = if (draft.channel.logsByHand()) loggingSession(draft.id, now) else null,
+            // Streaks count the days a person logged something, so what a bank message logged is kept apart.
+            source = if (draft.origin == EntryOrigin.SMS) "inbox" else "manual",
         ).withTime(time)
         val rows = when (draft.mode) {
             AddMode.TRANSFER -> transferRows(draft, base)
             else -> listOf(singleRow(draft, base))
         }
         db.txnDao().insertAll(rows)
-        if (draft.mode != AddMode.TRANSFER) recordHabit(dates.createdOnLocal.toString(), stamp)
+        if (draft.mode != AddMode.TRANSFER && draft.origin != EntryOrigin.SMS) recordHabit(dates.createdOnLocal.toString(), stamp)
         suppress(draft.mistakeSuppressions, stamp)
         val first = rows.first()
         val event = TransactionSaved(

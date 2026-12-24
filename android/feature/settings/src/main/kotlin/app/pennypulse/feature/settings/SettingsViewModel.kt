@@ -33,6 +33,8 @@ import app.pennypulse.domain.rules.AfterLogPrefs
 import app.pennypulse.domain.settings.ExportFormat
 import app.pennypulse.domain.settings.Preference
 import app.pennypulse.domain.settings.SettingsProblem
+import app.pennypulse.domain.sms.SmsLogging
+import app.pennypulse.domain.sms.SmsLoggingState
 import app.pennypulse.domain.theme.ThemeId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
@@ -62,6 +64,7 @@ class SettingsViewModel @Inject constructor(
     categories: CategoryReader,
     accounts: AccountReader,
     private val eraser: DataEraser,
+    private val smsLogging: SmsLogging,
     private val actions: ActionExecutor,
     val backups: BackupCoordinator,
     val preferences: BackupPreferences,
@@ -106,6 +109,13 @@ class SettingsViewModel @Inject constructor(
             chats.deleteAll()
             outgoing.send(SettingsEvent.ChatsDeleted)
         }
+    }
+
+    val sms = smsLogging.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SmsLoggingState())
+
+    /** A phone setting, not money data, so like deleting chats it calls the port directly. */
+    fun setSms(on: Boolean) {
+        viewModelScope.launch { smsLogging.setEnabled(on) }
     }
 
     val profile = profiles.profile.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

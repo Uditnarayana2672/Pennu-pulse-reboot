@@ -15,7 +15,9 @@ import app.pennypulse.domain.lock.AppLockState
 import app.pennypulse.domain.memory.MemoryStore
 import app.pennypulse.domain.port.DataEraser
 import app.pennypulse.domain.review.LearnedPreferences
+import app.pennypulse.domain.sms.SmsLogging
 import app.pennypulse.feature.chat.ChatMemory
+import app.pennypulse.sms.DeviceSmsLogging
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -57,6 +59,9 @@ object AppModule {
     /** Delete all data touches Drive, the database, the lock and preferences, so it lives here where all four are visible (P8 part F). */
     @Provides
     fun eraser(impl: AppDataEraser): DataEraser = impl
+
+    @Provides
+    fun smsLogging(impl: DeviceSmsLogging): SmsLogging = impl
 
     /** `icon_pack.min_app_build` is compared with this (S-CA-12). BuildConfig, not `PackageInfo.longVersionCode` (API 28; minSdk 26). */
     @Provides @AppBuild

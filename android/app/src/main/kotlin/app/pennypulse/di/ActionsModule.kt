@@ -79,6 +79,7 @@ import app.pennypulse.core.actions.settings.ChangeSalaryDateAction
 import app.pennypulse.core.actions.settings.DeleteAllDataAction
 import app.pennypulse.core.actions.settings.ExportDataAction
 import app.pennypulse.core.actions.settings.SetPreferenceAction
+import app.pennypulse.core.actions.sms.LogBankSms
 import app.pennypulse.core.config.ConfigFeatureGate
 import app.pennypulse.domain.affordability.AffordFactsReader
 import app.pennypulse.domain.affordability.AffordRulesSource
@@ -122,6 +123,7 @@ import app.pennypulse.domain.rules.AfterLogPreferences
 import app.pennypulse.domain.rules.PostLogHistory
 import app.pennypulse.domain.rules.RuleLimits
 import app.pennypulse.domain.rules.RuleStatsReader
+import app.pennypulse.domain.sms.SmsLedger
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -151,8 +153,15 @@ abstract class ActionsModule {
         fun deleteTransaction(deleter: TransactionDeleter): Action<*, *> = DeleteTransactionAction(deleter)
 
         @Provides @IntoSet
-        fun logTransaction(writer: TransactionWriter, facts: ReviewFacts, marks: ReviewMarks, writes: AtomicWrites, clock: Clock): Action<*, *> =
-            LogTransactionAction(writer, SaveReview(facts, marks, writes, clock))
+        fun logTransaction(
+            writer: TransactionWriter,
+            facts: ReviewFacts,
+            marks: ReviewMarks,
+            writes: AtomicWrites,
+            clock: Clock,
+            messages: SmsLedger,
+        ): Action<*, *> =
+            LogTransactionAction(writer, SaveReview(facts, marks, writes, clock, messages))
 
         @Provides @IntoSet
         fun editTransaction(writer: TransactionWriter): Action<*, *> = EditTransactionAction(writer)
@@ -431,6 +440,16 @@ abstract class ActionsModule {
 
         @Provides @Singleton
         fun policy(gate: FeatureGate): PolicyEngine = PolicyEngine(gate)
+
+        @Provides @Singleton
+        fun logBankSms(
+            actions: ActionExecutor,
+            ledger: SmsLedger,
+            accounts: AccountReader,
+            categories: CategoryReader,
+            reader: NoteReader,
+            clock: Clock,
+        ): LogBankSms = LogBankSms(actions, ledger, accounts, categories, reader, clock)
 
         /** One instance: its lock keeps two readings of a note from logging the same line twice. */
         @Provides @Singleton

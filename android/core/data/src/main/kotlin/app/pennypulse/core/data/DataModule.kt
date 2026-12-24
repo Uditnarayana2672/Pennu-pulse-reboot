@@ -35,6 +35,7 @@ import app.pennypulse.core.data.rules.PostLogRepository
 import app.pennypulse.core.data.rules.RuleStatsRepository
 import app.pennypulse.core.data.settings.SalaryDateService
 import app.pennypulse.core.data.settings.SettingsRepository
+import app.pennypulse.core.data.sms.RoomSmsLedger
 import app.pennypulse.domain.affordability.AffordFactsReader
 import app.pennypulse.domain.ai.CloudConsent
 import app.pennypulse.domain.behaviour.SpendChoiceStore
@@ -80,6 +81,7 @@ import app.pennypulse.domain.rules.PostLogReader
 import app.pennypulse.domain.rules.RuleStatsReader
 import app.pennypulse.domain.rules.RuleStatsStore
 import app.pennypulse.domain.rules.ThresholdMemory
+import app.pennypulse.domain.sms.SmsLedger
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -171,6 +173,8 @@ abstract class DataBindings {
     @Binds abstract fun learned(impl: RoomLearnedPreferences): LearnedPreferences
 
     @Binds abstract fun reviewMarks(impl: RoomReviewMarks): ReviewMarks
+
+    @Binds abstract fun smsLedger(impl: RoomSmsLedger): SmsLedger
 
     // P16b part I: what Penny has learned (LLD 22 §11).
     @Binds abstract fun memory(impl: RoomMemoryStore): MemoryStore

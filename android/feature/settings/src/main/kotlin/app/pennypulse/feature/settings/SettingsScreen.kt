@@ -38,6 +38,7 @@ import app.pennypulse.domain.rules.AfterLogPrefs
 import app.pennypulse.domain.rules.QuoteMode
 import app.pennypulse.domain.settings.Preference
 import app.pennypulse.domain.settings.Profile
+import app.pennypulse.domain.sms.SmsLoggingState
 import app.pennypulse.domain.theme.ThemeId
 import app.pennypulse.domain.voice.VoiceModelView
 import java.math.BigDecimal
@@ -64,6 +65,7 @@ fun SettingsRoute(
     voiceModel: VoiceModelViewModel = hiltViewModel(),
 ) {
     val voice by voiceModel.view.collectAsStateWithLifecycle()
+    val sms by viewModel.sms.collectAsStateWithLifecycle()
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val failure by viewModel.error.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
@@ -109,6 +111,8 @@ fun SettingsRoute(
                 onQuestionLog = viewModel::setQuestionLog,
                 voice = voice,
                 onVoiceModel = onVoiceModel,
+                sms = sms,
+                onSms = viewModel::setSms,
             ),
             onLicences = onLicences,
             devTools = devTools,
@@ -133,6 +137,8 @@ data class PennyAi(
     /** The voice model's state for the Voice logging row; null while loading or when there is nothing to offer. */
     val voice: VoiceModelView? = null,
     val onVoiceModel: () -> Unit = {},
+    val sms: SmsLoggingState = SmsLoggingState(),
+    val onSms: (Boolean) -> Unit = {},
 )
 
 // Profile sections and mutually exclusive sheets form one declarative screen; repositories own mutations.
@@ -261,10 +267,7 @@ fun SettingsScreen(
                     SettingsRow(stringResource(R.string.after_log_quotes), quoteModeLabel(afterLog.quotes)) { sheet = "quotes" }
                     SettingsSwitchRow(stringResource(R.string.after_log_insights), afterLog.insights) { onAfterLog(afterLog.copy(insights = it)) }
                 }
-                PennyAiSection(penny.background, penny.known, penny.onMemory, penny.questionLog, penny.onQuestionLog, penny.voice, penny.onVoiceModel) {
-                    sheet =
-                        it
-                }
+                PennyAiSection(penny) { sheet = it }
                 devTools?.let { DevToolsSection(it) }
                 backupContent()
                 FieldLabel(stringResource(R.string.your_data), Modifier.padding(top = PennyTheme.spacing.s20))
@@ -315,6 +318,10 @@ fun SettingsScreen(
                 penny.onBackground(it)
                 sheet = null
             }
+            SHEET_SMS -> SmsConsentDialog(onDone = { allowed ->
+                if (allowed) penny.onSms(true)
+                sheet = null
+            })
             SHEET_DELETE_CHATS -> DeleteChatsDialog(onNo = { sheet = null }, onYes = {
                 penny.onDeleteChats()
                 sheet = null

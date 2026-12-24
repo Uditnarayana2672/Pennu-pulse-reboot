@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.pennypulse.core.actions.note.NoteAnswer
 import app.pennypulse.core.ui.components.ButtonSize
@@ -61,7 +62,7 @@ internal fun DayDialog(note: NoteUi, actions: LogActions) {
     PennyDialog(title, { actions.onChooseDay(false) }) {
         DialogHeader(title, { actions.onChooseDay(false) })
         Column(verticalArrangement = Arrangement.spacedBy(PennyTheme.spacing.s7)) {
-            (0L..DayNotes.DAYS_KEPT).forEach { back ->
+            for (back in 0L..DayNotes.DAYS_KEPT) {
                 val day = note.today.minusDays(back)
                 PickRow(dayName(day, note.today), selected = day == note.day, onClick = { actions.onDay(day) }) {
                     TablerIcon("note", size = 16.dp, tint = PennyTheme.colors.muted)
@@ -281,6 +282,10 @@ private fun ReviewEntry(r: TodayRow, actions: LogActions) {
             ReviewReason.POSSIBLE_DUPLICATE -> R.string.today_similar
             ReviewReason.CATEGORY_GUESSED -> R.string.today_guessed
             else -> null
+        }
+        r.counterparty?.let {
+            val id = if (r.mode == AddMode.INCOME) R.string.sms_from_payee else R.string.sms_to_payee
+            BasicText(stringResource(id, it), style = PennyTheme.type.s105.colored(c.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         flag?.let { BasicText(stringResource(it), style = PennyTheme.type.s105.colored(c.warn)) }
     }

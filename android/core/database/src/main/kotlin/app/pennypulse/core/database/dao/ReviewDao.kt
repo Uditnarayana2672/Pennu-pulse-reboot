@@ -90,4 +90,29 @@ interface ReviewDao {
         """,
     )
     suspend fun similarSince(amountMinor: Long, categoryId: String?, since: String): Boolean
+
+    /** Deleted entries count: a message whose entry was removed is not logged again. */
+    @Query("SELECT EXISTS(SELECT 1 FROM txn WHERE external_ref = :reference)")
+    suspend fun hasReference(reference: String): Boolean
+
+    /** The accepted entries for a payee, newest first. */
+    @Query(
+        """
+        SELECT category_id AS categoryId, note FROM txn
+        WHERE deleted_at IS NULL AND merchant_normalized = :payee AND direction = :direction AND category_id IS NOT NULL
+            AND id NOT IN (SELECT txn_id FROM txn_review)
+        ORDER BY occurred_at DESC, id LIMIT :limit
+        """,
+    )
+    suspend fun acceptedFor(payee: String, direction: String, limit: Int): List<PayeeRow>
+
+    @Query(
+        """
+        SELECT EXISTS(SELECT 1 FROM txn WHERE deleted_at IS NULL AND direction != 'transfer' AND amount_minor = :amountMinor
+            AND occurred_on_local = :day AND (source = 'inbox') = :fromMessage)
+        """,
+    )
+    suspend fun sameDay(amountMinor: Long, day: String, fromMessage: Boolean): Boolean
 }
+
+data class PayeeRow(val categoryId: String, val note: String?)

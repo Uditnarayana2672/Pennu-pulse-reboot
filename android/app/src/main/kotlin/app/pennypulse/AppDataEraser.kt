@@ -9,6 +9,7 @@ import app.pennypulse.domain.port.DataEraser
 import app.pennypulse.domain.repo.AppLockRepository
 import app.pennypulse.domain.result.PennyError
 import app.pennypulse.domain.result.PennyResult
+import app.pennypulse.sms.DeviceSmsLogging
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 
@@ -22,6 +23,7 @@ class AppDataEraser @Inject constructor(
     private val preferences: BackupPreferences,
     private val lock: AppLockRepository,
     private val chats: ChatStore,
+    private val sms: DeviceSmsLogging,
 ) : DataEraser {
     override suspend fun counts(): DataCounts = settings.counts()
 
@@ -33,6 +35,7 @@ class AppDataEraser @Inject constructor(
                 lock.disable()
                 preferences.clear()
                 chats.deleteAll()
+                sms.forget()
             }
             PennyResult.Ok(Unit)
         } catch (cancelled: CancellationException) {

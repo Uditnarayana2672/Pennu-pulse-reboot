@@ -39,6 +39,15 @@ object LogLine {
                 else -> tokens += w to false
             }
         }
+        val runs = runs(tokens)
+        val first = runs.firstOrNull()?.second ?: return listOf(line)
+        val alternates = runs.size >= MIN_RUNS && runs.size % 2 == 0 && runs.indices.all { runs[it].second == (first == (it % 2 == 0)) }
+        if (!alternates) return listOf(line)
+        return runs.chunked(2).map { pair -> pair.flatMap { it.first }.joinToString(" ") }
+    }
+
+    /** Neighbouring words of one sort, name or price, as one run; a currency word goes with its price. */
+    private fun runs(tokens: List<Pair<String, Boolean>>): List<Pair<List<String>, Boolean>> {
         val runs = mutableListOf<Pair<MutableList<String>, Boolean>>()
         tokens.forEachIndexed { i, (text, isPrice) ->
             val currency = text.lowercase() in CURRENCY
@@ -53,10 +62,7 @@ object LogLine {
                 else -> runs += mutableListOf(text) to isPrice
             }
         }
-        val first = runs.firstOrNull()?.second ?: return listOf(line)
-        val alternates = runs.size >= MIN_RUNS && runs.size % 2 == 0 && runs.indices.all { runs[it].second == (first == (it % 2 == 0)) }
-        if (!alternates) return listOf(line)
-        return runs.chunked(2).map { pair -> pair.flatMap { it.first }.joinToString(" ") }
+        return runs
     }
 
     /** "150soup" is a price and a name typed together; "25rs", "2kg" and "5star" are not. */

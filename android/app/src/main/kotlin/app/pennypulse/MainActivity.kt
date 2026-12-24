@@ -16,6 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.pennypulse.core.ui.theme.PennyPalettes
 import app.pennypulse.domain.theme.ThemeId
+import app.pennypulse.sms.SmsWorker
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.map
@@ -48,6 +49,12 @@ class MainActivity : FragmentActivity() {
         }
         handleOpen(intent)
         setContent { PennyPulseRoot(appViewModel) }
+    }
+
+    /** Picks up bank messages the receiver missed, for instance while the phone was saving battery. */
+    override fun onStart() {
+        super.onStart()
+        SmsWorker.enqueue(applicationContext)
     }
 
     override fun onNewIntent(intent: Intent) {

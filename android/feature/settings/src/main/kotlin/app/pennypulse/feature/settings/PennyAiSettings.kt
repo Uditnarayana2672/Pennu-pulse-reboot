@@ -1,5 +1,9 @@
 package app.pennypulse.feature.settings
 
+import android.Manifest
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -23,6 +28,7 @@ import app.pennypulse.core.ui.components.RowDivider
 import app.pennypulse.core.ui.theme.PennyTheme
 import app.pennypulse.core.ui.theme.colored
 import app.pennypulse.domain.chat.ChatBackground
+import app.pennypulse.domain.sms.SmsLoggingState
 import app.pennypulse.domain.voice.VoiceInstallState
 import app.pennypulse.domain.voice.VoiceModelOffer
 import app.pennypulse.domain.voice.VoiceModelView
@@ -63,28 +69,22 @@ data class SettingsTestData(
 /** Settings → Penny AI (step 5): how the chat looks, what Penny knows about you, and deleting the chats. */
 @Composable
 internal fun PennyAiSection(
-    background: ChatBackground,
-    known: Int,
-    onMemory: () -> Unit,
-    questionLog: Boolean,
-    onQuestionLog: (Boolean) -> Unit,
-    voice: VoiceModelView?,
-    onVoiceModel: () -> Unit,
+    penny: PennyAi,
     onSheet: (String) -> Unit,
 ) {
     SettingsSection(stringResource(R.string.penny_ai)) {
-        SettingsRow(stringResource(R.string.chat_background), backgroundLabel(background)) { onSheet(SHEET_CHAT_BACKGROUND) }
+        SettingsRow(stringResource(R.string.chat_background), backgroundLabel(penny.background)) { onSheet(SHEET_CHAT_BACKGROUND) }
         // The comp's Voice logging row; hidden when the gate says so (Phase 0 answer: Hidden = no row).
-        if (voice != null &&
-            voice.offer != VoiceModelOffer.HIDDEN
-        ) {
-            SettingsRow(stringResource(R.string.voice_logging), voiceValue(voice), onClick = onVoiceModel)
+        val voice = penny.voice
+        if (voice != null && voice.offer != VoiceModelOffer.HIDDEN) {
+            SettingsRow(stringResource(R.string.voice_logging), voiceValue(voice), onClick = penny.onVoiceModel)
         }
-        SettingsSwitchRow(stringResource(R.string.question_log), questionLog, onQuestionLog)
+        SmsRow(penny.sms, penny.onSms) { onSheet(SHEET_SMS) }
+        SettingsSwitchRow(stringResource(R.string.question_log), penny.questionLog, penny.onQuestionLog)
         SettingsNavigationValue(
             stringResource(R.string.memory_title),
-            if (known == 0) stringResource(R.string.memory_none) else pluralStringResource(R.plurals.memory_count, known, known),
-            onMemory,
+            if (penny.known == 0) stringResource(R.string.memory_none) else pluralStringResource(R.plurals.memory_count, penny.known, penny.known),
+            penny.onMemory,
         )
         SettingsNavigation(stringResource(R.string.delete_chats), "trash") { onSheet(SHEET_DELETE_CHATS) }
         SettingsNote(stringResource(R.string.chat_history_note))
@@ -221,5 +221,40 @@ internal fun DeleteChatsDialog(
     )
 }
 
+/** Hidden where the build or the plan has no bank messages; without a model or a plan it says what is missing. */
+@Composable
+private fun SmsRow(state: SmsLoggingState, onSwitch: (Boolean) -> Unit, onAskFirst: () -> Unit) {
+    if (!state.offered) return
+    val label = stringResource(R.string.sms_logging)
+    if (!state.canRead && !state.enabled) {
+        SettingsRow(label, stringResource(R.string.sms_needs_model))
+    } else {
+        SettingsSwitchRow(label, state.enabled) { on -> if (on) onAskFirst() else onSwitch(false) }
+    }
+}
+
+/** What Google Play asks to be said before the permission: what is read, what is kept and what may leave the phone. */
+@Composable
+internal fun SmsConsentDialog(onDone: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val denied = stringResource(R.string.sms_denied)
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        val allowed = granted.isNotEmpty() && granted.values.all { it }
+        if (!allowed) Toast.makeText(context, denied, Toast.LENGTH_LONG).show()
+        onDone(allowed)
+    }
+    PennyConfirmDialog(
+        glyph = "bell",
+        title = stringResource(R.string.sms_logging),
+        summary = stringResource(R.string.sms_consent),
+        no = stringResource(R.string.sms_not_now),
+        yes = stringResource(R.string.sms_allow),
+        onNo = { onDone(false) },
+        onYes = { ask.launch(arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)) },
+        danger = false,
+    )
+}
+
+internal const val SHEET_SMS = "sms"
 internal const val SHEET_CHAT_BACKGROUND = "chat_background"
 internal const val SHEET_DELETE_CHATS = "delete_chats"

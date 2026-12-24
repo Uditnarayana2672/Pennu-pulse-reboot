@@ -3177,3 +3177,42 @@ Not done / open:
   category. Needs a redeploy of `ai-converse`.
 - **Before launch:** `prod.json` features have no `cloud_allowance`; add it or the cloud stays off for everyone.
 - Phone build 5, checked on Udit's phone and the emulator. Nothing committed.
+
+### 25 Dec 2026: daily notes that log themselves, bank message logging, sign-in kept (owner request)
+
+Branch `Penny-Pulse-Message-Reader`, from `Penny-Pulse-Home-Redesign`.
+
+**Changed decisions (owner's words win over the vault; the vault is not edited yet).**
+- PP-D15 (nothing reaches Records before a confirm): note lines and bank messages now log straight away. What needs a look sits under To review.
+- PP-D61 (bank SMS read by templates only, never a model or the server): templates first, then the phone model, then Penny cloud with account
+  numbers, balances and names hidden. The consent dialog says so.
+
+**Sign-in forgotten on every app close.** A lost refresh reply left the phone with a used token. Fixed in the app, and migration
+`refresh_token_reuse_grace` plus `ai-converse` with `log.v2` were **deployed to production on 25 Dec** (owner approved).
+
+**Daily notes.** A note per day, 60 days back, saved as typed and logged 3 s after typing stops. Each line stays tied to its record, so editing
+a line edits that record and erasing it removes it (Undo offered). Unclear lines ask in a window. Note icon on the record; end-of-day review on
+the first open after "Remind me at"; "+" for an empty manual entry; a locked state when there is neither a model nor a subscription.
+"Logged today" is gone from Home.
+
+**Bank messages** (Settings -> Penny AI -> "Log from bank messages"; feature key `sms_reader`, free now).
+- `BankSmsParser` in `:core:domain` drops anything that is not money moving (phone-number senders, OTPs, requests, offers, due, failed, future).
+- `LogBankSms` picks the account (last digits, bank name, else primary) and the category (the payee's last one, else "Other", created if missing).
+  The entry shows in To review until the same category has been agreed twice for that payee. The reference makes a re-read harmless.
+- A message and a typed entry for the same amount and day are flagged as a possible duplicate.
+- `SmsReceiver` -> `SmsWorker`, plus a catch-up when the app opens. Only messages that arrive after the setting is turned on.
+- New ports: `NoteCloudAccess`, `SmsLedger`, `SmsLogging`. `NoteReader` signature changed. Room is at version 10.
+- **SMS permissions are in the debug and internal manifests only.** The store build has none until Google approves the
+  "SMS-based money management" exception.
+
+**Checked.** ktlintCheck, detekt, test, the three APK builds, no-debug-entitlements, token and sample-data scripts. Emulator: the setting, the
+consent and permission prompts, and three made-up messages logged with the app in the foreground task, in the background and not running. The
+emulator has no model or sign-in, so the model requirement was bypassed in that one throwaway build (not committed).
+
+**Not done / open.**
+- `verifyRoborazziDebug` fails in `feature:accounts` (3) and `feature:categories`: references from before the "Primary account" switch and before
+  Categories became a tab. Re-record on the previous branch's terms.
+- Not run on a phone, and no real bank message has been read. MIUI may need "Service SMS" and Autostart allowed; a sideloaded APK may need
+  "Allow restricted settings".
+- A message neither the templates nor a model can read is not logged and is not shown.
+- Test build: `Phone builds/Message-reader/PennyPulse-Message-reader-internal.apk` (outside the repo).

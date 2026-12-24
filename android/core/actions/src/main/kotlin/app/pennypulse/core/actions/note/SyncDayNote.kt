@@ -180,10 +180,7 @@ class SyncDayNote(
                 else -> f.open?.let { asked += NoteQuestion(it.gap.question(), it.item, it.amount, it.categoryId, it.mode) }
             }
         }
-        var removed = 0
-        for (record in matches.removed) {
-            if (run<Unit>(DeleteTransactionAction.NAME, record.txnId, CONFIRMED) is PennyResult.Ok) removed++
-        }
+        val removed = remove(matches.removed)
         val lines = diff.current.mapIndexed { i, (text, kept) ->
             kept ?: NoteLine(
                 text,
@@ -195,6 +192,10 @@ class SyncDayNote(
         notes.saveLines(day, lines)
         return result.copy(removed = removed, erased = matches.removed.map { asLine(it.item, it.amount) })
     }
+
+    /** The entries of words that are gone. Returns how many went. */
+    private suspend fun remove(records: List<NoteRecord>): Int =
+        records.count { run<Unit>(DeleteTransactionAction.NAME, it.txnId, CONFIRMED) is PennyResult.Ok }
 
     /** One question answered: [question] on [line]. Returns false when it is no longer there. */
     suspend fun answer(

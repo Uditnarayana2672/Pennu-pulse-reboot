@@ -338,7 +338,7 @@ private fun TxnRow(row: RecordRow, review: ReviewReason?, onClick: () -> Unit) {
                 SourceMark(t.origin)
                 if (review != null) ReviewTag()
             }
-            (review?.let { reviewReason(it) } ?: rowSub(row))?.let {
+            (payeeLine(row, review) ?: review?.let { reviewReason(it) } ?: rowSub(row) ?: t.counterparty)?.let {
                 BasicText(
                     it,
                     style = PennyTheme.type.s105.colored(c.muted),
@@ -373,6 +373,15 @@ private fun TxnRow(row: RecordRow, review: ReviewReason?, onClick: () -> Unit) {
             modifier = Modifier.semantics { contentDescription = description },
         )
     }
+}
+
+/** For a bank message still to be checked: what it said moved, and to or from whom. */
+@Composable
+private fun payeeLine(row: RecordRow, review: ReviewReason?): String? {
+    val who = row.txn.counterparty ?: return null
+    if (review != ReviewReason.SMS_AUTO_ASSIGNED) return null
+    val id = if (row.txn.direction == "in") R.string.records_sms_received else R.string.records_sms_sent
+    return stringResource(id, MoneyFormatter.formatExact(row.txn.amount), who)
 }
 
 /** Beside the category: how the entry got here, when not typed into the form (Udit, 25 Dec 2026). */

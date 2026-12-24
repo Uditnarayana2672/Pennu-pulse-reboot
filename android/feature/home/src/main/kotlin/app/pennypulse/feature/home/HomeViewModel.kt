@@ -97,6 +97,8 @@ data class TodayRow(
     val review: ReviewReason? = null,
     /** How it got here, when not typed into the form. */
     val origin: EntryOrigin? = null,
+    /** Who a bank message says the money went to or came from. */
+    val counterparty: String? = null,
 ) {
     val description: String get() = note ?: categoryName.orEmpty()
 }
@@ -389,7 +391,7 @@ class HomeViewModel @Inject constructor(
             date = t.occurredOn,
             time = t.occurredAt.atZone(clock.zone).toLocalTime(),
             review = review,
-            origin = t.origin,
+            origin = t.origin, counterparty = t.counterparty,
         )
     }
 

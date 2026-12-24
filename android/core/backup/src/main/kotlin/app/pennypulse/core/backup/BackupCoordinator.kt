@@ -267,7 +267,10 @@ class BackupCoordinator @Inject constructor(
         }
     }
 
-    /** The tables a backup made at [schemaVersion] counts and restores: Penny's memory joined at 6, spending choices at 7, links at 8, Debt schedules at 9, notes at 10. */
+    /**
+     * The tables a backup made at [schemaVersion] counts and restores: Penny's memory joined at 6, spending choices at 7, links at 8,
+     * Debt schedules at 9, notes at 10.
+     */
     private fun backedUpTables(schemaVersion: Int): List<String> = PortedSchema.tableNames +
         (if (schemaVersion >= MEMORY_SINCE) PennyDatabase.MEMORY_TABLES else emptyList()) +
         (if (schemaVersion >= CHOICES_SINCE) PennyDatabase.CHOICE_TABLES else emptyList()) +

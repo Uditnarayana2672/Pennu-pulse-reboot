@@ -151,4 +151,6 @@
     <string name="ask_unread">Write this line again</string>
     <string name="ask_later">Not now</string>
     <string name="ask_save">Save</string>
+    <string name="sms_to_payee">To %1$s</string>
+    <string name="sms_from_payee">From %1$s</string>
 </resources>
