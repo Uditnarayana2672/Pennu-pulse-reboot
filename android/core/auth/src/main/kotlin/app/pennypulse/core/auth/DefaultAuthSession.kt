@@ -4,11 +4,13 @@ import android.content.Context
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -78,7 +80,9 @@ class DefaultAuthSession(
             clearLocked()
             return@withLock null
         }
-        refreshLocked(s)
+        // The server spends the old refresh token as soon as it answers. If the caller gives up meanwhile (screen closed,
+        // timeout), the new one must still be saved, or the next refresh looks like a stolen token and signs the user out.
+        withContext(NonCancellable) { refreshLocked(s) }
     }
 
     private suspend fun refreshLocked(s: StoredSession): String? {

@@ -8,6 +8,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -17,7 +20,7 @@ class AuthSessionTest {
     private val google = FakeGoogle()
     private val integrity = FakeIntegrity()
 
-    private fun session(http: FakeHttp, config: ServerConfig = CONFIG, initial: StoredSession? = store.saved) =
+    private fun session(http: ServerHttp, config: ServerConfig = CONFIG, initial: StoredSession? = store.saved) =
         DefaultAuthSession(config, http, google, integrity, store, clock, initial)
 
     // ------------------------------------------------------------------ sign-in
@@ -108,6 +111,23 @@ class AuthSessionTest {
         assertEquals("refresh-2", store.saved?.refreshToken, "the new refresh token replaces the old one")
         assertEquals("me@example.com", store.saved?.accountEmail)
         assertIs<AuthState.SignedIn>(auth.state.value)
+    }
+
+    @Test fun aRefreshTheCallerGivesUpOnStillSavesTheNewToken() = runTest {
+        store.saved = storedSession(sessionExpiresAt = T0)
+        val reply = CompletableDeferred<HttpReply>()
+        val auth = session(
+            object : ServerHttp {
+                override suspend fun post(url: String, body: String, bearer: String?) = reply.await()
+            },
+        )
+        val call = launch { auth.accessToken() }
+        runCurrent()
+        call.cancel()
+        reply.complete(authReply(session = "session-2", refresh = "refresh-2"))
+        call.join()
+        assertEquals("refresh-2", store.saved?.refreshToken, "the server has spent refresh-1: losing refresh-2 signs the user out")
+        assertEquals("session-2", auth.accessToken())
     }
 
     @Test fun forceRefreshRefreshesEvenWithTimeLeft() = runTest {

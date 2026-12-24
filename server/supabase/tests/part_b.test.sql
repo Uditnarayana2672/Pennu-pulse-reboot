@@ -1,6 +1,6 @@
 -- P12 part B. SQL functions behind the Edge Functions. Run with: supabase test db
 begin;
-select plan(49);
+select plan(54);
 
 -- ------------------------------------------------------------ privileges (S6-C3)
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -109,10 +109,22 @@ select fn_refresh_issue('sid-a', 'r-old', '00000000-0000-0000-0000-000000000001'
 select is(fn_refresh_rotate('r-old', 'r-1', now() + interval '60 days'), '{"status":"ok","sid":"sid-a"}'::jsonb, 'rotate ok');
 select is(fn_refresh_rotate('r-old', 'r-1b', now() + interval '60 days') ->> 'status', 'ok', 'old token accepted again inside the grace');
 update refresh_token set used_at = now() - interval '2 minutes' where token_hash = 'r-old';
-select is(fn_refresh_rotate('r-old', 'r-2', now() + interval '60 days') ->> 'status', 'reused', 'old token after the grace is reuse');
+select is(fn_refresh_rotate('r-old', 'r-2', now() + interval '60 days') ->> 'status', 'ok', 'a lost reply: the old token works while nothing issued from it was used');
+select is((select array_agg(token_hash order by token_hash) from refresh_token
+           where family_id = '00000000-0000-0000-0000-000000000001' and revoked_at is not null),
+          array['r-1', 'r-1b'], 'the lost tokens are revoked');
+select is(fn_refresh_rotate('r-2', 'r-3', now() + interval '60 days') ->> 'status', 'ok', 'the replacement works');
+select is(fn_refresh_rotate('r-old', 'r-3b', now() + interval '60 days') ->> 'status', 'reused', 'old token after its successor was used is reuse');
 select is((select count(*)::int from refresh_token where family_id = '00000000-0000-0000-0000-000000000001' and revoked_at is null),
           0, 'the whole family is revoked');
-select is(fn_refresh_rotate('r-1', 'r-3', now() + interval '60 days') ->> 'status', 'reused', 'the newest token of a revoked family is dead');
+select is(fn_refresh_rotate('r-3', 'r-3c', now() + interval '60 days') ->> 'status', 'reused', 'the newest token of a revoked family is dead');
+select fn_refresh_issue('sid-a', 'r-c-old', '00000000-0000-0000-0000-000000000002', now() + interval '60 days');
+select fn_refresh_rotate('r-c-old', 'r-c-1', now() + interval '60 days');
+update refresh_token set used_at = now() - interval '2 minutes' where token_hash = 'r-c-old';
+select fn_refresh_rotate('r-c-old', 'r-c-2', now() + interval '60 days');
+select is(fn_refresh_rotate('r-c-1', 'r-c-3', now() + interval '60 days') ->> 'status', 'reused', 'a replaced token turning up later is a copied sign-in');
+select is((select count(*)::int from refresh_token where family_id = '00000000-0000-0000-0000-000000000002' and revoked_at is null),
+          0, 'and it ends that sign-in');
 select is(fn_refresh_rotate('missing', 'r-4', now() + interval '60 days') ->> 'status', 'unknown', 'unknown token');
 select fn_refresh_issue('sid-a', 'r-exp', gen_random_uuid(), now() - interval '1 minute');
 select is(fn_refresh_rotate('r-exp', 'r-5', now() + interval '60 days') ->> 'status', 'expired', 'expired token');
